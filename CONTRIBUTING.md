@@ -261,6 +261,10 @@ so a retired family's old file cannot survive.
   Any other hand-written module a ✓'s statement reaches must be in
   `STATED_MODULES`, or it blocks the ✓: list one only after reading that its
   definitions are an upstream's spec or no spec at all.
+- **A new definition in a module listed there**, or in a target's `Generated`,
+  `Release` or `Abi`, blocks a ✓ whose statement rests on it until
+  `admin/lean-stated` names it. Read it the same way first. The run writes the
+  updated list to `.tmp/prove/changed-replay/lean-stated`.
 - **When to run it all:** main's nightly run checks what `--changed` leaves and
   uploads its summary, which `admin/bench-report refresh-lean` downloads before
   a `render --from` or `--strict-lean`. Run the full `just prove lean` only for

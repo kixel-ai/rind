@@ -109,7 +109,7 @@ _ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
 import lean_copies
-from lean_dependencies import UNCLASSIFIED, committed_line, declaration_line, load_summary, open_assumptions, read_summary, save_summary, shard, theorem_roots
+from lean_dependencies import UNCLASSIFIED, UNLISTED, committed_line, declaration_line, load_summary, open_assumptions, read_summary, save_summary, shard, theorem_roots
 from lean_foundations import (
     AUDITED_FOUNDATIONS,
     AXIOM_CATEGORIES,
@@ -2044,7 +2044,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
         for name in e["theorems"]:
             row = evidence[name]
             for why in row["blockers"]:
-                blockers.setdefault(why, f"{name} rests on {why}" if why.startswith(UNCLASSIFIED) else f"{name} reaches unpermitted axiom {why}")
+                blockers.setdefault(why, f"{name} rests on {why}" if why.startswith((UNCLASSIFIED, UNLISTED)) else f"{name} reaches unpermitted axiom {why}")
             axioms.update(row["axioms"])
             trust.update(row["trust"])
             upstream.update(row["upstream"])

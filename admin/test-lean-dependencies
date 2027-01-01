@@ -89,6 +89,79 @@ with patch.dict(lean_foundations.STATED_MODULES, shared=frozenset({"Gone"})):
     refused(lean_foundations.check_stated_modules, "do not exist: Gone")
 
 
+@contextmanager
+def stated(**listed):
+    """`admin/lean-stated` with these names in `Rind.` modules, whose dots are `__`."""
+    lists = {f"Rind.{module.replace('__', '.')}": names for module, names in listed.items()}
+    lean_foundations.stated_in.cache_clear()
+    try:
+        with patch.object(lean_foundations, "stated_definitions", lambda: lists):
+            yield
+    finally:
+        lean_foundations.stated_in.cache_clear()
+
+
+def unlisted_by(module, name, body=False):
+    """What holds back a theorem that states a definition, or only uses it in its proof."""
+    name = name.split(".")
+    rows = [(["Rind", "Api"], ["claim"], "theorem", [] if body else [name], [name] if body else []),
+            (module.split("."), name, "definition", [], [])]
+    return Graph(rows, allowed_axioms=frozenset()).classify([("claim",)])[0][("claim",)]
+
+
+# A definition added to a listed module, or to a target's generated ones, holds back
+# every ✓ stated over it until somebody lists it. A listed one, what Lean derives from
+# it, its copies, and one that another list names do not.
+with stated(Exec__Sha2=("rind.spec.sha256",), X86_64__P256Signature=("rind.x86_64.x962Compress",)):
+    for module, name in [
+        ("Rind.Exec.Sha2", "rind.spec.new"), ("Rind.Exec.Sha2", "rind.spec.sha256.new"), ("Rind.Exec.Sha3", "rind.spec.sha256"),
+        ("Rind.X86_64.P256Signature", "rind.x86_64.new"), ("Rind.Aarch64.P256Signature", "rind.aarch64.new"),
+        *((f"Rind.X86_64.{kind}.New", "rind.x86_64.new") for kind in ("Generated", "Release", "Abi")),
+    ]:
+        assert unlisted_by(module, name) == [f"unlisted definition {module}:{name}"], (module, name)
+        assert unlisted_by(module, name, body=True) == [], (module, name)
+    assert unlisted_by("Rind.Exec.Sha2", "rind.spec.new.match_1") == ["unlisted definition Rind.Exec.Sha2:rind.spec.new"]
+    for module, name in [
+        ("Rind.Exec.Sha2", "rind.spec.sha256"), ("Rind.Exec.Sha2", "rind.spec.sha256.match_1"), ("Rind.Exec.Sha2", "rind.spec.sha256.rec"),
+        ("Rind.Exec.Sha2", "_private.Rind.Exec.Sha2.0.rind.spec.sha256"),
+        ("Rind.X86_64.P256Signature", "rind.x86_64.x962Compress"), ("Rind.Aarch64.P256Signature", "rind.aarch64.x962Compress"),
+        ("Rind.Aarch64.P256Signature", "rind.aarch64.x962Hybrid"), ("Rind.X86_64.RsaKey", "rind.x86_64.KeyOk"),
+    ]:
+        assert unlisted_by(module, name) == [], (module, name)
+
+    # A replay writes the lines a change needs, a copy's as its source declares it, and
+    # a full one refuses a line that nothing declares any more.
+    declared = {(tuple(module.split(".")), tuple(name.split("."))) for module, name in [
+        ("Rind.Exec.Sha2", "rind.spec.sha256"), ("Rind.Exec.Sha2", "rind.spec.new"),
+        ("Rind.X86_64.P256Signature", "rind.x86_64.x962Compress"), ("Rind.X86_64.P256Signature", "rind.x86_64.new"),
+        ("Rind.Aarch64.P256Signature", "rind.aarch64.new"),
+    ]}
+    resting = {"claim": {"blockers": ["unlisted definition Rind.Exec.Sha2:rind.spec.new", "unlisted definition Rind.Aarch64.P256Signature:rind.aarch64.new"]}}
+    with tempfile.TemporaryDirectory() as directory, redirect_stderr(StringIO()) as said:
+        current, output = Path(directory) / "current", Path(directory) / "lean-stated"
+        current.write_text("# what\nRind.Exec.Sha2:rind.spec.sha256\nRind.X86_64.P256Signature:rind.x86_64.x962Compress\n")
+        with patch.object(lean_dependencies, "STATED_DEFINITIONS", current):
+            lean_dependencies.check_stated(output, {"claim": {"blockers": []}}, declared, False)
+            assert not output.exists()
+            lean_dependencies.check_stated(output, resting, declared, False)
+            assert output.read_text() == (
+                "# what\nRind.Exec.Sha2:rind.spec.new\nRind.Exec.Sha2:rind.spec.sha256\n"
+                "Rind.X86_64.P256Signature:rind.x86_64.new\nRind.X86_64.P256Signature:rind.x86_64.x962Compress\n"
+            ), output.read_text()
+            gone = {d for d in declared if d[1] != ("rind", "spec", "sha256")}
+            lean_dependencies.check_stated(output, {}, gone, True)
+            refused(lambda: lean_dependencies.check_stated(output, {}, gone, False),
+                    "never declares: ['Rind.Exec.Sha2:rind.spec.sha256']")
+        assert "Rind.X86_64.P256Signature:rind.x86_64.new" in said.getvalue()
+
+for text, message in [("Rind.Exec.Sha2:b\nRind.Exec.Sha2:a\n", "sort the lines"), ("Rind.Exec.Unknown:a\n", "names no definition"), ("Rind.Exec.Sha2\n", "names no definition")]:
+    with tempfile.TemporaryDirectory() as directory:
+        (Path(directory) / "lean-stated").write_text(text)
+        with patch.object(lean_foundations, "STATED_DEFINITIONS", Path(directory) / "lean-stated"):
+            refused(lean_foundations.stated_definitions.__wrapped__, message)
+lean_foundations.stated_definitions()
+
+
 # Kraken is pinned to its exact commit and refuses any other.
 with tempfile.TemporaryDirectory() as directory:
     manifest = Path(directory) / "proofs/lake-manifest.json"
@@ -532,6 +605,8 @@ fixture_modules = {
 with (
     tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as library,
     patch.object(lean_foundations, "STATED_MODULES", fixture_modules),
+    # The fixtures' own definitions are in no list.
+    patch.object(lean_dependencies, "unlisted", lambda *_: False),
 ):
     root = Path(directory)
     (root / "allowed").write_text("".join(json.dumps(list(a)) + "\n" for a in sorted(fixture_allowed)))
@@ -705,7 +780,7 @@ def summarized(declared):
         found.update((tuple(module.split(".")), tuple(name.split("."))) for module, _, name in (d.partition(":") for d in declared))
         return {}
 
-    with patch.multiple(lean_dependencies, evidence_of=replayed, untargeted_unused=lambda _: set()):
+    with stated(), patch.multiple(lean_dependencies, evidence_of=replayed, untargeted_unused=lambda _: set()):
         lean_dependencies.summarize(Path(), set())
 
 

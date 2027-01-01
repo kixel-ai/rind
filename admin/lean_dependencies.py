@@ -36,7 +36,11 @@ from lean_foundations import (
     pinned_upstream,
     quoted_axiom_sources,
     shown,
+    STATED_DEFINITIONS,
+    declares,
+    stated_lines,
     unclassified,
+    unlisted,
     untargeted,
     within,
     listed_in,
@@ -51,6 +55,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SUMMARY = ROOT / "benchmarks/lean-proofs"
 # What a blocker for an unclassified module starts with.
 UNCLASSIFIED = "unclassified module "
+# And for a definition `admin/lean-stated` does not list.
+UNLISTED = "unlisted definition "
 # Toolchain libraries and upstream mathematics and Rust semantics pinned by Lake.
 UPSTREAM = {"Init", "Std", "Lean", "Mathlib", "Batteries", "Aeneas", "AeneasMeta", "Aesop"}
 GITHUB_URL = re.compile(r"https://github\.com/[^\s),>\"']+")
@@ -303,8 +309,8 @@ class Graph:
 
     A `blockers` entry is emitted for an axiom outside `STANDARD` and
     `proofs/allowed-axioms.jsonl` (defense in depth alongside kernel-replay) or
-    of no known kind, and for a stated module nobody has classified, whose
-    footnotes would otherwise be missing without a word.
+    of no known kind, and for a stated module or definition nobody has
+    classified, whose footnotes would otherwise be missing without a word.
     Every non-upstream trust-base dependency is recorded in `trust` footnotes,
     and every reached non-standard axiom in `axioms`.
     """
@@ -344,12 +350,14 @@ class Graph:
 
     def blockers(self, name, stated):
         """Axioms not permitted or of no known kind, and definitions a statement
-        rests on in a module that `admin/lean_foundations.py` does not classify."""
+        rests on that `admin/lean_foundations.py` does not classify."""
         for owner, kind, _, _ in self.declarations[name]:
             if kind == "axiom" and name not in STANDARD and (name not in self.allowed_axioms or self.kind_of(owner, name) is None):
                 yield owner, f"{format_name(owner)}:{format_name(name)}"
             elif kind == "definition" and stated and not upstream(owner) and unclassified(owner, name):
                 yield owner, f"{UNCLASSIFIED}{format_name(owner)}"
+            elif kind == "definition" and stated and unlisted(owner, name):
+                yield owner, f"{UNLISTED}{format_name(owner)}:{declares(name)}"
 
     def successors(self, name, stated):
         """What a declaration visited one way leads to, and how that is visited."""
@@ -881,7 +889,7 @@ def checksum(data):
 PROOF_DOCS = ("proofs/README.md", "proofs/docs/*.md")
 
 INPUT_PATHSPECS = (
-    "proofs", "admin/lean_*.py", "admin/lean-modules", "admin/lean-translations",
+    "proofs", "admin/lean_*.py", "admin/lean-stated", "admin/lean-modules", "admin/lean-translations",
     "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/prove_lib", "admin/lean-copies", "admin/prove-bytes", "admin/kernel-replay*",
     "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/s2n_fork.py", "admin/proof-quotes",
     "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/verified.py", "admin/proof-quotes-hand-models", "admin/assembly-wrapper-bindings",
@@ -1112,7 +1120,29 @@ def summarize(directory, roots, owners=None, workers=1, delta=False):
         check_declared(declared)
     else:
         check_partial_declarations(declared)
+    check_stated(Path(directory).parent / STATED_DEFINITIONS.name, evidence, declared, delta)
     return evidence
+
+
+def check_stated(output, evidence, declared, delta):
+    """Write the list `admin/lean-stated` would need to `output` where these
+    verdicts rest on a definition it lacks, and refuse its stale lines, which
+    only a full replay knows."""
+    found = {tuple(why.removeprefix(UNLISTED).split(":", 1)) for e in evidence.values() for why in e["blockers"] if why.startswith(UNLISTED)}
+    new, stale = stated_lines(found, declared)
+    stale = set() if delta else stale
+    if not new and not stale:
+        return
+    old = STATED_DEFINITIONS.read_text(encoding="utf-8").splitlines()
+    lines = sorted({line for line in old if not line.startswith("#")} - stale | new)
+    output.write_text("\n".join([*(line for line in old if line.startswith("#")), *lines]) + "\n", encoding="utf-8")
+    shown = sorted(new)[:40]
+    print(f"lean_dependencies: statements rest on {len(new)} definitions that {STATED_DEFINITIONS} lacks:", *shown,
+          *([f"and {len(new) - len(shown)} more"] if len(new) > len(shown) else []),
+          f"Read each as a possible spec of rind's own. Put one that is in SPECS_AWAITING_GROUNDING, and take the rest from {output}",
+          sep="\n  ", file=sys.stderr)
+    if stale:
+        raise ValueError(f"{STATED_DEFINITIONS} lists definitions the kernel replay never declares: {sorted(stale)}")
 
 
 def delta_roots(directory, roots, affected):

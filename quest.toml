@@ -513,6 +513,7 @@ inputs = [
   "admin/lean_axioms.py",
   "admin/lean_copies.py",
   "admin/lean_foundations.py",
+  "admin/lean-stated",
   "admin/lean_registry.py",
   "admin/lean_source.py",
   "admin/import-fiat",

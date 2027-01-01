@@ -763,6 +763,10 @@ def affected(base):
             if not found and line in present:
                 sys.exit(f"admin/prove: proofs/allowed-axioms.jsonl allows {line}, which no module declares")
             seeds |= found
+    if "admin/lean-stated" in changes:
+        handled.add("admin/lean-stated")
+        lines, _ = changed_lines("admin/lean-stated")
+        seeds |= {line.partition(":")[0] for line in lines if not line.startswith("#")} & (sources.keys() | copies.keys())
     if "admin/tcb-allowlist" in changes:
         for line in changed_lines("admin/tcb-allowlist")[0]:
             seeds |= {module(p) for p in line.partition("#")[0].split() if p.endswith(".lean")} & sources.keys()

@@ -481,7 +481,8 @@ _TARGET = "|".join((*TARGETS, *map(str.lower, TARGETS)))
 # past `Rind.` and, for `target`, the target's directory: specs quoted from or
 # proven equal to upstream's, and the layouts, invariants and CPU conditions
 # that proofs state. List one only after reading what its definitions claim. A
-# spec that is Rind's own transcription goes in `SPECS_AWAITING_GROUNDING`.
+# spec that is Rind's own transcription goes in `SPECS_AWAITING_GROUNDING`. Listing
+# a module covers only the definitions `STATED_DEFINITIONS` names in it.
 STATED_MODULES = {
     "shared": frozenset("""
 Aes AesSbox Bytes BytesLayout ChaChaCursor Ed25519 Exec.Aes Exec.AesInverse Exec.AesKw Exec.AesModes Exec.Clmul
@@ -509,6 +510,12 @@ Sha256Padding Sha3 Sha512 Sha512Context Sha512Entry ShaBlocks VaesKey VaesPowers
 VpaesFfi VpaesKeyIs VpaesModel VpaesScheduleLayout X25519Agreement XWing XWingApi
 """.split()),
 }
+
+# The definitions of rind's that statements rest on in the modules above and in
+# each target's `Generated`, `Release` and `Abi`, as `module:name` lines. One
+# added there later holds back every ✓ that rests on it until its author reads
+# it as a possible spec, and lists it here or in `SPECS_AWAITING_GROUNDING`.
+STATED_DEFINITIONS = ROOT / "admin/lean-stated"
 
 # What the vendored assembly's x86_64 and AArch64 models share. Each is stated
 # only beside one of them, which carries the footnote. `VerifiedGarbage.Impl`
@@ -836,14 +843,86 @@ def unclassified(module: tuple, name: tuple) -> bool:
     if module[0] != "Rind":
         observer = X86_OBSERVER if dotted == "Foundations.Isa.Observer" else ""
         return not (module_trust_tags(module, name, "definition", observer) or dotted in VENDORED_MACHINE or module[:2] == ("VerifiedGarbage", "Impl"))
-    shared = module[1] not in TARGETS
-    if not shared and len(module) > 3 and module[2] in ("Generated", "Release", "Abi"):
-        return False
     return not (
-        ".".join(map(str, module[1 if shared else 2:])) in STATED_MODULES["shared" if shared else "target"]
+        states_by_name(module)
         or dotted in ABI_MODULES or dotted in VENDORED_UPSTREAM or hand_model(dotted) is not None
         or ungrounded_spec(module, name)
     )
+
+
+def states_by_name(module: tuple) -> bool:
+    """Whether `STATED_DEFINITIONS` lists the definitions that statements rest on
+    in this module."""
+    if module[0] != "Rind" or len(module) < 2 or translated(module):
+        return False
+    shared = module[1] not in TARGETS
+    if not shared and len(module) > 3 and module[2] in ("Generated", "Release", "Abi"):
+        return True
+    return ".".join(map(str, module[1 if shared else 2:])) in STATED_MODULES["shared" if shared else "target"]
+
+
+@functools.cache
+def stated_definitions() -> dict[str, tuple[str, ...]]:
+    """The names `STATED_DEFINITIONS` lists, by module."""
+    lines = [line for line in STATED_DEFINITIONS.read_text(encoding="utf-8").splitlines() if not line.startswith("#")]
+    if lines != sorted(set(lines)):
+        raise ValueError(f"{STATED_DEFINITIONS.name}: sort the lines and remove duplicates")
+    listed = {}
+    for line in lines:
+        module, colon, name = line.partition(":")
+        if not (colon and name and states_by_name(tuple(module.split(".")))):
+            raise ValueError(f"{STATED_DEFINITIONS.name}: {line!r} names no definition of a module it covers")
+        listed.setdefault(module, []).append(name)
+    return {module: tuple(names) for module, names in listed.items()}
+
+
+@functools.cache
+def stated_in(module: str) -> dict[str, str]:
+    """What `STATED_DEFINITIONS` lists in `module`, as itself or as a copy, each
+    with its line there."""
+    listed = stated_definitions()
+    chains = {(module,), *lineages(module, committed())}
+    return {copied(name, chain): f"{chain[0]}:{name}" for chain in chains for name in listed.get(chain[0], ())}
+
+
+# What Lean derives from a definition or type, which states nothing more.
+_DERIVED = re.compile(r"(?:match|proof|eq)_\d+(?:_\d+)?|_.*|\d+|mk|rec|recOn|casesOn|brecOn|binductionOn|below|ibelow|noConfusion|noConfusionType|ctorIdx|toCtorIdx")
+
+
+def declares(name: tuple) -> str:
+    """The source declaration a definition comes from, by its dotted name."""
+    parts = shown(name).split(".")
+    while len(parts) > 1 and _DERIVED.fullmatch(parts[-1]):
+        parts.pop()
+    return ".".join(parts)
+
+
+def unlisted(module: tuple, name: tuple) -> bool:
+    """Whether a stated definition in a module that `STATED_DEFINITIONS` covers
+    is neither there nor in another list here."""
+    if not states_by_name(module) or listed_in(".".join(map(str, module))) and any(
+        listing(kind, module, name) for kind in ("spec awaiting grounding", "computing hand model", "API policy")
+    ):
+        return False
+    listed = stated_in(".".join(map(str, module)))
+    return not (shown(name) in listed or declares(name) in listed or models_by_hand(module, name))
+
+
+def stated_lines(found, declared) -> tuple[set[str], set[str]]:
+    """The lines `STATED_DEFINITIONS` lacks for the `found` definitions, each a
+    module and name, and the lines that nothing `declared` matches. A copy's
+    definition is listed once, as its source declares it."""
+    names = {}
+    for module, name in declared:
+        names.setdefault(".".join(map(str, module)), set()).add(declares(name))
+    lines = set()
+    for module, name in found:
+        sources = [f"{chain[0]}:{source}" for chain in lineages(module, committed())
+                   for source in names.get(chain[0], ()) if copied(source, chain) == name]
+        lines.add(min(sources, default=f"{module}:{name}"))
+    used = {line for module, here in names.items() for name, line in stated_in(module).items()
+            if name in here}
+    return lines, {f"{module}:{name}" for module, here in stated_definitions().items() for name in here} - used
 
 
 def module_trust_tags(module: tuple, name: tuple, kind: str, relpath: str) -> set[str]:

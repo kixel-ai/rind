@@ -333,6 +333,7 @@ class Inputs(unittest.TestCase):
         d.pinned_upstream()
         d.quoted_axiom_sources()
         d.check_inventory()
+        self.assertTrue(d.unlisted(("Rind", "Exec", "Sha2"), ("rind", "spec", "new")))
         # A copy's definitions are classified under its source's name.
         self.assertIn(
             "rind-spec",
@@ -354,11 +355,12 @@ class Inputs(unittest.TestCase):
                   for name in (p.name for p in (d.ROOT / "benchmarks/verified").glob("*.toml"))}
         verdicts = {p.relative_to(d.ROOT).as_posix() for p in d.SUMMARY.rglob("*.json")}
         expected = {"admin/lean_foundations.py", "admin/proof-quotes", "admin/verified.py", "admin/lean_copies.py",
-                    "proofs/allowed-axioms.jsonl", "proofs/copies.toml", "thirdparty/s2n-bignum/RIND.md"} | shards | verdicts
+                    "admin/lean-stated", "proofs/allowed-axioms.jsonl", "proofs/copies.toml", "thirdparty/s2n-bignum/RIND.md"} | shards | verdicts
         self.assertLessEqual(expected, read)
         # `affected` compares what the manifest says, since most edits to it change no verdict but their copy's.
+        # A line of admin/lean-stated rechecks the theorems over its own module.
         # A Lean module's own text says whether it is a hand model, and an edit to one rechecks every theorem over it.
-        read -= verdicts | {"proofs/copies.toml"} | {p for p in read if p.startswith("proofs/Rind/") and p.endswith(".lean")}
+        read -= verdicts | {"proofs/copies.toml", "admin/lean-stated"} | {p for p in read if p.startswith("proofs/Rind/") and p.endswith(".lean")}
         self.assertEqual(
             [p for p in sorted(read) if not re.fullmatch(lean_modules.CHECKS["verdicts"].paths, p)],
             [],
