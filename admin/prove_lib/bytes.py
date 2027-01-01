@@ -100,7 +100,7 @@ def main(options, cache=None):
             (DIR / arch).mkdir()
     # s2n-bignum's proofs list their bytes in rind's fork, so its routines alone
     # need no other upstream.
-    if not options.routine or any(row[1] not in ("block", "s2n") for row in selected):
+    if not options.routine or any(row[1] != "block" for row in selected):
         assemble_upstreams()
     (DIR / "routines").write_text("".join(f"{' '.join(row)}\n" for row in selected))
     for arch, *row in selected:

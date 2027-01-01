@@ -295,6 +295,8 @@
                 url = "https://github.com/binsec/binsec/releases/download/${version}/binsec-${version}.tbz";
                 hash = "sha256-k/b+Q51IaxZgYu9t2SxM46oJR7Xhixw6p94vwwA6ptk=";
               };
+              # See UPSTREAM.md, "BINSEC renames a value past its copy's life".
+              patches = [ ./admin/binsec-alias.patch ];
               nativeBuildInputs = [
                 ocaml.menhir
                 ocaml.dypgen
@@ -617,6 +619,108 @@
             fi
           '';
 
+          # Keep plain Cargo tests and unadmitted Lake builds out of local
+          # development. The wrappers remove only their own directory before
+          # delegating, so mbx's Cargo shim and the shell's other tools remain
+          # the ones that execute.
+          cargo-guard = pkgs.writeShellScriptBin "cargo" ''
+            set -euo pipefail
+            guard_dir=''${BASH_SOURCE[0]%/*}
+            args=("$@")
+            subcommand=
+            while (($#)); do
+              case "$1" in
+                +*) shift ;;
+                --locked | --offline | -q | -v | --quiet | --verbose) shift ;;
+                --color | --config | -Z)
+                  shift
+                  (($#)) && shift
+                  ;;
+                --color=* | --config=* | -Z*) shift ;;
+                test) subcommand=test; break ;;
+                *) break ;;
+              esac
+            done
+            allowed=
+            for arg in "''${args[@]}"; do
+              case "$arg" in
+                --doc | --no-run | --list | --help | -h) allowed=1 ;;
+              esac
+            done
+            if [[ "$subcommand" != test || -n "$allowed" ||
+              "''${RIND_ALLOW_CARGO_TEST:-}" == 1 ||
+              "''${GITHUB_ACTIONS:-}" == true ]]; then
+              IFS=: read -r -a path_entries <<<"$PATH"
+              delegate_path=
+              after_guard=
+              for path_entry in "''${path_entries[@]}"; do
+                if [[ "$path_entry" == "$guard_dir" ]]; then
+                  after_guard=1
+                  continue
+                fi
+                if [[ -z "$after_guard" && -x "$path_entry/cargo" ]]; then continue; fi
+                if [[ -n "$delegate_path" ]]; then delegate_path+=:; fi
+                delegate_path+=$path_entry
+              done
+              delegate=$(PATH=$delegate_path command -v cargo)
+              PATH=$delegate_path exec "$delegate" "''${args[@]}"
+            fi
+            echo "cargo test is guarded; use 'just test <family>' or 'cargo nextest run --cargo-profile test-fast'" >&2
+            exit 2
+          '';
+
+          lake-guard = pkgs.writeShellScriptBin "lake" ''
+            set -euo pipefail
+            guard_dir=''${BASH_SOURCE[0]%/*}
+            args=("$@")
+            command=
+            while (($#)); do
+              case "$1" in
+                -d | --dir | -f | --file | -j | --jobs | --threads | --log-level)
+                  shift
+                  (($#)) && shift
+                  ;;
+                --*=*) shift ;;
+                -*) shift ;;
+                *) command=$1; break ;;
+              esac
+            done
+            allowed=
+            for arg in "''${args[@]}"; do
+              case "$arg" in
+                --no-build | --help | -h) allowed=1 ;;
+              esac
+            done
+            if [[ "$command" != build || -n "$allowed" ||
+              "''${RIND_IN_PROVE:-}" == 1 ||
+              "''${RIND_ALLOW_LAKE_BUILD:-}" == 1 ||
+              "''${GITHUB_ACTIONS:-}" == true ]]; then
+              IFS=: read -r -a path_entries <<<"$PATH"
+              delegate_path=
+              after_guard=
+              for path_entry in "''${path_entries[@]}"; do
+                if [[ "$path_entry" == "$guard_dir" ]]; then
+                  after_guard=1
+                  continue
+                fi
+                if [[ -z "$after_guard" && -x "$path_entry/lake" ]]; then continue; fi
+                if [[ -n "$delegate_path" ]]; then delegate_path+=:; fi
+                delegate_path+=$path_entry
+              done
+              delegate=$(PATH=$delegate_path command -v lake)
+              PATH=$delegate_path exec "$delegate" "''${args[@]}"
+            fi
+            echo "lake build is guarded; use 'just prove lean <Module>'" >&2
+            exit 2
+          '';
+
+          cargo-guard-path = ''
+            export PATH="${cargo-guard}/bin:$PATH"
+          '';
+          lake-guard-path = ''
+            export PATH="${lake-guard}/bin:$PATH"
+          '';
+
           benchPackages = [
             rust-stable.minimal
             swole.packages.${system}.default
@@ -631,13 +735,16 @@
 
           mkDevShell =
             args:
+            let
+              guardShellHook = args.guardShellHook or "";
+            in
             pkgs.mkShell (
-              args
+              (builtins.removeAttrs args [ "guardShellHook" ])
               // {
                 # `nix develop` sets $out inside the checkout, where these shells install nothing.
                 NIX_NO_SELF_RPATH = "1";
-                # The shim last, so nothing a shell's own hook adds goes ahead of it.
-                shellHook = dev-cargo-path + (args.shellHook or "") + mbx-shim;
+                # The shim runs before the guards, which then sit first on PATH.
+                shellHook = dev-cargo-path + (args.shellHook or "") + mbx-shim + cargo-guard-path + guardShellHook;
               }
             );
 
@@ -874,6 +981,7 @@
                 pkgs.gnused
                 pkgs.gnutar
               ];
+              guardShellHook = lake-guard-path;
             };
 
             # `just ci` runs `admin/ct-vartime` and `admin/win64-stack` in it:

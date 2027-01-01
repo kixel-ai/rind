@@ -136,7 +136,7 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         }
     };
 
-    let binary: [(&str, Binary); 7] = [
+    let binary: [(&str, Binary); 5] = [
         ("sse2._mm_xor_si128", |a, b| unsafe { _mm_xor_si128(a, b) }),
         ("sse2._mm_and_si128", |a, b| unsafe { _mm_and_si128(a, b) }),
         ("sse2._mm_or_si128", |a, b| unsafe { _mm_or_si128(a, b) }),
@@ -145,12 +145,6 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         }),
         ("ssse3._mm_shuffle_epi8", |a, b| unsafe {
             _mm_shuffle_epi8(a, b)
-        }),
-        ("aes._mm_aesenc_si128", |a, b| unsafe {
-            _mm_aesenc_si128(a, b)
-        }),
-        ("aes._mm_aesenclast_si128", |a, b| unsafe {
-            _mm_aesenclast_si128(a, b)
         }),
     ];
     for (name, f) in binary {

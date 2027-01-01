@@ -187,6 +187,8 @@ module ledger-ratchet \
     tools='python3 git' check
 module ledger-test \
     tools='python3 git' check
+module panic-guard tools='python3' check fix
+module panic-guard-test tools='python3 git' check
 module prove-test \
     tools='python3 git flock curl' check
 module artifact-cache tools='python3 nix' check

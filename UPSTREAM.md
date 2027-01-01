@@ -184,9 +184,25 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 - **Breaks:** BINSEC 0.11.3, with unisim_archisec 0.0.14's decoders, stops with `uninterpreted` at these instructions rind's code or glibc runs: on x86_64, `stc` (`f9`), `clc` (`f8`), `movmskps` and VEX `vmovmskps`, `vmovshdup` (VEX F3 0F 16), and at `opt-level = "z"` `vbroadcastf128` (VEX.256 0F38 1A), `vextractps` to memory (VEX.128 0F3A 17), and with fat LTO `vextractf128` to a register (VEX.256 0F3A 19), `stmxcsr` and `ldmxcsr` (0F AE /3 and /2, which Intel's MXCSR mitigation runs on a CPU that needs it), and the `syscall` in glibc's `mprotect`; on aarch64, `mrs xN, tpidr_el0` (glibc's `malloc`), `tbl` with one to four table registers (8B and 16B), `cnt` (8B and 16B), and `umaxp` (2S and 4S).
 - **Reproduce:** `admin/ct-binsec` with `STUBS` emptied stops at the first one its harnesses reach, such as `stc` in `ct_binsec_ecdh_p521` on x86_64 or `tbl` in `ct_binsec_aes` on aarch64; with `CARGO_PROFILE_RELEASE_OPT_LEVEL=z`, `vbroadcastf128` in `ct_binsec_chacha20`. Removing just `umaxp` stops `ct_binsec_mldsa_87` at `umaxp v0.2s, v0.2s, v0.2s` on aarch64.
-- **Workaround:** `admin/ct-binsec`'s `STUBS` gives each its effect in BINSEC's script language from objdump's disassembly of the test binary and glibc: position-independent encodings use `replace opcode` (which matches exact bytes), while RIP-relative memory operands (such as `opt-level = "z"`'s `vbroadcastf128` in ChaCha20) use per-site `replace <addr> by ... jump at <next> end` stubs resolved against each image's loaded base address; `tbl`, a constant-time table lookup, becomes a shift of the whole table, which needs no branch; `umaxp` selects each unsigned pairwise maximum with a conditional expression so checkct still tracks branches on the result; `stmxcsr` stores MXCSR's default, and `ldmxcsr` does nothing, since BINSEC models no floating-point state. Its script makes `mprotect` succeed without its system call.
+- **Workaround:** `admin/ct-binsec`'s `STUBS` gives each its effect in BINSEC's script language from objdump's disassembly of the test binary and glibc: position-independent encodings use `replace opcode` (which matches exact bytes), while RIP-relative memory operands (such as `opt-level = "z"`'s `vbroadcastf128` in ChaCha20) use per-site `replace <addr> by ... jump at <next> end` stubs resolved against each image's loaded base address; `tbl`, a constant-time table lookup, becomes a shift of the whole table, which needs no branch; `umaxp` selects each unsigned pairwise maximum with a conditional expression so checkct still tracks branches on the result; `stmxcsr` stores MXCSR's default, and `ldmxcsr` only loads its operand, since BINSEC models no floating-point state. Its script makes `mprotect` succeed without its system call.
 - **Reported:** [binsec/binsec#72](https://github.com/binsec/binsec/issues/72) for `cnt`, which BINSEC decodes but lifts to an operator its own parser rejects; the rest are feature requests, which rind does not file (AGENTS.md).
 - **Goes when:** a BINSEC release decodes them, or `replace opcode` matches an encoding by mask, so one stub covers every encoding of an instruction. `binsec -isa amd64 -disasm-decode <hex>` (`-isa aarch64` with the bytes in memory order) shows whether a release decodes an encoding without a harness.
+
+### BINSEC renames a value past its copy's life
+
+- **Breaks:** BINSEC 0.11.3 optimizes each straight run of code by renaming a value to the variable it is copied to, such as `r14` to the temporary `mov %r14,%rax` copies it through, and renames every use, including those after the temporary holds something else. The portable backend's P-256 `fe_from_mont` on x86_64 then computes a wrong result, so BINSEC refuses a P-256 key the CPU loads, and explores nothing after that.
+- **Reproduce:** without the patch, `ct_binsec_ecdsa_p256`, `ct_binsec_hpke`, and `ct_binsec_key_encodings` panic on x86_64 under `RUSTFLAGS=$(<sh/portable.rustflags)`.
+- **Workaround:** `admin/binsec-alias.patch`, which `flake.nix` applies, renames only while the copy lives.
+- **Reported:** no; waits for the maintainer's approval to post.
+- **Goes when:** a BINSEC release fixes `Default.commit` in `src/sse/compiler.ml`.
+
+### BINSEC rotates a vector register wrong
+
+- **Breaks:** BINSEC 0.11.3 leaves half of the destination stale for aarch64's 16-byte `ext` when its second source is also its destination, as in `ext v0.16b, v0.16b, v0.16b, #8`, which LLVM ends a big-endian store with. The encoded P-256 and P-521 public keys then come out wrong, so BINSEC refuses a key the CPU loads, and explores nothing after that.
+- **Reproduce:** in the `binsec` shell, `binsec -isa aarch64 -disasm-decode 0040006e` assigns bits 0 to 63 of `q0` alone. With `ext` taken out of `admin/ct-binsec`'s `STUBS`, `ct_binsec_ecdsa_p256` panics on aarch64.
+- **Workaround:** `admin/ct-binsec`'s `STUBS` gives every `ext` its effect.
+- **Reported:** no; waits for the maintainer's approval to post.
+- **Goes when:** a BINSEC release assigns all 128 bits for that encoding.
 
 ### BINSEC cannot decode glibc's string functions
 
@@ -244,6 +260,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Workaround:** `admin/lean_cache.py` exposes the stock dependencies' module and IR files as links in a package without build rules. slean hashes the imports itself. Stock Lean builds the checkers and replays the proof declarations in a separate environment.
 - **Reported:** No. This is [slean's deliberate stale-output check](https://github.com/vjeux/slean/blob/v4.36.0-slean.1.27.0/ports/slean-lake/src/build/nobodys.rs).
 - **Goes when:** slean can consume a read-only stock Lake dependency build directly and track changes to its imports.
+
+### slean's builds of one input differ
+
+- **Breaks:** Two slean builds of the same module and imports can write different `.olean` parts, usually only `.olean.server` or `.olean.private`. Of 1,757 modules, 81 differed between azure-x64's build and the shared cache's. Lake hashes a module's imports into its key, so every importer of the other copy misses the cache.
+- **Reproduce:** Build the proofs twice with separate empty `LAKE_CACHE_DIR`s and compare the outputs that both caches map from one input.
+- **Workaround:** `admin/lake-cache-sync` keeps the first build that was shared and replaces a host's own with it, so hosts of one architecture converge on one copy.
+- **Reported:** No.
+- **Goes when:** slean writes the same bytes for the same input.
 
 ### Lake restores empty artifacts
 
@@ -429,9 +453,9 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ### s2n-bignum's `curve25519_x25519base_alt` theorems overstate its length
 
-- **Breaks:** s2n-bignum's x86_64 `CURVE25519_X25519BASE_ALT_CORRECT` and `CURVE25519_X25519BASE_ALT_SUBROUTINE_CORRECT` count the 4-byte `endbr64` twice, so they assume 4 bytes of code past the routine's end. `admin/hol-axioms` accepts that only where the wrapper's register restores fill those bytes, and a flat naked function has none.
+- **Breaks:** s2n-bignum's x86_64 `CURVE25519_X25519BASE_ALT_CORRECT` and `CURVE25519_X25519BASE_ALT_SUBROUTINE_CORRECT` count the 4-byte `endbr64` twice, so they assume 4 bytes of code past the routine's end. `admin/hol-axioms` accepts that only where the wrapper's register restores fill those bytes.
 - **Reproduce:** the subroutine theorem in `thirdparty/s2n-bignum/x86/proofs/curve25519_x25519base_alt.ml` assumes `0x2f51` bytes, and the routine is `0x2f4d` long.
-- **Workaround:** `admin/parse-asm/flat.py` leaves the routine out, so `admin/parse-asm/driver.x25519.py` emits it as inline `asm!`, whose wrapper restores registers after it.
+- **Workaround:** `admin/parse-asm/driver.x25519.py` emits the routine as inline `asm!`, whose wrapper restores registers after it.
 - **Reported:** no; posting upstream needs the maintainer's approval.
 - **Goes when:** the pinned theorems assume the routine's own length, or rind retires its HOL Light X25519.
 

@@ -125,17 +125,6 @@ class WrapperAbiTests(unittest.TestCase):
             self.assertIn("second", manifest.parse("fn second() {}", "x86_64")["functions"])
 
 
-class FlatS2nTests(unittest.TestCase):
-    def test_flat_byte_and_relocation_changes_are_rejected(self):
-        proof = [pb.Insn([0x90]), pb.Insn([0, 0, 0, 0], ("rel32", "table", 0))]
-        with patch.object(pb, "proven", return_value=proof):
-            with self.assertRaises(pb.Check):
-                pb.compare_s2n("x86_64", "rind::low::x86_64::pilot::pilot_asm", "pilot", [pb.Insn([0x91]), proof[1]], set())
-            pb.compare_s2n("x86_64", "rind::low::x86_64::pilot::pilot_asm", "pilot", [proof[0], pb.Insn([0, 0, 0, 0], ("R_X86_64_PC32", "table"))], set())
-            with self.assertRaises(pb.Check):
-                pb.compare_s2n("x86_64", "rind::low::x86_64::pilot::pilot_asm", "pilot", [proof[0], pb.Insn([0, 0, 0, 0], ("R_X86_64_PC32", "table+0x4"))], set())
-
-
 class ResultKeyTests(unittest.TestCase):
     """That each check's key covers what its result can depend on, and no more. The
     real modules compute the keys of a copy of the checkout, in which only the
@@ -388,6 +377,41 @@ class CallDescTests(unittest.TestCase):
         ])
         check("mont_exp", "powerx5", changed=[
             ("    _token: HaveBmi1Bmi2Adx,\n", "    _token: HaveBmi2Adx,\n", "(token : low.x86_64.cpu.HaveBmi2Adx)"),
+        ])
+
+    def test_a_block_passed_as_two_words_or_by_address(self):
+        check = self.sysv("AesNi", ("aes", "aes_ctr"))
+        words = "let counter = u128::from_ne_bytes(*counter);"
+        routine = "\n    // SAFETY: the caller checked AES-NI and SSSE3. The routine"
+        passed = "(counter >> 64) as u64,\n            round_keys.len(),\n            counter as u64,"
+        check("aes_ctr", "xorCtr8", refused=[
+            ("fn xor_ctr8(data: &mut [u8; 128]", "fn xor_ctr8(data: &[u8; 128]"),
+            ("fn xor_ctr8(data: &mut [u8; 128], counter: &[u8; 16]", "fn xor_ctr8(data: &mut [u8; 128], counter: &[u8; 32]"),
+            ("data: *mut [u8; 128],", "data: *const [u8; 128],"),
+            # Rust must read the block it passes as words, and as it lies in memory.
+            (words + routine, routine.lstrip("\n ")),
+            (words + routine, words.replace("ne", "be") + routine),
+            (words + routine, words.replace("*counter", "*data") + routine),
+            (passed, passed.replace("64", "32")),
+            (passed, passed.replace("round_keys", "data")),
+        ], changed=[
+            (passed, "counter as u64,\n            round_keys.len(),\n            (counter >> 64) as u64,",
+             "(.r8, .imm ((BitVec.fromLEBytes (bytes counter) >>> 64).setWidth 64))"),
+        ])
+
+        check("aes", "aes128Encrypt", refused=[
+            ("fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 16],", "fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 32],"),
+            ("aes128_encrypt_asm(out, block, round_keys)", "aes128_encrypt_asm(out, round_keys, block)"),
+        ])
+        passed = "aes128_encrypt_words_asm(out, block as u64, round_keys, (block >> 64) as u64)"
+        check("aes", "aes128EncryptWords", refused=[
+            (passed, passed.replace("block as u64, round_keys", "round_keys, block as u64")),
+            (passed, passed.replace("64) as", "32) as")),
+            ("u128::from_ne_bytes(*block)", "u128::from_be_bytes(*block)"),
+            ("u128::from_ne_bytes(*block)", "u128::from_ne_bytes(*out)"),
+        ], changed=[
+            (passed, "aes128_encrypt_words_asm(out, (block >> 64) as u64, round_keys, block as u64)",
+             "(.rcx, .imm ((BitVec.fromLEBytes (bytes block)).setWidth 64))"),
         ])
 
     def test_affine(self):
@@ -1156,15 +1180,15 @@ class CallDescTests(unittest.TestCase):
             (jacobian, jacobian + '\n        in("rbx") p1.as_ptr(),'),
             # The stack that the description lends must be the code's to use.
             ('out("rax") _,', 'out("rax") _,\n        options(nostack),'),
-            # Part of the vector registers is not something a description says.
+            # Kraken's rule lets a block with memory change no vector register.
             ('out("rax") _,', 'out("rax") _,\n        out("xmm0") _,'),
+            ('out("rax") _,', 'out("rax") _,\n' + "".join(f'        out("ymm{i}") _,\n' for i in range(16))),
         ], changed=[
             (f"{jacobian}\n        {affine}", 'inout("rsi") p2.as_ptr() => _,\n        inout("rdx") p1.as_ptr() => _,',
              "(.rdx, .ref (bytes p1) 8), (.rsi, .ref (bytes p2) 8)"),
             ("p1: &[u64; 12]", "p1: &[u32; 12]", "(p1 : Std.Array U32 12#usize)"),
             ("p1: &[u64; 12]", "p1: &[u64; 11]", "(p1 : Std.Array U64 11#usize)"),
             (jacobian, 'in("rsi") p1.as_ptr(),', ".rax, .rcx, .rdi, .rdx]"),
-            ('out("rax") _,', 'out("rax") _,\n' + "".join(f'        out("ymm{i}") _,\n' for i in range(16)), "low := true"),
         ])
 
         check("ghash.rs", "hashBlocks", refused=[
@@ -1181,6 +1205,8 @@ class CallDescTests(unittest.TestCase):
              'inout("rcx") blocks.as_ptr() => _,\n            inout("rdx") blocks.len() => _,',
              "(.rdx, .imm (BitVec.ofNat 64 blocks.length))"),
             ('            out("r9") _,\n', "", "clobbers := [.r8, .rax, .rcx, .rdx]"),
+            ('            out("r9") _,\n', '            out("r9") _,\n' + "".join(f'            out("zmm{i}") _,\n' for i in range(16, 32)),
+             "high := true"),
         ])
 
         check("ghash.rs", "keyPowers", refused=[
@@ -1199,15 +1225,16 @@ class CallDescTests(unittest.TestCase):
             ("inout(\"rcx\") round_keys.len() => _,", "inout(\"rcx\") round_keys.len().wrapping_sub(2) => _,"),
             ("(counter >> 64) as u64", "(counter >> 32) as u64"),
         ], changed=[
-            ('in("rax") counter as u64', 'in("r9") counter as u64',
+            ('in("r8") counter as u64', 'in("r9") counter as u64',
              "(.r9, .imm ((BitVec.fromLEBytes (bytes counter)).setWidth 64))"),
         ])
 
-        check("aes.rs", "aes128Encrypt", refused=[
-            ("fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 16],", "fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 32],"),
-            ("let block = u128::from_ne_bytes(*block);", "let block = u128::from_be_bytes(*block);"),
-            ("let block = u128::from_ne_bytes(*block);", "let block = u128::from_ne_bytes(*out);"),
-            ("(block >> 64) as u64", "(block >> 32) as u64"),
+        words, enabled = "let block = u128::from_ne_bytes(*block);", "\n    // SAFETY: the target features are enabled."
+        check("aes.rs", "aes128Decrypt", refused=[
+            ("fn aes128_decrypt(out: &mut [u8; 16], block: &[u8; 16],", "fn aes128_decrypt(out: &mut [u8; 16], block: &[u8; 32],"),
+            (words + enabled, words.replace("ne", "be") + enabled),
+            (words + enabled, words.replace("*block", "*out") + enabled),
+            ('in("rcx") (block >> 64) as u64', 'in("rcx") (block >> 32) as u64'),
         ], changed=[
             ('in("rax") block as u64', 'in("r8") block as u64',
              "(.r8, .imm ((BitVec.fromLEBytes (bytes block)).setWidth 64))"),
@@ -1253,22 +1280,6 @@ class LeanKeyWrapperTests(unittest.TestCase):
                 patch.object(host, "files_hash", lambda _: ""):
             lean.Lean.key(SimpleNamespace(options=SimpleNamespace(key_only=False)), "")
         return listed
-
-    def test_a_type_aeneas_gives_a_stand_in_is_in_the_lean_result_key(self):
-        def key(type_, lines="1:0-2:1", stale="U8"):
-            with tempfile.TemporaryDirectory() as work, contextlib.chdir(work):
-                for wrote, t in (("lean-x", type_), ("lean-old", stale)):
-                    path = Path(host.OUT, wrote, "Rind/FunsExternal_Template.lean")
-                    path.parent.mkdir(parents=True)
-                    path.write_text(f"/-- [f]\n    Source: 'rind/src/x.rs', lines {lines} -/\naxiom f : {t}\n")
-                cache.WROTE.write_text(f"{host.OUT}/lean-x\n")
-                templates = [path for path in self.translated() if path.endswith("_Template.lean")]
-                self.assertEqual(templates, [f"{host.OUT}/lean-x/Rind/FunsExternal_Template.lean"])
-                return host.rooted_hash(templates)
-
-        self.assertNotEqual(key("U8"), key("U16"))
-        # Nor does code that only moved, or what an earlier run left, change it.
-        self.assertEqual(key("U8"), key("U8", lines="7:0-8:1", stale="U16"))
 
     def test_mldsa_pointwise_register_swap_invalidates_lean_result_key(self):
         with tempfile.TemporaryDirectory() as work, contextlib.chdir(work):

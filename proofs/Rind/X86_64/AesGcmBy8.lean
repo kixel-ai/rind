@@ -14,8 +14,8 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd
 # rind's SSE AES-GCM, `by8`
 
 `by8`, Aeneas's translation, is Vale's `gctr_encrypt_LE` and `ghash_LE`,
-without their bound of 2^32 bytes: its counter mode is `apply_by8`'s, which
-`Rind.X86_64.AesCtrBridge` proves, and its GHASH is the table's,
+without their bound of 2^32 bytes: its counter mode is `HwKey::ctr8`'s, which
+`Rind.X86_64.AesCtrBridge` proves, then `xor_tail`'s, and its GHASH is the table's,
 `Rind.X86_64.GhashDispatch`'s. The byte lemmas here serve the short path and
 the AVX-512 kernels too.
 -/
@@ -49,44 +49,6 @@ theorem rev_swap_rev (q : Quad32) : reverseBytesQuad32 (swap (reverseBytesQuad32
   rw [getLsbD_reverseBytesQuad32 _ hk, getLsbD_swap, getLsbD_swap, getLsbD_reverseBytesQuad32 _ (by omega)]
   simp only [hk, decide_true, Bool.true_and, show 8 * (15 - k / 8) + k % 8 < 128 by omega]
   congr 1; omega
-
-/-! ## The rounds -/
-
-/-- `HwKey.splitKeys`' first key, middle keys, and last key encrypt as Vale's AES. -/
-theorem encrypt_eq (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
-    (h : HwKeyIs alg kw hk) (c : BitVec 128) :
-    low.x86_64.aes_gcm.encrypt c hk.splitKeys.1 hk.splitKeys.2.1 hk.splitKeys.2.2 = ok (aesEncrypt alg kw c) := by
-  cases hk with
-  | Aes128 k =>
-    obtain ⟨rfl, hrk⟩ := h
-    have hl := k.round_keys.property
-    rw [aesEncrypt, ← hrk]
-    simp only [low.x86_64.aes.HwKey.splitKeys, vgSchedule, vgCtrRounds]
-    generalize k.round_keys.val = l at hl ⊢
-    match l, hl with
-    | [k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10], _ =>
-      simp [low.x86_64.aes_gcm.encrypt, aesenc_eq, aesenclast_eq, List.foldlM,
-        core.core_arch.x86.sse2._mm_xor_si128, evalCipher, evalRounds, nr]
-  | Aes192 k =>
-    obtain ⟨rfl, hrk⟩ := h
-    have hl := k.round_keys.property
-    rw [aesEncrypt, ← hrk]
-    simp only [low.x86_64.aes.HwKey.splitKeys, vgSchedule, vgCtrRounds]
-    generalize k.round_keys.val = l at hl ⊢
-    match l, hl with
-    | [k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12], _ =>
-      simp [low.x86_64.aes_gcm.encrypt, aesenc_eq, aesenclast_eq, List.foldlM,
-        core.core_arch.x86.sse2._mm_xor_si128, evalCipher, evalRounds, nr]
-  | Aes256 k =>
-    obtain ⟨rfl, hrk⟩ := h
-    have hl := k.round_keys.property
-    rw [aesEncrypt, ← hrk]
-    simp only [low.x86_64.aes.HwKey.splitKeys, vgSchedule, vgCtrRounds]
-    generalize k.round_keys.val = l at hl ⊢
-    match l, hl with
-    | [k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14], _ =>
-      simp [low.x86_64.aes_gcm.encrypt, aesenc_eq, aesenclast_eq, List.foldlM,
-        core.core_arch.x86.sse2._mm_xor_si128, evalCipher, evalRounds, nr]
 
 /-! ## Bytes and blocks -/
 
@@ -185,79 +147,6 @@ theorem padBlocks_range (X : List U8) (N : Nat) (hN : 16 ≤ N) :
 
 /-! ## `by8` -/
 
-theorem length_flatMap_arrays_local {T : Type} {N : Usize} (l : List (Std.Array T N)) :
-    (l.flatMap (·.val)).length = N.val * l.length := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    rw [List.flatMap_cons, List.length_append, ih, a.property, List.length_cons, Nat.mul_succ]
-    omega
-
-theorem flatMap_chunk_local {T : Type} {N : Usize} (l : List (Std.Array T N)) :
-    ∀ i (hi : i < l.length), ((l.flatMap (·.val)).drop (i * N.val)).take N.val = (l[i]).val := by
-  induction l with
-  | nil => intro i hi; simp at hi
-  | cons a l ih =>
-    intro i hi
-    have ha : a.val.length = N.val := a.property
-    cases i with
-    | zero => simp [List.take_left' ha]
-    | succ i =>
-      rw [List.flatMap_cons, Nat.succ_mul, Nat.add_comm, ← List.drop_drop,
-        List.drop_left' ha, List.getElem_cons_succ]
-      exact ih i (by simpa using hi)
-
-theorem as_flattened_mut_back_spec {T : Type} {N : Usize} (s : Slice (Std.Array T N))
-    (h : N.val * s.length ≤ Usize.max) :
-    core.slice.SliceArray.as_flattened_mut s ⦃ t back =>
-      t.val = s.val.flatMap (·.val) ∧
-      ∀ (l : List (Std.Array T N)) (t' : Slice T), l.length = s.length →
-        t'.val = l.flatMap (·.val) → (back t').val = l ⦄ := by
-  unfold core.slice.SliceArray.as_flattened_mut
-  have hl : (s.val.flatMap (·.val)).length ≤ Usize.max := by
-    rw [length_flatMap_arrays_local]; exact h
-  simp only [hl, ↓reduceDIte, WP.spec_ok, WP.uncurry'_pair, Slice.from_val, true_and]
-  intro l t' hls ht
-  apply List.ext_getElem (by simp [hls, Slice.length])
-  intro i h1 h2
-  rw [List.getElem_mapIdx]
-  apply Std.Array.ext
-  rw [Std.Array.from_slice_val _ _ (by
-    simp only [Slice.from_val, List.length_take, List.length_drop, ht, length_flatMap_arrays_local]
-    have : i < l.length := h2
-    have : (i + 1) * N.val ≤ l.length * N.val := Nat.mul_le_mul_right _ this
-    rw [Nat.add_mul, Nat.one_mul] at this
-    rw [Nat.mul_comm]
-    omega)]
-  rw [Slice.from_val, ht, flatMap_chunk_local l i h2]
-
-theorem flat_map_chunks128 (s : Slice (Std.Array U8 128#usize)) (t' : Slice U8)
-    (ht : t'.length = 128 * s.length) :
-    (List.mapIdx (fun i a => a.from_slice
-      (Slice.from (List.take 128#usize.val (List.drop (i * 128#usize.val) t'.val)) (by
-        rcases Usize.bounds_eq with e | e <;> simp [e, U32.max_eq, U64.max_eq]))) s.val).flatMap (·.val) = t'.val := by
-  apply List.ext_getElem (by simp [List.length_mapIdx, ht, Slice.length, Nat.mul_comm])
-  intro i h1 h2
-  have hi128 : i < 128 * s.length := by
-    simpa [length_flatMap_arrays_local, Nat.mul_comm] using h1
-  rw [← getElem!_pos _ i h1, ← getElem!_pos _ i h2]
-  let L : List (Std.Array U8 128#usize) := List.mapIdx (fun i a => a.from_slice
-      (Slice.from (List.take 128#usize.val (List.drop (i * 128#usize.val) t'.val)) (by
-        rcases Usize.bounds_eq with e | e <;> simp [e, U32.max_eq, U64.max_eq]))) s.val
-  change (L.flatMap (·.val))[i]! = t'.val[i]!
-  have hL : L.length = s.length := by simp [L]
-  have hfm := getElem!_flatMapN (by decide : 0 < (128#usize : Usize).val) L
-    (by rw [hL]; exact hi128)
-  rw [hfm]
-  have hq : i / 128 < s.length := by omega
-  simp [L, List.getElem!_eq_getElem?_getD, hq, h2, ht]
-  have hdrop : i / 128 * 128 < t'.length := by omega
-  have htake : 128 ≤ t'.length - i / 128 * 128 := by omega
-  rw [Std.Array.from_slice_val _ _ (by simpa using htake)]
-  simp [List.getElem!_eq_getElem?_getD, h2, ht, List.getElem?_take, List.getElem?_drop, hdrop, htake]
-  have hm : i % 128 < 128 := Nat.mod_lt _ (by decide)
-  simp [hm, show i / 128 * 128 + i % 128 = i by omega]
-
 /-- `div_ceil` by a block's length. -/
 theorem div_ceil_16 (x : Usize) :
     ∃ y : Usize, core.num.Usize.div_ceil x 16#usize = ok y ∧ y.val = (x.val + 15) / 16 := by
@@ -284,10 +173,10 @@ theorem xor_spec (a b : Std.Array U8 16#usize) :
       step as ⟨x, hx⟩
       step as ⟨y, hy⟩
       simp only [lift, bind_ok]
-      step with Std.Array.update_spec as ⟨out', hout'⟩
+      step with Std.Array.update_spec as ⟨out', hout⟩
       refine ⟨by rw [hen]; exact he, hst, by omega, fun i hi => ?_⟩
       have hi0 : it.start.val < out.val.length := by simp; omega
-      rw [hout', Std.Array.set_val_eq, getElem!_set _ _ _ hi0, hst]
+      rw [hout, Std.Array.set_val_eq, getElem!_set _ _ _ hi0, hst]
       by_cases e : it.start.val = i
       · subst e
         have hx : x = b.val[it.start.val]! := by rw [hx, getElem!_pos]
@@ -533,76 +422,10 @@ theorem by8_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw 
   have h128 : (128#usize : Usize).val = 128 := rfl
   have hcl' : chunks.val.length = inout.val.length / 128 := by
     simpa [Slice.length] using hcl
-  have hflat_bound : 128 * chunks.val.length ≤ Usize.max := by
-    calc
-      128 * chunks.val.length = 128 * (inout.val.length / 128) := by rw [hcl']
-      _ ≤ inout.val.length := Nat.mul_div_le _ _
-      _ ≤ Usize.max := inout.property
-  step with as_flattened_mut_back_spec chunks hflat_bound
-    as ⟨flat, flat_back, hflat, hflat_back⟩
-  have hflat_len : flat.val.length = 128 * chunks.val.length := by
-    rw [hflat, length_flatMap_arrays_local, h128, Nat.mul_comm]
   let ctr : U32 := core.num.U32.wrapping_add (core.num.U32.from_be_bytes a1) 1#u32
   dsimp [ctr]
-  apply WP.spec_bind (apply_by8_spec hkey n1 ctr flat)
-  intro flat1 hctr
-  have hflat1_len : flat1.val.length = flat.val.length := by
-    have h := congrArg List.length hctr
-    rw [bvs_length, length_gctrEncrypt, bvs_length] at h
-    exact h
-  have hflat1_len' : flat1.val.length = 128 * chunks.val.length := hflat1_len.trans hflat_len
-  let Lout : List (Std.Array U8 128#usize) := List.mapIdx (fun i a => a.from_slice
-      (Slice.from (List.take 128#usize.val (List.drop (i * 128#usize.val) flat1.val)) (by
-        rcases Usize.bounds_eq with e | e <;> simp [e, U32.max_eq, U64.max_eq]))) chunks.val
-  have hLout : Lout.flatMap (·.val) = flat1.val := by
-    have hh := flat_map_chunks128 chunks (Slice.from flat1.val flat1.property)
-      (by simpa [Slice.length] using hflat1_len')
-    simpa [Lout, Slice.from_val] using hh
-  have hchunks1 : (flat_back (Slice.from flat1.val flat1.property)).val = Lout := by
-    apply hflat_back
-    · simp [Lout]
-    · simpa [Slice.from_val] using hLout.symm
-  let chunks1 : Slice (Std.Array U8 128#usize) := flat_back (Slice.from flat1.val flat1.property)
-  have hchunks1_len : chunks1.val.length = chunks.val.length := by
-    rw [show chunks1.val = Lout from hchunks1]
-    simp [Lout]
-  have hflat_byte (j : Nat) (hj : j < flat1.val.length) :
-      flat1.val[j]!.bv = flat.val[j]!.bv ^^^ ksByte alg kw (gcmCounter n1 ctr) j := by
-    have hb := congrArg (fun l => l[j]!) hctr
-    have hjflat : j < flat.val.length := by rw [← hflat1_len]; exact hj
-    have hjbvs : j < (bvs flat.val).length := by rw [bvs_length]; exact hjflat
-    rw [gctr_getElem! _ _ _ _ hjbvs] at hb
-    rw [bvs_getElem_local flat1.val j hj, bvs_getElem_local flat.val j hjflat] at hb
-    exact hb
-  have hchunk_input (q : Nat) (hq : q < chunks.val.length) (i : Nat) (hi : i < 128) :
-      chunks.val[q]!.val[i]!.bv = inout.val[128 * q + i]!.bv := by
-    have hc := hci q hq
-    rw [← getElem!_pos chunks.val q hq] at hc
-    rw [hc]
-    simp [List.getElem!_eq_getElem?_getD, hi, Nat.mul_comm q]
-  have hchunk_output (q : Nat) (hq : q < chunks.val.length) (i : Nat) (hi : i < 128) :
-      chunks1.val[q]!.val[i]!.bv = chunks.val[q]!.val[i]!.bv ^^^
-        ksByte alg kw (gcmCounter n1 ctr) (128 * q + i) := by
-    rw [show chunks1.val = Lout from hchunks1]
-    have hq' : q < Lout.length := by simp [Lout, hq]
-    have hf := getElem!_flatMapN (by decide : 0 < (128#usize : Usize).val) Lout
-      (show 128 * q + i < 128 * Lout.length by omega)
-    have hf' : (Lout.flatMap (·.val))[128 * q + i]!.bv =
-        Lout[q]!.val[i]!.bv := by
-      simpa [show (128 * q + i) / 128 = q by omega,
-        show (128 * q + i) % 128 = i by omega] using congrArg (fun a => a.bv) hf
-    rw [← hf']
-    rw [hLout]
-    rw [hflat_byte (128 * q + i) (by rw [hflat1_len']; omega)]
-    have hbound : 128 * q + i < 128 * chunks.val.length := by omega
-    have hcflat := getElem!_flatMapN (by decide : 0 < (128#usize : Usize).val)
-      chunks.val hbound
-    have hcflat' : (chunks.val.flatMap (·.val))[128 * q + i]!.bv =
-        chunks.val[q]!.val[i]!.bv := by
-      simpa [show (128 * q + i) / 128 = q by omega,
-        show (128 * q + i) % 128 = i by omega] using congrArg (fun a => a.bv) hcflat
-    rw [← hcflat']
-    rw [hflat]
+  apply WP.spec_bind (hw_ctr8_spec hkey n1 ctr chunks)
+  rintro chunks1 ⟨hchunks1_len, hchunk_output⟩
   have hctr_global : gcmCounter n1 ctr = inc32 j0 1 := by
     rw [gcmCounter_add, gcmCounter_split y0 j0 hy n1 (hn1.trans hn) a1 (ha1.trans hc)]
     rfl
@@ -618,7 +441,7 @@ theorem by8_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw 
         gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw := by
     have hfit : (chunks1.val.flatMap (·.val) ++ tail1.val).length ≤ Usize.max := by
       have ht1l' : tail1.val.length = tail.length := by simpa using ht1l
-      rw [List.length_append, length_flatMap_arrays_local, h128, hchunks1_len, ht1l']
+      rw [List.length_append, length_flatMapN, h128, hchunks1_len, ht1l']
       have htlen : tail.val.length = inout.val.length - 128 * chunks.val.length := by
         rw [htl, List.length_drop, hcl']
         simp [Nat.mul_comm]
@@ -647,27 +470,20 @@ theorem by8_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw 
   · rw [ite_eq_left (by simpa using none)]
     simp only [bind_ok]
     have hout := assembled tail rfl (fun i hi => by omega)
-    have hout' : (chunks_back (flat_back flat1, tail)).length = inout.length ∧
-        bvs (chunks_back (flat_back flat1, tail)).val =
-          gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw := by
-      simpa [chunks1] using hout
     cases ENC
     · simp only [Bool.false_eq_true, ite_false, WP.spec_ok] at h2 ⊢
-      change (ok (({ table := gt, current := cur } : low.x86_64.ghash.Ghash),
-        chunks_back (flat_back flat1, tail))) ⦃r => _⦄
-      simp only [WP.spec_ok]
-      refine ⟨t2, hout'.2, ?_⟩
+      refine ⟨t2, hout.2, ?_⟩
       rw [h2, h1, List.map_append, ghashPoly_append]
     · simp only [ite_true] at h2 ⊢
       change (do
         let ghash2 ← ({ table := gt, current := cur } : low.x86_64.ghash.Ghash).add
-          (chunks_back (flat_back flat1, tail))
-        ok (ghash2, chunks_back (flat_back flat1, tail))) ⦃r => _⦄
-      apply WP.spec_bind (hg.add ⟨gt, cur⟩ t2 (chunks_back (flat_back flat1, tail)) (by
-        rw [hout'.1]
+          (chunks_back (chunks1, tail))
+        ok (ghash2, chunks_back (chunks1, tail))) ⦃r => _⦄
+      apply WP.spec_bind (hg.add ⟨gt, cur⟩ t2 (chunks_back (chunks1, tail)) (by
+        rw [hout.1]
         exact hin))
       rintro g3 ⟨t3, h3⟩
-      refine (WP.spec_ok _).2 ⟨t3, hout'.2, ?_⟩
+      refine (WP.spec_ok _).2 ⟨t3, hout.2, ?_⟩
       rw [h3, h2, h1, ghashPoly_nil, List.map_append, ghashPoly_append]
   · rw [ite_eq_right (by simpa using none)]
     have htail_short : tail.length < 128 := by
@@ -677,22 +493,14 @@ theorem by8_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw 
       omega
     step with xor_tail_spec hk alg kw hkey n1
       (core.num.U32.wrapping_add ctr (core.num.U32.wrapping_mul
-        (UScalar.cast UScalarTy.U32 (flat_back flat1).len) 8#u32)) tail
+        (UScalar.cast UScalarTy.U32 chunks1.len) 8#u32)) tail
       htail_short as ⟨tail1, htail1_len, htail1_bytes⟩
     have htail_counter : gcmCounter n1
         (core.num.U32.wrapping_add ctr (core.num.U32.wrapping_mul
-          (UScalar.cast UScalarTy.U32 (flat_back flat1).len) 8#u32)) =
+          (UScalar.cast UScalarTy.U32 chunks1.len) 8#u32)) =
         inc32 (gcmCounter n1 ctr) (8 * chunks.val.length) := by
-      have hback_val : (flat_back flat1).val = Lout := by
-        simpa using hchunks1
-      have hback_len : (flat_back flat1).length = chunks.length := by
-        change (flat_back flat1).val.length = chunks.val.length
-        rw [hback_val]
-        simp [Lout]
-      have hchunks_len : chunks.length = chunks.val.length := rfl
-      rw [hchunks_len] at hback_len
       rw [gcmCounter_add, core.num.U32.wrapping_mul_val_eq, UScalar.cast_val_eq,
-        Slice.len_val, hback_len, inc32_eq, inc32_eq]
+        Slice.len_val, show chunks1.length = chunks.val.length from hchunks1_len, inc32_eq, inc32_eq]
       congr 2
       apply BitVec.eq_of_toNat_eq
       simp only [BitVec.toNat_ofNat, UScalar.size, UScalarTy.numBits,
@@ -704,23 +512,19 @@ theorem by8_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw 
       rw [htail1_bytes i hi, htail_counter, ksByte_inc, hctr_global]
       rw [show 16 * (8 * chunks.val.length) + i = 128 * chunks.val.length + i by ring]
     have hout := assembled tail1 htail1_len htail1_bytes'
-    have hout' : (chunks_back (flat_back flat1, tail1)).length = inout.length ∧
-        bvs (chunks_back (flat_back flat1, tail1)).val =
-          gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw := by
-      simpa [chunks1] using hout
     cases ENC
     · simp only [Bool.false_eq_true, ite_false, WP.spec_ok] at h2 ⊢
-      refine ⟨t2, hout'.2, ?_⟩
+      refine ⟨t2, hout.2, ?_⟩
       rw [h2, h1, List.map_append, ghashPoly_append]
     · simp only [ite_true] at h2 ⊢
       change (do
         let ghash2 ← ({ table := gt, current := cur } : low.x86_64.ghash.Ghash).add
-          (chunks_back (flat_back flat1, tail1))
-        ok (ghash2, chunks_back (flat_back flat1, tail1))) ⦃r => _⦄
-      apply WP.spec_bind (hg.add ⟨gt, cur⟩ t2 (chunks_back (flat_back flat1, tail1)) (by
-        rw [hout'.1]
+          (chunks_back (chunks1, tail1))
+        ok (ghash2, chunks_back (chunks1, tail1))) ⦃r => _⦄
+      apply WP.spec_bind (hg.add ⟨gt, cur⟩ t2 (chunks_back (chunks1, tail1)) (by
+        rw [hout.1]
         exact hin))
       rintro g3 ⟨t3, h3⟩
-      refine (WP.spec_ok _).2 ⟨t3, hout'.2, ?_⟩
+      refine (WP.spec_ok _).2 ⟨t3, hout.2, ?_⟩
       rw [h3, h2, h1, ghashPoly_nil, List.map_append, ghashPoly_append]
 end rind.x86_64
