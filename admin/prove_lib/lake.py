@@ -35,6 +35,13 @@ def build(targets, status=False, cwd=PROOFS, **options):
     9 GiB, and each further one takes 3 more. Standalone VG has no Mathlib: a cold
     build of all `vg` and `rind_isa` need took 151 s and 4.3 GiB with 32 threads,
     and 178 s, two thirds of the CPU time and 3.3 GiB with 8.
+
+    slean elaborates every module in one process, which peaks at one point of the
+    build however many threads it has. Built in full and cold on azure-arm, it took
+    3,454 s and 21.5 GiB with four threads, swap included, 2,768 s and 22.5 with
+    eight, and 2,258 s and 23.9 with sixteen, which filled the swap that
+    `sh/memory-cap.sh` allows at the 24 GiB where it throttles. So it takes up to
+    eight (`lean_cache.SLEAN_THREADS`), or `RIND_PROVE_SLEAN_THREADS`.
     """
     return (status_of if status else run)([sys.executable, LEAN_CACHE, "build", *targets], cwd=cwd, **options)
 
