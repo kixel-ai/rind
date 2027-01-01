@@ -114,7 +114,8 @@ None replaces `just check` or `just ci`.
 [`quest.toml`](quest.toml) the diff reaches, through `quest test` (`sh/ci.sh`).
 Its `pr` tier is the merge queue's set, which tests every crate the diff
 changes and every dependent; `just ci` adds the Rust targets' other builds and
-the docs (`rs-extended`), the site, and the semver marks. Quest keeps each
+the docs (`rs-extended`) and the semver marks, and the site, the fuzz targets,
+and the benches when the diff edits them. Quest keeps each
 passing task's result on this host, keyed on what it reads, so a rerun on
 unchanged inputs, such as the pre-push hook's after a `just ci`, takes
 seconds. `just ci --all` runs every task over the whole tree with no reuse,
@@ -123,7 +124,7 @@ patch, and `admin/build-cost` fixture tasks among them. The
 nightly run covers the same checks, running the browser fixture once in
 `wasm` and the drop checks once in `drop-listings-full`. It reuses public Quest
 passes, as does the queue. Both Rust suites key passes on the host's CPU features. `CHECK_MODULES=cross just ci` runs one task over the
-diff, and `CHECK_MODULES=-vartime just ci` leaves one out. The
+diff, and `CHECK_MODULES=-vartime-portable just ci` leaves one out. The
 scheduled workflows' tools are in [Running the tools](#running-the-tools),
 including scoped Lean builds for proof development.
 
@@ -344,7 +345,7 @@ Have at least these sections:
 For PRs you write, run `just check` before every push and `just ci` before opening a PR, marking it ready, or pushing to a ready PR. CI runs no checks on pull requests. The queue and `just release-check` cover release-plz's release PR.
 
 For Dependabot PRs, inspect the lockfile diff and confirm the PR leaves the review tools and their configuration untouched. Run `sh/cooldown.sh <base>` and `cargo vet --locked` on the PR's head for local review. Run `just ci` only in the merge queue or in a disposable VM or container with a clean home, no tokens, and no SSH agent. Dependency updates can run new build scripts and tests.
-Compare `just ci-select <base>` with `CHECK_QUEUE=1 just ci-select <base>` to see which applicable checks the queue omits (`rs-extended`, `semver`, and `site` are the only ones it can). If any are omitted, run `just ci <base>` in the disposable runner before picking the PR.
+Compare `just ci-select <base>` with `CHECK_QUEUE=1 just ci-select <base>` to see which applicable checks the queue omits (`rs-extended`, `rs-extended-full`, `semver`, and `site` are the only ones it can). If any are omitted, run `just ci <base>` in the disposable runner before picking the PR.
 
 Never run an outside contributor's PR (its author lacks write access) on your own host: its `justfile`, build scripts, and tests run with your credentials. Its first run is the merge queue's, after the maintainer has read it and picked it. To test trusted code on another platform, such as macOS, run the checks on a host that has it over SSH.
 

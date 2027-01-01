@@ -139,6 +139,24 @@ bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test --tier nightly --base $parent --json
 test --tier nightly --base $parent --only rs --only semver --only site"
 
+# The site, which most diffs reach, runs only for its own code, and the fuzz
+# targets and the benches for theirs.
+git checkout -q -b owed "$parent"
+PICKED='{"include":[{"task":"site","tier":"nightly"},{"task":"rs-extended","tier":"nightly"},{"task":"rs-extended-full","tier":"nightly"}]}'
+bash sh/ci.sh "$parent" >/dev/null 2>&1
+expect "test --tier nightly --base $parent --json
+test --tier nightly --base $parent --only rs-extended"
+for owed in site:site/page.ts site:sh/site.sh rs-extended-full:fuzz/a.rs rs-extended-full:rind-bench/a.rs; do
+    mkdir -p "$(dirname "${owed#*:}")"
+    touch "${owed#*:}"
+    bash sh/ci.sh "$parent" >/dev/null 2>&1
+    expect "test --tier nightly --base $parent --json
+test --tier nightly --base $parent --only rs-extended --only ${owed%%:*}"
+    rm "${owed#*:}"
+done
+git checkout -q -
+export PICKED='{"include":[{"task":"rs","tier":"pr"},{"task":"cross","tier":"nightly"},{"task":"semver","tier":"nightly"},{"task":"setup","tier":null}]}'
+
 # The merge queue runs the pr tier's tasks alone, failing fast and reusing no
 # pass from the runner's disk, and owes no site check for a deletion.
 q="--tier pr --base $parent --fail-fast --no-local-cache"

@@ -19,6 +19,21 @@ stop() {
     until wait; do :; done
 }
 
+# Sets `packages` to Quest's `-p <package ID>` pairs for a Cargo task, those of
+# the fuzz targets and the benches with `full`, or the others with `rest`.
+# `rs-extended` and `rs-extended-full` split the crates so.
+extended_packages() {
+    local pairs i half
+    # shellcheck disable=SC2206 # Quest's pairs, split at spaces
+    pairs=(${QUEST_CARGO_PACKAGES:?})
+    packages=()
+    for ((i = 1; i < ${#pairs[@]}; i += 2)); do
+        half=rest
+        case "${pairs[i]}" in */fuzz#* | */rind-bench#*) half=full ;; esac
+        [[ "$half" != "$1" ]] || packages+=(-p "${pairs[i]}")
+    done
+}
+
 # Writes the files matching a pathspec to $listed, NUL-separated: untracked
 # ones too, as `quest changed` counts them, so a new file is linted before it is
 # staged.

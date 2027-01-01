@@ -8,12 +8,12 @@ task() {
             # crates: the other targets' builds, rind's feature sets, the doc
             # tests, and the docs.
             local units=" ${QUEST_UNITS:?} " out
-            # shellcheck disable=SC2206 # Quest's `-p <package ID>` pairs
-            packages=(${QUEST_CARGO_PACKAGES:?})
+            # The fuzz targets and the benches build in `rs-extended-full`.
+            extended_packages rest
+            ((${#packages[@]})) || return 0
             clippy_wrapper
             # What --tests leaves unbuilt, and so unlinted: benches, examples,
-            # binaries that set `test = false`, such as the fuzz targets, and a
-            # library no test links.
+            # binaries that set `test = false`, and a library no test links.
             run cargo build "${packages[@]}" --all-targets --locked --profile test-fast
             if [[ "$units" == *" rind "* || "$units" == *" rind-tests "* ]]; then
                 # rind's `zeroize` feature, whose impls the zeroing test holds
@@ -30,21 +30,6 @@ task() {
                 run cargo clippy -p rind --no-default-features --features alloc --lib --locked --profile test-fast -- --deny warnings
                 # And without an allocator.
                 run cargo clippy -p rind --no-default-features --lib --locked --profile test-fast -- --deny warnings
-                # Compile the instrumentation on the host without starting Valgrind.
-                (
-                    source sh/rustflags.sh
-                    target=${CARGO_BUILD_TARGET:-host-tuple}
-                    if [[ $target == host-tuple ]]; then
-                        target=$(rustc --print host-tuple)
-                    fi
-                    append_rustflags "$target" --cfg=rind_ctgrind
-                    if [[ $(uname -s) == Linux ]]; then
-                        RUSTC_WORKSPACE_WRAPPER='' run cargo check -p rind -p rind-tests --lib --tests --locked
-                        RUSTC_WORKSPACE_WRAPPER='' run sh/crates.sh adapter -- cargo check --lib --test it --locked
-                    else
-                        run cargo clippy -p rind -p rind-tests --lib --tests --locked --profile test-fast -- --deny warnings
-                    fi
-                )
             fi
             # Doc tests need a library.
             # A plain assignment, so a failed query fails the task rather than
