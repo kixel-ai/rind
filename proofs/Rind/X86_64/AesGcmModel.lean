@@ -449,9 +449,9 @@ The model departs from the Rust in these ways, and adds no axiom:
   accessor to `GhashModel`'s view.
 - In `VaesKernel::cipher`, the four `asm_call!`s are opaque functions of the
   wrappers' own arguments. `update` picks one, makes its `State` from the
-  counter and accumulator as memory-order values, and reads both back; `add_to_counter` is `addToCounter` (reverse
-  the bytes, `inc32`, reverse back); and `key.encrypt_block` is
-  `aes_gcm.encrypt` over the key's round keys.
+  counter and accumulator as memory-order values, and reads both back;
+  `add_to_counter` is `addToCounter` (reverse the bytes, `inc32`, reverse
+  back); and `key.encrypt_block` is Aeneas's translation.
 -/
 
 namespace rind.x86_64.aes
@@ -485,15 +485,6 @@ def low.x86_64.aes_gcm.BYTESWAP : Result core.core_arch.x86.__m128i :=
 /-- `aes_gcm::BYTESWAP_EPI64`. -/
 def low.x86_64.aes_gcm.BYTESWAP_EPI64 : Result core.core_arch.x86.__m128i :=
   ok 0x08090a0b_0c0d0e0f_00010203_04050607#128
-
-/-- AES of one block: the first round key XORed, `AESENC` with each of
-`rks`, and `AESENCLAST` with the last. -/
-def low.x86_64.aes_gcm.encrypt (c rk_first : core.core_arch.x86.__m128i)
-    (rks : List core.core_arch.x86.__m128i) (rk_last : core.core_arch.x86.__m128i) :
-    Result core.core_arch.x86.__m128i := do
-  let c ← core.core_arch.x86.sse2._mm_xor_si128 c rk_first
-  let c ← rks.foldlM core.core_arch.x86.aes._mm_aesenc_si128 c
-  core.core_arch.x86.aes._mm_aesenclast_si128 c rk_last
 
 /-- A vector's bytes, as `_mm_storeu_si128` writes them. -/
 def low.x86_64.aes_gcm.bytes (v : core.core_arch.x86.__m128i) : List U8 := (storeBytes v).val
@@ -662,8 +653,8 @@ def low.x86_64.aes_gcm_vaes.addToCounter (block : BitVec 128) (n : Nat) : BitVec
 /-- The AES-CTR continuation for the bytes left by the AVX2 update. -/
 def _root_.rind.x86_64.low.x86_64.aes_gcm_vaes.VaesKernel.tail (key : low.x86_64.aes.HwKey) (counter : BitVec 128)
     (restBytes : List U8) : Result (List U8) := do
-  let mask ← low.x86_64.aes_gcm.encrypt counter key.splitKeys.1 key.splitKeys.2.1 key.splitKeys.2.2
-  ok (restBytes.zipWith (fun b k => ⟨b.bv ^^^ k.bv⟩) (low.x86_64.aes_gcm.bytes mask))
+  let mask ← low.x86_64.aes.HwKey.encrypt_block key (storeBytes counter)
+  ok (restBytes.zipWith (fun b k => ⟨b.bv ^^^ k.bv⟩) mask.val)
 
 /-- The AVX2 kernel consumes only whole blocks, and the AVX-512 kernel
 also consumes the remaining bytes. -/

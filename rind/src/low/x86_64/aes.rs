@@ -80,6 +80,31 @@ impl AesKey {
         }
         out
     }
+
+    /// As [`Self::encrypt_block`], for a block the caller just put together from
+    /// two words, which AES-NI's 16-byte load of it would stall on.
+    #[must_use]
+    #[inline]
+    pub(crate) fn encrypt_words(&self, block: &[u8; 16]) -> [u8; 16] {
+        let mut out = [0; 16];
+        match self {
+            // SAFETY: only a `HaveAesHardware` token builds the round keys.
+            Self::Hw(HwKey::Aes128(key)) => unsafe {
+                aes128_encrypt_words(&mut out, block, &key.round_keys)
+            },
+            // SAFETY: as above.
+            Self::Hw(HwKey::Aes192(key)) => unsafe {
+                aes192_encrypt_words(&mut out, block, &key.round_keys)
+            },
+            // SAFETY: as above.
+            Self::Hw(HwKey::Aes256(key)) => unsafe {
+                aes256_encrypt_words(&mut out, block, &key.round_keys)
+            },
+            Self::Vpaes(key) => out = key.encrypt_block(block),
+            Self::Nohw(key) => out = key.encrypt_block(block),
+        }
+        out
+    }
 }
 
 impl Drop for AesKey {
@@ -1284,206 +1309,310 @@ fn aes256_invert(inverse: &mut [[u8; 16]; 15], round_keys: &[[u8; 16]; 15]) {
     }
 }
 
-/// Copies of the encryptions with symbols, under which `admin/prove` finds the
-/// instructions it checks. Callers inline them, since a call adds up to 20% to
-/// a QUIC header-protection mask.
-#[used]
-static AES128_ENCRYPT: unsafe fn(&mut [u8; 16], &[u8; 16], &[[u8; 16]; 11]) = aes128_encrypt;
-#[used]
-static AES192_ENCRYPT: unsafe fn(&mut [u8; 16], &[u8; 16], &[[u8; 16]; 13]) = aes192_encrypt;
-#[used]
-static AES256_ENCRYPT: unsafe fn(&mut [u8; 16], &[u8; 16], &[[u8; 16]; 15]) = aes256_encrypt;
-
 /// Encrypts one block with AES-128.
 #[inline(always)]
 unsafe fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 16], round_keys: &[[u8; 16]; 11]) {
-    let block = u128::from_ne_bytes(*block);
-    // SAFETY: the caller checked AES-NI. The block writes the 16 bytes
-    // of `out`, and reads the 176 of `round_keys`. It leaves some of xmm0 to
-    // xmm15 alone, but its proof's calling rule allows it all sixteen.
-    unsafe {
-        core::arch::asm!(
-            "movq xmm0, rax",
-            "movq xmm1, rcx",
-            "punpcklqdq xmm0, xmm1",
-            "movdqu xmm1, [rdx]",
-            "pxor xmm0, xmm1",
-            "movdqu xmm1, [rdx + 16]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 32]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 48]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 64]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 80]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 96]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 112]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 128]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 144]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 160]",
-            "aesenclast xmm0, xmm1",
-            "movdqu [rdi], xmm0",
-            in("rdi") out.as_mut_ptr(),
-            in("rdx") round_keys.as_ptr(),
-            in("rax") block as u64,
-            in("rcx") (block >> 64) as u64,
-            out("xmm0") _,
-            out("xmm1") _,
-            out("xmm2") _,
-            out("xmm3") _,
-            out("xmm4") _,
-            out("xmm5") _,
-            out("xmm6") _,
-            out("xmm7") _,
-            out("xmm8") _,
-            out("xmm9") _,
-            out("xmm10") _,
-            out("xmm11") _,
-            out("xmm12") _,
-            out("xmm13") _,
-            out("xmm14") _,
-            out("xmm15") _,
-            options(nostack),
-        );
-    }
+    // SAFETY: the caller checked AES-NI. The routine writes the 16 bytes of
+    // `out`, and reads the 16 of `block` and the 176 of `round_keys`.
+    unsafe { asm_call!(unsafe extern "sysv64" aes128_encrypt_asm(out, block, round_keys)) }
+}
+
+/// The code of [`aes128_encrypt`].
+#[unsafe(naked)]
+unsafe extern "sysv64" fn aes128_encrypt_asm(
+    out: *mut [u8; 16],
+    block: *const [u8; 16],
+    round_keys: *const [[u8; 16]; 11],
+) {
+    core::arch::naked_asm!(
+        "movdqu xmm0, [rsi]",
+        "movdqu xmm1, [rdx]",
+        "pxor xmm0, xmm1",
+        "movdqu xmm1, [rdx + 16]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 32]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 48]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 64]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 80]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 96]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 112]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 128]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 144]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 160]",
+        "aesenclast xmm0, xmm1",
+        "movdqu [rdi], xmm0",
+        "ret",
+    )
 }
 
 /// Encrypts one block with AES-192.
 #[inline(always)]
 unsafe fn aes192_encrypt(out: &mut [u8; 16], block: &[u8; 16], round_keys: &[[u8; 16]; 13]) {
-    let block = u128::from_ne_bytes(*block);
-    // SAFETY: the caller checked AES-NI. The block writes the 16 bytes
-    // of `out`, and reads the 208 of `round_keys`. It leaves some of xmm0 to
-    // xmm15 alone, but its proof's calling rule allows it all sixteen.
-    unsafe {
-        core::arch::asm!(
-            "movq xmm0, rax",
-            "movq xmm1, rcx",
-            "punpcklqdq xmm0, xmm1",
-            "movdqu xmm1, [rdx]",
-            "pxor xmm0, xmm1",
-            "movdqu xmm1, [rdx + 16]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 32]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 48]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 64]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 80]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 96]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 112]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 128]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 144]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 160]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 176]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 192]",
-            "aesenclast xmm0, xmm1",
-            "movdqu [rdi], xmm0",
-            in("rdi") out.as_mut_ptr(),
-            in("rdx") round_keys.as_ptr(),
-            in("rax") block as u64,
-            in("rcx") (block >> 64) as u64,
-            out("xmm0") _,
-            out("xmm1") _,
-            out("xmm2") _,
-            out("xmm3") _,
-            out("xmm4") _,
-            out("xmm5") _,
-            out("xmm6") _,
-            out("xmm7") _,
-            out("xmm8") _,
-            out("xmm9") _,
-            out("xmm10") _,
-            out("xmm11") _,
-            out("xmm12") _,
-            out("xmm13") _,
-            out("xmm14") _,
-            out("xmm15") _,
-            options(nostack),
-        );
-    }
+    // SAFETY: the caller checked AES-NI. The routine writes the 16 bytes of
+    // `out`, and reads the 16 of `block` and the 208 of `round_keys`.
+    unsafe { asm_call!(unsafe extern "sysv64" aes192_encrypt_asm(out, block, round_keys)) }
+}
+
+/// The code of [`aes192_encrypt`].
+#[unsafe(naked)]
+unsafe extern "sysv64" fn aes192_encrypt_asm(
+    out: *mut [u8; 16],
+    block: *const [u8; 16],
+    round_keys: *const [[u8; 16]; 13],
+) {
+    core::arch::naked_asm!(
+        "movdqu xmm0, [rsi]",
+        "movdqu xmm1, [rdx]",
+        "pxor xmm0, xmm1",
+        "movdqu xmm1, [rdx + 16]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 32]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 48]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 64]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 80]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 96]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 112]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 128]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 144]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 160]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 176]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 192]",
+        "aesenclast xmm0, xmm1",
+        "movdqu [rdi], xmm0",
+        "ret",
+    )
 }
 
 /// Encrypts one block with AES-256.
 #[inline(always)]
 unsafe fn aes256_encrypt(out: &mut [u8; 16], block: &[u8; 16], round_keys: &[[u8; 16]; 15]) {
+    // SAFETY: the caller checked AES-NI. The routine writes the 16 bytes of
+    // `out`, and reads the 16 of `block` and the 240 of `round_keys`.
+    unsafe { asm_call!(unsafe extern "sysv64" aes256_encrypt_asm(out, block, round_keys)) }
+}
+
+/// The code of [`aes256_encrypt`].
+#[unsafe(naked)]
+unsafe extern "sysv64" fn aes256_encrypt_asm(
+    out: *mut [u8; 16],
+    block: *const [u8; 16],
+    round_keys: *const [[u8; 16]; 15],
+) {
+    core::arch::naked_asm!(
+        "movdqu xmm0, [rsi]",
+        "movdqu xmm1, [rdx]",
+        "pxor xmm0, xmm1",
+        "movdqu xmm1, [rdx + 16]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 32]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 48]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 64]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 80]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 96]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 112]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 128]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 144]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 160]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 176]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 192]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 208]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 224]",
+        "aesenclast xmm0, xmm1",
+        "movdqu [rdi], xmm0",
+        "ret",
+    )
+}
+
+/// As [`aes128_encrypt`], of a block passed in registers.
+#[inline(always)]
+unsafe fn aes128_encrypt_words(out: &mut [u8; 16], block: &[u8; 16], round_keys: &[[u8; 16]; 11]) {
     let block = u128::from_ne_bytes(*block);
-    // SAFETY: the caller checked AES-NI. The block writes the 16 bytes
-    // of `out`, and reads the 240 of `round_keys`. It leaves some of xmm0 to
-    // xmm15 alone, but its proof's calling rule allows it all sixteen.
+    // SAFETY: the caller checked AES-NI. The routine writes the 16 bytes of
+    // `out`, and reads the 176 of `round_keys`.
     unsafe {
-        core::arch::asm!(
-            "movq xmm0, rax",
-            "movq xmm1, rcx",
-            "punpcklqdq xmm0, xmm1",
-            "movdqu xmm1, [rdx]",
-            "pxor xmm0, xmm1",
-            "movdqu xmm1, [rdx + 16]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 32]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 48]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 64]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 80]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 96]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 112]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 128]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 144]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 160]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 176]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 192]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 208]",
-            "aesenc xmm0, xmm1",
-            "movdqu xmm1, [rdx + 224]",
-            "aesenclast xmm0, xmm1",
-            "movdqu [rdi], xmm0",
-            in("rdi") out.as_mut_ptr(),
-            in("rdx") round_keys.as_ptr(),
-            in("rax") block as u64,
-            in("rcx") (block >> 64) as u64,
-            out("xmm0") _,
-            out("xmm1") _,
-            out("xmm2") _,
-            out("xmm3") _,
-            out("xmm4") _,
-            out("xmm5") _,
-            out("xmm6") _,
-            out("xmm7") _,
-            out("xmm8") _,
-            out("xmm9") _,
-            out("xmm10") _,
-            out("xmm11") _,
-            out("xmm12") _,
-            out("xmm13") _,
-            out("xmm14") _,
-            out("xmm15") _,
-            options(nostack),
-        );
+        asm_call!(unsafe extern "sysv64" aes128_encrypt_words_asm(out, block as u64, round_keys, (block >> 64) as u64))
     }
+}
+
+/// The code of [`aes128_encrypt_words`].
+#[unsafe(naked)]
+unsafe extern "sysv64" fn aes128_encrypt_words_asm(
+    out: *mut [u8; 16],
+    low: u64,
+    round_keys: *const [[u8; 16]; 11],
+    high: u64,
+) {
+    core::arch::naked_asm!(
+        "movq xmm0, rsi",
+        "movq xmm1, rcx",
+        "punpcklqdq xmm0, xmm1",
+        "movdqu xmm1, [rdx]",
+        "pxor xmm0, xmm1",
+        "movdqu xmm1, [rdx + 16]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 32]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 48]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 64]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 80]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 96]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 112]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 128]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 144]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 160]",
+        "aesenclast xmm0, xmm1",
+        "movdqu [rdi], xmm0",
+        "ret",
+    )
+}
+
+/// As [`aes192_encrypt`], of a block passed in registers.
+#[inline(always)]
+unsafe fn aes192_encrypt_words(out: &mut [u8; 16], block: &[u8; 16], round_keys: &[[u8; 16]; 13]) {
+    let block = u128::from_ne_bytes(*block);
+    // SAFETY: the caller checked AES-NI. The routine writes the 16 bytes of
+    // `out`, and reads the 208 of `round_keys`.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" aes192_encrypt_words_asm(out, block as u64, round_keys, (block >> 64) as u64))
+    }
+}
+
+/// The code of [`aes192_encrypt_words`].
+#[unsafe(naked)]
+unsafe extern "sysv64" fn aes192_encrypt_words_asm(
+    out: *mut [u8; 16],
+    low: u64,
+    round_keys: *const [[u8; 16]; 13],
+    high: u64,
+) {
+    core::arch::naked_asm!(
+        "movq xmm0, rsi",
+        "movq xmm1, rcx",
+        "punpcklqdq xmm0, xmm1",
+        "movdqu xmm1, [rdx]",
+        "pxor xmm0, xmm1",
+        "movdqu xmm1, [rdx + 16]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 32]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 48]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 64]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 80]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 96]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 112]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 128]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 144]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 160]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 176]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 192]",
+        "aesenclast xmm0, xmm1",
+        "movdqu [rdi], xmm0",
+        "ret",
+    )
+}
+
+/// As [`aes256_encrypt`], of a block passed in registers.
+#[inline(always)]
+unsafe fn aes256_encrypt_words(out: &mut [u8; 16], block: &[u8; 16], round_keys: &[[u8; 16]; 15]) {
+    let block = u128::from_ne_bytes(*block);
+    // SAFETY: the caller checked AES-NI. The routine writes the 16 bytes of
+    // `out`, and reads the 240 of `round_keys`.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" aes256_encrypt_words_asm(out, block as u64, round_keys, (block >> 64) as u64))
+    }
+}
+
+/// The code of [`aes256_encrypt_words`].
+#[unsafe(naked)]
+unsafe extern "sysv64" fn aes256_encrypt_words_asm(
+    out: *mut [u8; 16],
+    low: u64,
+    round_keys: *const [[u8; 16]; 15],
+    high: u64,
+) {
+    core::arch::naked_asm!(
+        "movq xmm0, rsi",
+        "movq xmm1, rcx",
+        "punpcklqdq xmm0, xmm1",
+        "movdqu xmm1, [rdx]",
+        "pxor xmm0, xmm1",
+        "movdqu xmm1, [rdx + 16]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 32]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 48]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 64]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 80]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 96]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 112]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 128]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 144]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 160]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 176]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 192]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 208]",
+        "aesenc xmm0, xmm1",
+        "movdqu xmm1, [rdx + 224]",
+        "aesenclast xmm0, xmm1",
+        "movdqu [rdi], xmm0",
+        "ret",
+    )
 }
 
 /// Decrypts one block with AES-128.
@@ -1709,15 +1838,12 @@ fn abi() {
         unsafe {
             crate::low::abi::call!(unsafe aes128_expand, &mut [[0; 16]; 11], &[1; 16]);
             crate::low::abi::call!(unsafe aes128_invert, &mut [[0; 16]; 11], &[[1; 16]; 11]);
-            crate::low::abi::call!(unsafe aes128_encrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 11]);
             crate::low::abi::call!(unsafe aes128_decrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 11]);
             crate::low::abi::call!(unsafe aes192_expand, &mut [[0; 16]; 13], &[1; 24]);
             crate::low::abi::call!(unsafe aes192_invert, &mut [[0; 16]; 13], &[[1; 16]; 13]);
-            crate::low::abi::call!(unsafe aes192_encrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 13]);
             crate::low::abi::call!(unsafe aes192_decrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 13]);
             crate::low::abi::call!(unsafe aes256_expand, &mut [[0; 16]; 15], &[1; 32]);
             crate::low::abi::call!(unsafe aes256_invert, &mut [[0; 16]; 15], &[[1; 16]; 15]);
-            crate::low::abi::call!(unsafe aes256_encrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 15]);
             crate::low::abi::call!(unsafe aes256_decrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 15]);
         }
     }
