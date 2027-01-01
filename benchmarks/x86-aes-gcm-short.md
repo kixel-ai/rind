@@ -65,7 +65,7 @@ The serial-tail recommendation above comes from the earlier prototype.
 The [proven AES-NI path](https://github.com/kixel-ai/rind/pull/2946)
 replaced both the intrinsic tail and the intrinsic short path with one Lean
 program at widths of three, five and eight counters. Complete 128-byte
-chunks go through `aes_ctr::apply_by8`. `aes_ctr::xor_tail` covers a final
+chunks go through `HwKey::ctr8`. `aes_ctr::xor_tail` covers a final
 1–127 bytes in one pass, of three or five blocks up to 80 bytes and of eight
 above. The short path runs the tag mask and up to four counters in one such
 pass.
@@ -80,9 +80,10 @@ per call and cycles from 89 to 130. These changes recover it:
   8-byte stores cannot forward to the 16-byte load that GHASH makes, so
   the load waited for both to reach the cache.
 - AES starts before the GHASH input is cleared and packed.
-- The eight-block and single-block kernels are inlined. Out of line, the
-  first took 1.24–1.30 times main's time for 128 B seals on the E-core and
-  the second 1.25 times for a QUIC header mask on Zen 5.
+- The eight-block and single-block kernels were inlined. Out of line, as
+  `asm!` blocks, the first took 1.24–1.30 times main's time for 128 B seals on
+  the E-core and the second 1.25 times for a QUIC header mask on Zen 5. Both
+  have since become [naked functions](#naked-aes-ni-kernels).
 - The tail XORs its keystream where the bytes lie. Copying them to whole
   blocks and back stalled the 16-byte loads that followed, and a 65-byte
   seal took up to 1.63 times main's time.
@@ -144,6 +145,68 @@ the verification-first rule drops those for lengths the benchmarks do not
 publish. Seals of 65 bytes take 0.54–0.73 times aws-lc-rs's time and of 129
 bytes 0.56–0.97. The AES-CTR tail tests cover every length through 256 bytes
 and counter wraparound.
+
+### Naked AES-NI kernels
+
+[rind#3263](https://github.com/kixel-ai/rind/pull/3263) moved `xor_ctr8` and
+the three single-block encryptions from inlined `asm!` to naked `sysv64`
+functions, so the release build holds one copy of each for the proof to name.
+Key wrap calls a second entry of each encryption that takes the block in two
+general registers.
+Decryption stays inline: passing its block by pointer took 1.26 times as long
+to unwrap a key. The change also deletes the unused intrinsic by-8 path.
+
+The table compares it with 48138812f over the published rows AES-NI code can
+reach. Each cell is the range over rows of the head/base ratio. The Xeon was
+shared with other builds.
+
+| Rows | Xeon 6973P-C | 270K Plus P | 270K Plus E |
+| --- | --- | --- | --- |
+| AES-GCM, every size | 0.95–1.05 | 0.98–1.05 | 0.96–1.07 |
+| QUIC header mask, AES-128 | 1.10 (1.01–1.23) | 1.11–1.12 | 1.05–1.08 |
+| QUIC header mask, AES-256 | 1.17 (0.93–1.31) | 1.01–1.03 | 1.00–1.01 |
+| AES key wrap | 0.99–1.02 | 1.00–1.01 | 0.99–1.01 |
+| AES key unwrap | 0.99–1.02 | 0.98–1.00 | 1.00–1.04 |
+| AES-CTR | 0.98–1.01 | 0.99–1.01 | 0.99–1.01 |
+| AES-CBC | 0.89–1.05 | 0.98–1.05 | 0.98–1.05 |
+| Sealer | 0.98–1.02 | 0.99–1.01 | 0.99–1.01 |
+| HPKE | 0.98–0.99 | 0.99 | 0.99 |
+| rustls | 0.92–1.04 | 0.98–1.00 | 0.98–1.00 |
+
+GitHub's hosted runners gave the rows most exposed to the change on Zen. Mask
+cells are the median and range of 49 or more runs over at least seven machines:
+
+| Rows | Zen 3 EPYC 7763 | Zen 5 EPYC 9V45 |
+| --- | --- | --- |
+| AES-GCM, AES-128 and AES-256 | 0.99–1.01 | 0.98–1.01 |
+| QUIC header mask, AES-128 | 1.09 (1.07–1.11) | 1.18 (1.06–1.39) |
+| QUIC header mask, AES-256 | 1.07 (1.06–1.08) | 1.09 (0.98–1.27) |
+| AES key wrap | 1.00 (0.99–1.01) | 1.00 (0.99–1.01) |
+
+A header mask takes 1.5 ns on a P-core and about 5 ns on the Xeon, so code
+layout moves it as much as the change does. The Xeon cells are the median and
+range of 25 runs. A control that put the base's AES code back into the changed
+crate took 1.10 and 1.15 times base there, and a repeatable 1.23 and 0.95 on
+P-cores. On Zen 5 it took 1.03–1.07 and 1.07, so most of the AES-128 mask's
+cost there is the call itself, about 0.5 ns. The same control took 0.99–1.01
+on key wrap.
+
+These layouts were rejected:
+
+- The mask's Rust wrapper out of line, so that each mask made two nested
+  calls, took 1.22–1.60 times base for AES-128 on the Xeon.
+- `#[inline(never)]` functions holding `asm!` took the same time as naked ones
+  on all three cores.
+- Key wrap builds each block from two 8-byte halves. Passed by pointer, the
+  kernel's 16-byte load could not forward from two stores, and wrapping took
+  1.24–1.39 times base on the Xeon. Writing the block with one store took
+  1.08–1.15 on the Intel cores and up to 1.21 on Zen 3.
+- Loading the block as two halves in the kernel instead took key wrap to
+  0.99–1.04 on the 270K Plus, 1.04–1.10 on the Xeon and 1.09–1.19 on Zen 3,
+  but took the Xeon's header masks to 1.21 and 1.30.
+- Passing every block as two words took 1.24 times base for a header mask on
+  P-cores, so only key wrap does. Neither aligning the kernels nor AESENC with
+  a memory operand helped.
 
 ## VAES from 65 through 255 bytes
 

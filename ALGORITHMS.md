@@ -1543,8 +1543,8 @@ Composed the same way,
 AES-GCM and AES-CTR measured 0.60-0.90x aws-lc's time from 32 bytes to 16 KB on
 Granite Rapids; libcrux's portable AES-GCM measured 3-7x slower than the port of
 `aes_nohw.c` that ran there before. With AES-NI and PCLMULQDQ, AES-CTR runs aws-lc's
-`aes_hw_ctr32_encrypt_blocks`, 1.1-2x faster than rind's by-8 intrinsics at
-every length, with or without AVX. With AVX2 and VAES, from 16 blocks it
+`aes_hw_ctr32_encrypt_blocks`, 1.1-2x faster than the by-8 intrinsics rind had
+before its own assembly at every length, with or without AVX. With AVX2 and VAES, from 16 blocks it
 runs [verified-garbage]'s `vg_aes_ctr_vaes` ? on rind's round keys instead,
 which took 0.51-0.59x aws-lc's routine's time from 1200 bytes to 16 KB on
 Arrow Lake; under 16 blocks aws-lc's, with less to set up, is faster.
@@ -1594,7 +1594,10 @@ or of whole ones. Short seals there use SSE, which Vale trailed on
 both from 16 bytes up to 176. AVX-512 cores use SSE for every short
 message: Vale's opens measured 0.95-1.44x its time on Zen 5 (median 1.03x),
 0.96-1.37x on Granite Rapids (median 1.07x), and 0.70-1.14x on Zen 4 (median
-1.00x), and its seals lost on all three.
+1.00x), and its seals lost on all three. All of these ratios of Vale's time to
+the by-8 path's, Coffee Lake's included, predate that path's
+[AES-NI assembly](https://github.com/kixel-ai/rind/pull/2946) and timed the
+intrinsics it replaced.
 
 In the [65–255 byte sweep](benchmarks/x86-aes-gcm-short.md#vaes-from-65-through-255-bytes),
 fused YMM AES-128 and AES-256 opens took 1.10–1.85× Vale's time on

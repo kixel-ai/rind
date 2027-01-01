@@ -133,6 +133,8 @@ run_cmd do
   for flag in ["SLEAN_PACK", "SLEAN_CDN"] do
     unless (← IO.getEnv flag) == some "0" do
       throwError "unexpected slean environment"
+  unless (← IO.getEnv "LEAN_NUM_THREADS") == some "3" do
+    throwError "slean must build with its own thread count"
 public abbrev warm := value + 1
 public axiom unchecked : False
 """)
@@ -140,6 +142,7 @@ public axiom unchecked : False
     original = dep_link.read_bytes(), (lib / "Warm.olean").read_bytes()
     dep_link.unlink()
     dep_link.hardlink_to(obj)
+    env.update(RIND_PROVE_SLEAN_THREADS="3")
     result = run(sys.executable, wrapper, "proofs", "Dep", "--", "Rind.Warm")
     assert result.returncode == 0 and result.stderr.count("retrying") == 1, result
     assert dep_link.stat().st_size and not obj.stat().st_size

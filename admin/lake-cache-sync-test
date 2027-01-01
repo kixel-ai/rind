@@ -35,6 +35,9 @@ intact = sync.intact
 TOKEN = 'a' * 64
 R2 = 'ab' * 16 + '.r2.cloudflarestorage.com'
 TOOLCHAIN = 'leanprover--lean4---v4.35.0'
+SLEAN = 'vjeux--slean---v4.35.0-slean.1.2.0'
+# The build IDs of one slean release on two platforms.
+ARM, X86 = 'slean-' + 'a' * 16, 'slean-' + 'b' * 16
 DAY = 86400
 
 
@@ -61,7 +64,9 @@ def checksum(content):
 class Host:
     """One host's elan toolchain cache and sync state."""
 
-    def __init__(self, root, name, token=TOKEN):
+    def __init__(self, root, name, token=TOKEN, scope=TOOLCHAIN, slean=None):
+        # The build ID of this host's slean, if its cache is one of slean's.
+        self.scope, self.slean = scope, slean
         self.cache = root / name / 'cache'
         self.state = root / name / 'state'
         self.token = root / name / 'token'
@@ -74,7 +79,7 @@ class Host:
         (self.cache / 'artifacts').mkdir(parents=True, exist_ok=True)
         for name, content in artifacts.items():
             (self.cache / 'artifacts' / name).write_bytes(content)
-        path = self.cache / 'outputs' / package / f'{key}.json'
+        path = self.cache / 'outputs' / package / (f'{key}.{self.slean}.json' if self.slean else f'{key}.json')
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({'service': None, 'schemaVersion': '2026-02-25', 'data': data}))
         if mtime is not None:
@@ -82,11 +87,16 @@ class Host:
         return path
 
     def output(self, package, key):
+        """What Lake reads for an input: slean, the last written of two files."""
         path = self.cache / 'outputs' / package / f'{key}.json'
+        if self.slean:
+            own = path.with_name(f'{key}.{self.slean}.json')
+            if own.exists() and not (path.exists() and path.stat().st_mtime_ns > own.stat().st_mtime_ns):
+                path = own
         return json.loads(path.read_text()) if path.exists() else None
 
     def toolchain(self):
-        return sync.Toolchain(TOOLCHAIN, self.cache, self.state)
+        return sync.Toolchain(self.scope, self.cache, self.state)
 
     def sync(self, base, room=None):
         toolchain = self.toolchain()
@@ -214,6 +224,155 @@ class SyncTests(unittest.TestCase):
         sync.prepare_cache(directory, scratch, boot=True)
         self.assertTrue(cache.is_dir())
         self.assertEqual(b.sync(self.base)['downloaded'], 1)
+
+    def main(self, home, *args, **env):
+        """Runs the command as a host whose home is `home` does."""
+        config = home / 'config.toml'
+        config.write_text(f'[[cache.service]]\nname = "kixel"\nkind = "s3"\n'
+                          f'artifactEndpoint = "{self.base}/a"\nrevisionEndpoint = "{self.base}/r"\n')
+        (home / 'config/artifact-cache').mkdir(parents=True, exist_ok=True)
+        (home / 'config/artifact-cache/token').write_text(TOKEN)
+        env = dict(LAKE_CONFIG=str(config), ELAN_HOME=str(home / 'elan'), XDG_CONFIG_HOME=str(home / 'config'),
+                   XDG_STATE_HOME=str(home / 'state'), **env)
+        with mock.patch.dict(os.environ, env), mock.patch.object(sys, 'argv', ['lake-cache-sync', *args]):
+            os.environ.pop('LAKE_CACHE_DIR', None)
+            self.assertEqual(sync.main(), 0)
+
+    def slean_host(self, name, scratch=False):
+        """A home with a stock toolchain, and its stock and slean caches."""
+        home = self.root / name
+        toolchain = home / 'elan/toolchains' / TOOLCHAIN
+        (toolchain / 'bin').mkdir(parents=True)
+        (toolchain / 'bin/lake').touch()
+        if scratch:
+            (home / 'scratch').mkdir()
+            sync.prepare_cache(toolchain, home / 'scratch', boot=True)
+        stock, slean = Host(home, 'stock'), Host(home, 'slean', scope=SLEAN, slean=ARM)
+        stock.cache = toolchain / 'lake/cache'
+        slean.cache = (home / 'scratch' if scratch else toolchain / 'lake') / SLEAN
+        slean.cache.mkdir(parents=True)
+        return home, stock, slean
+
+    def test_syncs_slean_beside_stock_in_its_own_scope(self):
+        # Both layouts admin/lean_cache.py finds: beside a linked cache and a real one.
+        a, stock, slean = self.slean_host('a', scratch=True)
+        # The same input and module, compiled differently.
+        stock.build('rind', 'a' * 16, art(b'stock'), {art(b'stock'): b'stock'})
+        slean.build('rind', 'a' * 16, art(b'slean'), {art(b'slean'): b'slean'})
+        # Neither a scope: a name no release has, and a link.
+        (slean.cache.parent / 'vjeux--slean---nightly').mkdir()
+        (slean.cache.parent / 'vjeux--slean---v4.35.0-slean.9.9').symlink_to(slean.cache)
+        self.main(a)
+        self.assertEqual(set(self.server.maps), {(TOOLCHAIN, 'rind'), (SLEAN, 'rind')})
+        b, stock, slean = self.slean_host('b')
+        self.main(b)
+        for host, content in (stock, b'stock'), (slean, b'slean'):
+            self.assertEqual(host.output('rind', 'a' * 16)['data'], art(content))
+            self.assertEqual([path.name for path in (host.cache / 'artifacts').iterdir()], [art(content)])
+
+    def test_slean_builds_of_two_platforms_converge(self):
+        a, b = (Host(self.root, name, scope=SLEAN, slean=build) for name, build in (('a', ARM), ('b', X86)))
+        for host in a, b:
+            host.build('rind', 'a' * 16, art(b'same'), {art(b'same'): b'same'})
+        a.build('rind', 'b' * 16, art(b'A'), {art(b'A'): b'A'}, mtime=time.time_ns() - 10**9)
+        b.build('rind', 'b' * 16, art(b'B'), {art(b'B'): b'B'}, mtime=time.time_ns() - 10**9)
+        a.build('rind', 'c' * 16, art(b'C'), {art(b'C'): b'C'})
+        self.assertEqual(a.sync(self.base)['pushed'], 3)
+        stats = b.sync(self.base)
+        self.assertEqual((stats['pulled'], stats['replaced'], stats['deleted'], stats['pushed']), (1, 1, 1, 0))
+        self.assertEqual([b.output('rind', key * 16)['data'] for key in 'abc'], [art(b'same'), art(b'A'), art(b'C')])
+        # One file per input: slean's own only where the outputs match.
+        names = {path.name for path in (b.cache / 'outputs/rind').iterdir()}
+        self.assertEqual(names, {f'{"a" * 16}.{X86}.json', f'{"b" * 16}.json', f'{"c" * 16}.json'})
+        self.assertFalse(any(b.sync(self.base).values()))
+
+    def test_slean_rebuilding_a_pulled_mapping_supersedes_it(self):
+        a, b = (Host(self.root, name, scope=SLEAN, slean=build) for name, build in (('a', ARM), ('b', X86)))
+        a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
+        a.sync(self.base)
+        b.sync(self.base)
+        # The cache lost the mapping, and slean rebuilt it beside the pulled file.
+        self.server.maps.clear()
+        b.build('rind', 'a' * 16, art(b'B'), {art(b'B'): b'B'}, mtime=time.time_ns() + 10**9)
+        stats = b.sync(self.base)
+        self.assertEqual((stats['pushed'], stats['deleted']), (1, 1))
+        self.assertEqual([path.name for path in (b.cache / 'outputs/rind').iterdir()], [f'{"a" * 16}.{X86}.json'])
+        self.assertEqual([path.name for path in (b.cache / 'artifacts').iterdir()], [art(b'B')])
+
+    def test_never_shares_a_build_from_the_other_toolchain(self):
+        # Under each other's names, as if a build had been given the wrong cache.
+        slean = Host(self.root, 'slean', scope=SLEAN)
+        stock = Host(self.root, 'stock', slean=X86)
+        for host in slean, stock:
+            host.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
+            self.assertEqual(host.sync(self.base)['pushed'], 0)
+        self.assertEqual(self.server.maps, {})
+
+    def test_stock_and_slean_share_one_budget(self):
+        home, stock, slean = self.slean_host('a')
+        for host, content, used in (slean, b's' * 8192, 1), (stock, b't' * 8192, 2):
+            host.build('rind', 'a' * 16, art(content), {art(content): content}, mtime=used)
+            os.utime(host.cache / 'artifacts' / art(content), (used, used))
+        # Too small for both, so the least recently used goes whichever built it.
+        with mock.patch.object(sync, 'budget_bytes', lambda: 12288), mock.patch.object(sync, 'PULL_ROOM', 0):
+            self.main(home)
+        self.assertIsNone(slean.output('rind', 'a' * 16))
+        self.assertIsNotNone(stock.output('rind', 'a' * 16))
+
+    def test_a_stock_pull_at_the_budget_leaves_slean_its_room(self):
+        a, stock, slean = self.slean_host('a')
+        for host in stock, slean:
+            host.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
+        self.main(a)
+        b, stock, slean = self.slean_host('b')
+        # Room for both, and no more than a trim leaves.
+        with mock.patch.object(sync, 'PULL_ROOM', 4096), mock.patch.object(sync, 'budget_bytes', lambda: 4096):
+            self.main(b)
+        for host in stock, slean:
+            self.assertIsNotNone(host.output('rind', 'a' * 16))
+
+    def test_retires_a_slean_version_no_build_uses(self):
+        home, _, slean = self.slean_host('a')
+        old = slean.cache.with_name('vjeux--slean---v4.35.0-slean.1.1.0')
+        old.mkdir()
+        kept = slean.cache.with_name('vjeux--slean---notes')
+        kept.mkdir()
+        self.main(home)
+        state = home / 'state/lake-cache-sync'
+        self.assertTrue((state / old.name / 'used').exists())
+        for path in old, kept:
+            os.utime(path, (time.time() - 15 * DAY,) * 2)
+        self.main(home)
+        self.assertEqual((old.exists(), (state / old.name).exists()), (False, False))
+        self.assertTrue(kept.exists() and slean.cache.exists() and (state / SLEAN).exists())
+
+    def test_two_caches_of_one_slean_version_fail(self):
+        home, _, _ = self.slean_host('a')
+        other = home / 'elan/toolchains/other'
+        (other / 'bin').mkdir(parents=True)
+        (other / 'bin/lake').touch()
+        (other / 'lake' / SLEAN).mkdir(parents=True)
+        with self.assertRaisesRegex(SystemExit, 'both the cache of one slean version'):
+            self.main(home)
+
+    def test_boot_restores_slean_scopes_a_lost_scratch_disk_held(self):
+        a, _, slean = self.slean_host('a', scratch=True)
+        slean.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
+        used = time.time_ns() - 10 * DAY * 10**9
+        os.utime(slean.cache, ns=(used, used))
+        self.main(a)
+        scratch = a / 'scratch'
+        scratch.rename(a / 'lost')
+        scratch.mkdir()
+        # Left from before the caches moved to scratch.
+        stale = a / 'elan/toolchains' / TOOLCHAIN / 'lake' / SLEAN
+        stale.mkdir()
+        self.main(a, '--prepare-scratch', LAKE_CACHE_SCRATCH_DIR=str(scratch))
+        self.assertFalse(stale.exists())
+        self.main(a)
+        self.assertEqual((slean.cache / 'artifacts' / art(b'A')).read_bytes(), b'A')
+        # Its age survives too, so a version no build uses still retires.
+        self.assertEqual(slean.cache.stat().st_mtime_ns, used)
 
     def test_migrates_cached_fedora_mapping_without_downloading_again(self):
         a, b = Host(self.root, 'a'), Host(self.root, 'b')
@@ -1309,6 +1468,25 @@ class SyncTests(unittest.TestCase):
         server.artifact_failures = {}
         self.server = server
         return f'http://127.0.0.1:{server.server_address[1]}'
+
+    def test_reopens_a_connection_the_server_dropped_as_idle(self):
+        class KeepAlive(Lake):
+            protocol_version = 'HTTP/1.1'
+            timeout = 0.2
+
+            def setup(self):
+                self.server.connections += 1
+                super().setup()
+
+        base = self.serve(KeepAlive)
+        self.server.maps, self.server.artifacts, self.server.connections = {}, {}, 0
+        remote = sync.Remote(base, None)
+        self.addCleanup(remote.connection.close)
+        with mock.patch.object(sync, 'IDLE', 0.1):
+            for pause, connections in (0, 1), (0, 1), (0.5, 2):
+                time.sleep(pause)
+                remote.request('GET', f'/r/{TOOLCHAIN}/')
+                self.assertEqual(self.server.connections, connections)
 
     def test_retries_a_transient_single_artifact_500(self):
         a, b = Host(self.root, 'a'), Host(self.root, 'b')

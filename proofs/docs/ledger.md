@@ -138,7 +138,7 @@ A calling rule, `Linked c → Sound c`, proves `False` if it covers a call with 
 entry state or an exit no Rust result matches. `#check_spec_boundary rule using
 theorem` (`Rind/CallBoundary.lean`) therefore requires a theorem that every call
 it covers is `rind.abi.Possible`, or for a call or `asm!` block on Kraken
-`rind.x86_64.kraken.Possible` or `Block.Possible`, which also
+`rind.x86_64.kraken.Possible`, `Block.Possible` or `MemoryBlock.Possible`, which also
 ask for a program that holds the code, resting only on Lean's axioms and
 `bv_decide`'s. Each target lists the run relations it knows and the entry states
 they describe, on the `ArmPilot` model those a machine at the loaded code represents.

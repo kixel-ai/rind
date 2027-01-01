@@ -1,6 +1,6 @@
 name: bench
 
-# weekly.yml calls it: see CONTRIBUTING.md, "Scheduled workflows".
+# weekly.yml calls it: see docs/ci.md, "Scheduled workflows".
 on:
   workflow_call:
     inputs:
@@ -54,7 +54,7 @@ jobs:
   # the flake's `bench` shell, which an agent runs locally to the same count.
   # Keep kixel-metrics on hosted Ubuntu. At d9770c8f9 the Azure Xeon
   # produced different series labels and 264 of 564 raw counts differed
-  # from hosted run 51984721209. See CONTRIBUTING.md, Benchmark runners.
+  # from hosted run 51984721209. See docs/ci.md, "Benchmark runners".
   instructions:
     needs: guard
     # Twice the 14m56s in run 51984721209, rounded up.
