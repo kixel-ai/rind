@@ -87,10 +87,6 @@ private theorem apart_of {a b : Addr} {n m : Nat} (clear : a.toNat + n ≤ b.toN
     (hn : 0 < n) (hm : 0 < m) (ha : a.toNat + n ≤ 2 ^ 64) (hb : b.toNat + m ≤ 2 ^ 64) : aesgcmavx2asm.Apart a n b m := by
   constructor <;> rw [BitVec.toNat_sub] <;> omega
 
-/-- The two blocks the kernels keep their state in. -/
-def stateOf (counter xi : BitVec 128) : State :=
-  Std.Array.make 2#usize [storeBytes counter, storeBytes xi]
-
 variable {alg : Algorithm} {kw : List (BitVec 32)} {hk : low.x86_64.aes.HwKey} {inout : Slice U8}
   {counter xi : BitVec 128} {htable : Htable} {s : Rind.X86_64.State}
 
@@ -356,16 +352,6 @@ private theorem left {d : sysv.CallDesc (Slice U8 × State)}
     rw [Nat.mul_zero, BitVec.add_zero, kept] at b0
     exact state_eq b0 b1
 
-/-- `VaesKernel::cipher` reads both blocks of the state back. -/
-private theorem updated_eq {call : Result (Slice U8 × State)} {r : Slice U8 × State} {xi' : BitVec 128}
-    (run : call = ok r) (state : r.2 = stateOf counter xi') :
-    (do
-      let (out, state) ← call
-      ok (loadBytes state.val[0]!.val, loadBytes state.val[1]!.val, out.val)) = ok (counter, xi', r.1.val) := by
-  obtain ⟨out, back⟩ := r
-  subst run state
-  simp [stateOf, load_store]
-
 end vaesUpdate
 
 open vaesUpdate
@@ -440,58 +426,34 @@ private theorem avx512_result (ENC : Bool) (h : BitVec 128) (hk : low.x86_64.aes
     · exact (size _ rfl hx).symm
     · exact (size _ len hx).symm
 
-/-- `VaesKernel::update` with an AVX2 table made from the hash key `h`. -/
+/-- The AVX2 kernel's call with a table made from the hash key `h`. -/
 theorem avx2_update_spec (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
-    (counter xi : BitVec 128) (bulk : List U8) (some : bulk ≠ []) (h16 : bulk.length % 16 = 0)
-    (hbig : bulk.length < 2 ^ 63) (fits : bulk.length ≤ Usize.max) :
-    ∃ xi' out, VaesKernel.update ENC (initialized h (.Avx2 t)) hk counter xi bulk = ok (counter, xi', out) ∧
-      BlocksUpdated ENC h.bv alg kw counter xi bulk xi' out := by
-  let inout : Slice U8 := .from bulk fits
-  have same : inout.val = bulk := Slice.from_val bulk fits
-  have result {d} := avx2_result (d := d) ENC h.bv hk alg kw hkey counter xi inout
-    (by rw [same]; exact List.length_pos_iff.mpr some) (by rw [same]; exact h16)
-  have small : inout.length < 2 ^ 63 := by change inout.val.length < _; rwa [same]
-  rw [same] at result
-  suffices spec : (if ENC then update_enc_avx2 else update_dec_avx2) inout hk (stateOf counter xi)
-      (htableOf (avx2Block h.bv)) ⦃ r =>
-        ∃ xi', r.2 = stateOf counter xi' ∧ BlocksUpdated ENC h.bv alg kw counter xi bulk xi' r.1.val ⦄ by
-    obtain ⟨r, run, xi', state, post⟩ := spec_eq_ok spec
-    refine ⟨xi', r.1.val, ?_, post⟩
-    cases ENC <;> simp only [Bool.false_eq_true, ↓reduceIte] at run <;>
-      simp only [VaesKernel.update, initialized, fits, ↓reduceDIte] <;>
-      exact updated_eq run state
+    (counter xi : BitVec 128) (bulk : Slice U8) (some : bulk.val ≠ []) (h16 : bulk.length % 16 = 0)
+    (small : bulk.length < 2 ^ 63) :
+    VaesKernel.update ENC (initialized h (.Avx2 t)) hk bulk (stateOf counter xi) ⦃ r =>
+      ∃ xi', r.2 = stateOf counter xi' ∧ BlocksUpdated ENC h.bv alg kw counter xi bulk.val xi' r.1.val ⦄ := by
+  have result {d} := avx2_result (d := d) ENC h.bv hk alg kw hkey counter xi bulk
+    (List.length_pos_iff.mpr some) h16
   cases ENC
-  · exact sysv_x86_64_call.vaesupdate (.vaesUpdateDecAvx2 inout hk _ _ small) _ fun s e =>
+  · exact sysv_x86_64_call.vaesupdate (.vaesUpdateDecAvx2 bulk hk _ _ small) _ fun s e =>
       result ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ s e
-  · exact sysv_x86_64_call.vaesupdate (.vaesUpdateEncAvx2 inout hk _ _ small) _ fun s e =>
+  · exact sysv_x86_64_call.vaesupdate (.vaesUpdateEncAvx2 bulk hk _ _ small) _ fun s e =>
       result ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ s e
 
-/-- `VaesKernel::update` with an AVX-512 table made from the hash key `h`. -/
+/-- The AVX-512 kernel's call with a table made from the hash key `h`. -/
 theorem avx512_update_spec (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveAvx512ForAesGcm)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
-    (counter xi : BitVec 128) (bulk : List U8) (some : bulk ≠ []) (hbig : bulk.length < 2 ^ 63)
-    (fits : bulk.length ≤ Usize.max) :
-    ∃ xi' out, VaesKernel.update ENC (initialized h (.Avx512 t)) hk counter xi bulk = ok (counter, xi', out) ∧
-      BytesUpdated ENC h.bv alg kw counter xi bulk xi' out := by
-  let inout : Slice U8 := .from bulk fits
-  have same : inout.val = bulk := Slice.from_val bulk fits
-  have result {d} := avx512_result (d := d) ENC h.bv hk alg kw hkey counter xi inout
-    (by rw [same]; exact List.length_pos_iff.mpr some)
-  have small : inout.length < 2 ^ 63 := by change inout.val.length < _; rwa [same]
-  rw [same] at result
-  suffices spec : (if ENC then update_enc_avx512 else update_dec_avx512) inout hk (stateOf counter xi)
-      (htableOf (avx512Block h.bv)) ⦃ r =>
-        ∃ xi', r.2 = stateOf counter xi' ∧ BytesUpdated ENC h.bv alg kw counter xi bulk xi' r.1.val ⦄ by
-    obtain ⟨r, run, xi', state, post⟩ := spec_eq_ok spec
-    refine ⟨xi', r.1.val, ?_, post⟩
-    cases ENC <;> simp only [Bool.false_eq_true, ↓reduceIte] at run <;>
-      simp only [VaesKernel.update, initialized, fits, ↓reduceDIte] <;>
-      exact updated_eq run state
+    (counter xi : BitVec 128) (bulk : Slice U8) (some : bulk.val ≠ [])
+    (small : bulk.length < 2 ^ 63) :
+    VaesKernel.update ENC (initialized h (.Avx512 t)) hk bulk (stateOf counter xi) ⦃ r =>
+      ∃ xi', r.2 = stateOf counter xi' ∧ BytesUpdated ENC h.bv alg kw counter xi bulk.val xi' r.1.val ⦄ := by
+  have result {d} := avx512_result (d := d) ENC h.bv hk alg kw hkey counter xi bulk
+    (List.length_pos_iff.mpr some)
   cases ENC
-  · exact sysv_x86_64_call.vaesupdate (.vaesUpdateDecAvx512 inout hk _ _ small) _ fun s e =>
+  · exact sysv_x86_64_call.vaesupdate (.vaesUpdateDecAvx512 bulk hk _ _ small) _ fun s e =>
       result ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ s e
-  · exact sysv_x86_64_call.vaesupdate (.vaesUpdateEncAvx512 inout hk _ _ small) _ fun s e =>
+  · exact sysv_x86_64_call.vaesupdate (.vaesUpdateEncAvx512 bulk hk _ _ small) _ fun s e =>
       result ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ s e
 
 end rind.x86_64

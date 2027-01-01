@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.Generated.AesKeyLayout
 public import Rind.X86_64.Ghash
+public import Rind.X86_64.StoreBlock
 public import Rind.X86_64.AesNiBridge
 public import Rind.X86_64.AesNohwKey
 public import Rind.X86_64.VpaesFfi

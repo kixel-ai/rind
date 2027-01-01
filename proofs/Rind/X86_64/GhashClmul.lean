@@ -23,13 +23,6 @@ open rind.x86_64.aes
 def TableFor (H : P) (t : low.x86_64.ghash.Clmul) : Prop :=
   ∀ i < 8, toPoly (decodeKeyBlock t.val[7 - i]!) = shiftKey1 128 gf128ModulusLowTerms (gPower H (i + 1))
 
-/-- `PSHUFB` by `BYTESWAP` reverses the bytes. -/
-theorem shuffle_byteswap (v : BitVec 128) :
-    core.core_arch.x86.ssse3._mm_shuffle_epi8 v 0x00010203_04050607_08090a0b_0c0d0e0f#128 =
-      ok (reverseBytesQuad32 v) := by
-  simp only [core.core_arch.x86.ssse3._mm_shuffle_epi8]
-  congr 1
-
 /-- `clmulPowers h` holds `h`'s powers. -/
 theorem tableFor_clmulPowers (h : BitVec 128) : TableFor (toPoly h) (clmulPowers h) := by
   intro i hi

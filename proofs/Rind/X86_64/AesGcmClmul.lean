@@ -608,7 +608,8 @@ theorem tagged_from_of_cipher (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Al
     rintro r ⟨rfl, htag⟩
     exact ⟨hlen, hout, by cases ENC <;> exact htag⟩
 
-private theorem cipher_spec_of_by8 (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm)
+/-- `cipher` where it takes `by8`. -/
+theorem cipher_spec_of_by8 (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm)
     (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk) {table : low.x86_64.ghash.GhashTable}
     (hg : Hashes (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) table) (j0 : Quad32) (y0 : Std.Array U8 16#usize)
     (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8) (haad : aad.length < 2 ^ 61)

@@ -99,4 +99,9 @@ def keyPowers : Prog isa := .block <| keyEnter ++
   power .xmm0 .xmm0 6 ++ keep .xmm7 ++ power .xmm7 .xmm0 5 ++ keep .xmm8 ++ power .xmm7 .xmm7 4 ++ keep .xmm9 ++
   power .xmm9 .xmm0 3 ++ power .xmm9 .xmm7 2 ++ power .xmm9 .xmm8 1 ++ power .xmm9 .xmm9 0
 
+/-- RSI and then RDX to the block at RDI, by one store. -/
+def storeBlock : Prog isa := .block
+  [.vg (.xop (.movq .xmm0 .rsi)), .vg (.xop (.movq .xmm1 .rdx)), x .punpcklqdq .xmm0 .xmm1,
+   .vg (.movdquStore (m .rdi 0) .xmm0)]
+
 end Rind.X86_64.GhashClmul

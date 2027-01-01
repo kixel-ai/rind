@@ -4,12 +4,41 @@ public import Rind.CallLayout
 public import Rind.X86_64.AesOps.AssemblyExternal
 public import Rind.X86_64.Registry
 public import Rind.X86_64.SysV
+public import RindIsa.Proven.X86_64.AesGcm
 public import RindIsa.Proven.X86_64.GhashClmul
 @[expose] public section
 
 open Aeneas Aeneas.Std VG
 namespace rind.x86_64
 open abi sysv
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def hashUpdateAvx512Call (xi : Std.Array U8 16#usize) (htable : Std.Array (Std.Array U8 16#usize) 16#usize)
+    (blocks : Slice (Std.Array U8 16#usize)) (hblocks : 16 * blocks.length < 2 ^ 63) :=
+  CallDesc.call (low.x86_64.aes_gcm_vaes.hash_update_avx512 xi htable blocks)
+    (registered_program% "rind::low::x86_64::aes_gcm_vaes::gcm_hash_update_avx512") {
+    args := [(.rdi, .refMut (bytes xi)), (.rsi, .ref (bytes htable) 64), (.rdx, .ref (bytes blocks)),
+      (.rcx, .imm (BitVec.ofNat 64 blocks.length))]
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    statics := aligned (registered_statics% "rind::low::x86_64::aes_gcm_vaes::gcm_hash_update_avx512")
+      [("rind::low::x86_64::aes_gcm_vaes::AVX512_BSWAP_MASK", 64),
+      ("rind::low::x86_64::aes_gcm_vaes::AVX512_GFPOLY", 64)]
+    ret := true
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+def storeBlockCall (out : Std.Array U8 16#usize) (lo hi : U64) :=
+  CallDesc.call (low.x86_64.ghash.store_block out lo hi)
+    (registered_program% "rind::low::x86_64::ghash::store_block_asm") {
+    args := [(.rdi, .refMut (bytes out)), (.rsi, .imm lo.bv), (.rdx, .imm hi.bv)]
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    ret := true
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def hashBlocksCall (xi : Std.Array U8 16#usize) (powers : Std.Array (Std.Array U8 16#usize) 8#usize)
@@ -31,6 +60,9 @@ def keyPowersCall (powers : Std.Array (Std.Array U8 16#usize) 8#usize) :=
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 inductive GhashClmulLinked : {α : Type} → abi.Call asm.I α → Prop where
+  | hashUpdateAvx512 (xi htable blocks) (hblocks : 16 * blocks.length < 2 ^ 63) :
+      GhashClmulLinked (hashUpdateAvx512Call xi htable blocks hblocks)
+  | storeBlock (out lo hi) : GhashClmulLinked (storeBlockCall out lo hi)
   | hashBlocks (xi powers blocks) (hblocks : 16 * blocks.length < 2 ^ 63) (pos : 0 < blocks.length) :
       GhashClmulLinked (hashBlocksCall xi powers blocks hblocks)
   | keyPowers (powers) : GhashClmulLinked (keyPowersCall powers)

@@ -29,6 +29,7 @@ def proven : List Proven :=
    functions.ChaCha20Poly1305,
    functions.CopyRow,
    functions.Ghash,
+   functions.GhashClmul,
    functions.MlKem,
    functions.RsaMont,
    functions.Sha1,

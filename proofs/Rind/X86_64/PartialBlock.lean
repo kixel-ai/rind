@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Ghash
+public import Rind.X86_64.StoreBlock
 public import Rind.X86_64.ValeAesGcm
 public import Rind.ValeBytes
 @[expose] public section
@@ -103,12 +103,9 @@ theorem byte_step (bytes : Slice U8) (j : Usize) (h : j.val < bytes.length) (h8 
     · have h2 : ¬ t < 8 * j.val + 8 := by omega
       simp [h1, h2, BitVec.getLsbD_of_ge i.bv (t - 8 * j.val) (by omega)]
 
-theorem getLsbD_set_epi64x (hi lo : U64) (k : Nat) :
-    ((UScalar.hcast IScalarTy.I64 hi).bv ++ (UScalar.hcast IScalarTy.I64 lo).bv).getLsbD k =
-      if k < 64 then lo.bv.getLsbD k else hi.bv.getLsbD (k - 64) := by
-  simp only [UScalar.hcast_bv_eq]
+theorem getLsbD_words (hi lo : U64) (k : Nat) :
+    (hi.bv ++ lo.bv).getLsbD k = if k < 64 then lo.bv.getLsbD k else hi.bv.getLsbD (k - 64) := by
   rw [BitVec.getLsbD_append]
-  by_cases h : k < 64 <;> simp [h]
 
 /-- `load_partial` zero-pads its fewer than 16 bytes to a block: bit `k` is the
 bytes' bit `k`. -/
@@ -125,10 +122,9 @@ theorem load_partial_bits (bytes : Slice U8) (hn : bytes.length < 16) :
     step as ⟨s16, hs16, hs161⟩
     step as ⟨s, hs⟩
     step as ⟨hi, hhi, hhi1⟩
-    simp only [lift, bind_ok, core.core_arch.x86.sse2._mm_set_epi64x, low.x86_64.ghash.store_vector,
-      WP.spec_ok, load_store]
+    simp only [store_words_eq, WP.spec_ok, load_store]
     intro k hk
-    rw [getLsbD_set_epi64x _ _ _]
+    rw [getLsbD_words _ _ _]
     split
     · rw [hlo]; simp [*]
     · have hh : hi.bv = hr.bv >>> s.val := hhi1
@@ -149,10 +145,9 @@ theorem load_partial_bits (bytes : Slice U8) (hn : bytes.length < 16) :
       step as ⟨b, hb⟩
       step as ⟨sh, hsh⟩
       step as ⟨c, hc, hc1⟩
-      simp only [lift, bind_ok, core.core_arch.x86.sse2._mm_set_epi64x, low.x86_64.ghash.store_vector,
-      WP.spec_ok, load_store]
+      simp only [store_words_eq, WP.spec_ok, load_store]
       intro k hk
-      rw [getLsbD_set_epi64x _ _ _]
+      rw [getLsbD_words _ _ _]
       have hcc : c.bv = b.bv <<< sh.val := hc1
       split
       · simp only [UScalar.bv_or, BitVec.getLsbD_or, hcc, BitVec.getLsbD_shiftLeft, ha, hb]
@@ -178,10 +173,9 @@ theorem load_partial_bits (bytes : Slice U8) (hn : bytes.length < 16) :
         step as ⟨e, he, he1⟩
         step as ⟨c, hc, hc1⟩
         step as ⟨f, hf⟩
-        simp only [lift, bind_ok, core.core_arch.x86.sse2._mm_set_epi64x, low.x86_64.ghash.store_vector,
-      WP.spec_ok, load_store]
+        simp only [store_words_eq, WP.spec_ok, load_store]
         intro k hk
-        rw [getLsbD_set_epi64x _ _ _]
+        rw [getLsbD_words _ _ _]
         have he' : e.bv = a.bv ||| b.bv := he1
         split
         · simp only [UScalar.bv_or, BitVec.getLsbD_or, he', ha, hb, hf]
@@ -197,9 +191,9 @@ theorem load_partial_bits (bytes : Slice U8) (hn : bytes.length < 16) :
           simp
       · rw [ite_eq_right h1]
         have h0 : bytes.len.val = 0 := by scalar_tac
-        simp only [h0, bind_ok, lift, core.core_arch.x86.sse2._mm_set_epi64x, low.x86_64.ghash.store_vector]
+        simp only [h0, bind_ok, store_words_eq]
         refine (WP.spec_ok _).2 fun k hk => ?_
-        rw [load_store, getLsbD_set_epi64x _ _ _, bit_of_ge _ (by scalar_tac)]
+        rw [load_store, getLsbD_words _ _ _, bit_of_ge _ (by scalar_tac)]
         split <;> simp
 
 /-- Bit `j` of byte `i` of a word's little-endian bytes. -/

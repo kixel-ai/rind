@@ -55,72 +55,65 @@ theorem padBlocks_blockAt (l : List U8) :
     rw [show (l.length + 15) / 16 = l.length / 16 + 1 by omega, List.range_succ, List.map_append,
       List.map_singleton, List.map_singleton, ht]
 
-/-- The AVX2 kernels meet the naked call's contract for a table made from
-the hash key. -/
+/-- The AVX2 kernels meet `VaesBulkSpec` for a table made from the hash key. -/
 theorem avx2_bulk (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
     (hh : toPoly h.bv = polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (j0 : Quad32) (inout : Slice U8)
     (hbig : inout.length < 2 ^ 63) :
     VaesBulkSpec ENC (initialized h (.Avx2 t)) hk alg kw j0 inout := by
-  intro c some
-  have hn : (inout.val.take ((initialized h (.Avx2 t)).bulkLen inout.length)).length =
-      16 * (inout.length / 16) := by
-    have hle : 16 * (inout.length / 16) ≤ inout.val.length := by
-      change 16 * (inout.length / 16) ≤ inout.length; omega
-    simp only [VaesKernel.bulkLen, initialized, List.length_take]
-    exact Nat.min_eq_left hle
-  have hbig : (inout.val.take ((initialized h (.Avx2 t)).bulkLen inout.length)).length < 2 ^ 63 :=
-    lt_of_le_of_lt (List.length_take_le' _ _) hbig
-  have fits : (inout.val.take ((initialized h (.Avx2 t)).bulkLen inout.length)).length ≤ Usize.max :=
-    (List.length_take_le' _ _).trans inout.property
-  generalize inout.val.take ((initialized h (.Avx2 t)).bulkLen inout.length) = bulk at hn hbig fits some ⊢
-  have h16 : bulk.length % 16 = 0 := by rw [hn]; omega
-  obtain ⟨xi', out, hu, hl, hblocks, hacc⟩ := avx2_update_spec ENC h t hk alg kw hkey
-    (reverseBytesQuad32 (inc32 j0 1)) (reverseBytesQuad32 c) bulk some h16 hbig fits
-  refine ⟨reverseBytesQuad32 xi', out, ?_, ?_, ?_⟩
-  · rw [reverseBytesQuad32_involutive]; exact hu
+  intro c bulk taken some
+  have hbig : bulk.length < 2 ^ 63 := by
+    have := congrArg List.length taken
+    rw [List.length_take] at this
+    simp only [Slice.length] at hbig ⊢
+    omega
+  have h16 : bulk.length % 16 = 0 := by
+    have := congrArg List.length taken
+    rw [List.length_take, VaesKernel.bulkLen] at this
+    simp only [initialized, Slice.length] at this ⊢
+    omega
+  apply WP.spec_mono (avx2_update_spec ENC h t hk alg kw hkey (reverseBytesQuad32 (inc32 j0 1)) (reverseBytesQuad32 c) bulk
+    some h16 hbig)
+  rintro ⟨out, state⟩ ⟨xi', hstate, hl, hblocks, hacc⟩
+  simp only at hstate hl hblocks hacc ⊢
+  refine ⟨reverseBytesQuad32 xi', ?_, ?_, ?_⟩
+  · rw [reverseBytesQuad32_involutive]; exact hstate
   · apply eq_gctr
     · simp only [bvs, List.length_map, hl]
     · intro j hj
-      have hj' : j < bulk.length := by simpa [bvs] using hj
-      have hk : j / 16 < bulk.length / 16 := by omega
+      have hj' : j < bulk.val.length := by simpa [bvs] using hj
+      have hk : j / 16 < bulk.val.length / 16 := by simp only [Slice.length] at h16; omega
       have he := congrArg (byte · (j % 16)) (hblocks (j / 16) hk)
       simp only [byte_xor, byte_blockAt _ _ (Nat.mod_lt j (by omega)), Nat.div_add_mod,
         reverseBytesQuad32_involutive] at he
       rw [he, ksByte, BitVec.xor_comm]
-  · have hX : (if ENC then out else bulk).length = bulk.length := by split <;> simp [hl]
+  · have hX : (if ENC then out.val else bulk.val).length = bulk.val.length := by split <;> simp [hl]
     rw [← hh, hacc, reverseBytesQuad32_involutive, padBlocks_blockAt, hX,
-      show (bulk.length + 15) / 16 = bulk.length / 16 by omega]
+      show (bulk.val.length + 15) / 16 = bulk.val.length / 16 by simp only [Slice.length] at h16; omega]
 
-/-- The AVX-512 kernels meet the naked call's contract for a table made from
-the hash key. -/
+/-- The AVX-512 kernels meet `VaesBulkSpec` for a table made from the hash key. -/
 theorem avx512_bulk (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveAvx512ForAesGcm)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
     (hh : toPoly h.bv = polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (j0 : Quad32) (inout : Slice U8)
     (hbig : inout.length < 2 ^ 63) :
     VaesBulkSpec ENC (initialized h (.Avx512 t)) hk alg kw j0 inout := by
-  intro c some
-  have hbig : (inout.val.take ((initialized h (.Avx512 t)).bulkLen inout.length)).length < 2 ^ 63 :=
-    lt_of_le_of_lt (List.length_take_le' _ _) hbig
-  have fits : (inout.val.take ((initialized h (.Avx512 t)).bulkLen inout.length)).length ≤ Usize.max :=
-    (List.length_take_le' _ _).trans inout.property
-  generalize inout.val.take ((initialized h (.Avx512 t)).bulkLen inout.length) = bulk at hbig fits some ⊢
-  obtain ⟨xi', out, hu, hl, hbytes, hacc⟩ := avx512_update_spec ENC h t hk alg kw hkey
-    (reverseBytesQuad32 (inc32 j0 1)) (reverseBytesQuad32 c) bulk some hbig fits
-  refine ⟨reverseBytesQuad32 xi', out, ?_, ?_, ?_⟩
-  · rw [reverseBytesQuad32_involutive]; exact hu
+  intro c bulk taken some
+  have hbig : bulk.length < 2 ^ 63 := by
+    have := congrArg List.length taken
+    rw [List.length_take] at this
+    simp only [Slice.length] at hbig ⊢
+    omega
+  apply WP.spec_mono (avx512_update_spec ENC h t hk alg kw hkey (reverseBytesQuad32 (inc32 j0 1)) (reverseBytesQuad32 c) bulk
+    some hbig)
+  rintro ⟨out, state⟩ ⟨xi', hstate, hl, hbytes, hacc⟩
+  simp only at hstate hl hbytes hacc ⊢
+  refine ⟨reverseBytesQuad32 xi', ?_, ?_, ?_⟩
+  · rw [reverseBytesQuad32_involutive]; exact hstate
   · apply eq_gctr
     · simp only [bvs, List.length_map, hl]
     · intro j hj
       rw [hbytes j (by simpa [bvs] using hj), reverseBytesQuad32_involutive, ksByte]
-  · have hX : (if ENC then out else bulk).length = bulk.length := by split <;> simp [hl]
+  · have hX : (if ENC then out.val else bulk.val).length = bulk.val.length := by split <;> simp [hl]
     rw [← hh, hacc, reverseBytesQuad32_involutive, padBlocks_blockAt, hX]
-
-/-- A kernel made from the hash key `h` holds its sixteen powers. -/
-theorem avx512Powers_of (t : low.x86_64.ghash.GhashTableAvx512) (h : U128)
-    (token : low.x86_64.cpu.HaveAvx512ForAesGcm) (hv : t.vaes = initialized h (.Avx512 token)) :
-    Avx512Powers (toPoly h.bv) t := by
-  obtain ⟨s, hp, hs⟩ := avx512_powers h token
-  exact ⟨s, hv ▸ hp, hs⟩
 
 end rind.x86_64

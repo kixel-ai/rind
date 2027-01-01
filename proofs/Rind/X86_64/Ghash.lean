@@ -83,35 +83,6 @@ theorem store_decode (x : Std.Array U8 16#usize) : storeBytes (decodeKeyBlock x)
     List.map_map, Function.comp_def]
   exact List.map_id _
 
-/-- `one_store` changes how a block is written, not what is. -/
-theorem one_store_eq (b : Std.Array U8 16#usize) : low.x86_64.ghash.one_store b = ok b := by
-  have join (x hi : U128) (h : hi.bv = x.bv >>> 64) :
-      (UScalar.hcast IScalarTy.I64 hi).bv ++ (UScalar.hcast IScalarTy.I64 x).bv = x.bv := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro k hk
-    have hk : k < 128 := hk
-    simp only [UScalar.hcast_bv_eq]
-    rw [BitVec.getLsbD_append]
-    by_cases c : k < 64
-    · simp [c]
-    · simp [c, h, show k - 64 < 64 by omega, show 64 + (k - 64) = k by omega]
-  have spec : low.x86_64.ghash.one_store b ⦃ r => r = b ⦄ := by
-    unfold low.x86_64.ghash.one_store
-    simp only [lift, bind_ok]
-    step as ⟨hi, _, hhi⟩
-    simp only [core.core_arch.x86.sse2._mm_set_epi64x, bind_ok, low.x86_64.ghash.store_vector]
-    refine (WP.spec_ok _).2 ?_
-    erw [join _ hi hhi, from_le_bytes_bv]
-    exact store_decode b
-  revert spec
-  cases low.x86_64.ghash.one_store b with
-  | ret r => exact fun h => congrArg ok ((WP.spec_ok r).mp h)
-  | vis e k => exact fun h => ((WP.spec_vis e k).mp h).elim
-  | div => exact fun h => (WP.spec_div.mp h).elim
-
-theorem one_store_spec (b : Std.Array U8 16#usize) : low.x86_64.ghash.one_store b ⦃ r => r = b ⦄ := by
-  rw [one_store_eq, WP.spec_ok]
-
 theorem decode_stored (xs : List (BitVec 128)) :
     (xs.map storeBytes).map decodeKeyBlock = xs := by
   simp [List.map_map, Function.comp_def, decode_store]
