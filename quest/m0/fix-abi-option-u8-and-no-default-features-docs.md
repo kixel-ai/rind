@@ -18,7 +18,7 @@ Non-goals: changing `rind` public APIs, changing `aarch64` DIT barrier policy, o
 
 ## Plan
 
-Decided 2027-01-01 (Orchestrator, `/quest-plan` 35h PR audit): ✅ batch the `aarch64` `Option<u8>` ABI fix (`#3290`), `--no-default-features` rustdoc + `getrandom` floor + adapter `wasm_js` cleanup (`#3256`), `rind-jsonwebtoken` native oracle restore (`#3051`), `admin/audit` `src/` unit-test guard (`#3243`), and dead `avx_movbe` / `TypesExternal.lean` cleanup (`#3244`, `#3285`) into one `[S]` `m0` quest parallel to [fix-zeroing-harness-and-ct-gaps](/quest/m0/fix-zeroing-harness-and-ct-gaps.md) (rejected: filing five `[XS]` quests; leaving broken `--no-default-features` docs or unspecified `Option<u8>` ABI unfixed).
+Decided 2027-01-01 (Orchestrator, `/quest-plan` 35h PR audit): ✅ batch the `aarch64` `Option<u8>` ABI fix (`#3290`), `--no-default-features` rustdoc + `getrandom` floor + adapter `wasm_js` cleanup (`#3256`), `rind-jsonwebtoken` native oracle restore (`#3051`), `admin/audit` `src/` unit-test guard (`#3243`), and dead `avx_movbe` / `TypesExternal.lean` cleanup (`#3244`, `#3285`) into one `[S]` `m0` quest parallel to fix-zeroing-harness-and-ct-gaps (rejected: filing five `[XS]` quests; leaving broken `--no-default-features` docs or unspecified `Option<u8>` ABI unfixed).
 
 Implementation steps:
 
@@ -35,7 +35,3 @@ Implementation steps:
 
 - aarch64 - verifies `read_midr_implementer` and `abi-check` on aarch64
 - linux - runs `admin/audit-test`, rustdoc, and `just ci`
-
-## Related
-
-- [Fix zeroing harness panics, leak blindspots, and CT test gaps](/quest/m0/fix-zeroing-harness-and-ct-gaps.md) - parallel bug-fix quest from the 2027-01-01 audit
