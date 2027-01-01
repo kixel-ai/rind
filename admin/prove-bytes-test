@@ -1145,15 +1145,15 @@ class CallDescTests(unittest.TestCase):
             (jacobian, jacobian + '\n        in("rbx") p1.as_ptr(),'),
             # The stack that the description lends must be the code's to use.
             ('out("rax") _,', 'out("rax") _,\n        options(nostack),'),
-            # Part of the vector registers is not something a description says.
+            # Kraken's rule lets a block with memory change no vector register.
             ('out("rax") _,', 'out("rax") _,\n        out("xmm0") _,'),
+            ('out("rax") _,', 'out("rax") _,\n' + "".join(f'        out("ymm{i}") _,\n' for i in range(16))),
         ], changed=[
             (f"{jacobian}\n        {affine}", 'inout("rsi") p2.as_ptr() => _,\n        inout("rdx") p1.as_ptr() => _,',
              "(.rdx, .ref (bytes p1) 8), (.rsi, .ref (bytes p2) 8)"),
             ("p1: &[u64; 12]", "p1: &[u32; 12]", "(p1 : Std.Array U32 12#usize)"),
             ("p1: &[u64; 12]", "p1: &[u64; 11]", "(p1 : Std.Array U64 11#usize)"),
             (jacobian, 'in("rsi") p1.as_ptr(),', ".rax, .rcx, .rdi, .rdx]"),
-            ('out("rax") _,', 'out("rax") _,\n' + "".join(f'        out("ymm{i}") _,\n' for i in range(16)), "low := true"),
         ])
 
         check("ghash.rs", "hashBlocks", refused=[
@@ -1170,6 +1170,8 @@ class CallDescTests(unittest.TestCase):
              'inout("rcx") blocks.as_ptr() => _,\n            inout("rdx") blocks.len() => _,',
              "(.rdx, .imm (BitVec.ofNat 64 blocks.length))"),
             ('            out("r9") _,\n', "", "clobbers := [.r8, .rax, .rcx, .rdx]"),
+            ('            out("r9") _,\n', '            out("r9") _,\n' + "".join(f'            out("zmm{i}") _,\n' for i in range(16, 32)),
+             "high := true"),
         ])
 
         check("ghash.rs", "keyPowers", refused=[

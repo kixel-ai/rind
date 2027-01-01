@@ -3,6 +3,7 @@
 set -euo pipefail
 
 root=$PWD
+export RIND_NO_GATE=1
 
 stubs=$(mktemp -d)
 trap 'rm -rf "$stubs"' EXIT
