@@ -55,6 +55,7 @@ After all `## Required` quests land:
 ## Required
 
 - [Verify rind's pre-1.0 public API surface end-to-end](/quest/m0/verify-pre-1-0-api.md) - finishes the remaining breaking monomorphic/RSA API wave (including `#3157`) before cutting `0.6.0`
+- [Enforce symmetric 1024-bit RSA prime floor in rind core and fix MultiPrimeRsa error reporting](/quest/m0/fix-rsa-prime-floor-and-multiprime-der.md) - tightens `rind::rsa`'s private-key prime floor in the `0.6.0` breaking RSA wave rather than a `0.6.x` patch
 - [Refresh the benchmark report before rind 0.6.0](/quest/m0/bench-report-refresh.md) - refreshes benchmarks and populates `build_cost` on the final `0.6.0` code
 - [Yank removed crates still live on crates.io](/quest/m0/yank-removed-crates.md) - yanks the six removed `rind-*` crates before publishing `0.6.0`
 

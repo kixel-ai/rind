@@ -76,6 +76,14 @@ def unlink_empty():
 # ignores the parent's LEAN_PATH while building, and rejects an external
 # module with a trace as a stale product of its own workspace.
 SLEAN = Path(".lake/slean")
+# The GiB `fitting` allows each of slean's build threads, and the most of them.
+SLEAN_THREADS = (1.5, 8)
+
+
+def slean():
+    if not os.environ.get("RIND_SLEAN_BIN"):
+        sys.exit("admin/prove: no RIND_SLEAN_BIN, run in the flake's prove shell")
+    return Path(os.environ["RIND_SLEAN_BIN"])
 
 
 def proof_cache(binary):
@@ -143,9 +151,7 @@ def proof_config(config, targets):
 
 def proofs(modules):
     """Stock and slean elaborate disjoint sets. Replay reads both."""
-    if not os.environ.get("RIND_SLEAN_BIN"):
-        sys.exit("admin/prove: no RIND_SLEAN_BIN, run in the flake's prove shell")
-    binary = Path(os.environ["RIND_SLEAN_BIN"])
+    binary = slean()
     split = modules.index("--")
     dependencies, targets = modules[:split], modules[split + 1:]
     if any(not m.startswith("Rind.") for m in targets):
@@ -167,6 +173,9 @@ def proofs(modules):
             link.unlink(missing_ok=True)
             link.symlink_to(Path("../..") / name)
         env = dict(os.environ, SLEAN_PACK="0", SLEAN_CDN="0", LAKE_CACHE_DIR=str(proof_cache(binary)))
+        # One slean process elaborates every module and shares the environments
+        # they load, so a thread costs it far less than a stock `lean` process.
+        env["RIND_PROVE_BUILD_THREADS"] = env.get("RIND_PROVE_SLEAN_THREADS") or str(fitting(env, *SLEAN_THREADS))
         result = lake(["build", *(f"+{m}" for m in targets)], env, binary=binary / "lake", cwd=SLEAN)
         if result.returncode:
             return result.returncode
@@ -183,6 +192,15 @@ def proofs(modules):
     return 0
 
 
+def fitting(env, each, most):
+    """Build threads that fit in the live memory at `each` GiB beside 6, up to
+    `most`. See admin/prove_lib/lake.py's measurements."""
+    budget = Path(__file__).with_name("memory-budget")
+    live = int(subprocess.check_output([sys.executable, budget, "--live"])) >> 30
+    gib = min(live, int(env.get("RIND_PROVE_MAX_MEMORY_GIB") or 32))
+    return max(1, min(most, int(subprocess.check_output(["nproc"])), int((gib - 6) / each)))
+
+
 def lake(args, env, stdout=None, *, binary="lake", cwd=None):
     if args[0] != "build":
         return subprocess.run(["lake", *args], env=env, stdout=stdout)
@@ -193,15 +211,15 @@ def lake(args, env, stdout=None, *, binary="lake", cwd=None):
     if not threads and Path.cwd().name == "verified-garbage":
         return subprocess.run(["lake", *args], env=env, stdout=stdout)
     if not threads:
-        budget = Path(__file__).with_name("memory-budget")
-        live = int(subprocess.check_output([sys.executable, budget, "--live"])) >> 30
-        gib = min(live, int(env.get("RIND_PROVE_MAX_MEMORY_GIB") or 32))
-        # See admin/prove's Lake measurements: 9 GiB for one, then 3 GiB each.
-        threads = str(max(1, min(4, int(subprocess.check_output(["nproc"])), (gib - 6) // 3)))
+        threads = str(fitting(env, 3, 4))
     return subprocess.run([binary, *args], cwd=cwd, env=dict(env, LEAN_NUM_THREADS=threads), stdout=stdout)
 
 
 def run(args):
+    if args[0] == "proof-cache":
+        # For CI to restore the shared mappings of slean's own scope into.
+        print(proof_cache(slean()))
+        return 0
     if args[0] == "proof-env":
         args = ["-f", ".lake/replay.toml", "env", *args[1:]]
     # Lean's stdout can be JSON or an inventory. Discard the failed attempt's

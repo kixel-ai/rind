@@ -74,18 +74,6 @@ def core.core_arch.x86.sse2._mm_unpackhi_epi64 (a b : core.core_arch.x86.__m128i
     Result core.core_arch.x86.__m128i :=
   ok (lane64 b 1 ++ lane64 a 1)
 
-/-- `_mm_aesenc_si128`, `AESENC`: `ShiftRows`, `SubBytes`, and `MixColumns`, then
-the round key XORed. -/
-def core.core_arch.x86.aes._mm_aesenc_si128 (a roundKey : core.core_arch.x86.__m128i) :
-    Result core.core_arch.x86.__m128i :=
-  ok (mixColumns (subBytes (shiftRows a)) ^^^ roundKey)
-
-/-- `_mm_aesenclast_si128`, `AESENCLAST`: `ShiftRows` and `SubBytes`, then the
-round key XORed. -/
-def core.core_arch.x86.aes._mm_aesenclast_si128 (a roundKey : core.core_arch.x86.__m128i) :
-    Result core.core_arch.x86.__m128i :=
-  ok (subBytes (shiftRows a) ^^^ roundKey)
-
 /-! ## 512-bit vectors
 
 `__m512i` is its 512 bits, 128-bit lane 0 lowest. VAES, VPCLMULQDQ, and the

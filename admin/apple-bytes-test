@@ -31,24 +31,36 @@ def row(arch, op, proof, **extra):
 
 
 class Inventory(unittest.TestCase):
-    def test_inline_blocks_proved_only_in_lean(self):
+    def routines(self, *functions, standalone=lambda path: None):
+        """What `admin/apple-bytes` compares where Lean proves `functions` and a block."""
         with tempfile.TemporaryDirectory() as root:
             objects = os.path.join(root, "proofs", "hol-light", "objects.txt")
             os.makedirs(os.path.dirname(objects))
             with open(objects, "w") as f:
                 f.write("# synthetic\n")
-            proven = os.path.join(root, "proofs", "verified-garbage", "RindIsa", "Proven", "Aarch64", "Cpu.lean")
+            proven = os.path.join(root, "proofs", "verified-garbage", "RindIsa", "Proven", "Any", "Any.lean")
             os.makedirs(os.path.dirname(proven))
             with open(proven, "w") as f:
-                f.write(
-                    'def f := { path := "rind::low::aarch64::cpu::zero_bytes" }\n'
-                    'def blocks := [("rind::low::aarch64::cpu::ct_compare_16", blk)]\n'
-                )
+                f.writelines(f'def f := {{ path := "{path}" }}\n' for path in functions)
+                f.write('def blocks := [("rind::low::aarch64::cpu::ct_compare_16", blk)]\n')
             fake_run = lambda *a, **kw: subprocess.CompletedProcess(a[0], 0, stdout="", stderr="")
-            with patch.object(ab, "ROOT", root), patch.object(ab.subprocess, "run", fake_run):
-                blocks = {path for _, kind, path, _ in ab.routines() if kind == "block"}
-            self.assertIn("rind::low::aarch64::cpu::ct_compare_16", blocks)
-            self.assertIn("rind::low::aarch64::cpu::zero_bytes", blocks)
+            with patch.object(ab, "ROOT", root), patch.object(ab.subprocess, "run", fake_run), \
+                    patch.object(ab.asm, "standalone", standalone):
+                return list(ab.routines())
+
+    def test_inline_blocks_proved_only_in_lean(self):
+        blocks = {path for _, kind, path, _ in self.routines("rind::low::aarch64::cpu::zero_bytes") if kind == "block"}
+        self.assertEqual(blocks, {"rind::low::aarch64::cpu::ct_compare_16", "rind::low::aarch64::cpu::zero_bytes"})
+
+    def test_a_proven_routine_llvm_may_inline_fails(self):
+        proven = ("rind::low::x86_64::aes::aes128_decrypt", "rind::low::x86_64::aes::aes128_encrypt_asm")
+        for named in (*proven, "rind::low::aarch64::cpu::ct_compare_16"):
+            def standalone(path, named=named):
+                if path == named:
+                    raise ab.Failed(f"{path}: inlined copies escape")
+
+            with self.subTest(named), self.assertRaisesRegex(SystemExit, named):
+                self.routines(*proven, standalone=standalone)
 
 
 class Policy(unittest.TestCase):

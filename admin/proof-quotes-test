@@ -268,8 +268,7 @@ class QuoteTests(unittest.TestCase):
             "tcb_allowlist": lambda: [],
             "QUOTED": {"nsym": self.ledger["QUOTED"]["nsym"]} if quoted else {},
             "hand_models": lambda: {},
-            "foundations": lambda: {},
-            "reviews_data": lambda *args: {"groups": []},
+            "hand_model_files": lambda: [],
         }
 
         def quote_list(command, *, text):

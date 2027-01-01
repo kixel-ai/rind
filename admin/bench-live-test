@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check live-repository invariants for benchmarks, HOL replays, and Apple bytes.
+"""Check live-repository invariants for benchmarks and Apple bytes.
 
 Run by `sh/tasks/bench.sh` (`[tests.bench]`), so routine Rust and proof PRs
 recheck these real-repository invariants without rerunning the fixture-only
@@ -20,7 +20,6 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import git_env
-import hol_replays as hr
 
 git_env.clear()
 
@@ -45,15 +44,14 @@ class LiveVerified(unittest.TestCase):
 
     def test_sha3_coverage_uses_the_audit_slug(self):
         full = next(e for e in self.table if e.get("id") == "sha3-x86-64")
-        tracked = set(br.output(["git", "-C", br.ROOT, "ls-files", "proofs"]).splitlines())
-        audit = br.proof_audit(full, tracked, None)
+        audit = br.proof_audit(full, None)
         hosts = br.load_hosts(br.DATA_DIR)
         md = br.report(hosts, None, [full], [])[br.REPORT]
         line, = [line for line in md.splitlines() if f"[Source]({full['link']})" in line]
-        self.assertIn("[Coverage](https://rind.kixel.me/verified/sha-3-x86-64)", line)
+        self.assertIn("[Coverage](https://rind.kixel.me/verified/sha3-x86-64)", line)
         data = br.site_data(hosts, None, [full | {"audit": audit}], [])
         self.assertEqual([(a["slug"], data["verified"][a["index"]]["id"]) for a in data["audits"]],
-                         [("sha-3-x86-64", "sha3-x86-64")])
+                         [("sha3-x86-64", "sha3-x86-64")])
 
     def test_catalog_groups_the_ledger(self):
         # A row this cannot describe fails here.
@@ -103,16 +101,17 @@ class LiveVerified(unittest.TestCase):
                 h = host | {"cpu": {"arch": arch}}
                 proof = br.proof_for(table, "rind", row, h)
                 self.assertIsNotNone(proof)
-                self.assertEqual(br.status_of(proof), "assumed")
-                self.assertTrue(any("ChaCha20" in why for why in proof["blockers"]))
+                self.assertEqual(br.status_of(proof), "full")
+                self.assertEqual(proof["blockers"], [])
+                self.assertIn("abi", proof["footnotes"])
                 self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": proof["since"] + "^"}))
             self.assertIsNone(br.proof_for(table, "rind", row, host | {"cpu": {"arch": "portable"}}))
-            # admin/apple-bytes finds the proven SSSE3 routine in Apple's build.
-            for features in [[], ["ssse3"], ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"]]:
-                with self.subTest(size=size, features=features):
-                    cpu = dict.fromkeys(["avx2", "ssse3"], 0) | dict.fromkeys(features, 1)
-                    apple = host | {"os": "macOS", "rind_cpu": {"cpuid": cpu}}
-                    self.assertEqual(br.status_of(br.proof_for(table, "rind", row, apple)), "assumed")
+        # admin/apple-bytes finds the proven SSSE3 routine in Apple's build.
+        for features in [[], ["ssse3"], ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"]]:
+            with self.subTest(features=features):
+                cpu = dict.fromkeys(["avx2", "ssse3"], 0) | dict.fromkeys(features, 1)
+                apple = host | {"os": "macOS", "rind_cpu": {"cpuid": cpu}}
+                self.assertEqual(br.status_of(br.proof_for(table, "rind", row, apple)), "full")
 
     def test_incremental_aes_gcm(self):
         table = self.table
@@ -122,7 +121,7 @@ class LiveVerified(unittest.TestCase):
             self.assertIsNone(br.operation_of(name))
             row = name.replace("/rind/", "/")
             entry = br.proof_for(table, "rind", row, h)
-            self.assertEqual(br.status_of(entry), "assumed")
+            self.assertEqual(br.status_of(entry), "full")
             self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": entry["since"] + "^"}))
             self.assertIsNone(br.proof_for(table, "rind", row, h | {"os": "macOS"}))
             for arch, covered in [("x86_64", True), ("portable", True)]:
@@ -150,7 +149,7 @@ class LiveVerified(unittest.TestCase):
             with self.subTest(row=row):
                 entry = br.proof_for(table, "rind", row, host)
                 self.assertIsNotNone(entry)
-                self.assertEqual(br.status_of(entry), "assumed")
+                self.assertEqual(br.status_of(entry), "full")
                 # One mark covers the 64-bit and the microcontroller builds.
                 roots = entry["theorems"]
                 portable = {t.removeprefix("rind.portable.") for t in roots if t.startswith("rind.portable.")}
@@ -163,19 +162,20 @@ class LiveVerified(unittest.TestCase):
         sse = {"ssse3": 1, "sse4.1": 1}
         avx2 = sse | dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt"], 1)
         ifma = avx2 | dict.fromkeys(["avx512f", "avx512vl", "avx512ifma"], 1)
-        copies = "972eecc8f4bc1b6531286db5ff44bcffd3c2e31b"
+        # kixel-ai/rind#2132 replaced the VG routines longer messages run.
+        current = "08b202989934a8f8c32f0b8c945eaed0734b31a8"
         for os_name in ["Linux", "macOS"]:
             host = {"cpu": {"arch": "x86_64"}, "os": os_name, "rind_cpu": {"cpuid": sse}}
-            for revision, covered in [(copies + "^", False), (copies, True)]:
+            for revision, covered in [(current + "^", False), (current, True)]:
                 entry = br.proof_for(table, "rind", "chacha20poly1305/32B", host | {"main": revision})
-                self.assertEqual(entry is not None and br.status_of(entry) == "assumed", covered)
+                self.assertEqual(entry is not None and br.status_of(entry) == "full", covered)
             for cpu in [sse, avx2, *(ifma | {name: 1} for name in ["intel", "zen4", "zen5"]), {"ssse3": 1, "sse4.1": 0}]:
                 h = {"main": "HEAD", "cpu": {"arch": "x86_64"}, "os": os_name, "rind_cpu": {"cpuid": cpu}}
                 for aead in ["chacha20poly1305", "xchacha20poly1305"]:
                     for size in ["32B", "1350B", "16KB"]:
                         row = f"{aead}/{size}"
                         with self.subTest(os=os_name, cpu=cpu, row=row):
-                            self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), "assumed")
+                            self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), "full")
 
     def test_intel_mac_uses_the_proofs_for_its_cpu(self):
         table = self.table
@@ -187,7 +187,7 @@ class LiveVerified(unittest.TestCase):
                 with self.subTest(avx2=avx2, row=row):
                     entry = br.proof_for(table, "rind", row, h)
                     self.assertIsNotNone(entry)
-                    self.assertEqual(br.status_of(entry), "assumed")
+                    self.assertEqual(br.status_of(entry), "full")
                     if row == "sha256/16KB":
                         self.assertTrue(entry["link"].endswith("ShaBlocks.lean" if avx2 else "Sha2Proof.lean"))
 
@@ -202,7 +202,7 @@ class LiveVerified(unittest.TestCase):
                 with self.subTest(features=features, row=row):
                     entry = br.proof_for(table, "rind", row, h)
                     self.assertIsNotNone(entry)
-                    self.assertEqual(br.status_of(entry), "assumed")
+                    self.assertEqual(br.status_of(entry), "full")
 
     def test_aarch64_without_crypto(self):
         table = self.table
@@ -216,7 +216,7 @@ class LiveVerified(unittest.TestCase):
                 with self.subTest(missing=missing, row=row):
                     entry = br.proof_for(table, "rind", row, h)
                     self.assertIsNotNone(entry)
-                    self.assertEqual(br.status_of(entry), "assumed")
+                    self.assertEqual(br.status_of(entry), "full")
                     self.assertIsNone(br.proof_for(table, "rind", row, h | {"os": "macOS"}))
             # The old CTR kept its remaining block count in x17 across calls.
             # kixel-ai/rind#1810 moved it to x12, which the proof covers.
@@ -227,7 +227,7 @@ class LiveVerified(unittest.TestCase):
                     self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": x12 + "^"}))
                     entry = br.proof_for(table, "rind", row, h | {"main": x12})
                     self.assertIsNotNone(entry)
-                    self.assertEqual(br.status_of(entry), "assumed")
+                    self.assertEqual(br.status_of(entry), "full")
 
         # AES-192 runs AES-CTR and PMULL GHASH with or without SHA3, whose
         # bytes Apple's build shares.
@@ -238,11 +238,11 @@ class LiveVerified(unittest.TestCase):
                     with self.subTest(sha3=sha3, row=row, os=system):
                         entry = br.proof_for(table, "rind", row, h | {"os": system})
                         self.assertIsNotNone(entry)
-                        self.assertEqual(br.status_of(entry), "assumed")
+                        self.assertEqual(br.status_of(entry), "full")
 
-    def test_aarch64_sha512_with_and_without_sha3_is_assumed(self):
+    def test_aarch64_sha512_with_and_without_sha3_is_full(self):
         table = self.table
-        for sha3, status in [(1, "assumed"), (0, "assumed")]:
+        for sha3, status in [(1, "full"), (0, "full")]:
             h = {"main": "HEAD", "cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": {"sha3": sha3}}}
             for row in ["sha512/16KB", "hmac-sha512/1350B", "ed25519-sign", "ed25519-verify"]:
                 with self.subTest(sha3=sha3, row=row):
@@ -261,7 +261,7 @@ class LiveVerified(unittest.TestCase):
             entry = br.proof_for(table, "rind", "ed25519-verify", h)
             with self.subTest(cpu=cpu):
                 self.assertIsNotNone(entry)
-                self.assertEqual(br.status_of(entry), "assumed")
+                self.assertEqual(br.status_of(entry), "full")
 
     def test_rsa2048_proofs_follow_the_timed_loader_and_sha_route(self):
         table = self.table
@@ -272,13 +272,14 @@ class LiveVerified(unittest.TestCase):
         def marked(row, cpu, main="HEAD", os="Linux"):
             host = {"cpu": {"arch": "x86_64"}, "os": os, "rind_cpu": {"cpuid": cpu}, "main": main}
             entry = br.proof_for(table, "rind", f"rsa2048-{row}", host)
-            return entry is not None and br.status_of(entry) == "assumed"
+            return entry is not None and br.status_of(entry) == "full"
 
         self.assertTrue(marked("load-pkcs8", adx))
         self.assertFalse(marked("load-pkcs8", {"bmi2": 1}))
+        # kixel-ai/rind#2132 replaced VG's routines, and kixel-ai/rind#2238 signing's gather.
         for op, since, needs_bmi2_adx in [
-            ("verify", "871353c8f83b7d64ff0921f83751d12b990396ce", False),
-            ("sign", "1d639fb01bbf24b258b454cdd01880e04025115e", True),
+            ("verify", "08b202989934a8f8c32f0b8c945eaed0734b31a8", False),
+            ("sign", "4011f8c788dbc6664aee0b556b3eea42185a2940", True),
         ]:
             pkcs1, pss = f"pkcs1-sha256-{op}", f"pss-sha256-{op}"
             for row, cpu in [(pkcs1, adx), (pss, adx), (pss, sha), (pss, avx2)]:
@@ -305,7 +306,7 @@ class LiveVerified(unittest.TestCase):
                 missing = host | {"rind_cpu": {"cpuid": cpu | {feature: 0}}}
                 self.assertIsNone(br.proof_for(table, "rind", row, missing))
 
-    def test_aarch64_rsa4096_sign_is_assumed_on_linux(self):
+    def test_aarch64_rsa4096_sign_is_full_on_linux(self):
         table = self.table
         row = "rsa4096-pkcs1-sha256-sign"
         since = "d74c1239680c062ae041992c12d8cf9bc9579aed"
@@ -313,12 +314,12 @@ class LiveVerified(unittest.TestCase):
         host = {"cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}, "main": since}
         proof = br.proof_for(table, "rind", row, host)
         self.assertIsNotNone(proof)
-        self.assertEqual(br.status_of(proof), "assumed")
+        self.assertEqual(br.status_of(proof), "full")
         self.assertIsNone(br.proof_for(table, "rind", row, host | {"main": since + "^"}))
         self.assertIsNone(br.proof_for(table, "rind", row, host | {"os": "macOS"}))
         self.assertIsNone(br.proof_for(table, "rind", row, host | {"rind_cpu": {"cpuid": cpu | {"sha2": 0}}}))
 
-    def test_aarch64_rsa_oaep_is_assumed_on_linux(self):
+    def test_aarch64_rsa_oaep_is_full_on_linux(self):
         table = self.table
         since = "af80bcb3e23d33333fb5cbefc80b8ad8938328b5"
         cpu = {"aes": 1, "pmull": 1, "sha2": 1}
@@ -328,7 +329,7 @@ class LiveVerified(unittest.TestCase):
             with self.subTest(row=row):
                 proof = br.proof_for(table, "rind", row, host)
                 self.assertIsNotNone(proof)
-                self.assertEqual(br.status_of(proof), "assumed")
+                self.assertEqual(br.status_of(proof), "full")
                 # The benchmark's own loader, from PKCS#1.
                 self.assertIn(f"rind.aarch64.rsa_oaep_{load}_from_pkcs1_closed", proof["theorems"])
                 self.assertIsNone(br.proof_for(table, "rind", row, host | {"main": since + "^"}))
@@ -338,14 +339,36 @@ class LiveVerified(unittest.TestCase):
     def test_p521_earns_its_tick_only_when_measured_since_its_proof(self):
         # The proven comb and twin multiplication first ran in kixel-ai/rind#1551.
         proven = "8babc5bc7e7fd0c1f318a616d63d7fb9226870b7"
+        # x86_64 ran rind's edit of bignum_mul_p521 until kixel-ai/rind#2820, and
+        # aarch64 selected points through intrinsics until kixel-ai/rind#2339.
+        unedited, selected = "57fa979c9c2f4e3e424b482c5e4a3d641900b31a", "54c8848c301b7bc679a54a51fb5985734053786f"
         table = self.table
-        for arch in ["x86_64", "aarch64"]:
-            for commit, mark in [(f"{proven}^", None), (proven, "?"), ("HEAD", "?")]:
+        for arch, cases in {
+            "x86_64": [(proven, "?"), (f"{unedited}^", "?"), (unedited, "✓")],
+            "aarch64": [(proven, "?"), (f"{selected}^", "?"), (selected, "✓")],
+        }.items():
+            for commit, mark in [(f"{proven}^", None), *cases, ("HEAD", "✓")]:
                 h = {"main": commit, "cpu": {"arch": arch}, "os": "Linux"}
                 for row in ["p521-ecdh", "p521-ecdsa-sign", "p521-ecdsa-verify", "p521-ecdsa-verify-der"]:
                     with self.subTest(arch=arch, commit=commit, row=row):
                         proof = br.proof_for(table, "rind", row, h)
                         self.assertEqual(br.mark_of(proof) if proof else None, mark)
+
+    def test_a_statement_is_its_own_copys(self):
+        """A copy's edits show: Mcu's proof bounds what its template leaves wider."""
+        name = "aes.aes_cbc_encrypt_vec_spec"
+        template = br.lean_statement("Rind.Portable.AesModesApi", f"rind.portable.{name}")
+        copy = br.lean_statement("Rind.Mcu.AesModesApi", f"rind.mcu.{name}")
+        self.assertIn("2 ^ 30", copy)
+        self.assertNotIn("2 ^ 30", template)
+        # A postcondition's own assignments do not end the statement.
+        opened = br.lean_statement("Rind.X86_64.AesGcmApi", "rind.x86_64.aes_gcm_open")
+        self.assertTrue(opened.endswith("List.replicate m 0#u8 ++ in_out.val.drop m ⦄"), opened)
+
+    def test_every_entry_has_a_title(self):
+        for entry in self.table:
+            if entry["library"] == "rind":
+                self.assertTrue(br.entry_claims(entry))
 
     def test_checked_in_hosts_name_their_main_commit(self):
         for name, h in br.load_hosts(br.DATA_DIR).items():
@@ -397,29 +420,6 @@ class LiveBenchConfig(unittest.TestCase):
                 self.assertEqual(shown(row, 0) != shown(row, 1), row.removeprefix(br.DIT_PER_CALL) in scalar)
         self.assertEqual({(shown(r, 1), shown(r, 0)) for r in scalar}, {("proven, unaudited", "tested")})
         self.assertEqual({shown(r, 0) for r in others}, {"proven, unaudited"})
-
-
-class LiveHolReplays(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.entries = hr.load_verified_inventory(hr.ROOT / "benchmarks/verified")
-        cls.evidence = hr.read_summary(hr.theorem_roots(cls.entries), check_inputs=False)
-
-    def test_the_committed_marks_have_records(self):
-        self.assertEqual(hr.refusals(self.entries, self.evidence), [])
-
-    def test_missing_record(self):
-        records = json.loads(hr.RECORDS.read_text(encoding="utf-8"))
-        for name in records:
-            with self.subTest(name=name):
-                found = hr.refusals(self.entries, self.evidence, {k: v for k, v in records.items() if k != name})
-                self.assertTrue(found)
-                for message in found:
-                    self.assertRegex(message, f"entry \\d+: .* reaches {name}, which has no record")
-
-    def test_exact_target_names(self):
-        self.assertEqual(hr.reached("rind.aarch64.pkcs1_sha256_verify", self.evidence),
-                         {f"rind.aarch64.bignum_{name}_spec_generated" for name in ["cmp_lt", "negmodinv_unchecked"]})
 
 
 class LiveAppleBytes(unittest.TestCase):
