@@ -556,8 +556,8 @@ including the proof and test inputs that differ from the shipped code.
   P-core, from 256 B to 16 KB, the AVX2 copies' seals took 0.98 to 1.01 of BoringSSL's kernels' time
   and their opens 1.00 to 1.01; on an AMD Zen 5 core (Ryzen 9 9950X), from 2 KB to 16 KB, the
   AVX-512 copies' seals and opens took 0.99 to 1.00). The generator also cuts
-  `gcm_hash_update_avx512` from the AVX-512 kernels' GHASH, for the associated data and
-  `GcmSealer`'s blocks, sixteen at a time
+  `gcm_hash_update_avx512` from the AVX-512 kernels' GHASH, for what is hashed sixteen blocks at a
+  time without a cipher, such as long associated data
 - **Verification** rind's own Lean proofs cover its key setups, `gcm_init_vpclmulqdq_avx2` and
   `gcm_init_vpclmulqdq_avx512`, as rind's Linux build emits them: they write the GHASH key's powers
   to the table, H^8 down to H^1 and their Karatsuba terms or H^16 down to H^1, and their traces
@@ -567,10 +567,9 @@ including the proof and test inputs that differ from the shipped code.
   counter block, GHASH accumulator, and data, and that, called in place as rind calls them, they
   write over the buffer, the AVX-512 ones' last block partial, its AES-CTR output from the counter
   block, and leave in the accumulator its GHASH from the accumulator's value, over the ciphertext's
-  blocks, the last zero-padded. They show the same of `gcm_hash_update_avx512`'s branches,
-  addresses and GHASH. [`proofs/`](proofs/README.md) restates those theorems as axioms and
-  proves rind's AES-GCM API around them, with the key setups' theorems, on CPUs with VAES, which so
-  earns a ?.
+  blocks, the last zero-padded. They show the same of `gcm_hash_update_avx512`'s timing and GHASH.
+  [`proofs/`](proofs/README.md) restates those theorems as axioms and proves rind's AES-GCM API
+  around them, with the key setups' theorems, on CPUs with VAES, which so earns a ?.
 
 ### [OpenSSL]
 

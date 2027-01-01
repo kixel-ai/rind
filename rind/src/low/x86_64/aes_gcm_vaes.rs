@@ -374,7 +374,7 @@ kernel! {
         htable: *const Htable,
         blocks: *const [u8; 16],
         len: usize,
-    ) in "aes_gcm_vaes";
+    ) in "aes_gcm_vaes", "__TEXT,__text_vaes_hash";
     bswap_mask = AVX512_BSWAP_MASK,
     gfpoly = AVX512_GFPOLY,
 }
