@@ -42,14 +42,30 @@ def load():
     return module
 
 
-LEDGER_ROWS = "| Foundation | Restates | Under `proofs/Rind/` | Checked |\n|---|---|---|---|\n"
-LEDGER_PAGES = {
-    "x86_64.md": f"# x86_64\n\n{LEDGER_ROWS}"
-                 "| audited | Vale's procedures for HACL\\*'s AES-GCM | `X86_64/ValeAesGcm::a_spec`, `X86_64/ValeAesGcm::b_spec` | quoted |\n"
-                 "| unaudited | Rust calls to Lean-verified assembly | `X86_64/Abi/Affine::sysv_x86_64_call.affine` | derived |\n"
-                 "| mixed | s2n-bignum's HOL Light theorems of x86_64 assembly | `X86_64/Generated/S2nSha3` | generated |\n",
-    "reviews.md": f"{LEDGER_ROWS}| audited | not an architecture's page | `Nowhere` | no |\n",
-}
+# The part of admin/ledger that bench-report loads, over rows of its own.
+LEDGER = """
+import types
+
+check_listed_definitions = check_vendored_and_translated = check_stated_modules = lambda: None
+lean_registry = types.SimpleNamespace(check=lambda: None)
+
+
+def lean_files():
+    return []
+
+
+def axiom_rows(files):
+    return {
+        "x86_64": [
+            ("audited", "Vale's procedures for HACL*'s AES-GCM",
+             [("X86_64/ValeAesGcm.lean", "a_spec", 1), ("X86_64/ValeAesGcm.lean", "b_spec", 1)], "quoted"),
+            ("unaudited", "Rust calls to Lean-verified assembly",
+             [("X86_64/Abi/Affine.lean", "sysv_x86_64_call.affine", 1)], "derived"),
+            ("mixed", "s2n-bignum's HOL Light theorems of x86_64 assembly",
+             [("X86_64/Generated/S2nSha3.lean", None, 2)], "generated"),
+        ],
+    }
+"""
 
 
 def make_fixture():
@@ -81,9 +97,7 @@ def make_fixture():
         "proofs/Rind/X86_64/Abi/Affine.lean": "module\n",
         "proofs/Rind/X86_64/WitnessMarks.lean": "module\n",
         "proofs/Rind/Portable/WitnessMarks.lean": "module\n",
-        # What the catalog groups of the pages the real script renders.
-        "proofs/Rind/X86_64/Generated/S2nSha3.lean": "module\naxiom one : True\n-- axiom two\naxiom three : True\n",
-        "admin/ledger": f"print({json.dumps(LEDGER_PAGES)!r})\n",
+        "admin/ledger": LEDGER,
         "benchmarks/gaps.toml": "",
         "benchmarks/tiers-intro.md": "Each tier limits the CPU features.\n",
         "benchmarks/verified/hash.toml": (
