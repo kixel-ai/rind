@@ -30,7 +30,7 @@ Rind’s own ✓ means correct results and no panics. It doesn’t cover constan
 
 - **[Correctness][coverage]** For every valid input, the result matches the specification.
 - **[Constant time][ct-proof]** In assembly with a constant-time proof, branches and memory addresses never depend on secret data. Compiled Rust is mostly tested instead. Rind also turns on Arm’s data-independent timing (DIT) and works around Intel multiplies whose time can depend on their operands (MCDT).
-- **[Memory safety][coverage]** Proven assembly reads and writes only its own buffers, and restores the registers its caller relies on. [Guard pages][checks] also test accesses to a caller’s buffers.
+- **[Memory safety][coverage]** Proven assembly reads and writes only its own buffers, and restores the registers its caller relies on. Guard-page tests also check accesses to a caller’s buffers.
 - **[No panics][panic-proof]** Rust entry points with a panic proof never panic on any input within the proof’s stated limits. Lints and tests guard the rest.
 - **[Input validation][threat-model]** Rind returns an error for invalid parameters, such as a key of the wrong length.
 - **[Zeroing][wipe-proof]** Dropping a key wipes all of it. Copies on the stack and in registers generally remain.
@@ -238,7 +238,6 @@ code retains its original licenses, listed in [LICENSE].
 [kraken]: https://github.com/AeneasVerif/kraken
 [aeneas]: https://github.com/AeneasVerif/aeneas
 [ct-proof]: https://rind.kixel.me/side-channels
-[checks]: https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md#checks-and-their-limits
 [threat-model]: https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md#threat-model
 [wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/docs/release-rust.md
 [panic-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/docs/panic-freedom.md
