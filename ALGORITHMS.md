@@ -41,8 +41,8 @@ and VPCLMULQDQ (Sandy Bridge); no AVX also AVX (Westmere); no AES-NI also
 AES-NI, PCLMULQDQ, and SSE4.1 (Core 2); and SSE2 also SSSE3. Without ADX
 alone (Haswell), rind runs the same sources as x86_64, through s2n-bignum's
 routines that don't use it, and P-256 runs the no AVX2 column's code.
-CPUs with AVX2 but without SHA-NI run [OpenSSL]'s AVX2 SHA-256. CPUs with AVX2, BMI1, BMI2,
-POPCNT, SSSE3, and SSE4.1 run [OpenSSL]'s AVX2 SHA-384 and SHA-512,
+CPUs with AVX2, BMI1, BMI2, POPCNT, SSSE3, and SSE4.1 run [OpenSSL]'s AVX2 SHA-256,
+unless they have SHA-NI, and its AVX2 SHA-384 and SHA-512,
 including those with the SHA512 instructions, which rind does not run. Below that feature set,
 Intel CPUs with AVX and SSSE3 run [aws-lc]'s AVX SHA-384 and SHA-512.
 Other CPUs use its scalar SHA-384 and SHA-512.
@@ -1461,12 +1461,12 @@ integer one ([proof](proofs/Rind/X86_64/Kraken/Sha1.lean)). SHA-256's
 aarch64 routine keeps a register copy off each round's
 dependency chain, where LLVM's intrinsic code puts one on it, and x86_64 runs
 LLVM's SHA256 intrinsics frozen into inline assembly, so a proof can be about
-the bytes it runs, with the last block's padding in Rust. With AVX2 but
-without SHA-NI, x86_64 selects aws-lc's AVX2 SHA-1 schedule and OpenSSL's AVX2 SHA-256 routine,
+the bytes it runs, with the last block's padding in Rust. With AVX2, BMI1,
+BMI2, POPCNT, SSSE3, and SSE4.1 but without SHA-NI, x86_64 selects aws-lc's AVX2 SHA-1 schedule and OpenSSL's AVX2 SHA-256 routine,
 which aws-lc leaves out: 1.12x faster than aws-lc's AVX routine on an i7-8700
 and 1.13x on Arrow Lake, and 1.17x faster than the Rust AVX2 port it replaces
 on the i7-8700.
-With neither SHA-NI nor AVX2, SHA-1 runs aws-lc's scalar routine. SHA-256
+With neither SHA-NI nor that AVX2 set, SHA-1 runs aws-lc's scalar routine. SHA-256
 runs aws-lc's AVX routine on Intel with AVX and SSSE3 or its SSSE3 routine
 elsewhere with SSSE3.
 Without SSSE3 too, both run aws-lc's integer routines, as aws-lc does: 2.2x
