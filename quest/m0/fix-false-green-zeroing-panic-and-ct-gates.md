@@ -8,7 +8,7 @@ Fix confirmed false-green bugs and blind spots in `rind`'s automated zeroing, pa
 2. **Panic lints (`admin/panic-lints`):** add `clippy::expect_used` and `clippy::unreachable` to the lints every published crate warns on, removing the panicking call or stating with an `#[expect]` why it holds at each of the more than 110 sites they flag (coordinating cleanly with [the panic guard](/proofs/docs/panic-freedom.md#panic-freedom)).
 3. **Constant-time gate holes:** done.
 
-Non-goals: loosening any check, requiring public ML-DSA verification caches to be wiped on drop, rewriting `admin/ct-vartime`'s Thumb-1 analyzer or consolidating `admin/`'s parsers (owned by [prune-admin-tooling](/quest/m0/scope-diet/prune-admin-tooling.md)), or fixing `prove-bytes`/`win64-stack`/`apple-bytes` (split into [harden-prove-bytes-win64-stack-and-apple-bytes](/quest/m0/harden-prove-bytes-win64-stack-and-apple-bytes.md)).
+Non-goals: loosening any check, requiring public ML-DSA verification caches to be wiped on drop, rewriting `admin/ct-vartime`'s Thumb-1 analyzer or consolidating `admin/`'s parsers (owned by [prune-admin-tooling](/quest/m4/prune-admin-tooling.md)), or fixing `prove-bytes`/`win64-stack`/`apple-bytes` (split into [harden-prove-bytes-win64-stack-and-apple-bytes](/quest/m0/harden-prove-bytes-win64-stack-and-apple-bytes.md)).
 
 ## Plan
 
@@ -31,4 +31,4 @@ Implementation steps:
 
 - [Harden prove-bytes clobber checks, win64-stack tracking, and apple-bytes coverage](/quest/m0/harden-prove-bytes-win64-stack-and-apple-bytes.md) - sibling verification-gate hardening quest
 - [Panic freedom](/proofs/docs/panic-freedom.md#panic-freedom) - `admin/panic-guard`, which checks `#[expect]` sites against the Lean proofs
-- [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m0/scope-diet/prune-admin-tooling.md) - later consolidation of duplicated `admin/` Rust parsers
+- [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m4/prune-admin-tooling.md) - later consolidation of duplicated `admin/` Rust parsers
