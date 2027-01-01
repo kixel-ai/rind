@@ -24,6 +24,7 @@ namespace Rind.X86_64
 
 def proven : List Proven :=
   [functions.AesGcm,
+   functions.AesNi,
    functions.Affine,
    functions.ChaCha20Poly1305,
    functions.CopyRow,

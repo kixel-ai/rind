@@ -25,6 +25,10 @@ RELEASE = ROOT / "proofs/Rind/X86_64/Release"
 ROUTINES = {
     "Compare": "rind::low::x86_64::cpu::ct_compare_16",
     "MontNohw": "rind::low::x86_64::mont::bn_mul_mont_nohw",
+    "P256MixAdd": "rind::low::x86_64::p256_montjmixadd::p256_montjmixadd",
+    "P256MixAddAlt": "rind::low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt",
+    "P384MixAdd": "rind::low::x86_64::p384_montjmixadd::p384_montjmixadd",
+    "P384MixAddAlt": "rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt",
     "Sha1Nohw": "rind::low::x86_64::sha1::sha1_block_data_order_nohw",
     "Sha256Nohw": "rind::low::x86_64::sha256::sha256_block_data_order_nohw",
     "Sha512Nohw": "rind::low::x86_64::sha512::sha512_block_data_order_nohw",
@@ -126,7 +130,8 @@ def instructions(listing, obj):
             text = f"{branch[1]} .L{branch[2]}"
         elif text in ("ret", "repz ret"):
             text = "retq"
-        elif re.fullmatch(r"nop|xchg %ax,%ax|(data16 |cs )*nop[wl] (0x0)?\([%a-z,0-9]+\)", text):
+        # Kraken has no ENDBR64, which changes no state (`Rind.X86_64.Ground.endbr64`).
+        elif re.fullmatch(r"nop|endbr64|xchg %ax,%ax|(data16 |cs )*nop[wl] (0x0)?\([%a-z,0-9]+\)", text):
             text = f"nop {len(data)}"
         else:
             need(not re.match(r"j|call|loop|xbegin", text), f"{text!r} at {at:#x} leaves the routine")

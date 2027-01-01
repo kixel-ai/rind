@@ -81,6 +81,7 @@ end rind.x86_64.kraken.Demo
 
     def test_every_nop(self):
         for data, text in (("90", "nop"), ("66 90", "xchg   %ax,%ax"), ("0f 1f 00", "nopl   (%rax)"),
+                           ("f3 0f 1e fa", "endbr64"),
                            ("66 2e 0f 1f 84 00 00 00 00 00", "cs nopw 0x0(%rax,%rax,1)")):
             size = len(bytes.fromhex(data))
             got = module(f"function {PATH}\ntext 00000000 {data.replace(' ', '')}\n", f"0:\t{data} \t{text}\n")

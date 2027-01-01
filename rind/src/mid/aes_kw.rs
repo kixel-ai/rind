@@ -320,7 +320,11 @@ fn wrap_blocks(aes: &AesKey, mut a: [u8; 8], r: &mut [[u8; 8]]) -> [u8; 8] {
 fn wrap_pass(aes: &AesKey, mut a: [u8; 8], mut t: u64, r: &mut [[u8; 8]]) -> [u8; 8] {
     for i in 0..r.len() {
         t += 1;
-        let out = aes.encrypt_block(&block(&a, &r[i]));
+        let block = block(&a, &r[i]);
+        #[cfg(rind_backend = "x86_64")]
+        let out = aes.encrypt_words(&block);
+        #[cfg(not(rind_backend = "x86_64"))]
+        let out = aes.encrypt_block(&block);
         a = xor_step(out[..8].try_into().unwrap(), t);
         r[i] = out[8..].try_into().unwrap();
     }

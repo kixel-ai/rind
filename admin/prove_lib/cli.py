@@ -9,7 +9,10 @@ Apple build holds the same bytes as its Linux build for each proven routine,
 whatever its layout, or its row says `os = "linux"`, which `admin/apple-bytes`
 describes, that the axioms `admin/hol-axioms` generates from HOL Light theorems'
 statements are the committed ones, and that the vendored Vale, SAW, and NSym
-excerpts are their upstream Git objects' lines. `quotes`, which `lean` and a run
+excerpts are their upstream Git objects' lines. With `--routine`, it compares only
+that routine's code and the axioms about it. That and `--cached`, which checks
+everything, fail rather than spend tens of minutes printing statements that no
+earlier run cached. `quotes`, which `lean` and a run
 of everything include, checks those excerpts offline.
 
 `hol-light <arch>` checks only that target's HOL Light proofs of assembly rind
@@ -69,7 +72,7 @@ from prove_lib.host import OUT, ROOT, Failed, capture
 
 ARCHES = ("x86_64", "aarch64")
 USAGE = """usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] \
-[bytes [--routine <name>] | hol-light [<x86_64 | aarch64> [<proof>...]] | cosim | vg [--update-inventory] | \
+[bytes [--cached | --routine <name>] | hol-light [<x86_64 | aarch64> [<proof>...]] | cosim | vg [--update-inventory] | \
 lean [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | quotes | spec-tests | spec-server | model-check | \
 drop-listings [--check | --self-test] | session <x86_64 | aarch64> [<file>] | \
 key <hol-light <x86_64 | aarch64> | cosim | bytes | lean>]"""
@@ -90,8 +93,10 @@ class Options:
     key_only: bool = False
     verdict_dir: str = ""
     fast: bool = False
-    # `bytes`: the one routine to check.
+    # `bytes`: the one routine to check, or whether a full check fails rather
+    # than print HOL Light statements that are not cached.
     routine: str = ""
+    cached: bool = False
     # `hol-light` and `session`: the target, and the proofs or file.
     arch: str = ""
     proofs: list[str] = field(default_factory=list)
@@ -176,7 +181,9 @@ def read_none(options, args):
 
 
 def read_bytes(options, args):
-    if args:
+    if args == ["--cached"]:
+        options.cached = True
+    elif args:
         if len(args) != 2 or args[0] != "--routine" or not args[1]:
             raise usage()
         options.routine = args[1]

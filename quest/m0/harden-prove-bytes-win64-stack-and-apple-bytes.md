@@ -15,7 +15,7 @@ Fix confirmed soundness holes and fragility bugs in the assembly/binary verifica
    - Replace prose-regex matching in `covers()` (`re.search(rf"\b{re.escape(n)}\b", row["proof"])` + the manual `UNNAMED` Vale workaround) with structured routine metadata so a routine omitted from prose text cannot silently escape macOS coverage.
    - Stop treating all-zero bytes (`00 00`, valid `add [rax], al` on x86_64) as trailing alignment padding in `is_padding()` (`apple-bytes:464-466`).
 
-Non-goals: rewriting `admin/` parsers across unrelated scripts (owned by [prune-admin-tooling](/quest/m0/scope-diet/prune-admin-tooling.md)), banning positive-indexed `-N(%rsp,%reg,scale)` accesses in `aws-lc` assembly, changing PR/queue scheduling of `prove-bytes` (owned by [gate-vartime-and-prove-bytes-on-pr](/quest/m0/ci-speed/gate-vartime-and-prove-bytes-on-pr.md)), or proving Windows PE/COFF object code.
+Non-goals: rewriting `admin/` parsers across unrelated scripts (owned by [prune-admin-tooling](/quest/m4/prune-admin-tooling.md)), banning positive-indexed `-N(%rsp,%reg,scale)` accesses in `aws-lc` assembly, changing PR/queue scheduling of `prove-bytes` (owned by gate-vartime-and-prove-bytes-on-pr), or proving Windows PE/COFF object code.
 
 ## Plan
 
@@ -41,5 +41,4 @@ Implementation steps:
 ## Related
 
 - [Close false-green holes in zeroing tests, panic-lints, and constant-time gates](/quest/m0/fix-false-green-zeroing-panic-and-ct-gates.md) - sibling verification-gate hardening quest
-- [Promote vartime and prove-bytes to PR/queue gates and tighten --routine](/quest/m0/ci-speed/gate-vartime-and-prove-bytes-on-pr.md) - promotes `prove-bytes` and `apple-bytes` to PR/queue CI
-- [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m0/scope-diet/prune-admin-tooling.md) - later `admin/` consolidation
+- [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m4/prune-admin-tooling.md) - later `admin/` consolidation

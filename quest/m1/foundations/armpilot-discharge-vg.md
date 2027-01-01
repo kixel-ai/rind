@@ -79,17 +79,18 @@ classifier in `admin/lean_dependencies.py` can count Arm ASL via Sail, meet
 [all three conditions](/proofs/docs/aarch64-sail.md#the-aarch64-sail-pilot).
 
 1. Write Rind's own library for Sail's Lean output in place of lean-sail and
-   have the maintainer read and sign it.
+   have it reviewed per [proofs/docs/aarch64-sail.md](/proofs/docs/aarch64-sail.md#the-aarch64-sail-pilot)
+   before dropping footnote ¹ (per-declaration hash signing for `✓¹` was retired
+   by [#3224](https://github.com/kixel-ai/rind/pull/3224), but dropping footnote ¹
+   still requires satisfying all three conditions in `aarch64-sail.md`).
 2. Prove `ArmPilot`, including `ArmPilot.EL0` and `Generated.{Decode,Execute}`,
    equivalent to Sail's output on that library for every form in the inventory
    ([trial](https://github.com/kixel-ai/rind/issues/2689#issuecomment-8042110151)).
 3. Account for the changes `prepare` in `admin/import-sail` makes to Sail's inputs.
 
-Earning `✓` also requires spec grounding from
-[vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md) and
-hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
-[signed foundations](/CONTRIBUTING.md#signed-foundations). Keep the existing
-marks until then. Sail leakage claims feed the separate constant-time
+Its proofs carry footnote ¹ until then. Dropping footnote ⁴ also requires spec
+grounding from
+[vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md). Sail leakage claims feed the separate constant-time
 badge/column.
 
 ### Design: a rule over release words
@@ -117,8 +118,8 @@ encoder, `RindRelated`, `SailRun` and VG's contracts stay in the proofs.
   the generated call names the statics. `admin/aarch64-words` writes them from
   the release listing that `admin/prove` extracts, which fails if a file differs.
 
-New trusted modules are not added to `admin/lean-reviewed`, so each is a named
-blocker until the maintainer signs it.
+New trusted modules go in `ABI_MODULES` in `admin/lean_foundations.py`, so a ✓
+over one carries footnote ³.
 
 Kernel-checked:
 
