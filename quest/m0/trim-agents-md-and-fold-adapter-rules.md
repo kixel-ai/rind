@@ -33,6 +33,3 @@ Implementation steps:
    - Confirm `AGENTS.md` is ~2.7–3.0 KB and `rg -n 'adapters\.md|\.agents/rules|\.claude/rules|kixel\.ai|moq\.pro' --glob '!target' --glob '!thirdparty'` finds only the `admin/audit` guard and its negative test.
    - Run `quest check`, `admin/audit`, `admin/audit-test`, and `just ci` (`audit`, `audit-test`, `hygiene`, `quest`, `site`, `shell`).
    - Note: because this PR edits `AGENTS.md` (agent rules), its review will trigger `askFirst: agent_rules` and require maintainer approval before landing.
-
-## Related
-
