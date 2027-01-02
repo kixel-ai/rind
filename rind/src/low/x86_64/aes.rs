@@ -2090,4 +2090,22 @@ mod tests {
             }
         }
     }
+    // `admin/ct-binsec` denies AES, so QUIC's own region checks vpaes. This
+    // checks both routines that return a word, on a secret key and block, with
+    // each AES-NI instruction stubbed by a fresh secret.
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_aes_ni_low() {
+        use low::ct_binsec::checked;
+
+        let t = low::force_vg_contracts();
+        checked(|| {
+            for key in [
+                HwKey::Aes128(AesKey128::new(&into_secret([1; 16]), t.aes)),
+                HwKey::Aes256(AesKey256::new(&into_secret([1; 32]), t.aes)),
+            ] {
+                core::hint::black_box(AesKey::Hw(key).encrypt_low(&into_secret([2; 16])));
+            }
+        });
+    }
 }

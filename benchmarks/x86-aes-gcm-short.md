@@ -227,7 +227,19 @@ On that laptop rind#2946 had made the AES-128 mask faster, and rind#3263 took
 back most of that. What is left of rind#3263's cost is one cycle of twelve.
 On a Ryzen 5 7535HS (Zen 3+) the
 change takes 0.79 to 0.81 of the time with AES-128 and 0.74 to 0.80 with AES-256.
-Intel was not timed.
+
+On a Core Ultra 7 270K Plus (Arrow Lake), shared with other work, the cells are
+the median and range of five runs on a P-core and three on an E-core, against
+the code just before the change:
+
+| Mask | P-core | E-core |
+| --- | --- | --- |
+| AES-128 | 0.863 (0.852–0.869), 1.69 to 1.46 ns | 0.499 (0.494–0.501), 4.72 to 2.35 ns |
+| AES-256 | 0.920 (0.916–0.926), 2.14 to 1.97 ns | 0.629 (0.627–0.630), 4.76 to 2.99 ns |
+
+The mask with ChaCha20, whose code did not change, took 1.000 on both. aws-lc-rs
+took 3.82 ns and 5.96 ns on the P-core. The Xeon 6973P-C was not timed, nor was
+the code before rind#2946 on Arrow Lake.
 
 ## VAES from 65 through 255 bytes
 
