@@ -46,7 +46,7 @@ run = "sh/dispatch.sh task format"
 # map's files and oracles. They build nothing.
 [tests.structure-source]
 tier = "pr"
-paths = ["rind/src/", "rind-test-support/", "rind-tests/tests/", "**/Cargo.toml", "rind*/src/", "fuzz/fuzzer/", "admin/panic-lints", "admin/structure", "admin/test-scope", "admin/test-scope.toml", "admin/aeneas-lint", "admin/aeneas-lint-test", "admin/prove", "admin/prove_lib/", "proofs/extract/", "UPSTREAM.md"]
+paths = ["rind/src/", "rind-test-support/", "rind-tests/tests/", "**/Cargo.toml", "rind*/src/", "fuzz/fuzzer/", "admin/panic-lints", "admin/rust_tokens.py", "admin/structure", "admin/test-scope", "admin/test-scope.toml", "admin/aeneas-lint", "admin/aeneas-lint-test", "admin/prove", "admin/prove_lib/", "proofs/extract/", "UPSTREAM.md"]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/structure-source.sh"]
 run = "sh/dispatch.sh task structure-source"
 
@@ -557,13 +557,13 @@ run = "sh/dispatch.sh task ledger"
 # theorems behind it. `admin/prove lean` compares those with the compiled proofs.
 [tests.panic-guard]
 tier = "pr"
-paths = ["rind/src/", "proofs/panic-guard.toml", "admin/panic-guard"]
+paths = ["rind/src/", "proofs/panic-guard.toml", "admin/panic-guard", "admin/rust_tokens.py"]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/panic-guard.sh"]
 run = "sh/dispatch.sh task panic-guard"
 
 [tests.panic-guard-test]
 tier = "pr"
-paths = ["admin/panic-guard", "admin/panic-guard-test"]
+paths = ["admin/panic-guard", "admin/panic-guard-test", "admin/rust_tokens.py"]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/panic-guard-test.sh", "admin/git_env.py", "admin/lean_copies.py", "admin/lean_source.py"]
 run = "sh/dispatch.sh task panic-guard-test"
 
@@ -571,7 +571,7 @@ run = "sh/dispatch.sh task panic-guard-test"
 # first may only shrink, and what the second says is proven must stay proven.
 [tests.ledger-ratchet]
 tier = "pr"
-paths = ["admin/panic-guard", "admin/lean-modules", "admin/lean-heartbeats-allowlist", "proofs/"]
+paths = ["admin/panic-guard", "admin/rust_tokens.py", "admin/lean-modules", "admin/lean-heartbeats-allowlist", "proofs/"]
 cache = false
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ledger-ratchet.sh", "admin/lean_copies.py", "admin/lean_source.py", "admin/lean-modules", "admin/lean-heartbeats-allowlist"]
 run = "sh/dispatch.sh task ledger-ratchet"
@@ -603,6 +603,8 @@ paths = [
   "admin/vg-bytes",
   "admin/lean-modules", "admin/lean-modules-test", "admin/verified.py", "admin/lean-verdicts-test", "admin/lean-copies", "admin/lean-copies-test", "admin/test-scope.toml", "admin/import-fiat", "admin/import-proof-quotes", "admin/import-vg-models",
   "admin/lean-heartbeats-allowlist",
+  # admin/lean-modules-test copies these, whose changes reach a check.
+  "admin/panic-guard", "admin/rust_tokens.py",
   "admin/vg-bridges", "admin/vg-bridges-test",
   "admin/memory-budget", "admin/memory-budget-test",
   "admin/kraken-objects", "admin/kraken-objects-test",
@@ -1072,7 +1074,7 @@ run = "sh/dispatch.sh task patch"
 # source text, as `structure-source`, and by cargo-modules' graph.
 [tests.structure]
 tier = "nightly"
-paths = ["rind/src/", "rind/README.md", "rind/build.rs", "**/Cargo.toml", "rind*/src/", "admin/panic-lints", "Cargo.lock", "flake.nix", "flake.lock", "admin/structure", "admin/aeneas-lint", "admin/prove", "admin/prove_lib/", "proofs/extract/", "UPSTREAM.md"]
+paths = ["rind/src/", "rind/README.md", "rind/build.rs", "**/Cargo.toml", "rind*/src/", "admin/panic-lints", "admin/rust_tokens.py", "Cargo.lock", "flake.nix", "flake.lock", "admin/structure", "admin/aeneas-lint", "admin/prove", "admin/prove_lib/", "proofs/extract/", "UPSTREAM.md"]
 cache = true
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/structure.sh"]
 run = "sh/dispatch.sh task structure"

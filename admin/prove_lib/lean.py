@@ -35,7 +35,7 @@ VG = [ROOT / "admin/test-vg-programs.lean", ROOT / "admin/vg-contracts.lean"]
 INPUTS = (
     "admin/lean-copies", "admin/lean_copies.py", "admin/lean-modules", "admin/spec-tests/check-core-models",
     "admin/spec-tests/list-core-models.lean", "admin/kernel-replay.lean", "admin/kernel-replay-cache.py",
-    "admin/kernel-replay-cache-test", "admin/kernel-replay-fixtures", "admin/panic-guard", "admin/panic-guard.lean", "admin/panic-guard-fixture.lean", "admin/check-bv-lrat", "admin/check-bv-lrat.lean",
+    "admin/kernel-replay-cache-test", "admin/kernel-replay-fixtures", "admin/panic-guard", "admin/rust_tokens.py", "admin/panic-guard.lean", "admin/panic-guard-fixture.lean", "admin/check-bv-lrat", "admin/check-bv-lrat.lean",
     "admin/test-lean-dependencies", "admin/git_env.py", "admin/test-lean-cache", "admin/lean_cache.py",
     DEPENDENCIES, "admin/lean_foundations.py", "admin/lean_axioms.py", "admin/lean_source.py",
     "admin/olean-audit-fixtures", "admin/simd-vectors.rs", "admin/avx512-vectors.rs",

@@ -109,14 +109,14 @@ class Selection(unittest.TestCase):
             "admin/ledger-test", "admin/lean-translations-test", "admin/proof-quotes-test",
         ], [*shared, "quest/README.md", "admin/memory-budget"])
         self.check("ledger-ratchet", [
-            "admin/panic-guard", "proofs/panic-guard.toml", proof, "admin/lean-modules", "admin/lean-heartbeats-allowlist",
+            "admin/panic-guard", "admin/rust_tokens.py", "proofs/panic-guard.toml", proof, "admin/lean-modules", "admin/lean-heartbeats-allowlist",
         ], [rust, "admin/lean_foundations.py"])
-        self.check("prove-test", ["admin/memory-budget", "sh/prove.sh", "sh/test-prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])
+        self.check("prove-test", ["admin/memory-budget", "admin/panic-guard", "admin/rust_tokens.py", "sh/prove.sh", "sh/test-prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])
 
     def test_panic_guard(self):
-        self.check("panic-guard", ["rind/src/mid/mlkem.rs", "proofs/panic-guard.toml", "admin/panic-guard", "sh/tasks/panic-guard.sh"],
+        self.check("panic-guard", ["rind/src/mid/mlkem.rs", "proofs/panic-guard.toml", "admin/panic-guard", "admin/rust_tokens.py", "sh/tasks/panic-guard.sh"],
                    ["proofs/Rind/X86_64/Digest.lean", "admin/panic-guard-test", "rind-ring/src/aead.rs"])
-        self.check("panic-guard-test", ["admin/panic-guard", "admin/panic-guard-test"], ["rind/src/mid/mlkem.rs", "proofs/panic-guard.toml"])
+        self.check("panic-guard-test", ["admin/panic-guard", "admin/panic-guard-test", "admin/rust_tokens.py"], ["rind/src/mid/mlkem.rs", "proofs/panic-guard.toml"])
 
     def test_artifact_cache(self):
         cache = [
@@ -225,7 +225,7 @@ class Selection(unittest.TestCase):
         self.check("structure-source", [
             "rind/src/lib.rs", "rind/src/low/x86_64/cpu.rs", "rind/src/high/hash.rs", "admin/structure",
             "rind-tests/tests/crosschecks_rsa.rs", "admin/test-scope.toml",
-            "admin/aeneas-lint-test", "admin/panic-lints", "rind-ring/src/lib.rs", "rind-ring/src/aead.rs", "rind-ring/Cargo.toml",
+            "admin/aeneas-lint-test", "admin/panic-lints", "admin/rust_tokens.py", "rind-ring/src/lib.rs", "rind-ring/src/aead.rs", "rind-ring/Cargo.toml",
             "fuzz/Cargo.toml", "fuzz/fuzzer/sha2.rs",
         ], ["docs/architecture.md"])
 
