@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Check live-repository invariants for benchmarks and Apple bytes.
 
-Run by `sh/tasks/bench.sh` (`[tests.bench]`), so routine Rust and proof PRs
-recheck these real-repository invariants without rerunning the fixture-only
-script self-tests in `[tests.bench-test]`.
+Run by the dedicated `[tests.bench-live]` and `[tests.bench-static]` tasks, so
+routine Rust and proof PRs recheck these real-repository invariants without
+rerunning the fixture-only script self-tests in `[tests.bench-test]`.
 """
 
 import importlib.machinery
@@ -15,6 +15,8 @@ import re
 import sys
 import unittest
 from unittest.mock import patch
+
+from verified import AVX2_KERNELS
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,8 +35,6 @@ def load_script(name, filename):
 
 br = load_script("bench_report", "bench-report")
 ab = load_script("apple_bytes", "apple-bytes")
-
-ZEN3 = {"intel": 0, "adx": 1, "aes": 1, "vaes": 1, "avx2": 1, "sha": 1}
 
 
 class LiveVerified(unittest.TestCase):
@@ -70,7 +70,7 @@ class LiveVerified(unittest.TestCase):
 
     def test_xwing_inherits_component_dates_and_notes(self):
         table = self.table
-        cpu = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "avx512vl", "avx512ifma"], 1)
+        cpu = dict.fromkeys((*AVX2_KERNELS, "avx512vl", "avx512ifma"), 1)
         h = {"main": "c36bd9a8^", "cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}}
         for step in ["keygen", "decaps"]:
             proof = br.proof_for(table, "rind", f"xwing-{step}", h)
@@ -107,7 +107,7 @@ class LiveVerified(unittest.TestCase):
                 self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": proof["since"] + "^"}))
             self.assertIsNone(br.proof_for(table, "rind", row, host | {"cpu": {"arch": "portable"}}))
         # admin/apple-bytes finds the proven SSSE3 routine in Apple's build.
-        for features in [[], ["ssse3"], ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"]]:
+        for features in [[], ["ssse3"], list(AVX2_KERNELS)]:
             with self.subTest(features=features):
                 cpu = dict.fromkeys(["avx2", "ssse3"], 0) | dict.fromkeys(features, 1)
                 apple = host | {"os": "macOS", "rind_cpu": {"cpuid": cpu}}
@@ -249,7 +249,7 @@ class LiveVerified(unittest.TestCase):
                     self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), status)
 
     def test_avx2_ed25519_verify_uses_generic_straus_row(self):
-        avx2 = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "sse4.1"], 1) | {"avx512ifma": 0, "avxifma": 0}
+        avx2 = dict.fromkeys(AVX2_KERNELS, 1) | {"avx512ifma": 0, "avxifma": 0}
         table = self.table
         for cpu in [
             {"adx": 1, "zen3": 0},
@@ -267,7 +267,7 @@ class LiveVerified(unittest.TestCase):
         table = self.table
         adx = {"bmi2": 1, "adx": 1}
         sha = adx | {"sha": 1, "ssse3": 1, "sse4.1": 1}
-        avx2 = adx | {"sha": 0, "avx": 1, "avx2": 1, "bmi1": 1, "popcnt": 1, "ssse3": 1}
+        avx2 = adx | {"sha": 0} | dict.fromkeys(AVX2_KERNELS, 1)
 
         def marked(row, cpu, main="HEAD", os="Linux"):
             host = {"cpu": {"arch": "x86_64"}, "os": os, "rind_cpu": {"cpuid": cpu}, "main": main}
@@ -431,12 +431,18 @@ class LiveBenchConfig(unittest.TestCase):
 
 
 class LiveAppleBytes(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.routine_list = ab.routines()
+        cls.prove_bytes_module = ab.prove_bytes()
+        cls.prove_bytes_routines = list(cls.prove_bytes_module.routines())
+
     def test_inline_blocks_proved_only_in_lean(self):
-        blocks = {path for _, kind, path, _ in ab.routines() if kind == "block"}
+        blocks = {path for _, kind, path, _ in self.routine_list if kind == "block"}
         self.assertIn("rind::low::aarch64::cpu::ct_compare_16", blocks)
 
     def test_each_family_names_a_routine_and_a_row(self):
-        names = {(arch, name) for arch, _, _, name in ab.routines()}
+        names = {(arch, name) for arch, _, _, name in self.routine_list}
         for family in ab.FAMILIES:
             with self.subTest(family):
                 self.assertTrue(any(family in ab.families(*key) for key in names))
@@ -479,9 +485,9 @@ class LiveAppleBytes(unittest.TestCase):
     def one_build(self, path, linux=False, flip=None, **changes):
         """The verdict on `path`, which one build holds with its proof's
         instructions but for a bit of instruction `flip` and `changes`."""
-        pb = ab.prove_bytes()
+        pb = self.prove_bytes_module
         arch = "aarch64"
-        source = next(s for a, p, s, _ in pb.routines() if (a, p) == (arch, path))
+        source = next(s for a, p, s, _ in self.prove_bytes_routines if (a, p) == (arch, path))
         # As rind's block holds them: no landing pad and no final return.
         words = [bytes(i.data) for i in pb.proven(arch, source)]
         words = words[words[0] == pb.ARM_BTI_C:-1]
@@ -508,4 +514,10 @@ class LiveAppleBytes(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    mode = sys.argv[1:]
+    if mode and mode[0] in ("--static", "--history"):
+        selected = (["LiveBenchConfig", "LiveAppleBytes"] if mode[0] == "--static" else ["LiveVerified"])
+        suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromName(name, module=sys.modules[__name__]) for name in selected)
+        result = unittest.TextTestRunner(verbosity=2 if "-v" in mode[1:] else 1).run(suite)
+        raise SystemExit(not result.wasSuccessful())
     unittest.main()

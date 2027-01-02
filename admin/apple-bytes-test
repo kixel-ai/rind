@@ -90,9 +90,9 @@ class Policy(unittest.TestCase):
         self.enterContext(patch.object(ab, "FAMILIES", [*ab.FAMILIES, exempt]))
 
     def judge(self, rows, state, name="sha512_block_data_order_avx", arch="x86_64", listed=True):
-        ab.rows = lambda: rows
         ab.UNCHECKED = {(arch, name): "why"} if listed else {}
-        return ab.judge({(arch, name, "rind::low::" + name): (state, "detail")})
+        with patch.object(ab, "rows", lambda: rows):
+            return ab.judge({(arch, name, "rind::low::" + name): (state, "detail")})
 
     def test_a_matching_routine_passes(self):
         failures, report, counts = self.judge([row("x86_64", "sha512/*", "down to sha512_block_data_order_avx")], "same", listed=False)
@@ -122,9 +122,9 @@ class Policy(unittest.TestCase):
         self.assertEqual(failures, [])
 
     def test_a_row_naming_the_rust_function_covers_its_upstream_routine(self):
-        ab.rows = lambda: [row("x86_64", "rsa2048-pkcs1-sha256-verify", "proofs of bignum_cmp_lt and others")]
-        ab.UNCHECKED = {("x86_64", "bignum_lt"): "why"}
-        failures, _, _ = ab.judge({("x86_64", "bignum_lt", "rind::low::x86_64::bignum_cmp_lt::bignum_cmp_lt"): ("differs", "detail")})
+        with patch.object(ab, "rows", lambda: [row("x86_64", "rsa2048-pkcs1-sha256-verify", "proofs of bignum_cmp_lt and others")]):
+            ab.UNCHECKED = {("x86_64", "bignum_lt"): "why"}
+            failures, _, _ = ab.judge({("x86_64", "bignum_lt", "rind::low::x86_64::bignum_cmp_lt::bignum_cmp_lt"): ("differs", "detail")})
         self.assertEqual(failures, [("x86_64", "bignum_lt")])
 
     def test_a_name_must_match_whole(self):
@@ -188,19 +188,19 @@ class Policy(unittest.TestCase):
         self.assertEqual(report, [])
 
     def test_a_marked_row_whose_routines_all_match_is_liftable(self):
-        ab.rows = lambda: [row("x86_64", "sha256/*", "sha256_block_data_order_avx2 and bignum_eq", os="linux")]
-        _, report, _ = ab.judge({("x86_64", "sha256_block_data_order_avx2", "p"): ("same", ""), ("x86_64", "bignum_eq", "q"): ("same", "")})
-        self.assertTrue(report[-1].startswith("liftable"))
-        ab.UNCHECKED = {("x86_64", "sha256_block_data_order_avx2"): "why"}
-        _, report, _ = ab.judge({("x86_64", "sha256_block_data_order_avx2", "p"): ("fragile", ""), ("x86_64", "bignum_eq", "q"): ("same", "")})
-        self.assertFalse(any(r.startswith("liftable") for r in report))
+        with patch.object(ab, "rows", lambda: [row("x86_64", "sha256/*", "sha256_block_data_order_avx2 and bignum_eq", os="linux")]):
+            _, report, _ = ab.judge({("x86_64", "sha256_block_data_order_avx2", "p"): ("same", ""), ("x86_64", "bignum_eq", "q"): ("same", "")})
+            self.assertTrue(report[-1].startswith("liftable"))
+            ab.UNCHECKED = {("x86_64", "sha256_block_data_order_avx2"): "why"}
+            _, report, _ = ab.judge({("x86_64", "sha256_block_data_order_avx2", "p"): ("fragile", ""), ("x86_64", "bignum_eq", "q"): ("same", "")})
+            self.assertFalse(any(r.startswith("liftable") for r in report))
 
     def test_an_unmarked_row_matching_is_not_reported_liftable(self):
-        ab.rows = lambda: [row("aarch64", "sha512/*", "sha512_block_data_order_nohw", cpu=["!sha3"])]
-        _, report, _ = ab.judge({
+        with patch.object(ab, "rows", lambda: [row("aarch64", "sha512/*", "sha512_block_data_order_nohw", cpu=["!sha3"])]):
+            _, report, _ = ab.judge({
             ("aarch64", "sha512_block_data_order_nohw", "rind::low::aarch64::sha512::sha512_block_data_order_nohw"): ("same", ""),
-        })
-        self.assertFalse(any(line.startswith("liftable") for line in report))
+            })
+            self.assertFalse(any(line.startswith("liftable") for line in report))
 
 
 class Masking(unittest.TestCase):

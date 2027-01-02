@@ -65,7 +65,7 @@ class ProofDocsTest(unittest.TestCase):
         # never runs, and this module, which names the prose to leave it out.
         scripts = {name for name in input_paths() if name.startswith("admin/")}
         scripts |= {"admin/upstream", "admin/spec-tests/check-core-models", "admin/test-lean-dependencies"}
-        scripts -= {"admin/ledger", "admin/lean_dependencies.py"}
+        scripts -= {"admin/ledger", "admin/lean_ledger.py", "admin/lean_dependencies.py"}
         for name in scripts:
             if name.startswith("admin/prove_lib/"):
                 self.assertNotRegex(code(name), r"admin/ledger\b")

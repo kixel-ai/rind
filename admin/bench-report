@@ -110,6 +110,8 @@ _ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
 import lean_copies
+import lean_ledger
+import lean_registry
 from lean_dependencies import UNCLASSIFIED, committed_line, declaration_line, load_summary, open_assumptions, read_summary, save_summary, shard, theorem_roots
 from lean_foundations import (
     AUDITED_FOUNDATIONS,
@@ -3603,9 +3605,9 @@ def proof_audit(entry, replay):
     }
 
 
-def _describe_ledger_group(foundation, arch_slug, arch_label, restates):
+def _describe_ledger_group(foundation, group_key, arch_slug, arch_label, restates):
     """Describe the ledger row without crediting LLM projects (AGENTS.md)."""
-    if restates == "Rust calls to Lean-verified assembly":
+    if group_key == "abi":
         abi = "System V AMD64 (`CallDesc` and `X86_64/SysV` or `X86_64/Kraken/Call`)" if arch_slug == "x86_64" else (
             "AAPCS64 (`CallDesc`, `Aarch64/Aapcs64`, and `Aarch64/Machine`)")
         return (
@@ -3615,7 +3617,7 @@ def _describe_ledger_group(foundation, arch_slug, arch_label, restates):
             f"Closed per-family call axioms connecting Rind's Rust wrappers to Lean-verified assembly under {abi} (footnote ³). "
             "Each family checks `#check_spec_boundary` satisfiability, operand bindings, and emitted object bytes in CI.",
         )
-    if foundation == "mixed" and "HOL Light" in restates:
+    if group_key == "hol":
         if arch_slug == "x86_64":
             return (
                 0,
@@ -3631,28 +3633,28 @@ def _describe_ledger_group(foundation, arch_slug, arch_label, restates):
             "Generated from upstream s2n-bignum and mlkem-native HOL Light theorem statements with `admin/hol-axioms`. "
             "Unmodified upstream theorems need no footnote; Rind-modified routines carry footnote ⁵.",
         )
-    if "fiat-crypto" in restates:
+    if group_key == "fiat-crypto":
         return (
             0,
             f"fiat-crypto-{arch_slug}",
             f"fiat-crypto synthesis lemmas ({arch_label})",
             "Restated Lean axioms beside machine-checked quotes of MIT's fiat-crypto Coq-synthesized field arithmetic.",
         )
-    if "Vale" in restates:
+    if group_key == "vale":
         return (
             1,
             f"vale-{arch_slug}",
             f"Vale / HACL* AES-GCM procedures ({arch_label})",
             "Restated Lean axioms beside machine-checked quotes of Project Everest's Vale AES-GCM procedures.",
         )
-    if "SAW proof" in restates:
+    if group_key == "aws-saw":
         return (
             2,
             f"aws-lc-saw-{arch_slug}",
             f"aws-lc-verification SAW SHA-512 proof ({arch_label})",
             "Restated Lean axiom beside a machine-checked quote of AWS's SAW proof of AVX SHA-512.",
         )
-    if "NSym proof" in restates:
+    if group_key == "aws-nsym":
         return (
             3,
             f"aws-lc-nsym-{arch_slug}",
@@ -3663,22 +3665,29 @@ def _describe_ledger_group(foundation, arch_slug, arch_label, restates):
 
 
 @functools.cache
-def ledger_axiom_sections():
-    """Group the ledger's rows of axioms for the foundations catalog.
+def ledger_axiom_sections(root):
+    """Group importable ledger rows for the foundations catalog.
 
-    ``admin/ledger`` is the authoritative inventory. Its ``render --site``, which
-    the site's build also runs, checks the sources against admin/tcb-allowlist.
+    The ledger module owns source validation. The root is part of the cache key
+    so a fixture or a second checkout can never reuse another tree's inventory.
     """
+    root = pathlib.Path(root)
     base = f"https://github.com/{REPO}/blob/main/proofs/Rind/"
-    ledger = runpy.run_path(os.path.join(ROOT, "admin/ledger"))
-    for check in ("check_listed_definitions", "check_vendored_and_translated", "check_stated_modules"):
-        ledger[check]()
-    ledger["lean_registry"].check()
-    rows = ledger["axiom_rows"](ledger["lean_files"]())
+    try:
+        lean_ledger.check_listed_definitions(root)
+        lean_ledger.check_stated_modules()
+        lean_registry.check()
+        lean_ledger.check_vendored_and_translated(root)
+    except ValueError as error:
+        fail(str(error))
+    rows = lean_ledger.axiom_groups(lean_ledger.lean_files(root), root)
     buckets = {"unaudited": [], "mixed": [], "audited": []}
     labels = {"x86_64": "x86_64", "aarch64": "AArch64", "mcu": "32-bit MCU", "portable": "portable", "shared": "shared"}
-    for page in sorted(rows):
-        for index, (foundation, restates, axioms, checked) in enumerate(rows[page]):
+    index = 0
+    for group_key in sorted(rows):
+        for row in rows[group_key]:
+            page = row["page"]
+            foundation, restates, axioms, checked = row["foundation"], row["restates"], row["axioms"], row["checked"]
             by_file = {}
             for file, name, count in axioms:
                 item = by_file.setdefault(file, {"file": file, "href": base + file, "axioms": 0})
@@ -3686,19 +3695,14 @@ def ledger_axiom_sections():
                 if name:
                     item.setdefault("declarations", []).append(name)
             items = [by_file[key] for key in sorted(by_file)]
-            order, gid, title, summary = _describe_ledger_group(foundation, page, labels[page], restates)
+            order, gid, title, summary = _describe_ledger_group(foundation, group_key, page, labels[page], restates)
             group = {
-                "id": gid,
-                "title": title,
-                "arch": labels[page],
-                "foundation": foundation,
-                "axioms": sum(item["axioms"] for item in items),
-                "files": len(items),
-                "summary": summary,
-                "checked": checked,
-                "items": items,
+                "id": gid, "title": title, "arch": labels[page], "foundation": foundation,
+                "axioms": sum(item["axioms"] for item in items), "files": len(items),
+                "summary": summary, "checked": checked, "items": items,
             }
             buckets[foundation].append((order, page, index, group))
+            index += 1
     meta = (
         ("unaudited", "Rind-authored & ABI axioms", "ABI calling-convention rules (footnote ³). Every one is allowlisted in proofs/allowed-axioms.jsonl."),
         ("mixed", "Generated HOL Light axioms (mixed)", "Axioms mechanically translated from HOL Light theorem statements. Unmodified upstream proofs need no footnote; Rind-authored or modified proofs carry footnote ⁵."),
@@ -3745,7 +3749,7 @@ def foundation_catalog(audits):
         "checkmark_axiom_loc": sum(a["lines"] for a in checkmark_axioms),
         "custom_axiom_count": sum(1 for a in checkmark_axioms if not a["upstream_cat"]),
         "upstream_axiom_count": sum(1 for a in checkmark_axioms if a["upstream_cat"]),
-        "axiom_sections": ledger_axiom_sections(),
+        "axiom_sections": ledger_axiom_sections(pathlib.Path(ROOT)),
         "rind_specs": [
             {
                 "module": module,

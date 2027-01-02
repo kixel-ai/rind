@@ -1,14 +1,26 @@
 #!/usr/bin/env python3
 """Negative and historical-row tests for the sharded verified inventory."""
 from pathlib import Path
+import re
 import json
 import tempfile
 import unittest
 
-from verified import load
+from verified import AVX2_KERNELS, load
 
 
 class VerifiedInventory(unittest.TestCase):
+    def test_avx2_profile_includes_sse41(self):
+        self.assertEqual(AVX2_KERNELS[-1], "sse4.1")
+        self.assertEqual(len(AVX2_KERNELS), len(set(AVX2_KERNELS)))
+
+    def test_avx2_profile_matches_rust_cpu_mask(self):
+        source = (Path(__file__).resolve().parents[1] / "rind/src/low/x86_64/cpu.rs").read_text()
+        expression = re.search(r"const AVX2_KERNELS: u32 = ([^;]+);", source).group(1)
+        names = {name.strip() for name in expression.split("|")}
+        rust_features = {"AVX": "avx", "AVX2": "avx2", "BMI1": "bmi1", "BMI2": "bmi2", "POPCNT": "popcnt", "SSSE3": "ssse3", "SSE41": "sse4.1"}
+        self.assertEqual({rust_features[name] for name in names}, set(AVX2_KERNELS))
+
     def row(self, **extra):
         row = {
             "library": "rind",

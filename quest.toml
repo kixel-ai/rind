@@ -213,6 +213,7 @@ inputs = [
   "**/.gitignore",
   "admin/audit",
   "admin/bench-report",
+  "admin/lean_ledger.py",
   "admin/lean_axioms.py",
   "admin/lean_copies.py",
   "admin/lean_dependencies.py",
@@ -245,7 +246,7 @@ run = "sh/dispatch.sh task audit"
 [tests.audit-test]
 tier = "pr"
 paths = [
-  "admin/audit", "admin/audit-test", "admin/git_env.py", "admin/verified.py", "admin/bench-report", "admin/constant_time.py",
+  "admin/audit", "admin/audit-test", "admin/git_env.py", "admin/verified.py", "admin/bench-report", "admin/lean_ledger.py", "admin/constant_time.py",
   "admin/lean_axioms.py", "admin/lean_copies.py", "admin/lean_dependencies.py", "admin/lean_foundations.py",
   "admin/lean_source.py", "admin/s2n_fork.py", "admin/prove_lib/", "admin/prove-bytes", "admin/import-*", "admin/sail-snapshot", "admin/sail/",
   "admin/sources.toml", "admin/upstream-licenses.toml",
@@ -424,7 +425,7 @@ paths = [
 ]
 inputs = [
   "admin/constant_time.py", "admin/replay_status.py", "ALGORITHMS.md",
-  "admin/bench-report", "admin/bench-live-test", "admin/apple-bytes", "admin/git_env.py", "admin/s2n_fork.py", "admin/proof-docs-test",
+  "admin/bench-report", "admin/apple-bytes", "admin/git_env.py", "admin/s2n_fork.py", "admin/proof-docs-test",
   "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/prove_lib/", "admin/prove-bytes", "admin/kernel-replay*", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
   "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/proof-quotes-hand-models",
   "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/drop-cosim*",
@@ -437,6 +438,24 @@ inputs = [
 ]
 run = "sh/dispatch.sh task bench"
 
+# Git ancestry checks are deliberately uncached. Their proof and low-level Rust
+# inputs are intentional because they preserve the HEAD invariant when benchmark
+# tooling changes.
+[tests.bench-live]
+tier = "pr"
+cache = false
+paths = ["admin/bench-report", "admin/bench-live-test", "benchmarks/verified/", "benchmarks/data/", "benchmarks/constant-time.toml", "admin/apple-bytes", "admin/git_env.py", "admin/s2n_fork.py", "proofs/", "admin/lean*", "admin/tcb-allowlist", "rind/src/low/"]
+inputs = ["admin/bench-report", "admin/bench-live-test", "admin/apple-bytes", "admin/lean*", "admin/tcb-allowlist", "proofs/", "rind/src/low/", "admin/git_env.py", "admin/s2n_fork.py", "admin/verified.py", "benchmarks/verified/", "benchmarks/data/", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/bench.sh", "sh/tasks/bench-live.sh"]
+run = "sh/dispatch.sh task bench-live"
+
+# These checks never read Git history and can be reused by file contents.
+[tests.bench-static]
+tier = "pr"
+cache = true
+paths = ["admin/bench-live-test", "admin/bench-report", "admin/apple-bytes", "admin/verified.py", "admin/constant_time.py", "admin/lean*", "admin/tcb-allowlist", "proofs/", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven/", "thirdparty/s2n-bignum/arm/proofs/", "rind/src/low/", "rind/src/test/binsec.rs", "README.md", "ALGORITHMS.md", "benchmarks/gaps.toml", "benchmarks/verified/", "benchmarks/data/", "benchmarks/constant-time.toml", "docs/benchmarks.md", "quest/", ".github/workflows/bench.yml"]
+inputs = ["admin/bench-report", "admin/bench-live-test", "admin/apple-bytes", "admin/lean_ledger.py", "admin/constant_time.py", "admin/lean*", "admin/tcb-allowlist", "proofs/", "rind/src/low/", "thirdparty/s2n-bignum/arm/proofs/", "rind/src/test/binsec.rs", "README.md", "ALGORITHMS.md", "benchmarks/gaps.toml", "admin/prove-bytes", "admin/prove_lib/", "admin/git_env.py", "admin/s2n_fork.py", "admin/verified.py", "benchmarks/verified/", "benchmarks/data/", "benchmarks/constant-time.toml", "docs/benchmarks.md", "quest/", ".github/workflows/bench.yml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/bench.sh", "sh/tasks/bench-static.sh"]
+run = "sh/dispatch.sh task bench-static"
+
 # The self-tests use synthetic fixtures. The bench task checks the real
 # reports, verified inventory, replay records and Apple assembly.
 [tests.bench-test]
@@ -447,8 +466,9 @@ paths = [
   "admin/git_env.py", "admin/s2n_fork.py",
   "admin/apple-bytes", "admin/apple-bytes-test", "admin/hol-axioms", "admin/import-vg",
   "admin/lean_*.py", "admin/prove-bytes", "admin/prove_lib/", "admin/wrapper-abi/manifest.py",
+  "rind/src/low/x86_64/cpu.rs",
 ]
-inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/bench-test.sh"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/bench-test.sh", "rind/src/low/x86_64/cpu.rs"]
 run = "sh/dispatch.sh task bench-test"
 
 [tests.quest]
@@ -533,6 +553,7 @@ inputs = [
   "admin/lean-heartbeats-allowlist",
   "admin/lean_dependencies.py",
   "admin/ledger",
+  "admin/lean_ledger.py",
   "admin/ledger-test",
   "admin/olean-audit.lean",
   "admin/olean-audit-fixtures/",
@@ -722,6 +743,7 @@ paths = [
   "benchmarks/tiers-intro.md",
   "CONTRIBUTING.md",
   "admin/ledger",
+  "admin/lean_ledger.py",
   "admin/lean_dependencies.py",
   "admin/lean_source.py",
   "admin/lean_registry.py",

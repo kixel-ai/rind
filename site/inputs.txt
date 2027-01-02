@@ -8,6 +8,7 @@ docs/cookbook.md
 benchmarks/tiers-intro.md
 CONTRIBUTING.md
 admin/ledger
+admin/lean_ledger.py
 admin/lean_dependencies.py
 admin/lean_source.py
 admin/lean_registry.py

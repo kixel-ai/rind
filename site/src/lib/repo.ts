@@ -23,6 +23,7 @@ export const sources = [
 	"benchmarks/tiers-intro.md",
 	"benchmarks/lean-proofs/",
 	"admin/ledger",
+	"admin/lean_ledger.py",
 	"admin/tcb-allowlist",
 	"proofs/Rind/",
 	"docs/migrating/guide.md",

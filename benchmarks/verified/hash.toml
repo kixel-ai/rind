@@ -122,7 +122,7 @@ theorems = [
 ]
 operations = ["hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*"]
 arch = "x86_64"
-cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "avx512f", "avx512vl", "avx512fp16"]
+cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "avx512f", "avx512vl", "avx512fp16", "sse4.1"]
 status = "assumed"
 note = "results before #2132 keyed HMAC with older builds of VG's routines, whose proofs rind has since replaced"
 proof = "rind's Lean proof of its HMAC and HKDF APIs' SHA-384 and SHA-512 over the build of VG's routines that replaced the one these results ran"

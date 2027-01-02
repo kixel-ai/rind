@@ -208,6 +208,8 @@ module bench \
     tools='python3 git yq' check
 module bench-test \
     tools='python3 git' check
+module bench-live tools='python3 git' check
+module bench-static tools='python3 git' check
 module quest tools='quest' check
 module gh \
     tools='actionlint yq jq' check

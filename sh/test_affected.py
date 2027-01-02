@@ -80,7 +80,7 @@ class Selection(unittest.TestCase):
         # Every hand-model quote input, but not ordinary documentation.
         self.check("ledger", [
             "rind/src/high/digest.rs", "proofs/Rind/X86_64/Digest.lean", "benchmarks/lean-proofs/x86_64/aes.json",
-            "proofs/docs/ledger.md", "admin/lean_registry.py", "admin/proof-quotes-hand-models", "admin/check-quote.sh",
+            "proofs/docs/ledger.md", "admin/lean_registry.py", "admin/proof-quotes-hand-models", "admin/check-quote.sh", "admin/lean_ledger.py",
         ], ["docs/architecture.md", "rind-tests/tests/api.rs"])
 
     def test_self_tests(self):
@@ -91,11 +91,14 @@ class Selection(unittest.TestCase):
         shared = [proof, rust, inventory, "proofs/copies.toml", "proofs/Rind/X86_64/Axioms.lean",
                   "proofs/Rind/Aarch64/Generated/S2nBignum.lean"]
         self.check("bench", [
-            *shared, "quest/README.md", "admin/bench-live-test", "admin/apple-bytes", ".github/workflows/bench.yml",
-        ], [])
+            *shared, "quest/README.md", "admin/apple-bytes", ".github/workflows/bench.yml",
+        ], ["admin/bench-live-test"])
+        self.check("bench-live", ["admin/bench-live-test", "admin/bench-report", "proofs/Rind/X86_64/Aes.lean", "admin/lean_ledger.py"], [])
+        self.check("bench-static", ["admin/bench-live-test", "admin/bench-report", "proofs/verified-garbage/RindIsa/Proven/Foo.lean", "thirdparty/s2n-bignum/arm/proofs/Foo.ml", "rind/src/low/x86_64/cpu.rs", "rind/src/test/binsec.rs", "README.md", "ALGORITHMS.md", "benchmarks/gaps.toml", "quest/README.md"], [])
         self.check("bench-test", [
             "admin/bench-report", "admin/apple-bytes", "admin/prove-bytes",
             "admin/verified.py", "admin/verified-test", "admin/bench-report-test",
+            "rind/src/low/x86_64/cpu.rs",
         ], [*shared, "quest/README.md", "quest/m2/README.md", ".github/workflows/bench.yml", "admin/bench-live-test"])
         sail = ["admin/sail-snapshot", "admin/import-sail", "admin/sail/provenance", "admin/sail/Armv9.lean.txt"]
         self.check("audit", ["quest/README.md", rust, *sail], ["admin/audit-test"])
@@ -103,7 +106,7 @@ class Selection(unittest.TestCase):
             "admin/audit", "admin/audit-test", "admin/bench-report", "ALGORITHMS.md", "Cargo.lock", "rind-ring/Cargo.toml",
             "rind/src/lib.rs", "admin/loom/src/lib.rs", "sh/tasks/audit-test.sh", *sail,
         ], ["quest/README.md", proof, rust, "rind-ring/src/aead.rs"])
-        self.check("ledger", [*shared, "admin/lean_source.py", "admin/lean-translations", "admin/test-scope.toml"], [])
+        self.check("ledger", [*shared, "admin/lean_source.py", "admin/lean-translations", "admin/lean_ledger.py", "admin/test-scope.toml"], [])
         self.check("ledger-test", [
             "admin/ledger", "admin/lean_source.py", "admin/proof-quotes", "admin/lean-translations", "admin/verified.py",
             "admin/ledger-test", "admin/lean-translations-test", "admin/proof-quotes-test",
@@ -307,7 +310,7 @@ class Agreement(unittest.TestCase):
 
     def test_prove(self):
         paths = workflow_paths("prove")
-        tasks = [selector(MANIFEST, name) for name in ("bench", "bench-test", "ledger", "ledger-test", "panic-guard", "prove-test", "drops")]
+        tasks = [selector(MANIFEST, name) for name in ("bench", "bench-test", "bench-live", "bench-static", "ledger", "ledger-test", "panic-guard", "prove-test", "drops")]
         files = output("git", "ls-files", "--cached", "--others", "--exclude-standard", "admin").splitlines()
         self.assertTrue(files)
         for path in files:

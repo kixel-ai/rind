@@ -5,6 +5,11 @@ from pathlib import Path
 import tomllib
 
 
+# Features required by every x86_64 AVX2 kernel. Keep this profile in sync with
+# rind/src/low/x86_64/cpu.rs, where the same set is a runtime feature mask.
+AVX2_KERNELS = ("avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "sse4.1")
+
+
 class Entry(dict):
     """A verified row with its shard location for actionable diagnostics."""
 

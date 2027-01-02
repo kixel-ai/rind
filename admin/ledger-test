@@ -56,8 +56,11 @@ def reference(src):
     n = len(src)
     while i < n:
         if src[i] not in SPECIAL:
-            out.append(src[i])
-            i += 1
+            j = i + 1
+            while j < n and src[j] not in SPECIAL:
+                j += 1
+            out.append(src[i:j])
+            i = j
         elif src.startswith("--", i):
             j = src.find("\n", i)
             i = n if j < 0 else j
@@ -274,7 +277,7 @@ class RenderTests(unittest.TestCase):
         root = scratch(self)
         subprocess.run(["git", "init", "-q", root], check=True)
         (root / "admin").mkdir()
-        for tool in ("ledger", "audit-scope", "lean_source.py", "lean_registry.py", "lean_axioms.py", "lean_copies.py", "lean_dependencies.py", "lean_foundations.py", "verified.py", "s2n_fork.py"):
+        for tool in ("ledger", "lean_ledger.py", "audit-scope", "lean_source.py", "lean_registry.py", "lean_axioms.py", "lean_copies.py", "lean_dependencies.py", "lean_foundations.py", "verified.py", "s2n_fork.py"):
             shutil.copy(ROOT / "admin" / tool, root / "admin")
         shutil.copytree(ROOT / "admin/prove_lib", root / "admin/prove_lib", ignore=shutil.ignore_patterns("__pycache__"))
         split = ("Core/Basic", "Spec/Nist", "Exec/Rfc8439", "ChaChaLeakage", "X86_64/SimdTypes")
@@ -335,11 +338,11 @@ class RenderTests(unittest.TestCase):
         source = "axiom one : True\ntheorem axiom_of_choice : True := trivial\naxiom two : True"
         files = [("proofs/Rind/X86_64/Generated/S2nA.lean", source), ("proofs/Rind/Aarch64/Abi/MlDsa.lean", "axiom aapcs64_call.mldsa : True"),
                  ("proofs/Rind/Aarch64/Boundary/MlDsa.lean", "#check_spec_boundary rind.aarch64.aapcs64_call.mldsa")]
-        render = self.rendering(lean_files=lambda: files, GROUPS=[(r"X86_64/Generated/\w+\.lean", "mixed", "theorems", "a check")],
+        render = self.rendering(lean_files=lambda: files, GROUPS=[(r"X86_64/Generated/\w+\.lean", "mixed", "theorems", "a check", "hol")],
                                 ABI={"Aarch64": "aapcs64_call"}, load_allowed=lambda _: {("rind", "aarch64", "aapcs64_call", "mldsa")})
         rows = LEDGER["axiom_rows"](files)
-        self.assertEqual(rows["x86_64"], [("mixed", "theorems", [("X86_64/Generated/S2nA.lean", None, 2)], "a check")])
-        self.assertEqual([row[2] for row in rows["aarch64"]], [[("Aarch64/Abi/MlDsa.lean", "aapcs64_call.mldsa", 1)]])
+        self.assertEqual(rows["x86_64"], [("mixed", "hol", "theorems", [("X86_64/Generated/S2nA.lean", None, 2)], "a check")])
+        self.assertEqual([row[3] for row in rows["aarch64"]], [[("Aarch64/Abi/MlDsa.lean", "aapcs64_call.mldsa", 1)]])
         self.assertIn("| mixed | theorems | `X86_64/Generated/S2nA` | a check |", render()["x86_64.md"])
 
     def test_render_checks_overrides(self):
@@ -643,7 +646,7 @@ class FoundationTests(unittest.TestCase):
         symcrypt.write_text("def sha3 := 1\n")
         digest = hashlib.sha256(symcrypt.read_bytes()).hexdigest()
         check = LEDGER["check_vendored_and_translated"]
-        with patch.dict(check.__globals__, ROOT=root, pinned_upstream=lambda: None), \
+        with patch.dict(check.__globals__, ROOT=root, pinned_upstream=lambda _: None), \
                 patch.object(lean_foundations, "VENDORED_UPSTREAM", {"Rind.SymCrypt.Sha3": digest}):
             with patch("subprocess.check_output", return_value="proofs/Rind/FunsExternal.lean\0"):
                 check()
@@ -862,12 +865,11 @@ class X86InventoryTests(unittest.TestCase):
 
 
 # The live task runs these repository-wide comparisons unconditionally.
-if __name__ == "__main__" and sys.argv[1:] == ["--live"]:
+if __name__ == "__main__" and "--live" in sys.argv[1:]:
     class LiveTests(unittest.TestCase):
         def test_every_lean_file(self):
             lean_files = LEDGER["lean_files"]
-            with patch.dict(lean_files.__globals__, {"strip": lambda src, **kw: src}):
-                sources = lean_files()
+            sources = lean_files(masked=False)
             self.assertTrue(sources)
             for file, src in sources:
                 with self.subTest(file=file):
@@ -885,14 +887,17 @@ if __name__ == "__main__" and sys.argv[1:] == ["--live"]:
             fork, _ = changed_files((ROOT / "thirdparty/s2n-bignum/RIND.md").read_text())
             check_forked(self, hol_axioms()["rind", "x86_64", "sha3_keccak_f1600_spec_generated"], fork)
 
-    unittest.main(argv=sys.argv[:1], defaultTest="LiveTests")
-elif __name__ == "__main__":
+    rest = [arg for arg in sys.argv[1:] if arg != "--live"]
+    rest = [arg if arg.startswith("-") or "." in arg else f"LiveTests.{arg}" for arg in rest]
+    unittest.main(argv=[sys.argv[0], *rest], defaultTest="LiveTests")
+def setUpModule():
     # The self-tests exercise real copy expansion and renames without reading
     # the checkout's proof tree or relying on its tracked files.
-    with tempfile.TemporaryDirectory() as directory:
-        root = Path(directory)
-        (root / "proofs").mkdir()
-        (root / "proofs/copies.toml").write_text(r"""
+    global _fixture_directory
+    _fixture_directory = tempfile.TemporaryDirectory()
+    root = Path(_fixture_directory.name)
+    (root / "proofs").mkdir()
+    (root / "proofs/copies.toml").write_text(r"""
 [tables]
 modules = ["Rind.X86_64.MlKemTables"]
 [[copy]]
@@ -913,7 +918,10 @@ copies = 'Rind\.(Portable|Mcu)\.Edwards\..+'
 find = '^rind\.(portable|mcu)\.(?!edwards\.)(?:(?:edwards32|curve25519|rsa)\.)?'
 with = 'rind.\1.edwards.'
 """)
-        manifest = lean_copies.manifest(root)
-        with patch.object(lean_copies, "manifest", lambda: manifest), \
-                patch.object(lean_foundations, "committed", frozenset):
-            unittest.main()
+    manifest = lean_copies.manifest(root)
+    unittest.enterModuleContext(patch.object(lean_copies, "manifest", lambda: manifest))
+    unittest.enterModuleContext(patch.object(lean_foundations, "committed", frozenset))
+
+
+if __name__ == "__main__":
+    sys.exit(unittest.main())

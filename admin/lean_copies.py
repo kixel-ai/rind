@@ -66,6 +66,25 @@ def fail(where: str, why: str) -> NoReturn:
     raise CopyError(f"{where}: {why}")
 
 
+def reached(made: "Manifest", modules: list[str], leaves: bool = False) -> set[str]:
+    """Every generated module reached through imports, or only first leaves."""
+    found, seen, stack = set(), set(), [(module, "") for module in modules]
+    while stack:
+        module, importer = stack.pop()
+        if not module.startswith("Rind.") or module in seen:
+            continue
+        seen.add(module)
+        if not made.exists(module):
+            detail = f", which {importer} imports" if importer else ""
+            fail(module, f"is neither in proofs/ nor made by {MANIFEST}{detail}")
+        if module in made.generated:
+            found.add(module)
+            if leaves:
+                continue
+        stack.extend((other, module) for other in made.imports(module))
+    return found
+
+
 @dataclass(frozen=True)
 class Section:
     """The text between two markers, as offsets into its file."""
