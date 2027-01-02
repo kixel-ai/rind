@@ -1,6 +1,6 @@
 [Rind](VISION.md) aims for fast, verified Rust crypto. See [architecture](docs/architecture.md), [targets](docs/platforms.md) and [contributing](CONTRIBUTING.md).
 
-Quests: [milestones](quest/README.md).
+Quests: before any work, run `quest context` and follow it, or read https://github.com/kixel-ai/quest/blob/main/docs/context.md where `quest` is not installed, unless this session already holds its rules. See [milestones](quest/README.md).
 
 # Required
 
