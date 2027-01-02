@@ -2,6 +2,22 @@
 # Write only a `[[change]]` by hand, which says why a claim is not what it was on main.
 version = 2
 
+[[change]]
+theorems = ["rind.{t}.constructors.decap_dh_panic_free", "rind.{t}.constructors.load_nist_panic_free", "rind.{t}.setup.derive_nist_from_spec"]
+reason = "HPKE projects the typed agreement algorithm from its DH group. The group and key invariants now relate the corresponding concrete types. The proofs still cover every input slice and the full candidate search."
+
+[[change]]
+theorems = ["rind.{t}.p256_agree_panic_free", "rind.{t}.p384_agree_panic_free", "rind.{t}.p521_agree_panic_free", "rind.{t}.x25519_agree_panic_free"]
+reason = "Agreement now takes a parsed peer on the same curve. Each curve's public_key_new_panic_free covers arbitrary encoded peers and new_agree proves parsing followed by agreement, including rejection."
+
+[[change]]
+theorems = ["rind.{t}.p256_from_pkcs8_panic_free", "rind.{t}.p256_from_scalar_panic_free", "rind.{t}.p256_from_sec1_panic_free", "rind.{t}.p384_from_pkcs8_panic_free", "rind.{t}.p384_from_scalar_panic_free", "rind.{t}.p384_from_sec1_panic_free", "rind.{t}.p521_from_pkcs8_panic_free", "rind.{t}.p521_from_scalar_panic_free", "rind.{t}.p521_from_sec1_panic_free", "rind.{t}.x25519_from_scalar_panic_free", "rind.{t}.x25519_pkcs8_panic_free"]
+reason = "The sealed algorithm implementation replaces the runtime descriptor. Scalar and PKCS#8 loaders still cover every byte slice for all four curves, and SEC1 loaders for all three NIST curves."
+
+[[change]]
+theorems = ["rind.{t}.setup.agreement_spki_panic_free"]
+reason = "The four typed SPKI calls replace the match on the algorithm. Each takes arbitrary DER with the same algorithm identifiers and named curve parameters as before."
+
 [[site]]
 file = "rind/src/aead.rs"
 item = "fn append_tag_room"
@@ -22,21 +38,6 @@ item = "fn seal_in_place_separate_tag"
 lints = ["clippy::indexing_slicing"]
 reason = "\"tag.len is a TagLength's byte count, at most 16 = tag.bytes.len()\""
 functions = { "rind::aead::gcm::{rind::aead::gcm::Key<A, Clause0_Clause0_KeyBytes, Clause0_Clause0_Clause5_State>}::seal_in_place_separate_tag" = ["aarch64.symmetric", "mcu.symmetric", "portable.symmetric", "x86_64.symmetric"] }
-
-[[site]]
-file = "rind/src/high/agreement.rs"
-item = "fn as_ref"
-lints = ["clippy::indexing_slicing"]
-reason = "\"len is an encoding length that from_encoding fit in bytes, so len <= MAX_LEN\""
-functions = { "rind::high::agreement::{impl core::convert::AsRef<[u8]> for rind::high::agreement::PublicKey}::as_ref" = ["aarch64.curves", "portable.curves", "x86_64.curves"] }
-
-[[site]]
-file = "rind/src/high/agreement.rs"
-item = "fn from_encoding"
-lints = ["clippy::indexing_slicing"]
-reason = "\"callers pass checked encodings of at most P-521 public key size, MAX_LEN\""
-functions = { "rind::high::agreement::{rind::high::agreement::PublicKey}::from_encoding" = ["aarch64.curves", "portable.curves", "x86_64.curves"] }
-open = ["portable.curves"]
 
 [[site]]
 file = "rind/src/high/asn1.rs"
@@ -270,17 +271,17 @@ functions = { "rind::high::hpke::{rind::high::hpke::KeySchedule}::context" = ["a
 
 [[site]]
 file = "rind/src/high/hpke.rs"
-item = "fn derive_dh"
-lints = ["clippy::indexing_slicing"]
-reason = "\"DHKEM scalars fit in MAX_PRIVATE_LEN\""
-functions = { "rind::high::hpke::{rind::high::hpke::DhKem}::derive_dh" = ["aarch64.setup", "x86_64.setup"] }
-
-[[site]]
-file = "rind/src/high/hpke.rs"
 item = "fn derive_nist"
 lints = ["clippy::indexing_slicing"]
 reason = "\"DHKEM scalars fit in MAX_PRIVATE_LEN\""
 functions = { "rind::high::hpke::derive_nist" = ["aarch64.setup", "x86_64.setup"] }
+
+[[site]]
+file = "rind/src/high/hpke.rs"
+item = "fn derive_on"
+lints = ["clippy::indexing_slicing"]
+reason = "\"DHKEM scalars fit in MAX_PRIVATE_LEN\""
+functions = { "rind::high::hpke::{rind::high::hpke::DhKem}::derive_on" = ["aarch64.setup", "x86_64.setup"] }
 
 [[site]]
 file = "rind/src/high/hpke.rs"
@@ -6460,8 +6461,42 @@ targets = ["aarch64", "x86_64"]
 translation = "{t}"
 function = "rind.{t}.setup.high.agreement.PublicKey.from_spki"
 kind = "PanicFree"
+fixed = ["rind.{t}.curves.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832", "Option.none"]
 premises = true
-statement = "rind.{t}.Runs → rind.{t}.Held → ∀ (a : rind.{t}.high.agreement.Algorithm) (der : Slice U8), rind.PanicFree (rind.{t}.setup.high.agreement.PublicKey.from_spki a der)"
+statement = "rind.{t}.Runs → rind.{t}.Held → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.setup.high.agreement.PublicKey.from_spki rind.{t}.curves.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 Option.none der)"
+
+[[theorem]]
+name = "rind.{t}.setup.agreement_spki_panic_free"
+module = "Rind.{t}.HpkeSetup"
+targets = ["aarch64", "x86_64"]
+translation = "{t}"
+function = "rind.{t}.setup.high.agreement.PublicKey.from_spki"
+kind = "PanicFree"
+fixed = ["rind.{t}.p256Algorithm", "Option.some rind.der.prime256v1Oid"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.Held → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.setup.high.agreement.PublicKey.from_spki rind.{t}.p256Algorithm (Option.some rind.der.prime256v1Oid) der)"
+
+[[theorem]]
+name = "rind.{t}.setup.agreement_spki_panic_free"
+module = "Rind.{t}.HpkeSetup"
+targets = ["aarch64", "x86_64"]
+translation = "{t}"
+function = "rind.{t}.setup.high.agreement.PublicKey.from_spki"
+kind = "PanicFree"
+fixed = ["rind.{t}.p384Algorithm", "Option.some rind.der.secp384r1Oid"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.Held → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.setup.high.agreement.PublicKey.from_spki rind.{t}.p384Algorithm (Option.some rind.der.secp384r1Oid) der)"
+
+[[theorem]]
+name = "rind.{t}.setup.agreement_spki_panic_free"
+module = "Rind.{t}.HpkeSetup"
+targets = ["aarch64", "x86_64"]
+translation = "{t}"
+function = "rind.{t}.setup.high.agreement.PublicKey.from_spki"
+kind = "PanicFree"
+fixed = ["rind.{t}.p521Algorithm", "Option.some rind.der.secp521r1Oid"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.Held → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.setup.high.agreement.PublicKey.from_spki rind.{t}.p521Algorithm (Option.some rind.der.secp521r1Oid) der)"
 
 [[theorem]]
 name = "rind.{t}.spkiThen_safe"
@@ -6669,319 +6704,396 @@ premises = true
 statement = "∀ (k : rind.{t}.symmetric.aead.RandomizedNonceKey) (nonce : rind.{t}.symmetric.aead.RandomNonce) (aad : Slice (Slice U8)) (in_out : Slice U8), rind.{t}.OpensAad aad (in_out.length - 16) → (∀ p ∈ ↑aad, p.length < 2 ^ 63) → rind.PanicFree (k.open_in_place nonce aad in_out)"
 
 [[theorem]]
-name = "rind.{t}.setup.from_encoding"
-module = "Rind.{t}.HpkeSetup"
-targets = ["aarch64", "x86_64"]
-rust = "rind::high::agreement::{impl core::convert::AsRef<[u8]> for rind::high::agreement::PublicKey}::as_ref"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref"
-kind = "spec"
-premises = true
-statement = "∀ (a : rind.{t}.high.agreement.Algorithm) (b : Slice U8), b.length ≤ 133 → ∀ (pk : rind.{t}.curves.high.agreement.PublicKey), rind.{t}.curves.high.agreement.PublicKey.from_encoding a b = Result.ok pk → rind.PanicFree (rind.{t}.curves.high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk)"
-
-[[theorem]]
-name = "rind.{t}.encode_public_spec"
-module = "Rind.{t}.X25519Agreement"
-targets = ["portable"]
-rust = "rind::high::agreement::{impl core::convert::AsRef<[u8]> for rind::high::agreement::PublicKey}::as_ref"
-translation = "{t}.curves"
-function = "rind.{t}.high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref"
-kind = "spec"
-premises = true
-statement = "rind.{t}.Runs → ∀ (k : rind.{t}.mid.x25519.PrivateKey) (algorithm : rind.{t}.high.agreement.Algorithm) (pk : rind.{t}.high.agreement.PublicKey), rind.{t}.high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_public k algorithm = Result.ok pk → rind.PanicFree (rind.{t}.high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk)"
-
-[[theorem]]
-name = "rind.{t}.p256_agree_panic_free"
-module = "Rind.{t}.EcdsaPanicFree"
-targets = ["aarch64", "x86_64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::agree"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PrivateKey.agree"
-kind = "PanicFree"
-premises = true
-statement = "rind.{t}.Runs → ∀ (key : rind.{t}.curves.high.agreement.PrivateKey) (k : rind.{t}.nist.mid.p256.PrivateKey), key.private = rind.{t}.curves.high.agreement.Private.P256 k → rind.spec.wordsNat ↑k.scalar < rind.spec.n256 → ∀ (peer : Slice U8), rind.PanicFree (key.agree peer)"
-
-[[theorem]]
-name = "rind.{t}.p384_agree_panic_free"
-module = "Rind.{t}.EcdsaPanicFree"
-targets = ["aarch64", "x86_64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::agree"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PrivateKey.agree"
-kind = "PanicFree"
-premises = true
-statement = "rind.{t}.Runs → ∀ (key : rind.{t}.curves.high.agreement.PrivateKey) (k : rind.{t}.nist.mid.p384.PrivateKey), key.private = rind.{t}.curves.high.agreement.Private.P384 k → ∀ (peer : Slice U8), rind.PanicFree (key.agree peer)"
-
-[[theorem]]
-name = "rind.{t}.p521_agree_panic_free"
-module = "Rind.{t}.EcdsaPanicFree"
-targets = ["aarch64", "x86_64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::agree"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PrivateKey.agree"
-kind = "PanicFree"
-premises = true
-statement = "rind.{t}.Runs → ∀ (key : rind.{t}.curves.high.agreement.PrivateKey) (k : rind.{t}.nist.mid.p521.PrivateKey), key.private = rind.{t}.curves.high.agreement.Private.P521 k → ∀ (peer : Slice U8), rind.PanicFree (key.agree peer)"
-
-[[theorem]]
-name = "rind.{t}.x25519_agree_panic_free"
-module = "Rind.{t}.PanicFree"
-targets = ["aarch64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::agree"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PrivateKey.agree"
-kind = "PanicFree"
-premises = true
-statement = "∀ {o : Option rind.{t}.low.aarch64.curve25519_ifma.Curve25519Ifma}, rind.{t}.Runs → rind.{t}.CurveIfmaLadder o → ∀ (key : rind.{t}.curves.high.agreement.PrivateKey) (k : rind.{t}.curve25519.mid.x25519.PrivateKey), key.private = rind.{t}.curves.high.agreement.Private.X25519 k → ∀ (peer : Slice U8), rind.PanicFree (key.agree peer)"
-
-[[theorem]]
-name = "rind.{t}.x25519_agree_panic_free"
-module = "Rind.{t}.PanicFree"
-targets = ["x86_64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::agree"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PrivateKey.agree"
-kind = "PanicFree"
-premises = true
-statement = "∀ {o : Option rind.{t}.low.x86_64.curve25519_ifma.Curve25519Ifma}, rind.{t}.Runs → rind.{t}.CurveIfmaLadder o → ∀ (key : rind.{t}.curves.high.agreement.PrivateKey) (k : rind.{t}.curve25519.mid.x25519.PrivateKey), key.private = rind.{t}.curves.high.agreement.Private.X25519 k → ∀ (peer : Slice U8), rind.PanicFree (key.agree peer)"
-
-[[theorem]]
-name = "rind.{t}.x25519_agree_panic_free"
-module = "Rind.{t}.PanicFree"
-targets = ["portable"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::agree"
-translation = "{t}.curves"
-function = "rind.{t}.high.agreement.PrivateKey.agree"
-kind = "PanicFree"
-premises = true
-statement = "rind.{t}.Runs → ∀ (key : rind.{t}.high.agreement.PrivateKey) (k : rind.{t}.mid.x25519.PrivateKey), key.private = rind.{t}.high.agreement.Private.X25519 k → ∀ (peer : Slice U8), rind.PanicFree (key.agree peer)"
-
-[[theorem]]
-name = "rind.{t}.p256_from_pkcs8_panic_free"
-module = "Rind.{t}.EcdsaPanicFree"
-targets = ["x86_64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_pkcs8"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8"
-kind = "PanicFree"
-fixed = ["rind.{t}.curves.high.agreement.ECDH_P256"]
-premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsP256 → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8 rind.{t}.curves.high.agreement.ECDH_P256 der)"
-
-[[theorem]]
-name = "rind.{t}.p256_from_pkcs8_panic_free"
-module = "Rind.{t}.EcdsaPanicFree"
-targets = ["aarch64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_pkcs8"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8"
-kind = "PanicFree"
-fixed = ["rind.{t}.curves.high.agreement.ECDH_P256"]
-premises = true
-statement = "rind.{t}.Runs → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8 rind.{t}.curves.high.agreement.ECDH_P256 der)"
-
-[[theorem]]
-name = "rind.{t}.p384_from_pkcs8_panic_free"
-module = "Rind.{t}.EcdsaPanicFree"
-targets = ["aarch64", "x86_64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_pkcs8"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8"
-kind = "PanicFree"
-fixed = ["rind.{t}.curves.high.agreement.ECDH_P384"]
-premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsP384 → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8 rind.{t}.curves.high.agreement.ECDH_P384 der)"
-
-[[theorem]]
-name = "rind.{t}.p521_from_pkcs8_panic_free"
-module = "Rind.{t}.EcdsaPanicFree"
-targets = ["aarch64", "x86_64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_pkcs8"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8"
-kind = "PanicFree"
-fixed = ["rind.{t}.curves.high.agreement.ECDH_P521"]
-premises = true
-statement = "rind.{t}.Runs → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8 rind.{t}.curves.high.agreement.ECDH_P521 der)"
-
-[[theorem]]
-name = "rind.{t}.x25519_pkcs8_panic_free"
-module = "Rind.{t}.X25519Agreement"
-targets = ["aarch64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_pkcs8"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8"
-kind = "PanicFree"
-fixed = ["rind.{t}.curves.high.agreement.X25519"]
-premises = true
-statement = "∀ {o : Option rind.{t}.low.aarch64.curve25519_ifma.Curve25519Ifma}, rind.{t}.Runs → rind.{t}.CurveIfma o → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8 rind.{t}.curves.high.agreement.X25519 der)"
-
-[[theorem]]
-name = "rind.{t}.x25519_pkcs8_panic_free"
-module = "Rind.{t}.X25519Agreement"
-targets = ["x86_64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_pkcs8"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8"
-kind = "PanicFree"
-fixed = ["rind.{t}.curves.high.agreement.X25519"]
-premises = true
-statement = "∀ {o : Option rind.{t}.low.x86_64.curve25519_ifma.Curve25519Ifma}, rind.{t}.Runs → rind.{t}.CurveIfma o → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8 rind.{t}.curves.high.agreement.X25519 der)"
-
-[[theorem]]
-name = "rind.{t}.x25519_pkcs8_panic_free"
-module = "Rind.{t}.X25519Agreement"
-targets = ["portable"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_pkcs8"
-translation = "{t}.curves"
-function = "rind.{t}.high.agreement.PrivateKey.from_pkcs8"
-kind = "PanicFree"
-fixed = ["rind.{t}.high.agreement.X25519"]
-premises = true
-statement = "rind.{t}.Runs → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.high.agreement.PrivateKey.from_pkcs8 rind.{t}.high.agreement.X25519 der)"
-
-[[theorem]]
-name = "rind.{t}.p256_from_scalar_panic_free"
-module = "Rind.{t}.EcdsaPanicFree"
-targets = ["x86_64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_scalar"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PrivateKey.from_scalar"
-kind = "PanicFree"
-fixed = ["rind.{t}.curves.high.agreement.ECDH_P256"]
-premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsP256 → ∀ (b : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_scalar rind.{t}.curves.high.agreement.ECDH_P256 b)"
-
-[[theorem]]
-name = "rind.{t}.p256_from_scalar_panic_free"
-module = "Rind.{t}.EcdsaPanicFree"
-targets = ["aarch64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_scalar"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PrivateKey.from_scalar"
-kind = "PanicFree"
-fixed = ["rind.{t}.curves.high.agreement.ECDH_P256"]
-premises = true
-statement = "rind.{t}.Runs → ∀ (b : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_scalar rind.{t}.curves.high.agreement.ECDH_P256 b)"
-
-[[theorem]]
-name = "rind.{t}.p384_from_scalar_panic_free"
-module = "Rind.{t}.EcdsaPanicFree"
-targets = ["aarch64", "x86_64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_scalar"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PrivateKey.from_scalar"
-kind = "PanicFree"
-fixed = ["rind.{t}.curves.high.agreement.ECDH_P384"]
-premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsP384 → ∀ (b : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_scalar rind.{t}.curves.high.agreement.ECDH_P384 b)"
-
-[[theorem]]
-name = "rind.{t}.p521_from_scalar_panic_free"
-module = "Rind.{t}.EcdsaPanicFree"
-targets = ["aarch64", "x86_64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_scalar"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PrivateKey.from_scalar"
-kind = "PanicFree"
-fixed = ["rind.{t}.curves.high.agreement.ECDH_P521"]
-premises = true
-statement = "rind.{t}.Runs → ∀ (b : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_scalar rind.{t}.curves.high.agreement.ECDH_P521 b)"
-
-[[theorem]]
-name = "rind.{t}.x25519_from_scalar_panic_free"
-module = "Rind.{t}.X25519Agreement"
-targets = ["aarch64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_scalar"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PrivateKey.from_scalar"
-kind = "PanicFree"
-fixed = ["rind.{t}.curves.high.agreement.X25519"]
-premises = true
-statement = "∀ {o : Option rind.{t}.low.aarch64.curve25519_ifma.Curve25519Ifma}, rind.{t}.Runs → rind.{t}.CurveIfma o → ∀ (b : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_scalar rind.{t}.curves.high.agreement.X25519 b)"
-
-[[theorem]]
-name = "rind.{t}.x25519_from_scalar_panic_free"
-module = "Rind.{t}.X25519Agreement"
-targets = ["x86_64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_scalar"
-translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PrivateKey.from_scalar"
-kind = "PanicFree"
-fixed = ["rind.{t}.curves.high.agreement.X25519"]
-premises = true
-statement = "∀ {o : Option rind.{t}.low.x86_64.curve25519_ifma.Curve25519Ifma}, rind.{t}.Runs → rind.{t}.CurveIfma o → ∀ (b : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_scalar rind.{t}.curves.high.agreement.X25519 b)"
-
-[[theorem]]
-name = "rind.{t}.x25519_from_scalar_panic_free"
-module = "Rind.{t}.X25519Agreement"
-targets = ["portable"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_scalar"
-translation = "{t}.curves"
-function = "rind.{t}.high.agreement.PrivateKey.from_scalar"
-kind = "PanicFree"
-fixed = ["rind.{t}.high.agreement.X25519"]
-premises = true
-statement = "rind.{t}.Runs → ∀ (b : Slice U8), rind.PanicFree (rind.{t}.high.agreement.PrivateKey.from_scalar rind.{t}.high.agreement.X25519 b)"
-
-[[theorem]]
 name = "rind.{t}.p256_from_sec1_panic_free"
 module = "Rind.{t}.EcdsaPanicFree"
 targets = ["x86_64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_sec1"
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Clause0_Private, Clause0_Clause0_Public, Clause0_Clause0_Secret, Clause0_Clause0_ScalarBytes>}::from_sec1"
 translation = "{t}.curves"
 function = "rind.{t}.curves.high.agreement.PrivateKey.from_sec1"
 kind = "PanicFree"
-fixed = ["rind.{t}.curves.high.agreement.ECDH_P256"]
+fixed = ["rind.{t}.p256NistCurve"]
 premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsP256 → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_sec1 rind.{t}.curves.high.agreement.ECDH_P256 der)"
+statement = "rind.{t}.Runs → rind.{t}.RunsP256 → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_sec1 rind.{t}.p256NistCurve der)"
 
 [[theorem]]
 name = "rind.{t}.p256_from_sec1_panic_free"
 module = "Rind.{t}.EcdsaPanicFree"
 targets = ["aarch64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_sec1"
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Clause0_Private, Clause0_Clause0_Public, Clause0_Clause0_Secret, Clause0_Clause0_ScalarBytes>}::from_sec1"
 translation = "{t}.curves"
 function = "rind.{t}.curves.high.agreement.PrivateKey.from_sec1"
 kind = "PanicFree"
-fixed = ["rind.{t}.curves.high.agreement.ECDH_P256"]
+fixed = ["rind.{t}.p256NistCurve"]
 premises = true
-statement = "rind.{t}.Runs → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_sec1 rind.{t}.curves.high.agreement.ECDH_P256 der)"
+statement = "rind.{t}.Runs → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_sec1 rind.{t}.p256NistCurve der)"
 
 [[theorem]]
 name = "rind.{t}.p384_from_sec1_panic_free"
 module = "Rind.{t}.EcdsaPanicFree"
 targets = ["aarch64", "x86_64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_sec1"
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Clause0_Private, Clause0_Clause0_Public, Clause0_Clause0_Secret, Clause0_Clause0_ScalarBytes>}::from_sec1"
 translation = "{t}.curves"
 function = "rind.{t}.curves.high.agreement.PrivateKey.from_sec1"
 kind = "PanicFree"
-fixed = ["rind.{t}.curves.high.agreement.ECDH_P384"]
+fixed = ["rind.{t}.p384NistCurve"]
 premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsP384 → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_sec1 rind.{t}.curves.high.agreement.ECDH_P384 der)"
+statement = "rind.{t}.Runs → rind.{t}.RunsP384 → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_sec1 rind.{t}.p384NistCurve der)"
 
 [[theorem]]
 name = "rind.{t}.p521_from_sec1_panic_free"
 module = "Rind.{t}.EcdsaPanicFree"
 targets = ["aarch64", "x86_64"]
-rust = "rind::high::agreement::{rind::high::agreement::PrivateKey}::from_sec1"
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Clause0_Private, Clause0_Clause0_Public, Clause0_Clause0_Secret, Clause0_Clause0_ScalarBytes>}::from_sec1"
 translation = "{t}.curves"
 function = "rind.{t}.curves.high.agreement.PrivateKey.from_sec1"
 kind = "PanicFree"
-fixed = ["rind.{t}.curves.high.agreement.ECDH_P521"]
+fixed = ["rind.{t}.p521NistCurve"]
 premises = true
-statement = "rind.{t}.Runs → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_sec1 rind.{t}.curves.high.agreement.ECDH_P521 der)"
+statement = "rind.{t}.Runs → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_sec1 rind.{t}.p521NistCurve der)"
 
 [[theorem]]
-name = "rind.{t}.setup.from_encoding"
-module = "Rind.{t}.HpkeSetup"
+name = "rind.{t}.p256_agree_panic_free"
+module = "Rind.{t}.EcdsaPanicFree"
 targets = ["aarch64", "x86_64"]
-rust = "rind::high::agreement::{rind::high::agreement::PublicKey}::from_encoding"
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::agree"
 translation = "{t}.curves"
-function = "rind.{t}.curves.high.agreement.PublicKey.from_encoding"
-kind = "spec"
+function = "rind.{t}.curves.high.agreement.PrivateKey.agree"
+kind = "PanicFree"
+fixed = ["rind.{t}.p256Algorithm"]
 premises = true
-statement = "∀ (a : rind.{t}.high.agreement.Algorithm) (b : Slice U8), b.length ≤ 133 → rind.PanicFree (rind.{t}.curves.high.agreement.PublicKey.from_encoding a b)"
+statement = "rind.{t}.Runs → ∀ (key : rind.{t}.P256PrivateKey), rind.spec.wordsNat ↑key.private.scalar < rind.spec.n256 → ∀ (peer : rind.{t}.P256PublicKey) (P : rind.spec.nist.Point), rind.{t}.p256Peer P peer → rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.agree rind.{t}.p256Algorithm key peer)"
+
+[[theorem]]
+name = "rind.{t}.p384_agree_panic_free"
+module = "Rind.{t}.EcdsaPanicFree"
+targets = ["aarch64", "x86_64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::agree"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.agree"
+kind = "PanicFree"
+fixed = ["rind.{t}.p384Algorithm"]
+premises = true
+statement = "rind.{t}.Runs → ∀ (key : rind.{t}.P384PrivateKey) (peer : rind.{t}.P384PublicKey) (P : rind.spec.nist.Point), rind.{t}.p384Peer P peer → rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.agree rind.{t}.p384Algorithm key peer)"
+
+[[theorem]]
+name = "rind.{t}.p521_agree_panic_free"
+module = "Rind.{t}.EcdsaPanicFree"
+targets = ["aarch64", "x86_64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::agree"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.agree"
+kind = "PanicFree"
+fixed = ["rind.{t}.p521Algorithm"]
+premises = true
+statement = "rind.{t}.Runs → ∀ (key : rind.{t}.P521PrivateKey) (peer : rind.{t}.P521PublicKey) (P : rind.spec.nist.Point), rind.{t}.p521Peer P peer → rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.agree rind.{t}.p521Algorithm key peer)"
+
+[[theorem]]
+name = "rind.{t}.x25519_agree_panic_free"
+module = "Rind.{t}.PanicFree"
+targets = ["aarch64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::agree"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.agree"
+kind = "PanicFree"
+fixed = ["rind.{t}.curves.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832"]
+premises = true
+statement = "∀ {o : Option rind.{t}.low.aarch64.curve25519_ifma.Curve25519Ifma}, rind.{t}.Runs → rind.{t}.CurveIfmaLadder o → ∀ (key : rind.{t}.curves.high.agreement.PrivateKey rind.{t}.curves.high.agreement.X25519 rind.{t}.curve25519.mid.x25519.PrivateKey (Array U8 32#usize) (Array U8 32#usize) (Array U8 32#usize)) (peer : rind.{t}.curves.high.agreement.PublicKey rind.{t}.curves.high.agreement.X25519 rind.{t}.curve25519.mid.x25519.PrivateKey (Array U8 32#usize) (Array U8 32#usize) (Array U8 32#usize)), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.agree rind.{t}.curves.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 key peer)"
+
+[[theorem]]
+name = "rind.{t}.x25519_agree_panic_free"
+module = "Rind.{t}.PanicFree"
+targets = ["x86_64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::agree"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.agree"
+kind = "PanicFree"
+fixed = ["rind.{t}.curves.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832"]
+premises = true
+statement = "∀ {o : Option rind.{t}.low.x86_64.curve25519_ifma.Curve25519Ifma}, rind.{t}.Runs → rind.{t}.CurveIfmaLadder o → ∀ (key : rind.{t}.curves.high.agreement.PrivateKey rind.{t}.curves.high.agreement.X25519 rind.{t}.curve25519.mid.x25519.PrivateKey (Array U8 32#usize) (Array U8 32#usize) (Array U8 32#usize)) (peer : rind.{t}.curves.high.agreement.PublicKey rind.{t}.curves.high.agreement.X25519 rind.{t}.curve25519.mid.x25519.PrivateKey (Array U8 32#usize) (Array U8 32#usize) (Array U8 32#usize)), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.agree rind.{t}.curves.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 key peer)"
+
+[[theorem]]
+name = "rind.{t}.x25519_agree_panic_free"
+module = "Rind.{t}.PanicFree"
+targets = ["portable"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::agree"
+translation = "{t}.curves"
+function = "rind.{t}.high.agreement.PrivateKey.agree"
+kind = "PanicFree"
+fixed = ["rind.{t}.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832"]
+premises = true
+statement = "rind.{t}.Runs → ∀ (key : rind.{t}.high.agreement.PrivateKey rind.{t}.high.agreement.X25519 rind.{t}.mid.x25519.PrivateKey (Array U8 32#usize) (Array U8 32#usize) (Array U8 32#usize)) (peer : rind.{t}.high.agreement.PublicKey rind.{t}.high.agreement.X25519 rind.{t}.mid.x25519.PrivateKey (Array U8 32#usize) (Array U8 32#usize) (Array U8 32#usize)), rind.PanicFree (rind.{t}.high.agreement.PrivateKey.agree rind.{t}.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 key peer)"
+
+[[theorem]]
+name = "rind.{t}.agreement_from_pkcs8_panic_free"
+module = "Rind.{t}.X25519Agreement"
+targets = ["aarch64", "x86_64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_pkcs8"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8"
+kind = "PanicFree"
+premises = true
+statement = "∀ {C Sk Pk Sh Sc : Type} (a : rind.{t}.curves.high.agreement.Algorithm C Sk Pk Sh Sc) (der : Slice U8), (WP.spec (a.from_pkcs8 () der) fun x => True) → rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8 a der)"
+
+[[theorem]]
+name = "rind.{t}.p256_from_pkcs8_panic_free"
+module = "Rind.{t}.EcdsaPanicFree"
+targets = ["x86_64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_pkcs8"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8"
+kind = "PanicFree"
+fixed = ["rind.{t}.p256Algorithm"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsP256 → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8 rind.{t}.p256Algorithm der)"
+
+[[theorem]]
+name = "rind.{t}.p256_from_pkcs8_panic_free"
+module = "Rind.{t}.EcdsaPanicFree"
+targets = ["aarch64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_pkcs8"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8"
+kind = "PanicFree"
+fixed = ["rind.{t}.p256Algorithm"]
+premises = true
+statement = "rind.{t}.Runs → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8 rind.{t}.p256Algorithm der)"
+
+[[theorem]]
+name = "rind.{t}.p384_from_pkcs8_panic_free"
+module = "Rind.{t}.EcdsaPanicFree"
+targets = ["aarch64", "x86_64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_pkcs8"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8"
+kind = "PanicFree"
+fixed = ["rind.{t}.p384Algorithm"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsP384 → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8 rind.{t}.p384Algorithm der)"
+
+[[theorem]]
+name = "rind.{t}.p521_from_pkcs8_panic_free"
+module = "Rind.{t}.EcdsaPanicFree"
+targets = ["aarch64", "x86_64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_pkcs8"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8"
+kind = "PanicFree"
+fixed = ["rind.{t}.p521Algorithm"]
+premises = true
+statement = "rind.{t}.Runs → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8 rind.{t}.p521Algorithm der)"
+
+[[theorem]]
+name = "rind.{t}.x25519_pkcs8_panic_free"
+module = "Rind.{t}.X25519Agreement"
+targets = ["aarch64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_pkcs8"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8"
+kind = "PanicFree"
+fixed = ["rind.{t}.curves.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832"]
+premises = true
+statement = "∀ {o : Option rind.{t}.low.aarch64.curve25519_ifma.Curve25519Ifma}, rind.{t}.Runs → rind.{t}.CurveIfma o → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8 rind.{t}.curves.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 der)"
+
+[[theorem]]
+name = "rind.{t}.x25519_pkcs8_panic_free"
+module = "Rind.{t}.X25519Agreement"
+targets = ["x86_64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_pkcs8"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8"
+kind = "PanicFree"
+fixed = ["rind.{t}.curves.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832"]
+premises = true
+statement = "∀ {o : Option rind.{t}.low.x86_64.curve25519_ifma.Curve25519Ifma}, rind.{t}.Runs → rind.{t}.CurveIfma o → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_pkcs8 rind.{t}.curves.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 der)"
+
+[[theorem]]
+name = "rind.{t}.agreement_from_pkcs8_panic_free"
+module = "Rind.{t}.X25519Agreement"
+targets = ["portable"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_pkcs8"
+translation = "{t}.curves"
+function = "rind.{t}.high.agreement.PrivateKey.from_pkcs8"
+kind = "PanicFree"
+premises = true
+statement = "∀ {C Sk Pk Sh Sc : Type} (a : rind.{t}.high.agreement.Algorithm C Sk Pk Sh Sc) (der : Slice U8), (WP.spec (a.from_pkcs8 () der) fun x => True) → rind.PanicFree (rind.{t}.high.agreement.PrivateKey.from_pkcs8 a der)"
+
+[[theorem]]
+name = "rind.{t}.x25519_pkcs8_panic_free"
+module = "Rind.{t}.X25519Agreement"
+targets = ["portable"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_pkcs8"
+translation = "{t}.curves"
+function = "rind.{t}.high.agreement.PrivateKey.from_pkcs8"
+kind = "PanicFree"
+fixed = ["rind.{t}.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832"]
+premises = true
+statement = "rind.{t}.Runs → ∀ (der : Slice U8), rind.PanicFree (rind.{t}.high.agreement.PrivateKey.from_pkcs8 rind.{t}.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 der)"
+
+[[theorem]]
+name = "rind.{t}.agreement_from_scalar_panic_free"
+module = "Rind.{t}.X25519Agreement"
+targets = ["aarch64", "x86_64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_scalar"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.from_scalar"
+kind = "PanicFree"
+premises = true
+statement = "∀ {C Sk Pk Sh Sc : Type} (a : rind.{t}.curves.high.agreement.Algorithm C Sk Pk Sh Sc) (b : Slice U8), (WP.spec (a.from_scalar () b) fun x => True) → (∀ (k : Sk), WP.spec (rind.{t}.curves.high.agreement.PrivateKey.from_private a k) fun x => True) → rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_scalar a b)"
+
+[[theorem]]
+name = "rind.{t}.p256_from_scalar_panic_free"
+module = "Rind.{t}.EcdsaPanicFree"
+targets = ["x86_64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_scalar"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.from_scalar"
+kind = "PanicFree"
+fixed = ["rind.{t}.p256Algorithm"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsP256 → ∀ (b : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_scalar rind.{t}.p256Algorithm b)"
+
+[[theorem]]
+name = "rind.{t}.p256_from_scalar_panic_free"
+module = "Rind.{t}.EcdsaPanicFree"
+targets = ["aarch64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_scalar"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.from_scalar"
+kind = "PanicFree"
+fixed = ["rind.{t}.p256Algorithm"]
+premises = true
+statement = "rind.{t}.Runs → ∀ (b : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_scalar rind.{t}.p256Algorithm b)"
+
+[[theorem]]
+name = "rind.{t}.p384_from_scalar_panic_free"
+module = "Rind.{t}.EcdsaPanicFree"
+targets = ["aarch64", "x86_64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_scalar"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.from_scalar"
+kind = "PanicFree"
+fixed = ["rind.{t}.p384Algorithm"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.RunsP384 → ∀ (b : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_scalar rind.{t}.p384Algorithm b)"
+
+[[theorem]]
+name = "rind.{t}.p521_from_scalar_panic_free"
+module = "Rind.{t}.EcdsaPanicFree"
+targets = ["aarch64", "x86_64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_scalar"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.from_scalar"
+kind = "PanicFree"
+fixed = ["rind.{t}.p521Algorithm"]
+premises = true
+statement = "rind.{t}.Runs → ∀ (b : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_scalar rind.{t}.p521Algorithm b)"
+
+[[theorem]]
+name = "rind.{t}.x25519_from_scalar_panic_free"
+module = "Rind.{t}.X25519Agreement"
+targets = ["aarch64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_scalar"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.from_scalar"
+kind = "PanicFree"
+fixed = ["rind.{t}.curves.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832"]
+premises = true
+statement = "∀ {o : Option rind.{t}.low.aarch64.curve25519_ifma.Curve25519Ifma}, rind.{t}.Runs → rind.{t}.CurveIfma o → ∀ (b : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_scalar rind.{t}.curves.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 b)"
+
+[[theorem]]
+name = "rind.{t}.x25519_from_scalar_panic_free"
+module = "Rind.{t}.X25519Agreement"
+targets = ["x86_64"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_scalar"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PrivateKey.from_scalar"
+kind = "PanicFree"
+fixed = ["rind.{t}.curves.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832"]
+premises = true
+statement = "∀ {o : Option rind.{t}.low.x86_64.curve25519_ifma.Curve25519Ifma}, rind.{t}.Runs → rind.{t}.CurveIfma o → ∀ (b : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PrivateKey.from_scalar rind.{t}.curves.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 b)"
+
+[[theorem]]
+name = "rind.{t}.agreement_from_scalar_panic_free"
+module = "Rind.{t}.X25519Agreement"
+targets = ["portable"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_scalar"
+translation = "{t}.curves"
+function = "rind.{t}.high.agreement.PrivateKey.from_scalar"
+kind = "PanicFree"
+premises = true
+statement = "∀ {C Sk Pk Sh Sc : Type} (a : rind.{t}.high.agreement.Algorithm C Sk Pk Sh Sc) (b : Slice U8), (WP.spec (a.from_scalar () b) fun x => True) → (∀ (k : Sk), WP.spec (rind.{t}.high.agreement.PrivateKey.from_private a k) fun x => True) → rind.PanicFree (rind.{t}.high.agreement.PrivateKey.from_scalar a b)"
+
+[[theorem]]
+name = "rind.{t}.x25519_from_scalar_panic_free"
+module = "Rind.{t}.X25519Agreement"
+targets = ["portable"]
+rust = "rind::high::agreement::{rind::high::agreement::PrivateKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::from_scalar"
+translation = "{t}.curves"
+function = "rind.{t}.high.agreement.PrivateKey.from_scalar"
+kind = "PanicFree"
+fixed = ["rind.{t}.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832"]
+premises = true
+statement = "rind.{t}.Runs → ∀ (b : Slice U8), rind.PanicFree (rind.{t}.high.agreement.PrivateKey.from_scalar rind.{t}.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 b)"
+
+[[theorem]]
+name = "rind.{t}.p256_public_key_new_panic_free"
+module = "Rind.{t}.EcdsaPanicFree"
+targets = ["aarch64", "x86_64"]
+rust = "rind::high::agreement::{rind::high::agreement::PublicKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::new"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PublicKey.new"
+kind = "PanicFree"
+fixed = ["rind.{t}.p256Algorithm"]
+premises = true
+statement = "rind.{t}.Runs → rind.{t}.Held → ∀ (bytes : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PublicKey.new rind.{t}.p256Algorithm bytes)"
+
+[[theorem]]
+name = "rind.{t}.p384_public_key_new_panic_free"
+module = "Rind.{t}.EcdsaPanicFree"
+targets = ["aarch64", "x86_64"]
+rust = "rind::high::agreement::{rind::high::agreement::PublicKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::new"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PublicKey.new"
+kind = "PanicFree"
+fixed = ["rind.{t}.p384Algorithm"]
+premises = true
+statement = "rind.{t}.Runs → ∀ (bytes : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PublicKey.new rind.{t}.p384Algorithm bytes)"
+
+[[theorem]]
+name = "rind.{t}.p521_public_key_new_panic_free"
+module = "Rind.{t}.EcdsaPanicFree"
+targets = ["aarch64", "x86_64"]
+rust = "rind::high::agreement::{rind::high::agreement::PublicKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::new"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PublicKey.new"
+kind = "PanicFree"
+fixed = ["rind.{t}.p521Algorithm"]
+premises = true
+statement = "rind.{t}.Runs → ∀ (bytes : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PublicKey.new rind.{t}.p521Algorithm bytes)"
+
+[[theorem]]
+name = "rind.{t}.x25519_public_key_new_panic_free"
+module = "Rind.{t}.PanicFree"
+targets = ["aarch64", "x86_64"]
+rust = "rind::high::agreement::{rind::high::agreement::PublicKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::new"
+translation = "{t}.curves"
+function = "rind.{t}.curves.high.agreement.PublicKey.new"
+kind = "PanicFree"
+fixed = ["rind.{t}.curves.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832"]
+premises = true
+statement = "rind.{t}.Runs → ∀ (b : Slice U8), rind.PanicFree (rind.{t}.curves.high.agreement.PublicKey.new rind.{t}.curves.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 b)"
+
+[[theorem]]
+name = "rind.{t}.x25519_public_key_new_panic_free"
+module = "Rind.{t}.PanicFree"
+targets = ["portable"]
+rust = "rind::high::agreement::{rind::high::agreement::PublicKey<A, Clause0_Private, Clause0_Public, Clause0_Secret, Clause0_ScalarBytes>}::new"
+translation = "{t}.curves"
+function = "rind.{t}.high.agreement.PublicKey.new"
+kind = "PanicFree"
+fixed = ["rind.{t}.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832"]
+premises = true
+statement = "rind.{t}.Runs → ∀ (b : Slice U8), rind.PanicFree (rind.{t}.high.agreement.PublicKey.new rind.{t}.high.agreement.X25519.Insts.RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 b)"
 
 [[theorem]]
 name = "rind.{t}.append_spec"
@@ -7385,7 +7497,7 @@ translation = "{t}.setup"
 function = "rind.{t}.setup.high.hpke.derive_nist"
 kind = "spec"
 premises = true
-statement = "∀ (a : rind.{t}.high.hmac.Algorithm), rind.{t}.RunsHmac a → ∀ (id order : ℕ) (l : rind.{t}.kdf.high.hpke.Labels), rind.{t}.kdf.LabelsOf a (rind.spec.hpke.kemSuiteId id) l → ∀ (prk : List Byte) (k : rind.{t}.high.hmac.Key), rind.{t}.KeyOf a prk k → ∀ (n : Usize), ↑n ≤ 66 → ∀ (mask : U8), (mask = if (id == 18) = Bool.true then 1#u8 else 255#u8) → ∀ (alg : rind.{t}.high.agreement.Algorithm) (holds : ℕ → rind.{t}.curves.high.agreement.PrivateKey → Prop), rind.{t}.setup.LoadsScalar alg (↑n) order holds → ∀ (c : ℕ) (i : U8), ↑i + c = 255 → rind.PanicFree (rind.{t}.setup.high.hpke.derive_nist alg l k i n mask)"
+statement = "∀ {C Sk Pk Sh Sc : Type} (a : rind.{t}.high.hmac.Algorithm), rind.{t}.RunsHmac a → ∀ (id order : ℕ) (l : rind.{t}.kdf.high.hpke.Labels), rind.{t}.kdf.LabelsOf a (rind.spec.hpke.kemSuiteId id) l → ∀ (prk : List Byte) (k : rind.{t}.high.hmac.Key), rind.{t}.KeyOf a prk k → ∀ (n : Usize), ↑n ≤ 66 → ∀ (mask : U8), (mask = if (id == 18) = Bool.true then 1#u8 else 255#u8) → ∀ (alg : rind.{t}.curves.high.agreement.Algorithm C Sk Pk Sh Sc) (holds : ℕ → rind.{t}.curves.high.agreement.PrivateKey C Sk Pk Sh Sc → Prop), rind.{t}.setup.LoadsScalar alg (↑n) order holds → ∀ (c : ℕ) (i : U8), ↑i + c = 255 → rind.PanicFree (rind.{t}.setup.high.hpke.derive_nist alg l k i n mask)"
 
 [[theorem]]
 name = "rind.{t}.kdf.schedule_spec"
@@ -7399,15 +7511,28 @@ premises = true
 statement = "∀ (a : rind.{t}.high.hmac.Algorithm), rind.{t}.RunsHmac a → ∀ (suite : rind.{t}.kdf.high.hpke.Suite), suite.kdf.hkdf = a → ∀ (kem : rind.{t}.kdf.high.hpke.Kem) (ss : List Byte) (sh : rind.{t}.kdf.high.hpke.SharedSecret), rind.{t}.kdf.SharedSecretOf kem ss sh → ∀ (info : Slice U8), info.length ≤ 2 ^ 56 → ∀ {holds : List Byte → rind.{t}.kdf.high.hpke.AeadKey → Prop}, rind.{t}.kdf.HpkeAead suite.aead.cipher holds → rind.PanicFree (rind.{t}.kdf.high.hpke.schedule suite sh info)"
 
 [[theorem]]
-name = "rind.{t}.setup.dh_derive_p521"
+name = "rind.{t}.setup.derive_on_x25519"
 module = "Rind.{t}.HpkeSetup"
-targets = ["aarch64", "x86_64"]
-rust = "rind::high::hpke::{rind::high::hpke::DhKem}::derive_dh"
+targets = ["aarch64"]
+rust = "rind::high::hpke::{rind::high::hpke::DhKem}::derive_on"
 translation = "{t}.setup"
-function = "rind.{t}.setup.high.hpke.DhKem.derive_dh"
+function = "rind.{t}.setup.high.hpke.DhKem.derive_on"
 kind = "spec"
+fixed = ["rind.{t}.setup.x25519Group"]
 premises = true
-statement = "∀ {kem : rind.{t}.kdf.high.hpke.Kem} (d : rind.{t}.kdf.high.hpke.DhKem), rind.{t}.RunsHmac d.kdf → rind.{t}.Runs → d.agreement = rind.{t}.curves.high.agreement.ECDH_P521 → ↑d.scalar_len = 66 → d.candidate_mask = Option.some 1#u8 → ↑kem.id = 18 → ∀ (ikm : Slice U8), ikm.length ≤ 2 ^ 56 → rind.PanicFree (rind.{t}.setup.high.hpke.DhKem.derive_dh d kem ikm)"
+statement = "∀ {o : Option rind.{t}.low.aarch64.curve25519_ifma.Curve25519Ifma} (d : rind.{t}.kdf.high.hpke.DhKem), rind.{t}.RunsHmac d.kdf → rind.{t}.Runs → rind.{t}.CurveIfma o → ↑d.scalar_len = 32 → d.candidate_mask = Option.none → rind.{t}.tagLen d.kdf = 32 → ∀ (l : rind.{t}.kdf.high.hpke.Labels), rind.{t}.kdf.LabelsOf d.kdf (rind.spec.hpke.kemSuiteId 32) l → ∀ (prk : List Byte) (k : rind.{t}.high.hmac.Key), rind.{t}.KeyOf d.kdf prk k → rind.PanicFree (rind.{t}.setup.high.hpke.DhKem.derive_on rind.{t}.setup.x25519Group d l k)"
+
+[[theorem]]
+name = "rind.{t}.setup.derive_on_x25519"
+module = "Rind.{t}.HpkeSetup"
+targets = ["x86_64"]
+rust = "rind::high::hpke::{rind::high::hpke::DhKem}::derive_on"
+translation = "{t}.setup"
+function = "rind.{t}.setup.high.hpke.DhKem.derive_on"
+kind = "spec"
+fixed = ["rind.{t}.setup.x25519Group"]
+premises = true
+statement = "∀ {o : Option rind.{t}.low.x86_64.curve25519_ifma.Curve25519Ifma} (d : rind.{t}.kdf.high.hpke.DhKem), rind.{t}.RunsHmac d.kdf → rind.{t}.Runs → rind.{t}.CurveIfma o → ↑d.scalar_len = 32 → d.candidate_mask = Option.none → rind.{t}.tagLen d.kdf = 32 → ∀ (l : rind.{t}.kdf.high.hpke.Labels), rind.{t}.kdf.LabelsOf d.kdf (rind.spec.hpke.kemSuiteId 32) l → ∀ (prk : List Byte) (k : rind.{t}.high.hmac.Key), rind.{t}.KeyOf d.kdf prk k → rind.PanicFree (rind.{t}.setup.high.hpke.DhKem.derive_on rind.{t}.setup.x25519Group d l k)"
 
 [[theorem]]
 name = "rind.{t}.constructors.encapsulated_from_bytes_panic_free"
@@ -7430,7 +7555,7 @@ function = "rind.{t}.setup.high.hpke.Exporter.recipient"
 kind = "PanicFree"
 fixed = ["{ key := rind.{t}.setup.high.hpke.Decap.Dh k✝ d, «public» := pk }"]
 premises = true
-statement = "∀ {b : Slice U8} {d : rind.{t}.kdf.high.hpke.DhKem} {k : rind.{t}.constructors.DhKey} {n : ℕ} {pub : List U8 → Prop} {ag : List U8 → rind.{t}.constructors.DhResult → Prop}, rind.{t}.Runs → rind.{t}.Held → rind.{t}.RunsHmac d.kdf → rind.{t}.constructors.Key d k n pub ag → ∀ (pk : rind.{t}.setup.high.hpke.PublicKey) (enc : rind.{t}.setup.high.hpke.EncapsulatedKey), rind.{t}.setup.high.hpke.EncapsulatedKey.Insts.CoreConvertAsRefSliceU8.as_ref enc = Result.ok b → ∀ (k_1 : rind.{t}.kdf.high.hpke.Kdf) (a : rind.{t}.kdf.high.hpke.Aead) (info : Slice U8) {holds : List Byte → rind.{t}.kdf.high.hpke.AeadKey → Prop}, rind.{t}.RunsHmac k_1.hkdf → rind.{t}.kdf.HpkeAead a.cipher holds → info.length ≤ 2 ^ 56 → rind.PanicFree (rind.{t}.setup.high.hpke.Exporter.recipient k_1 { key := rind.{t}.setup.high.hpke.Decap.Dh k d, «public» := pk } enc info)"
+statement = "∀ {b : Slice U8} {d : rind.{t}.kdf.high.hpke.DhKem} {k : rind.{t}.constructors.DhKey} {n : ℕ} {holdsPublic : List U8 → Prop} {ag : List U8 → rind.{t}.constructors.DhResult → Prop}, rind.{t}.Runs → rind.{t}.Held → rind.{t}.RunsHmac d.kdf → rind.{t}.constructors.Key d k n holdsPublic ag → ∀ (pk : rind.{t}.setup.high.hpke.PublicKey) (enc : rind.{t}.setup.high.hpke.EncapsulatedKey), rind.{t}.setup.high.hpke.EncapsulatedKey.Insts.CoreConvertAsRefSliceU8.as_ref enc = Result.ok b → ∀ (k_1 : rind.{t}.kdf.high.hpke.Kdf) (a : rind.{t}.kdf.high.hpke.Aead) (info : Slice U8) {holds : List Byte → rind.{t}.kdf.high.hpke.AeadKey → Prop}, rind.{t}.RunsHmac k_1.hkdf → rind.{t}.kdf.HpkeAead a.cipher holds → info.length ≤ 2 ^ 56 → rind.PanicFree (rind.{t}.setup.high.hpke.Exporter.recipient k_1 { key := rind.{t}.setup.high.hpke.Decap.Dh k d, «public» := pk } enc info)"
 
 [[theorem]]
 name = "rind.{t}.constructors.mlkem_decap_panic_free"
@@ -7647,7 +7772,7 @@ function = "rind.{t}.setup.high.hpke.PrivateKey.decapsulate"
 kind = "PanicFree"
 fixed = ["{ key := rind.{t}.setup.high.hpke.Decap.Dh k d, «public» := pk }"]
 premises = true
-statement = "∀ {b : Slice U8} {d : rind.{t}.kdf.high.hpke.DhKem} {k : rind.{t}.constructors.DhKey} {n : ℕ} {pub : List U8 → Prop} {ag : List U8 → rind.{t}.constructors.DhResult → Prop}, rind.{t}.Runs → rind.{t}.Held → rind.{t}.RunsHmac d.kdf → rind.{t}.constructors.Key d k n pub ag → ∀ (pk : rind.{t}.setup.high.hpke.PublicKey), rind.PanicFree ({ key := rind.{t}.setup.high.hpke.Decap.Dh k d, «public» := pk }.decapsulate b)"
+statement = "∀ {b : Slice U8} {d : rind.{t}.kdf.high.hpke.DhKem} {k : rind.{t}.constructors.DhKey} {n : ℕ} {holdsPublic : List U8 → Prop} {ag : List U8 → rind.{t}.constructors.DhResult → Prop}, rind.{t}.Runs → rind.{t}.Held → rind.{t}.RunsHmac d.kdf → rind.{t}.constructors.Key d k n holdsPublic ag → ∀ (pk : rind.{t}.setup.high.hpke.PublicKey), rind.PanicFree ({ key := rind.{t}.setup.high.hpke.Decap.Dh k d, «public» := pk }.decapsulate b)"
 
 [[theorem]]
 name = "rind.{t}.constructors.mlkem_decap_panic_free"
@@ -7706,7 +7831,7 @@ translation = "{t}.setup"
 function = "rind.{t}.setup.high.hpke.PrivateKey.from_bytes"
 kind = "PanicFree"
 premises = true
-statement = "∀ {kem : rind.{t}.kdf.high.hpke.Kem} {b : Slice U8} {d : rind.{t}.kdf.high.hpke.DhKem}, (∃ e, rind.{t}.low.entry.Entry.new_secret = Result.ok e) → rind.{t}.constructors.table kem.kind = rind.{t}.constructors.dh d → ∀ (order : ℕ) (holds : ℕ → rind.{t}.constructors.DhKey → Prop), rind.{t}.setup.LoadsScalar d.agreement (↑d.scalar_len) order holds → rind.PanicFree (rind.{t}.setup.high.hpke.PrivateKey.from_bytes kem b)"
+statement = "∀ {kem : rind.{t}.kdf.high.hpke.Kem} {b : Slice U8} {d : rind.{t}.kdf.high.hpke.DhKem} {g : rind.{t}.kdf.high.hpke.Group} {C Sk Pk Sh Sc : Type} {D : rind.{t}.setup.high.hpke.DhGroup C Sk Pk Sh Sc} {hold : rind.{t}.curves.high.agreement.PrivateKey C Sk Pk Sh Sc → rind.{t}.setup.high.hpke.DhPrivate} {pub : rind.{t}.curves.high.agreement.PublicKey C Sk Pk Sh Sc → rind.{t}.setup.high.hpke.DhPublic}, (∃ e, rind.{t}.low.entry.Entry.new_secret = Result.ok e) → rind.{t}.setup.OnGroup g D hold pub → d.group = g → rind.{t}.constructors.table kem.kind = rind.{t}.constructors.dh d → ∀ (order : ℕ) (holds : ℕ → rind.{t}.curves.high.agreement.PrivateKey C Sk Pk Sh Sc → Prop), rind.{t}.setup.LoadsScalar D.agreementAlgorithmInst (↑d.scalar_len) order holds → rind.PanicFree (rind.{t}.setup.high.hpke.PrivateKey.from_bytes kem b)"
 
 [[theorem]]
 name = "rind.{t}.constructors.load_x25519_panic_free"
@@ -7839,7 +7964,7 @@ function = "rind.{t}.setup.high.hpke.Recipient.new"
 kind = "PanicFree"
 fixed = ["{ kdf := k, aead := a }", "{ key := rind.{t}.setup.high.hpke.Decap.Dh k✝ d, «public» := pk }"]
 premises = true
-statement = "∀ {b : Slice U8} {d : rind.{t}.kdf.high.hpke.DhKem} {k : rind.{t}.constructors.DhKey} {n : ℕ} {pub : List U8 → Prop} {ag : List U8 → rind.{t}.constructors.DhResult → Prop}, rind.{t}.Runs → rind.{t}.Held → rind.{t}.RunsHmac d.kdf → rind.{t}.constructors.Key d k n pub ag → ∀ (pk : rind.{t}.setup.high.hpke.PublicKey) (enc : rind.{t}.setup.high.hpke.EncapsulatedKey), rind.{t}.setup.high.hpke.EncapsulatedKey.Insts.CoreConvertAsRefSliceU8.as_ref enc = Result.ok b → ∀ (k_1 : rind.{t}.kdf.high.hpke.Kdf) (a : rind.{t}.kdf.high.hpke.Aead) (info : Slice U8) {holds : List Byte → rind.{t}.kdf.high.hpke.AeadKey → Prop}, rind.{t}.RunsHmac k_1.hkdf → rind.{t}.kdf.HpkeAead a.cipher holds → info.length ≤ 2 ^ 56 → rind.PanicFree (rind.{t}.setup.high.hpke.Recipient.new { kdf := k_1, aead := a } { key := rind.{t}.setup.high.hpke.Decap.Dh k d, «public» := pk } enc info)"
+statement = "∀ {b : Slice U8} {d : rind.{t}.kdf.high.hpke.DhKem} {k : rind.{t}.constructors.DhKey} {n : ℕ} {holdsPublic : List U8 → Prop} {ag : List U8 → rind.{t}.constructors.DhResult → Prop}, rind.{t}.Runs → rind.{t}.Held → rind.{t}.RunsHmac d.kdf → rind.{t}.constructors.Key d k n holdsPublic ag → ∀ (pk : rind.{t}.setup.high.hpke.PublicKey) (enc : rind.{t}.setup.high.hpke.EncapsulatedKey), rind.{t}.setup.high.hpke.EncapsulatedKey.Insts.CoreConvertAsRefSliceU8.as_ref enc = Result.ok b → ∀ (k_1 : rind.{t}.kdf.high.hpke.Kdf) (a : rind.{t}.kdf.high.hpke.Aead) (info : Slice U8) {holds : List Byte → rind.{t}.kdf.high.hpke.AeadKey → Prop}, rind.{t}.RunsHmac k_1.hkdf → rind.{t}.kdf.HpkeAead a.cipher holds → info.length ≤ 2 ^ 56 → rind.PanicFree (rind.{t}.setup.high.hpke.Recipient.new { kdf := k_1, aead := a } { key := rind.{t}.setup.high.hpke.Decap.Dh k d, «public» := pk } enc info)"
 
 [[theorem]]
 name = "rind.{t}.constructors.mlkem_decap_panic_free"
@@ -15490,48 +15615,6 @@ translation = "{t}.curve25519"
 targets = ["aarch64", "x86_64"]
 
 [[caller]]
-function = "rind.{t}.curves.high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref"
-caller = "rind.{t}.curves.high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8"
-translation = "{t}.curves"
-targets = ["aarch64", "x86_64"]
-
-[[caller]]
-function = "rind.{t}.curves.high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref"
-caller = "rind.{t}.setup.high.hpke.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref"
-translation = "{t}.curves"
-targets = ["aarch64", "x86_64"]
-
-[[caller]]
-function = "rind.{t}.curves.high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref"
-caller = "rind.{t}.setup.high.hpke.PublicKey.encapsulate_dh"
-translation = "{t}.curves"
-targets = ["aarch64", "x86_64"]
-
-[[caller]]
-function = "rind.{t}.curves.high.agreement.PublicKey.from_encoding"
-caller = "rind.{t}.curves.high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.parse_public"
-translation = "{t}.curves"
-targets = ["aarch64", "x86_64"]
-
-[[caller]]
-function = "rind.{t}.curves.high.agreement.PublicKey.from_encoding"
-caller = "rind.{t}.curves.high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.parse_public"
-translation = "{t}.curves"
-targets = ["aarch64", "x86_64"]
-
-[[caller]]
-function = "rind.{t}.curves.high.agreement.PublicKey.from_encoding"
-caller = "rind.{t}.curves.high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.parse_public"
-translation = "{t}.curves"
-targets = ["aarch64", "x86_64"]
-
-[[caller]]
-function = "rind.{t}.curves.high.agreement.PublicKey.from_encoding"
-caller = "rind.{t}.curves.high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.parse_public"
-translation = "{t}.curves"
-targets = ["aarch64", "x86_64"]
-
-[[caller]]
 function = "rind.{t}.edwards.mid.half_size.U256.sub"
 caller = "rind.{t}.edwards.mid.half_size.split.closure.Insts.CoreOpsFunctionFnOnceTupleU128PairU256U128.call_once"
 translation = "{t}.edwards"
@@ -15544,12 +15627,6 @@ translation = "{t}.edwards32"
 targets = ["portable"]
 
 [[caller]]
-function = "rind.{t}.high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref"
-caller = "rind.{t}.high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8"
-translation = "{t}.curves"
-targets = ["portable"]
-
-[[caller]]
 function = "rind.{t}.kdf.high.hpke.Labels.expand_scalar"
 caller = "rind.{t}.setup.high.hpke.derive_nist.mutual"
 translation = "{t}.kdf"
@@ -15557,7 +15634,13 @@ targets = ["aarch64", "x86_64"]
 
 [[caller]]
 function = "rind.{t}.kdf.high.hpke.SharedSecret.dh"
-caller = "rind.{t}.setup.high.hpke.PublicKey.encapsulate_dh"
+caller = "rind.{t}.setup.high.hpke.decapsulate_dh"
+translation = "{t}.kdf"
+targets = ["aarch64", "x86_64"]
+
+[[caller]]
+function = "rind.{t}.kdf.high.hpke.SharedSecret.dh"
+caller = "rind.{t}.setup.high.hpke.encapsulate_dh"
 translation = "{t}.kdf"
 targets = ["aarch64", "x86_64"]
 
@@ -15998,12 +16081,6 @@ function = "rind.{t}.rsa.mid.rsa_priv.generate.ordered"
 caller = "rind.{t}.rsa.mid.rsa_priv.generate.pair"
 translation = "{t}.rsa"
 targets = ["x86_64"]
-
-[[caller]]
-function = "rind.{t}.setup.high.hpke.DhKem.derive_dh"
-caller = "rind.{t}.setup.high.hpke.Kem.derive_pair"
-translation = "{t}.setup"
-targets = ["aarch64", "x86_64"]
 
 [[caller]]
 function = "rind.{t}.symmetric.aead.append_tag_room"

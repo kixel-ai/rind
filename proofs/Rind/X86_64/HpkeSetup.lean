@@ -1115,6 +1115,39 @@ theorem dh_derive_p521 (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
   simpa only [hid, hn] using dh_derive_nist (kem := kem) .p521 d hd hr (by omega)
     (by rw [hid, hm]; rfl) n521 p521Key load ikm hi
 
+/-- With no candidate mask, `derive_on` takes the first 32 bytes of
+the expansion. These fit in the scalar buffer and X25519 accepts them all. -/
+private theorem derive_on_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
+    (d : high.hpke.DhKem) (hr : RunsHmac d.kdf) (h : Runs) (hi : CurveIfma o)
+    (hn : d.scalar_len.val = 32) (hm : d.candidate_mask = none) (ht : tagLen d.kdf = 32)
+    (l : high.hpke.Labels) (hl : LabelsOf d.kdf (kemSuiteId 32) l)
+    (prk : List Byte) (k : high.hmac.Key) (hk : KeyOf d.kdf prk k) :
+    high.hpke.DhKem.derive_on x25519Group d l k ⦃ r =>
+      ∃ key, r = .Ok (.Dh (.X25519 key) d, .Dh (.X25519 key.public) d) ∧
+        x25519Key o (leNat (ofBv (labeledExpand (hmacOf d.kdf) 32 (kemSuiteId 32) prk (ascii ['s','k']) [] 32))) key ⦄ := by
+  rw [high.hpke.DhKem.derive_on, hm]
+  simp only [lift, bind_ok]
+  apply WP.spec_bind (labels_expand_scalar_spec _ hr _ l hl _ k hk _ _ d.scalar_len 255#u8
+    (by simp [Slice.length]) (by simp [Slice.length]) (by omega))
+  intro bytes hv
+  rw [Array.index_SliceIndexRangeToUsizeSlice]
+  step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec as ⟨s, hs, hsl⟩
+  apply WP.spec_bind (x25519_from_scalar h hi s)
+  intro r hr'
+  rw [ite_eq_left (by omega)] at hr'
+  obtain ⟨key, rfl, hkey⟩ := hr'
+  have he : bv s.val = bv (bytes.val.take d.scalar_len.val) := by
+    rw [hs]; simp [List.slice, Array.val_to_slice]
+  have heq : bv s.val = labeledExpand (hmacOf d.kdf) 32 (kemSuiteId 32) prk (ascii ['s','k']) [] 32 := by
+    rw [he, hv]
+    refine (full_mask _).trans ?_
+    simp only [ht, hn]
+    rfl
+  rw [← heq, ofBv_bv]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, OnGroup.x25519.pair, Std.uncurry_apply_pair,
+    WP.spec_ok]
+  exact ⟨key, rfl, hkey⟩
+
 /-- RFC 9180 §7.1.3 for X25519 loads all 32 expanded bytes without rejection. -/
 theorem dh_derive_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
     (d : high.hpke.DhKem) (hr : RunsHmac d.kdf) (h : Runs) (hi : CurveIfma o)
@@ -1132,28 +1165,8 @@ theorem dh_derive_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
   apply WP.spec_bind (labels_extract_prk_spec _ hr _ l hl _ _ ikm (by simp [Slice.length])
     (by simp [Slice.length]) hlen)
   intro k hk
-  rw [high.hpke.DhKem.derive_on, hm]
-  simp only [lift, bind_ok]
-  apply WP.spec_bind (labels_expand_scalar_spec _ hr _ l hl _ k hk _ _ d.scalar_len 255#u8
-    (by simp [Slice.length]) (by simp [Slice.length]) (by omega))
-  intro bytes hv
-  rw [Array.index_SliceIndexRangeToUsizeSlice]
-  step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec as ⟨s, hs, hsl⟩
-  apply WP.spec_bind (x25519_from_scalar h hi s)
-  intro r hr'
-  rw [ite_eq_left (by omega)] at hr'
-  obtain ⟨key, rfl, hkey⟩ := hr'
-  have he : bv s.val = bv (bytes.val.take d.scalar_len.val) := by
-    rw [hs]; simp [List.slice, Array.val_to_slice]
-  have heq : bv s.val = deriveX25519 (hmacOf d.kdf) (bv ikm.val) := by
-    rw [he, hv]
-    refine (full_mask _).trans ?_
-    simp only [hid, ht, hn, deriveX25519]
-    rfl
-  rw [← heq, ofBv_bv]
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, OnGroup.x25519.pair, Std.uncurry_apply_pair,
-    WP.spec_ok]
-  exact ⟨key, rfl, hkey⟩
+  rw [hid] at hl hk
+  exact derive_on_x25519 d hr h hi hn hm ht l hl _ k hk
 
 /-!
 # Agreement SPKI
@@ -1181,22 +1194,21 @@ reader. NIST accepts both RFC 5480 algorithm identifiers.
 ```
 -/
 
-/-- `agreement::PublicKey::<X25519>::from_spki`. -/
-def x25519_from_spki (der : Slice U8) :=
-  spkiThen (Array.make 1#usize [rind.der.x25519Oid]).to_slice none
-    (high.agreement.PublicKey.new x25519Algorithm) der
-
-/-- `agreement::PublicKey::from_spki` on the NIST curve `curve` names. -/
-def nist_from_spki (a : high.agreement.Algorithm C Sk Pk Sh Sc) (curve : rind.der.high.asn1.ObjectId)
-    (der : Slice U8) :=
-  spkiThen (Array.make 2#usize [rind.der.ecPublicKeyOid, rind.der.ecDHOid]).to_slice (some (.ObjectId curve))
-    (high.agreement.PublicKey.new a) der
+/-- `agreement::PublicKey::from_spki` with the algorithm's SPKI parameters,
+absent for X25519 and the named curve's OID for NIST. -/
+def high.agreement.PublicKey.from_spki (a : high.agreement.Algorithm C Sk Pk Sh Sc)
+    (curve : Option rind.der.high.asn1.ObjectId) (der : Slice U8) :=
+  match curve with
+  | none => spkiThen (Array.make 1#usize [rind.der.x25519Oid]).to_slice none
+      (high.agreement.PublicKey.new a) der
+  | some oid => spkiThen (Array.make 2#usize [rind.der.ecPublicKeyOid, rind.der.ecDHOid]).to_slice
+      (some (.ObjectId oid)) (high.agreement.PublicKey.new a) der
 
 theorem agreement_spki_panic_free (h : Runs) (held : Held) (der : Slice U8) :
-    PanicFree (x25519_from_spki der) ∧
-    PanicFree (nist_from_spki p256Algorithm rind.der.prime256v1Oid der) ∧
-    PanicFree (nist_from_spki p384Algorithm rind.der.secp384r1Oid der) ∧
-    PanicFree (nist_from_spki p521Algorithm rind.der.secp521r1Oid der) :=
+    PanicFree (high.agreement.PublicKey.from_spki x25519Algorithm none der) ∧
+    PanicFree (high.agreement.PublicKey.from_spki p256Algorithm (some rind.der.prime256v1Oid) der) ∧
+    PanicFree (high.agreement.PublicKey.from_spki p384Algorithm (some rind.der.secp384r1Oid) der) ∧
+    PanicFree (high.agreement.PublicKey.from_spki p521Algorithm (some rind.der.secp521r1Oid) der) :=
   ⟨spkiThen_safe _ _ _ _ fun b => .of_spec (x25519_public_key_new h b),
     spkiThen_safe _ _ _ _ fun b => .of_spec (p256_public_key_new h held b),
     spkiThen_safe _ _ _ _ fun b => .of_spec (p384_public_key_new h b),

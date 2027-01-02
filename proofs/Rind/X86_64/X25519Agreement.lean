@@ -132,18 +132,45 @@ theorem x25519_from_scalar (h : Runs) (hi : CurveIfma o) (b : Slice U8) :
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
-theorem x25519_from_scalar_panic_free (h : Runs) (hi : CurveIfma o) (b : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_scalar x25519Algorithm b) :=
-  .of_spec (x25519_from_scalar h hi b)
+/- The typed loaders propagate errors before assembling a key. Only the
+scalar loader needs to derive a public key, as PKCS#8 returns the pair. -/
+private theorem agreement_from_scalar_panic_free {C Sk Pk Sh Sc : Type}
+    (a : high.agreement.Algorithm C Sk Pk Sh Sc) (b : Slice U8)
+    (load : a.from_scalar () b ⦃ _ => True ⦄)
+    (derive : ∀ k, high.agreement.PrivateKey.from_private a k ⦃ _ => True ⦄) :
+    PanicFree (high.agreement.PrivateKey.from_scalar a b) := by
+  apply PanicFree.of_spec (P := fun _ => True)
+  unfold high.agreement.PrivateKey.from_scalar
+  apply WP.spec_bind load
+  intro r _
+  rcases r with k | e
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    apply WP.spec_bind (derive k)
+    intro key _
+    simp
+  · simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
-theorem x25519_pkcs8_panic_free (h : Runs) (hi : CurveIfma o) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_pkcs8 x25519Algorithm der) := by
+private theorem agreement_from_pkcs8_panic_free {C Sk Pk Sh Sc : Type}
+    (a : high.agreement.Algorithm C Sk Pk Sh Sc) (der : Slice U8)
+    (load : a.from_pkcs8 () der ⦃ _ => True ⦄) :
+    PanicFree (high.agreement.PrivateKey.from_pkcs8 a der) := by
   apply PanicFree.of_spec (P := fun _ => True)
   unfold high.agreement.PrivateKey.from_pkcs8 high.agreement.PrivateKey.from_pair
-  apply WP.spec_bind (X25519.load_pkcs8_spec h hi der)
+  apply WP.spec_bind load
   intro r _
   rcases r with ⟨k, pk⟩ | e <;> simp [core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+theorem x25519_from_scalar_panic_free (h : Runs) (hi : CurveIfma o) (b : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_scalar x25519Algorithm b) :=
+  agreement_from_scalar_panic_free x25519Algorithm b
+    (WP.spec_mono (from_bytes_spec h b) fun _ _ => trivial)
+    (fun k => WP.spec_mono (X25519.from_private_spec h hi k) fun _ _ => trivial)
+
+theorem x25519_pkcs8_panic_free (h : Runs) (hi : CurveIfma o) (der : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_pkcs8 x25519Algorithm der) :=
+  agreement_from_pkcs8_panic_free x25519Algorithm der (X25519.load_pkcs8_spec h hi der)
 
 /-- An X25519 key's public key: the u-coordinate of its scalar times the base
 point, as RFC 7748's 32 little-endian bytes, which `x25519_generate` and
