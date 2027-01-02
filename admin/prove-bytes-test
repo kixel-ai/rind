@@ -1541,11 +1541,11 @@ pub(crate) fn load() {{
 class ClobberAbiTests(unittest.TestCase):
     """`clobber_abi` declares only what that ABI lets a callee change."""
 
-    def clobbers(self, body, proof="MAYCHANGE [RIP; RAX; RSI; ZMM6]"):
+    def clobbers(self, body, proof="MAYCHANGE [RIP; RAX; RSI; ZMM6]", prefix=""):
         root = scratch(self, inside=True)
         rust = root / "rind/src/low/x86_64/load.rs"
         rust.parent.mkdir(parents=True)
-        rust.write_text(f"pub(crate) fn load() {{\n    asm!({body});\n}}\n")
+        rust.write_text(f"pub(crate) fn load() {{\n    {prefix}asm!({body});\n}}\n")
         (root / "x86/proofs").mkdir(parents=True)
         (root / "x86/proofs/load.ml").write_text(f"let LOAD_CORRECT = prove `{proof}`;;\n")
         with patch.multiple(pb, ROOT=root, S2N=root):
@@ -1570,9 +1570,17 @@ class ClobberAbiTests(unittest.TestCase):
     def test_a_comment_marker_in_a_string_ends_nothing(self):
         self.assertTrue(self.clobbers('"mov rax, rsi // copy", clobber_abi("sysv64")'))
 
+    def test_rust_literals_and_nested_comments(self):
+        for prefix in ["let quote = '\"'; // \" out(\"rax\") _\n", '/* /* */ out("rax") _ */']:
+            with self.subTest(prefix), self.assertRaisesRegex(pb.Check, "RAX"):
+                self.clobbers('"nop"', "MAYCHANGE [RAX]", prefix)
+
     def test_implicit_operands(self):
         proof = "MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI"
         for code, regs in [
+            ("mov R8D, EAX", "R8 RAX"), ("kmovw k0, K7", "K0 K7"),
+            ("cmpxchg rcx, r8", "RAX R8"), ("cmpxchg8b [rcx]", "RAX RDX"),
+            ("CMPXCHG16B [rcx]", "RAX RDX"), ("xlat", "RAX"), ("xlatb", "RAX"), ("lahf", "RAX"),
             ("mul rcx", "RAX RDX"), ("imul rcx", "RAX RDX"), ("imul rcx; mov rcx, rcx", "RAX RDX"),
             ("imul qword ptr [rcx]\\n mov rcx, rcx", "RAX RDX"), ("div rcx", "RAX RDX"), ("cqo", "RDX"),
             ("rep movsq", "RCX RDI RSI"), ("rep stosq", "RCX RDI"), ("repne scasb", "RCX RDI"),

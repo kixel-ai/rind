@@ -667,12 +667,12 @@ UNDECLARED = {
     "aarch64": {"PC", "SP", *(f"X{i}" for i in range(19, 30)), *(f"D{i}" for i in range(8, 16))},
 }
 REGISTER = {
-    "x86_64": r"\b(R(?:AX|BX|CX|DX|SI|DI|BP|SP|IP|\d+)|ZMM\d+)\b",
+    "x86_64": r"\b(R(?:AX|BX|CX|DX|SI|DI|BP|SP|IP|\d+)|ZMM\d+|K[0-7])\b",
     "aarch64": r"\b([XQD]\d+|PC|SP)\b",
 }
 # Registers the ABI lets a routine change, but for x18, which the platform keeps.
 VOLATILE = {
-    "x86_64": {"RAX", "RCX", "RDX", "RSI", "RDI", "R8", "R9", "R10", "R11", *(f"ZMM{i}" for i in range(32))},
+    "x86_64": {"RAX", "RCX", "RDX", "RSI", "RDI", "R8", "R9", "R10", "R11", *(f"ZMM{i}" for i in range(32)), *(f"K{i}" for i in range(8))},
     "aarch64": {"X30", *(f"X{i}" for i in range(18)), *(f"Q{i}" for i in range(32))},
 }
 # The `clobber_abi` that declares them on every OS rind builds for. On x86_64,
@@ -690,7 +690,8 @@ IMPLICIT = {
         (r"\b(?:(?:movs|cmps)[bwq]|lods[bwdq])\b|\b(?:movs|cmps)d\s*(?:;|$)", {"RSI"}),
         (r"\b(?:(?:movs|cmps)[bwq]|(?:stos|scas)[bwdq])\b|\b(?:movs|cmps)d\s*(?:;|$)", {"RDI"}),
         (r"\blods[bwdq]\b", {"RAX"}),
-        (r"\b(?:xgetbv|rdtsc)\b", {"RAX", "RDX"}),
+        (r"\b(?:cmpxchg|xlatb?|lahf)\b", {"RAX"}),
+        (r"\b(?:cmpxchg8b|cmpxchg16b|xgetbv|rdtsc)\b", {"RAX", "RDX"}),
         (r"\b(?:cpuid|rdtscp)\b", {"RAX", "RCX", "RDX"}),
         # It zeroes all but the low 128 bits of each.
         (r"\bvzero(?:upper|all)\b", {f"ZMM{i}" for i in range(16)}),
@@ -756,14 +757,29 @@ def maychange(arch, source):
 def uncommented(text):
     """Rust source without its comments, or the assembly's in its strings, and
     with its raw strings as plain ones."""
-    def token(m):
-        string = m[0]
+    # Match whole characters (leaving lifetimes alone) before a quote can
+    # open a string. Inside a block comment only its nested delimiters count.
+    lexeme = re.compile(
+        r'\br(?P<hashes>#*)"(?P<raw>.*?)"(?P=hashes)|' + STRING
+        + r"|'(?:\\(?:x[0-9a-fA-F]{2}|u\{[\da-fA-F_]+\}|.)|[^'\\])'|//[^\n]*|/\*", re.S,
+    )
+    parts, pos = [], 0
+    while m := lexeme.search(text, pos):
+        parts.append(text[pos:m.start()])
+        pos, token = m.end(), m[0]
+        if token == "/*":
+            depth = 1
+            for delim in re.compile(r"/\*|\*/").finditer(text, pos):
+                depth += 1 if delim[0] == "/*" else -1
+                if not depth:
+                    pos = delim.end()
+                    break
+            else:
+                raise Check("unterminated block comment")
         if m["raw"] is not None:
-            string = '"' + m["raw"].replace("\\", r"\\").replace('"', r"\"") + '"'
-        elif not string.startswith('"'):
-            return " "
-        return re.sub(r"//.*?(?=\\n|\n|\"$)", "", string, flags=re.S)
-    return re.sub(r'\br(?P<hashes>#*)"(?P<raw>.*?)"(?P=hashes)|' + STRING + r'|//[^\n]*|/\*.*?\*/', token, text, flags=re.S)
+            token = '"' + m["raw"].replace("\\", r"\\").replace('"', r"\"") + '"'
+        parts.append(re.sub(r"//.*?(?=\\n|\n|\"$)", "", token, flags=re.S) if token.startswith('"') else " ")
+    return "".join(parts) + text[pos:]
 
 
 def operand_source(body):
@@ -831,7 +847,7 @@ def changed(arch, text, body):
     known, seen, todo, code = macros(text), set(SHARED), [body], ""
     while todo:
         part = todo.pop()
-        code += assembly(arch, part) + "\n"
+        code += assembly(arch, part).lower() + "\n"
         for m in sorted(set(re.findall(r"\b(\w+)!", part)) - seen):
             if m not in known:
                 raise Check(f"its block uses {m}!, which its file does not define, so this cannot tell what it changes")
@@ -867,7 +883,7 @@ def clobbers(arch, path, source):
     if arch == "aarch64":
         # Rust's `d3` is all of `v3`, where a proof's D3 is its low half.
         declared |= {f"Q{r[1:]}" for r in written if re.fullmatch(r"[bhsd]\d+", r)}
-    named = {register(arch, r) for r in re.findall(r"\b[a-z]+\d*\b", body)}
+    named = {register(arch, r) for r in re.findall(r"\b[a-z]+\d*\b", body, re.I)}
     for abi in re.findall(r'"([^"]*)"', " ".join(re.findall(r'\bclobber_abi\(((?:\s*"[^"\\]*",?)+)\s*\)', operand_source(body)))):
         if abi != CLOBBER_ABI[arch]:
             raise Check(f'its block has clobber_abi("{abi}"), where only "{CLOBBER_ABI[arch]}" declares what the routine changes on every OS')

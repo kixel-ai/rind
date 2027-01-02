@@ -35,6 +35,14 @@ static CTR_32: Key<AesCtr<Aes256, 32>> = AesCtr::new;
 static CTR_32_APPLY: fn(&AesCtr<Aes256, 32>, CtrNonce, &mut [u8]) -> Result<(), Error> =
     AesCtr::apply_keystream;
 #[used]
+static CTR_32_STREAM: fn(&AesCtr<Aes256, 32>, CtrNonce) -> AesCtrStream<'_, Aes256, 32> =
+    AesCtr::<Aes256, 32>::stream;
+#[used]
+static CTR_32_STREAM_APPLY: fn(
+    &mut AesCtrStream<'static, Aes256, 32>,
+    &mut [u8],
+) -> Result<(), Error> = AesCtrStream::apply_keystream;
+#[used]
 static CTR_STREAM_APPLY: fn(
     &mut AesCtrStream<'static, Aes256, 128>,
     &mut [u8],

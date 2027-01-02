@@ -16,8 +16,9 @@
 # The `ct_binsec_planted_...` tests leak, or panic, and run every time. BINSEC
 # must report them, so a harness that checks nothing fails.
 #
-# The dump fixes everything else, such as the CPU features rind detected,
-# so a run checks the paths the host's CPU takes, short of the features in
+# The dump fixes the CPU features rind detected, but on aarch64 the initial
+# vector registers are symbolic public values. A run checks the paths the
+# host's CPU takes, short of the features in
 # `UNDECODED`, whose instructions BINSEC cannot read and which this denies
 # through `--cfg rind_cpu_disable`, as `admin/ctgrind`'s jobs deny theirs.
 # `RIND_CPU_DISABLE_*` in the environment denies more. A test may force the
@@ -747,8 +748,8 @@ WORD = {"x86_64": 64, "aarch64": 64, "arm": 32}
 # How many arguments each target's C ABI passes in registers.
 ARG_REGISTERS = {"x86_64": 6, "aarch64": 8}
 
-# A path that panics ends where the panic begins. Only one that has declassified
-# a value afresh may: any other leaves the rest of its region unchecked, so
+# A panic leaves the rest of its region unchecked, even on a path with more
+# declassifications than the native run. To fail the check on every such path,
 # SCRIPT branches on a secret there, which BINSEC reports at that address.
 SYMBOLS = ["rind_ct_binsec_stop", "rind_ct_binsec_secret", "rind_ct_binsec_public", "rind_ct_binsec_length"]
 SYMBOLS += ["getrandom", "free", "mprotect", "__rustc::rust_begin_unwind"]
@@ -818,11 +819,9 @@ replace {mprotect:#x} (addr, len, prot) by
 end
 {libc}
 replace {panic:#x} by
-  if declassified <=u {declassifications} then
-    libc_i := secret
-    if libc_i = 0 then
-      libc_i := 1
-    end
+  libc_i := secret
+  if libc_i = 0 then
+    libc_i := 1
   end
   halt
 end
@@ -910,7 +909,7 @@ def is_planted(name):
 
 def expected(name):
     """The verdict `name`'s region should have."""
-    if name.endswith("::ct_binsec_planted_panic"):
+    if name.endswith(("::ct_binsec_planted_panic", "::ct_binsec_planted_extra_public_panic")):
         return "panicked"
     return "insecure" if is_planted(name) else "secure"
 
@@ -1056,7 +1055,8 @@ def keep_first_thread(path):
     On aarch64 it renames the vector registers' note too. gdb writes that note
     only on a core without SVE, and RSA's regions time out when BINSEC starts
     from its fixed values. Without it the registers are unknown, as on a core
-    with SVE, so the check covers every value."""
+    with SVE, so the check covers every value. See UPSTREAM.md, "BINSEC stalls
+    with fixed aarch64 vector registers"."""
     with open(path, "r+b") as f:
         data = bytearray(f.read())
         wide = data[4] == 2
@@ -1067,7 +1067,6 @@ def keep_first_thread(path):
             (phoff,) = struct.unpack_from("<I", data, 0x1C)
             phentsize, phnum = struct.unpack_from("<HH", data, 0x2A)
         (machine,) = struct.unpack_from("<H", data, 0x12)
-        hidden = {NT_FPREGSET} if machine == EM_AARCH64 else set()
         threads = 0
         for i in range(phnum):
             at = phoff + i * phentsize
@@ -1080,12 +1079,38 @@ def keep_first_thread(path):
             note = offset
             while note < offset + size:
                 namesz, descsz, kind = struct.unpack_from("<III", data, note)
-                threads += kind == NT_PRSTATUS
-                if kind in hidden or (threads > 1 and kind not in PROCESS_NOTES):
+                # Note types are local to their owner.
+                core = data[note + 12 : note + 12 + namesz] == b"CORE\0"
+                threads += core and kind == NT_PRSTATUS
+                vector = core and machine == EM_AARCH64 and kind == NT_FPREGSET
+                if vector or (threads > 1 and kind not in PROCESS_NOTES):
                     struct.pack_into("<I", data, note + 8, 0x7FFFFFFF)
                 note += 12 + (namesz + 3 & ~3) + (descsz + 3 & ~3)
         f.seek(0)
         f.write(data)
+
+
+def test_keep_first_thread():
+    def note(owner, kind):
+        return struct.pack("<III8s", len(owner) + 1, 0, kind, owner)
+
+    status = note(b"CORE", NT_PRSTATUS)
+    fp = note(b"CORE", NT_FPREGSET)
+    other = note(b"LINUX", NT_FPREGSET)
+    hidden = note(b"CORE", 0x7FFFFFFF)
+    notes = status + other + fp + status + fp
+    with tempfile.TemporaryDirectory() as tmp:
+        core = pathlib.Path(tmp, "core")
+        for machine, first in [(62, fp), (EM_AARCH64, hidden)]:
+            header = bytearray(64 + 56)
+            header[:5] = b"\x7fELF\x02"
+            struct.pack_into("<H", header, 0x12, machine)
+            struct.pack_into("<Q", header, 0x20, 64)
+            struct.pack_into("<HH", header, 0x36, 56, 1)
+            struct.pack_into("<IIQQQQ", header, 64, 4, 0, len(header), 0, 0, len(notes))
+            core.write_bytes(header + notes)
+            keep_first_thread(core)
+            assert core.read_bytes() == header + status + other + first + hidden + hidden
 
 
 def check(exe, name, target, timeout, tmp):
@@ -1114,7 +1139,6 @@ def check(exe, name, target, timeout, tmp):
                 stubs=stubbed,
                 libc="".join(stubs.values()),
                 declassify=declassify,
-                declassifications=len(public),
                 secret=symbols["rind_ct_binsec_secret"],
                 public=symbols["rind_ct_binsec_public"],
                 length=symbols["rind_ct_binsec_length"],
@@ -1196,6 +1220,7 @@ def main():
     test_umaxp()
     test_ext()
     test_rip_relative_stubs()
+    test_keep_first_thread()
     check_contracts()
     if args.check:
         return
