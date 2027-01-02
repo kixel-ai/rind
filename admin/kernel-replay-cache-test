@@ -181,19 +181,24 @@ def early():
     # A real replay names each chunk's modules once it passes, and never those of
     # one the kernel rejects. One and Two declare one name, so each has its own.
     unchecked = (admin.parent / "proofs/KernelReplayFixture.lean").read_text()
-    Path("modules").write_text("Trial.A\nTrial.One\nTrial.Two\n")
+    # Enough more for several chunks in One's group, whose workers write at once.
+    more = [f"Trial.More{i}" for i in range(64)]
+    for i, module in enumerate(more):
+        Path(module.replace(".", "/") + ".lean").write_text(f"import Trial.A\ntheorem more{i} : payload = 1 := rfl\n")
+    Path("modules").write_text("".join(f"{module}\n" for module in ["Trial.A", *more, "Trial.One", "Trial.Two"]))
+    good = sorted(["Trial.A", *more, "Trial.One"])
     Path("Trial/A.lean").write_text("def payload := 1\n")
     for module, body in ("One", ""), ("Two", unchecked):
         Path(f"Trial/{module}.lean").write_text(f"{'import Lean' if body else ''}\nimport Trial.A\n{body.replace('import Lean', '')}\ntheorem same : payload = 1 := rfl\n")
-    subprocess.run(["lake", "build", "Trial.One", "Trial.Two"], check=True)
+    subprocess.run(["lake", "build", *more, "Trial.One", "Trial.Two"], check=True)
     for workers in ("1", "4"):
         shutil.rmtree("cache")
         assert keys() == ""
         replay(error="the kernel rejects a declaration", first=("--passed=passed",), workers=(f"--workers={workers}",))
-        assert sorted(Path("passed").read_text().splitlines()) == ["Trial.A", "Trial.One"], workers
+        assert sorted(Path("passed").read_text().splitlines()) == good, workers
         subprocess.run(["python3", admin / "kernel-replay-cache.py", "--publish", "cache", "new", "passed", "hits"], check=True)
         # The next one starts there, and still rejects what this one did.
-        assert keys() == "Trial.A\nTrial.One\n"
+        assert sorted(keys().splitlines()) == good
         replay(error="the kernel rejects a declaration", first=("--passed=passed",), workers=(f"--workers={workers}",))
         assert Path("passed").read_text() == "", Path("passed").read_text()
 

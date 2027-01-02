@@ -157,7 +157,11 @@ class Lean:
             self.vectors = host_name[1] == "x86_64" and cpu.is_file() and "avx2" in cpu.read_text().split()
             if not self.vectors:
                 self.skipped.append("the intrinsic vectors (admin/simd-vectors.rs needs an x86_64 CPU with AVX2)")
-        if host_name != ("Linux", "x86_64") and (self.due("kraken") or self.due("listings")):
+        # A run of named modules is due no step, but these two run one.
+        named = [] if self.changed else self.modules
+        encodings = self.due("kraken") or "Rind.X86_64.Kraken" in named
+        listings = self.due("listings") or named == ["RindIsa.Rust"] and not self.options.replay
+        if host_name != ("Linux", "x86_64") and (encodings or listings):
             self.skipped.append("the Kraken encoding and release-listing checks (need Linux on x86_64)")
         if self.options.key_only:
             if self.skipped:
@@ -201,6 +205,7 @@ class Lean:
             hold_lean_host_after_deps()
             isa.rind_isa()
             isa.drop_code()
+            self.end_partial()
             return
         reused = reusable() if options.reuse else ""
         if options.reuse and not reused:
@@ -287,6 +292,7 @@ class Lean:
             kraken_bytes()
         if not self.options.replay:
             say("scoped build complete (partial Lean check)")
+            self.end_partial()
             return
         # Scoped replay is deliberately independent of the full-run allowlist.
         # Keep the exact local closure as the single manifest for both checks.
@@ -302,6 +308,7 @@ class Lean:
         self.certificates.check(ROOT / OUT / "scoped-bv-lrat", directory / "modules", allow_empty=True)
         self.certificates.require()
         say("scoped bv_decide LRAT check: passed")
+        self.end_partial()
 
     def prove_all(self, sha1, then):
         """The whole check, or for `--changed` the steps `due` selects, over the
@@ -411,6 +418,19 @@ class Lean:
             self.skipped.append("the verdicts in benchmarks/lean-proofs (they need every other check listed here)")
         return None
 
+    def report_skipped(self):
+        for check in self.skipped:
+            say(f"not run on this host: {check}")
+
+    def fail_partial(self):
+        if self.skipped:
+            raise Failed("everything else passes; this is not a proof failure, and not a whole run", host.PARTIAL)
+
+    def end_partial(self):
+        """End a run of named modules, which fails where it left out a check."""
+        self.report_skipped()
+        self.fail_partial()
+
     def finish(self, then):
         host.release("lake")
         host.release_lean_host()
@@ -418,8 +438,7 @@ class Lean:
             then()
         if self.certificates.missed and replay.Certificates.SKIPPED not in self.skipped:
             self.skipped.append(replay.Certificates.SKIPPED)
-        for check in self.skipped:
-            say(f"not run on this host: {check}")
+        self.report_skipped()
         if self.changed and not self.skipped:
             self.report_left()
         proofs = "the affected proofs" if self.changed else "the proofs"
@@ -428,10 +447,9 @@ class Lean:
             raise Failed(f"{proofs} pass, but comparing their verdicts with benchmarks/lean-proofs failed, as said above", self.compared)
         if self.compared:
             say(f"{proofs} pass, but benchmarks/lean-proofs or a mark does not match them, as said above")
-        if self.skipped:
-            raise Failed("everything else passes; this is not a proof failure, and not a whole run", host.PARTIAL)
+        self.fail_partial()
         if self.compared:
-            raise Failed("this is not a proof failure: review and commit the new verdicts", host.STALE)
+            raise Failed("this is not a proof failure: correct the mark named above, or review and commit the new verdicts", host.STALE)
         if self.changed:
             host.remove(OUT / "changed-replay")
             say("the affected proofs pass (partial Lean check)")

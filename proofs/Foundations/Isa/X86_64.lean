@@ -1,7 +1,7 @@
 import Rind.X86_64.Kraken.Emit
 import Rind.X86_64.Kraken.Leakage
 import Rind.X86_64.Kraken.Routines
-import RindIsa.Proven
+import RindIsa.Proven.X86_64
 import Cosim.ProgsX86_64Roots
 import Cosim.RindX86_64
 import AvxIfma.Progs

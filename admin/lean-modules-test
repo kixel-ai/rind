@@ -113,7 +113,12 @@ if __name__ == "__main__":
     for driver in ("vg-contracts", "test-vg-programs", "test-hol-axioms-aarch64"):
         write(root / f"admin/{driver}.lean", "import Lean\n")
     write(root / "proofs/Rind/X86_64/Avx512Vectors.lean", "module\npublic import Rind.X86_64.Simd\n")
-    write(root / "proofs/Foundations/Isa/X86_64.lean", "import Rind.X86_64.Program\n")
+    # The modules of `RindIsa` the real checker and inventory import, so the steps
+    # an edit selects below are those it selects in the repository.
+    def rind_isa_imports(path):
+        return "".join(line + "\n" for line in (ROOT / path).read_text().splitlines() if re.match(r"(public |meta )*import RindIsa", line))
+
+    write(root / "proofs/Foundations/Isa/X86_64.lean", rind_isa_imports("proofs/Foundations/Isa/X86_64.lean") + "import Rind.X86_64.Program\n")
     write(root / "proofs/DropCheck.lean", "import Rind.Drop.Aarch64Code\nimport Rind.Drop.X86_64Code\n")
     write(root / "proofs/DropPaths.lean", "import Rind.Drop.Aarch64Code\n")
     write(root / "admin/test-hol-axioms.lean", "import Rind.Hol\nimport Rind.HolOther\n")
@@ -141,7 +146,8 @@ if __name__ == "__main__":
     write(root / "proofs/verified-garbage/Cosim/Rind.lean", "import Lean\n")
 
     # bash from PATH, since Windows looks in System32, which may hold WSL's, first.
-    command = [shutil.which("bash"), "admin/prove", "lean"]
+    # Every host selects the same steps, so none may stop for what it cannot run.
+    command = [shutil.which("bash"), "admin/prove", "lean", "--allow-partial"]
     valid = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
     assert valid.returncode == 42 and "reached import-vg-models" in valid.stderr, valid
 
@@ -297,10 +303,12 @@ if __name__ == "__main__":
     write(root / "proofs/Rind/X86_64/Simd.lean", "module\n")
     write(root / "proofs/Rind/X86_64/Program.lean", "module\n")
     write(root / "proofs/Rind/Drop/Aarch64Code.lean", "module\n")
-    write(root / "proofs/verified-garbage/RindIsa/Main.lean", "module\nimport RindIsa.Proven\n")
-    write(root / "proofs/verified-garbage/RindIsa/Proven.lean", "module\nimport RindIsa.Proven.AArch64\nimport RindIsa.Proven.X86_64\n")
+    for name in ("Main", "Proven"):
+        path = f"proofs/verified-garbage/RindIsa/{name}.lean"
+        write(root / path, "module\n" + rind_isa_imports(path))
     for target in ("AArch64", "X86_64"):
-        write(root / f"proofs/verified-garbage/RindIsa/Proven/{target}.lean", "module\n")
+        write(root / f"proofs/verified-garbage/RindIsa/Proven/{target}.lean", f"module\npublic import RindIsa.Proven.{target}.Sha256\n")
+        write(root / f"proofs/verified-garbage/RindIsa/Proven/{target}/Sha256.lean", "module\n")
     write(root / "proofs/Rind/Drop/X86_64Code.lean", "module\n")
     for routine in ("Nohw", "Hw"):
         write(root / f"proofs/Rind/Aarch64/Sha1{routine}Routine.lean", "module\n")
@@ -365,7 +373,7 @@ if __name__ == "__main__":
     found = select()
     assert (found["module"], found["check"], found["build"]) == (["Rind.Keccak"], ["hol"], ["Rind.Hol", "Rind.HolOther"]), found
     restore("admin/test-hol-axioms.lean")
-    for name, step, build in (("Hol", "hol", ["Rind.HolOther"]), ("X86_64/Simd", "vectors", []), ("X86_64/Program", "kraken", []),
+    for name, step, build in (("Hol", "hol", ["Rind.HolOther"]), ("X86_64/Simd", "vectors", []), ("X86_64/Program", "kraken", ["RindIsa.Proven.X86_64"]),
                               ("Drop/Aarch64Code", "isa", ["Rind.Drop.X86_64Code"])):
         write(root / f"proofs/Rind/{name}.lean", "module\n-- edit\n")
         found = select()
@@ -404,11 +412,15 @@ if __name__ == "__main__":
                          ("rind/src/low/aarch64/any.rs", False), ("admin/kraken-objects", True), ("admin/prove-bytes", True),
                          ("admin/aarch64-words", False), ("proofs/Rind/X86_64/Release/Any.lean", True), ("proofs/Rind/Aarch64/Release/Any.lean", False),
                          ("proofs/verified-garbage/RindIsa/Main.lean", True), ("proofs/verified-garbage/RindIsa/Proven/X86_64.lean", True),
-                         ("proofs/verified-garbage/RindIsa/Proven/AArch64.lean", False)):
+                         ("proofs/verified-garbage/RindIsa/Proven/X86_64/Sha256.lean", True),
+                         ("proofs/verified-garbage/RindIsa/Proven/AArch64.lean", False),
+                         ("proofs/verified-garbage/RindIsa/Proven/AArch64/Sha256.lean", False)):
         kept = (root / path).read_text() if (root / path).exists() else None
         write(root / path, "module\n-- edit\n")
         found = select()
         assert "isa" in found["check"] and ("listings" in found["check"]) == listed, (path, found)
+        # Kraken's checker reads the x86_64 programs, so its step stays due there alone.
+        assert ("kraken" in found["check"]) == ("RindIsa/Proven/X86_64" in path), (path, found)
         if kept is None:
             (root / path).unlink()
         else:
@@ -616,6 +628,11 @@ if __name__ == "__main__":
         ("Darwin", "main", ["Rind.Keccak"], ["pilot"], [certificates]),
         ("Darwin", "", ["ArmPilot"], [], [certificates]),
         ("Darwin", "", ["Rind.Keccak"], [], []),
+        # These two named modules run a check, which needs x86_64 Linux.
+        ("Linux", "", ["RindIsa.Rust"], [], [kraken]),
+        ("Linux", "", ["Rind.X86_64.Kraken"], [], [kraken]),
+        ("Linux", "", ["Rind.Keccak", "Rind.X86_64.Kraken"], [], [kraken]),
+        ("Linux", "main", ["Rind.X86_64.Kraken"], [], []),
     ]:
         def on_host(run):
             with (mock.patch("platform.system", lambda: system), mock.patch("platform.machine", lambda: "aarch64"),
@@ -637,6 +654,22 @@ if __name__ == "__main__":
                 raise AssertionError("a key left out what this host cannot run")
             except host.Failed as error:
                 assert error.status == 1 and "no key" in str(error), error
+
+    # A run of named modules that left out a check ends as a partial one.
+    for modules in (["RindIsa.Rust"], ["Rind.X86_64.Kraken"], ["Rind.Keccak"]):
+        for machine in ("x86_64", "aarch64"):
+            run, want = scoped(modules, changed="", allow_partial=True), host.PARTIAL if machine == "aarch64" and modules != ["Rind.Keccak"] else 0
+            with (mock.patch("platform.system", lambda: "Linux"), mock.patch("platform.machine", lambda machine=machine: machine), mock.patch.object(lean, "run"),
+                  mock.patch.object(lean, "hold_lean_host_after_deps"), mock.patch.object(lean, "translate"), mock.patch.object(host, "hold"),
+                  mock.patch.object(lean.lake, "build_proofs", lambda *_: []), mock.patch.object(lean.lake, "build"), mock.patch.object(lean.lake, "lean"),
+                  mock.patch.object(isa, "rind_isa") as release, mock.patch.object(isa, "drop_code")):
+                run.find_skipped()
+                try:
+                    run.prove()
+                    status = 0
+                except host.Failed as error:
+                    status = error.status
+            assert (status, release.called) == (want, modules == ["RindIsa.Rust"]), (modules, machine, status)
 
     # It stops before any translation or build, which `check_sources` runs none of.
     with (mock.patch("platform.machine", lambda: "aarch64"), mock.patch.object(lean, "run"), mock.patch.object(lean, "capture", lambda *_, **__: ""),

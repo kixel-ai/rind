@@ -235,11 +235,12 @@ and add `--replay` before the module to check its local import closure.
 
 Stage any file deletions first. If a verdict that the change can affect differs,
 it exits 65 once the proofs have passed, where a failed proof exits 1. It says
-what each theorem gains and loses and writes the new verdicts. Review them,
-then commit what this updates:
+what each theorem gains and loses and writes the new verdicts, or names a mark
+that the evidence does not support, which you correct by hand. Review the
+verdicts, then commit what this updates:
 
 ```shell
-rm -rf benchmarks/lean-proofs && cp -a .tmp/prove/changed-replay/lean-proofs benchmarks/
+test -d .tmp/prove/changed-replay/lean-proofs && rm -rf benchmarks/lean-proofs && cp -a .tmp/prove/changed-replay/lean-proofs benchmarks/
 admin/bench-report check
 just prove lean --changed
 ```
