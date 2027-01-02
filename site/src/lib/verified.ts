@@ -55,9 +55,16 @@ export const statusLabels = {
 	partial: "Partial",
 	unproven: "No proof",
 } as const;
-// What each status means, in a few words.
-export const statusNotes = {
-	full: "end-to-end Lean proof (footnotes ¹–⁶)",
+const coverageLabels = {
+	plain: "Plain ✓",
+	footnoted: "Footnoted ✓¹–⁶",
+	assumed: statusLabels.assumed,
+	partial: statusLabels.partial,
+	unproven: statusLabels.unproven,
+};
+const coverageNotes = {
+	plain: "audited upstream foundations only",
+	footnoted: "one or more trust footnotes",
 	assumed: demoted ? "open hypothesis, caveat, or no recent recheck" : "open hypothesis or historical caveat",
 	partial: "part of the operation",
 	unproven: "tested, not yet proven",
@@ -158,53 +165,56 @@ export function show(cell: Cell, host: Host, checked = replay): Shown {
 
 const shown = sections.flatMap((s) => s.rows.flatMap((r) => r.cells.map((c, i) => show(c, hosts[i]))));
 
+export function coverage(cell: Cell, verified = report.verified) {
+	if (typeof cell !== "number") return typeof cell === "object" ? "other-os" : cell;
+	const proof = verified[cell];
+	if (proof.status !== "full") return proof.status;
+	return proof.footnotes?.length ? "footnoted" : "plain";
+}
+
 // Overall proof progress across every timed primitive × CPU cell. rustls's
 // rows time another project's code around the primitives, and those without a
 // DIT guard repeat rows already counted.
-const primitives = sections.flatMap((s) => s.rows.flatMap((r) => (r.primitive ? r.cells.map((c, i) => show(c, hosts[i])) : [])));
+const primitives = sections.flatMap((s) => s.rows.flatMap((r) => (r.primitive ? r.cells : [])));
 export const progress = (() => {
-	const counts = { full: 0, assumed: 0, partial: 0, unproven: 0 };
+	const counts = { plain: 0, footnoted: 0, assumed: 0, partial: 0, unproven: 0 };
 	let total = 0;
 	for (const cell of primitives) {
-		if (cell.kind === "untimed" || cell.kind === "refused") continue;
+		const kind = coverage(cell);
+		if (kind === "untimed" || kind === "refused") continue;
 		total++;
-		if (cell.kind === "full") counts.full++;
-		else if (cell.kind === "assumed") counts.assumed++;
-		else if (cell.kind === "partial") counts.partial++;
-		else if (cell.kind === "unproven" || cell.kind === "other-os") counts.unproven++;
+		counts[kind === "other-os" ? "unproven" : kind]++;
 	}
 	const percentage = (count: number) => (total ? `${((count / total) * 100).toFixed(1)}%` : "0.0%");
-	const rows = (Object.keys(statusLabels) as (keyof typeof statusLabels)[]).map((kind) => ({
+	const rows = (Object.keys(counts) as (keyof typeof counts)[]).map((kind) => ({
 		kind,
-		glyph: kind === "unproven" ? "" : marks[kind].glyph,
-		label: statusLabels[kind],
-		note: statusNotes[kind],
+		glyph: kind === "assumed" || kind === "partial" ? marks[kind].glyph : "",
+		label: coverageLabels[kind],
+		note: coverageNotes[kind],
 		count: counts[kind],
 		percentage: percentage(counts[kind]),
 	}));
 	return {
 		total,
+		plain: counts.plain,
+		footnoted: counts.footnoted,
+		proven: counts.plain + counts.footnoted,
 		hosts: hosts.length,
 		rows,
 	};
 })();
 
 // How many operations each kind of cell covers on a host.
-export function counts(host: number): Record<Shown["kind"], number> {
-	const out: Record<Shown["kind"], number> = { full: 0, assumed: 0, partial: 0, "other-os": 0, unproven: 0, untimed: 0, refused: 0 };
-	for (const r of sections.flatMap((s) => s.rows)) out[show(r.cells[host], hosts[host]).kind]++;
+export const hostCounts = hosts.map((_, i) => {
+	const out = { plain: 0, footnoted: 0, assumed: 0, partial: 0, "other-os": 0, unproven: 0, untimed: 0, refused: 0 };
+	for (const r of sections.flatMap((s) => s.rows)) out[coverage(r.cells[i])]++;
 	return out;
-}
+});
 
-// The summary's columns: each kind of cell, where some host has one.
-export const summaryColumns = (
-	[
-		["full", `${marks.full.glyph} ${statusLabels.full}`],
-		["assumed", `${marks.assumed.glyph} ${statusLabels.assumed}`],
-		["partial", `${marks.partial.glyph} ${statusLabels.partial}`],
-		["unproven", statusLabels.unproven],
-	] as const
-).filter(([kind]) => shown.some((c) => c.kind === kind));
+// Keep both ✓ columns visible even when all the full proofs have footnotes.
+export const summaryColumns = progress.rows
+	.filter(({ kind }) => shown.some((c) => c.kind === (kind === "plain" || kind === "footnoted" ? "full" : kind)))
+	.map(({ kind, label, glyph }) => [kind, glyph ? `${glyph} ${label}` : label] as const);
 
 export const operationCount = sections.reduce((n, s) => n + s.rows.length, 0);
 
@@ -247,7 +257,9 @@ export const legend: [string, string][] = [
 	...ct.legend,
 ];
 
-export const summaryLead = `Operations Rind proves on each CPU, out of ${operationCount}.`;
+export const summaryLead = (demoted ? "" :
+	`Of ${progress.total} timed results for primitives across ${progress.hosts} CPUs, ${progress.plain} have a plain ✓ and ${progress.footnoted} have a footnoted ✓¹–⁶. `) +
+	`The table covers all ${operationCount} operations on each CPU.`;
 export const proofsLead =
 	`The [proof inventory](${verifiedToml}) records each proof’s scope and sources. Follow any ✓ link for its theorem statements and verbatim Lean axioms. Rind’s portable backend has no host column because every benchmark host runs assembly.`;
 
@@ -259,7 +271,7 @@ export function markdown(): string {
 		summaryLead,
 		table(
 			["CPU", ...summaryColumns.map(([, label]) => label)],
-			hosts.map((h, i) => [hostHeading(h), ...summaryColumns.map(([kind]) => String(counts(i)[kind]))]),
+			hosts.map((h, i) => [hostHeading(h), ...summaryColumns.map(([kind]) => String(hostCounts[i][kind]))]),
 		),
 		"## Operations",
 	);
