@@ -278,8 +278,12 @@ so a retired family's old file cannot survive.
   `SPECS_AWAITING_GROUNDING` (footnote `⁴`), in `admin/lean_foundations.py`. A module that
   defines Aeneas's externals or holds a `-- quote:` gets footnote `⁶` by itself.
   Any other hand-written module a ✓'s statement reaches must be in
-  `STATED_MODULES`, or it blocks the ✓: list one only after reading that its
-  definitions are an upstream's spec or no spec at all.
+  `STATED_MODULES`, or it blocks the ✓. A new definition reached there or in
+  generated, release or ABI modules also needs classification. List specs and
+  models first. For grounded definitions and glue, review the diff against
+  `proofs/stated-definitions.jsonl` before copying the replay's candidate
+  from `.tmp/prove/changed-replay/` and rerunning `just prove lean --changed`.
+  Each row names the module, namespace and exact declarations in it.
 - **When to run it all:** main's nightly run checks what `--changed` leaves and
   uploads its summary, which `admin/bench-report refresh-lean` downloads before
   a `render --from` or `--strict-lean`. Run the full `just prove lean` only for
