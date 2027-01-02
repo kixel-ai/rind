@@ -110,7 +110,7 @@ _ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
 import lean_copies
-from lean_dependencies import check_footnote_sources, footnote_sources
+from lean_dependencies import check_footnote_sources
 from lean_dependencies import UNCLASSIFIED, committed_line, declaration_line, load_summary, open_assumptions, read_summary, save_summary, shard, theorem_roots
 from lean_foundations import (
     AUDITED_FOUNDATIONS,
@@ -2083,18 +2083,19 @@ def load_verified(path=None, *, check_inputs=False, summary=None):
 
 
 def merge_sources(groups):
-    return footnote_sources({
-        (tag, file, name)
-        for group in groups for tag, files in group.items()
-        for file, names in files.items() for name in names
-    })
+    merged = {}
+    for group in groups:
+        for tag, files in group.items():
+            for file, names in files.items():
+                merged.setdefault(tag, {}).setdefault(file, set()).update(names)
+    return {tag: {file: sorted(names) for file, names in sorted(files.items())} for tag, files in merged.items()}
 
 
 def add_component_footnotes(entries):
     """A composite's single audit covers all compatible paths through its needs.
     load_verified has already rejected cycles between operations."""
     def collect(entry, arch, os_name, cpu):
-        yield entry["footnote_sources"]
+        yield entry
         for need in entry.get("needs", []):
             for part in entries:
                 if part["library"] != "rind" or status_of(part) != "full":
@@ -2108,12 +2109,17 @@ def add_component_footnotes(entries):
                     yield from collect(part, arch or part.get("arch"), os_name or part.get("os"), features)
 
     # Compute before updating so nested composites retain the parent's constraints.
-    combined = [
-        (e, merge_sources(collect(e, e.get("arch"), e.get("os"), set(e.get("cpu", ())))))
-        for e in entries if e["library"] == "rind" and status_of(e) == "full" and e.get("needs")
-    ]
-    for e, sources in combined:
-        e["footnote_sources"] = sources
+    combined = []
+    for e in entries:
+        if e["library"] == "rind" and status_of(e) == "full" and e.get("needs"):
+            parts = list(collect(e, e.get("arch"), e.get("os"), set(e.get("cpu", ()))))
+            combined.append((e, {
+                "footnote_sources": merge_sources(p["footnote_sources"] for p in parts),
+                "axioms": {key: rec for p in parts for key, rec in p["axioms"].items()},
+                "upstream": sorted({name for p in parts for name in p["upstream"]}),
+            }))
+    for e, audit in combined:
+        e.update(audit)
     for e in entries:
         if "footnote_sources" in e:
             e["footnotes"] = sorted(e["footnote_sources"], key=TRUST_FOOTNOTE_ORDER.get)

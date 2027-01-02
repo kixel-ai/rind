@@ -687,6 +687,12 @@ with (
         assert evidence[qualified("sailProofOnly")]["footnote_sources"] == {}
         hol = evidence[qualified("localHol")]["footnote_sources"]["rind-hol"]
         assert hol["proofs/hol-light/x86_64/sha256_block_data_order_avx2.ml"] == ["SHA256_AVX2_SUBROUTINE_CORRECT_WORDS"]
+        assert hol["proofs/hol-light/x86_64/wordlist.ml"] == []
+        assert hol["thirdparty/s2n-bignum/x86/proofs/instruction.ml"] == []
+        assert "thirdparty/s2n-bignum/x86/proofs/base.ml" not in hol
+        assert "proofs/hol-light/x86_64/aes_hw_spec.ml" not in hol
+        assert "proofs/hol-light/x86_64/aes_hw_spec.ml" in lean_dependencies.hol_imports(
+            "proofs/hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml")
         assert hol["proofs/Rind/X86_64/Generated/S2nBignum.lean"] == [qualified("sha256_block_data_order_avx2_generated")]
         row = evidence[qualified("sailStated")] | {"axioms": []}
         for bad in [{}, {"sail": {}}, {"sail": {"missing.lean": []}}, {"sail": {"link.md": ["x"]}}]:
@@ -792,6 +798,19 @@ assert trust_root == [
 assert rows_graph(rows).paths(("root",))["trust:hand-model"]["path"] == [
     "Rind.Api.root", "ArmPilot.Left.left", "Rind.X86_64.Simd.far"
 ]
+
+# The common machine inherits the architecture of each root separately.
+shared = [
+    (["VerifiedGarbage", "TCB", "Mem"], ["mem"], "definition", [], []),
+    (["ArmPilot", "Left"], ["arm"], "definition", [], [["mem"]]),
+    (["RindIsa", "X86_64", "Right"], ["x86"], "definition", [], [["mem"]]),
+    (["Rind", "Abi"], ["boundary"], "definition", [], [["mem"]]),
+]
+machine = rows_graph(shared)
+for root, tag in [("arm", "sail"), ("x86", "cosim-isa"), ("boundary", "abi")]:
+    refs = machine.classify([(root,)])[2][(root,)]
+    assert [r for r in refs if r[2] == "mem"] == [(tag, "proofs/verified-garbage/VerifiedGarbage/TCB/Mem.lean", "mem")]
+refused(lambda: machine.classify([("mem",)]), "without an ISA")
 
 for bad, message in [
     ((["Rind", "Api"], ["x"], "theorem", [["gone"]], []), "missing dependency"),

@@ -208,6 +208,19 @@ class Marks(Planted):
         for command in (CHECK, ("admin/ledger", "check")):
             self.refuses(checkout, "missing or untracked abi source proofs/Rind/Absent.lean", *command)
 
+    def test_omitted_hol_import_with_a_valid_checksum(self):
+        file = "proofs/hol-light/x86_64/sha256_shaext_rounds.ml"
+
+        def change(evidence):
+            sources = next(files for row in evidence.values()
+                           if file in (files := row["footnote_sources"].get("rind-hol", {})))
+            del sources[file]
+
+        checkout = self.checkout()
+        checkout.forge_evidence(change)
+        for command in (CHECK, ("admin/ledger", "check")):
+            self.refuses(checkout, f"missing HOL Light import {file}", *command)
+
     def test_edited_evidence(self):
         checkout = self.checkout()
         path = "benchmarks/lean-proofs/x86_64/chacha.json"

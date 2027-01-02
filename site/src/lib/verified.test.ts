@@ -91,7 +91,10 @@ test("every full Rind proof has an audit with its kernel verdicts and verbatim a
 			expect(Object.keys(files).length).toBeGreaterThan(0);
 			for (const [file, names] of Object.entries(files)) {
 				expect(page).toContain(`](${repoUrl}/blob/main/${file})`);
-				expect(names.length).toBeGreaterThan(0);
+				if (!names.length) {
+					expect(id).toBe("rind-hol");
+					expect(file).toEndWith(".ml");
+				}
 				expect(catalog.footnote_sources[id][file]).toEqual(expect.arrayContaining(names));
 			}
 		}

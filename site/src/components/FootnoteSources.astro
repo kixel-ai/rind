@@ -14,10 +14,12 @@ const links = sourceLinks(Astro.props.files);
 		{links.map(({ href, label, declarations }) => (
 			<div>
 				<a href={href}>{label}</a>
-				<details>
-					<summary>{declarations.length} {declarations.length === 1 ? "declaration" : "declarations"}</summary>
-					<code>{declarations.join("\n")}</code>
-				</details>
+				{declarations.length ? (
+					<details>
+						<summary>{declarations.length} {declarations.length === 1 ? "declaration" : "declarations"}</summary>
+						<code>{declarations.join("\n")}</code>
+					</details>
+				) : " (HOL Light import)"}
 			</div>
 		))}
 	</details>

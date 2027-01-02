@@ -1174,7 +1174,11 @@ class Verified(unittest.TestCase):
                 + self.entry(theorems='["rind.other"]', cpu='["!avx2"]')
                 + self.entry(arch='"aarch64"', theorems='["rind.other"]'))
         self.assertIn("hand-model", middle["footnotes"])
-        self.assertEqual(composite["footnote_sources"], part["footnote_sources"])
+        for field in ("footnote_sources", "axioms", "upstream"):
+            self.assertEqual(composite[field], part[field])
+        with mock.patch.object(br, "audit_theorem"), mock.patch.object(br, "committed_line", return_value=7):
+            audit = br.proof_audit(composite, None)
+        self.assertEqual((audit["axiom_count"], audit["custom_axiom_count"], audit["hol_light"]), (2, 1, "used"))
         self.assertEqual(br.linked_mark(composite), "[✓²³](https://rind.kixel.me/verified/fixture-1#trust-base-footnotes)")
 
     def test_full_mark_exposes_axioms_footnotes_and_sanitized_catalog(self):

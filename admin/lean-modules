@@ -299,6 +299,7 @@ CHECKS = {
         r"benchmarks/verified(?:/.*)?|admin/(verified\.py|lean_(axioms|dependencies|foundations|source)\.py"
         r"|kernel-replay\.lean|s2n_fork\.py|lean[-_]copies(\.py)?|prove_lib/(__init__|cache|extract|host|manifest)\.py|proof-quotes"
         r"|hol-axioms(-x86_64|-aarch64)?\.toml)"
+        r"|(?:proofs/hol-light|thirdparty/s2n-bignum)/.*\.ml"
         r"|proofs/(allowed-axioms\.jsonl|stated-definitions\.jsonl|lake-manifest\.json)|thirdparty/s2n-bignum/RIND\.md"
     ),
 }
