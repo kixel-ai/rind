@@ -57,24 +57,13 @@ class Inventory(unittest.TestCase):
         for arch, name in UNCHECKED:
             self.assertTrue(ab.families(arch, name), (arch, name))
 
-    def test_each_family_names_a_routine_and_a_row(self):
-        names = {(arch, name) for arch, _, _, name in ab.routines()}
-        for family in ab.FAMILIES:
-            with self.subTest(family):
-                self.assertTrue(any(family in ab.families(*key) for key in names))
-                self.assertTrue(any(family.runs(row) for row in ab.all_rows()))
-
     def test_a_row_that_runs_an_exempt_routine_unnamed_must_keep_its_mark(self):
-        """The RSA-4096 row's proof names no `bn_mulx4x_mont`, which it runs."""
-        [marked] = [r for r in ab.all_rows() if r["arch"] == "x86_64" and "rsa4096-pkcs1-sha256-sign" in r["operations"]]
-        self.assertEqual(marked["os"], "linux")
-        self.assertNotIn("bn_mulx4x_mont", marked["proof"])
-        results = {("x86_64", "bn_mulx4x_mont", "rind::low::x86_64::mont::bn_mulx4x_mont"): ("differs", "detail")}
-        unmarked = {k: v for k, v in marked.items() if k != "os"}
-        with patch.object(ab, "UNCHECKED", {("x86_64", "bn_mulx4x_mont"): "why"}):
-            for rows, want in [([marked], []), ([unmarked], [("x86_64", "bn_mulx4x_mont")])]:
+        key = ("x86_64", "bn_mulx4x_mont")
+        unmarked = row("x86_64", "rsa4096-pkcs1-sha256-sign", "rind's Lean proof of RSA")
+        with patch.object(ab, "UNCHECKED", {key: "why"}):
+            for rows, want in [([{**unmarked, "os": "linux"}], []), ([unmarked], [key])]:
                 with patch.object(ab, "rows", lambda: rows):
-                    failures, _, _ = ab.judge(results)
+                    failures, _, _ = ab.judge({(*key, "rind::low::x86_64::mont::bn_mulx4x_mont"): ("differs", "detail")})
                 self.assertEqual(failures, want)
 
     def test_a_proven_routine_llvm_may_inline_fails(self):

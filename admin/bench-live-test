@@ -249,7 +249,7 @@ class LiveVerified(unittest.TestCase):
                     self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), status)
 
     def test_avx2_ed25519_verify_uses_generic_straus_row(self):
-        avx2 = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"], 1) | {"avx512ifma": 0, "avxifma": 0}
+        avx2 = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "sse4.1"], 1) | {"avx512ifma": 0, "avxifma": 0}
         table = self.table
         for cpu in [
             {"adx": 1, "zen3": 0},
@@ -426,6 +426,26 @@ class LiveAppleBytes(unittest.TestCase):
     def test_inline_blocks_proved_only_in_lean(self):
         blocks = {path for _, kind, path, _ in ab.routines() if kind == "block"}
         self.assertIn("rind::low::aarch64::cpu::ct_compare_16", blocks)
+
+    def test_each_family_names_a_routine_and_a_row(self):
+        names = {(arch, name) for arch, _, _, name in ab.routines()}
+        for family in ab.FAMILIES:
+            with self.subTest(family):
+                self.assertTrue(any(family in ab.families(*key) for key in names))
+                self.assertTrue(any(family.runs(row) for row in ab.all_rows()))
+
+    def test_a_row_that_runs_an_exempt_routine_unnamed_must_keep_its_mark(self):
+        """The RSA-4096 row's proof names no `bn_mulx4x_mont`, which it runs."""
+        [marked] = [r for r in ab.all_rows() if r["arch"] == "x86_64" and "rsa4096-pkcs1-sha256-sign" in r["operations"]]
+        self.assertEqual(marked["os"], "linux")
+        self.assertNotIn("bn_mulx4x_mont", marked["proof"])
+        results = {("x86_64", "bn_mulx4x_mont", "rind::low::x86_64::mont::bn_mulx4x_mont"): ("differs", "detail")}
+        unmarked = {k: v for k, v in marked.items() if k != "os"}
+        with patch.object(ab, "UNCHECKED", {("x86_64", "bn_mulx4x_mont"): "why"}):
+            for rows, want in [([marked], []), ([unmarked], [("x86_64", "bn_mulx4x_mont")])]:
+                with patch.object(ab, "rows", lambda: rows):
+                    failures, _, _ = ab.judge(results)
+                self.assertEqual(failures, want)
 
     def test_aarch64_scalar_sha512_rows_are_not_apple_only_exceptions(self):
         rows = [

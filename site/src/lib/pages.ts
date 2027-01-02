@@ -6,15 +6,18 @@ import { rigor } from "./rigor";
 import { axiomGroupsMarkdown, foundationsPage, groupAxioms, leanFence } from "./foundations";
 import { fromPages } from "./from";
 import { benchmarks } from "./benchmarks";
+import { platforms } from "./consumer-docs";
 import * as how from "./how";
 import * as landing from "./landing";
 import { blocks, definitions, link, rebase } from "./markdown";
 import { warning } from "./replay";
 import { origin, read, repoUrl } from "./repo";
+import { twinPath } from "./routes";
 import { constantTimeMarkdown, sideChannels } from "./side-channels";
 import * as verified from "./verified";
 
 export { origin } from "./repo";
+export { twinPath } from "./routes";
 
 export interface Page {
 	// The page's path, without a trailing slash.
@@ -30,9 +33,6 @@ export interface Page {
 // vendors from them, so no page credits one (AGENTS.md). admin/audit's
 // LLM_PROJECT holds the README to the same names.
 export const llmProject = (text: string) => text.match(/verified-garbage|\bBAIF\b|Beneficial[- ]AI/i)?.[0];
-
-// The Markdown twin's path: `/` has no name of its own, so it is `/index.md`.
-export const twinPath = (page: Page) => (page.path === "/" ? "/index.md" : `${page.path}.md`);
 
 export const home: Page = {
 	path: "/",
@@ -137,12 +137,15 @@ export const cookbook: Page = {
 	path: "/cookbook",
 	title: "Rind cookbook",
 	answers: "Rust recipes for authenticated encryption, key agreement, signatures, and password hashing.",
-	markdown: () => rebase(read("docs/cookbook.md"), (href) =>
-		href.startsWith("#") ? href : new URL(href, `${repoUrl}/blob/main/docs/cookbook.md`).href,
-	),
+	markdown: () => rebase(read("docs/cookbook.md"), (href) => {
+		if (href.startsWith("#")) return href;
+		if (href === "platforms.md") return platforms.path;
+		if (href === "randomness.md") return `${platforms.path}#supplying-randomness`;
+		return new URL(href, `${repoUrl}/blob/main/docs/cookbook.md`).href;
+	}),
 };
 
-export const pages: Page[] = [home, benchmarks, verifiedPage, foundationsPage, ...auditPages, rigor, ...ledgerPages, sideChannels, ...fromPages, cookbook];
+export const pages: Page[] = [home, benchmarks, verifiedPage, foundationsPage, ...auditPages, rigor, ...ledgerPages, sideChannels, ...fromPages, cookbook, platforms];
 
 // A page's Markdown twin: its Markdown with each link to another of the site's
 // pages pointing at that page's twin, so a reader that follows links stays in Markdown.
