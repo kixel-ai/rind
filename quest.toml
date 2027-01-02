@@ -603,8 +603,9 @@ paths = [
   "admin/kraken-objects", "admin/kraken-objects-test",
   "admin/prove-fork-dependents", "admin/prove-fork-dependents-test",
 ]
-# admin/lean-verdicts-test reads all that decides a verdict.
-inputs = ["benchmarks/verified/", "benchmarks/lean-proofs/", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/copies.toml", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
+# admin/lean-verdicts-test reads all that decides a verdict, and admin/lean-modules-test
+# the modules of RindIsa that X86_64.lean, Main and Proven import.
+inputs = ["benchmarks/verified/", "benchmarks/lean-proofs/", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/Foundations/Isa/X86_64.lean", "proofs/verified-garbage/RindIsa/Main.lean", "proofs/verified-garbage/RindIsa/Proven.lean", "proofs/copies.toml", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
 run = "sh/dispatch.sh task prove-test"
 
 [tests.artifact-cache]
