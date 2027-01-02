@@ -2,7 +2,7 @@
 
 ## Goal
 
-Finish machine-checking hostile-input Rust panic-freedom across public parsers and translated clippy panic-expects ([panic-freedom](/quest/m2/tcb/panic-freedom/README.md)), prove Rind-authored specs equal to publicly maintained upstream specs ([spec-grounding](/quest/m2/tcb/spec-grounding/README.md)), prove the two SHA-2 routines only Windows runs ([windows-pe-bytes](/quest/m2/tcb/windows-pe-bytes.md)), continuously cosimulate BINSEC lifts in CI ([ci-binsec-lift-vs-cpu](/quest/m2/tcb/ci-binsec-lift-vs-cpu.md)), and fold constant-time proofs directly into the end-to-end `✓` guarantee ([constant-time](/quest/m2/tcb/constant-time/README.md)), continuing from [m1/foundations](/quest/m1/foundations/README.md).
+Finish machine-checking hostile-input Rust panic-freedom across public parsers and translated clippy panic-expects ([panic-freedom](/quest/m2/tcb/panic-freedom/README.md)), prove Rind-authored specs equal to publicly maintained upstream specs ([spec-grounding](/quest/m2/tcb/spec-grounding/README.md)), prove the two SHA-2 routines only Windows runs ([windows-pe-bytes](/quest/m2/tcb/windows-pe-bytes.md)), and fold constant-time proofs directly into the end-to-end `✓` guarantee ([constant-time](/quest/m2/tcb/constant-time/README.md)), continuing from [m1/foundations](/quest/m1/foundations/README.md).
 
 ## Plan
 

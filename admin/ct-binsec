@@ -25,8 +25,9 @@
 # around it on a CPU without that routine's features, though not without
 # those of the code the region runs natively, such as P-256's ADX.
 #
-# On aarch64, it first checks that BINSEC and the CPU agree on what the vector
-# instructions in `NARROW` and `WHOLE` do.
+# On aarch64, without a `filter`, it first checks that BINSEC and the CPU agree
+# on what each instruction in the test binary does, `STUBS` included, short of
+# those in `LIFTS_SKIPPED`, and lists those BINSEC cannot decode.
 #
 # Each region is a process of its own, so `--jobs` of them, 4 unless given,
 # run at once.
@@ -36,7 +37,8 @@
 # compares `CONTRACTS` with the routines `admin/import-vg` imports and the
 # wrapper tests in rind's source.
 
-import argparse, ctypes, functools, json, os, pathlib, re, runpy, struct, subprocess, sys, tempfile, textwrap, time
+import argparse, functools, json, os, pathlib, random, re, runpy, struct, subprocess, sys, tempfile, textwrap, time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # What gdb runs in the test: stop at the region, make the thread's stack
@@ -329,8 +331,9 @@ end
 # See UPSTREAM.md, "BINSEC cannot decode glibc's string functions".
 LIBC = ["memcpy", "memmove", "memset", "memcmp", "bcmp"]
 
-# Instructions BINSEC cannot decode, or for `ext` decodes wrong, but whose effect on its state is short
-# enough to give it, by mnemonic: each takes objdump's operands and returns
+# Instructions BINSEC cannot decode, or for `ext`, `smulh`, and `pmull` decodes
+# wrong, but whose effect on its state is short enough to give it, by
+# mnemonic: each takes objdump's operands and returns
 # the statement for that encoding, or None for a form it does not know,
 # where BINSEC still stops. Position-independent encodings use `replace opcode`
 # (which matches exact bytes), while RIP-relative memory operands use per-site
@@ -489,6 +492,33 @@ def umaxp(ops, _, _next_addr=None):
     return f"q{dst} := " + " :: ".join(reversed(out))
 
 
+def smulh(ops, _, _next_addr=None):
+    """The high half of a signed 64-bit product. BINSEC decodes it, but as
+    `umulh`. See UPSTREAM.md, "BINSEC multiplies signed numbers as unsigned"."""
+    if len(ops) != 3 or not all(re.fullmatch(r"x\d+", op) for op in ops):
+        return None
+    dst, left, right = ops
+    return f"{dst} := (sext128 {left} * sext128 {right}){{127..64}}"
+
+
+def pmull(ops, _, _next_addr=None):
+    """Each 16-bit lane's carry-less product of two 8-bit ones. BINSEC decodes
+    it, but reads a source that is also `dst` after writing some of it. See
+    UPSTREAM.md, "BINSEC multiplies polynomials from a register it has
+    overwritten"."""
+    m = re.fullmatch(r"v(\d+)\.8h, v(\d+)\.(8|16)b, v(\d+)\.\3b", ", ".join(ops))
+    if not m:
+        return None
+    dst, left, size, right = map(int, m.groups())
+    lanes = []
+    for low in reversed(range(0, 64, 8)):
+        low += 64 if size == 16 else 0
+        byte = f"{{{low + 7}..{low}}}"
+        terms = (f"(uext16 q{left}{byte}) * ((uext16 q{right}{byte}) & {1 << bit}<16>)" for bit in range(8))
+        lanes.append("({})".format(" ^ ".join(f"({term})" for term in terms)))
+    return f"q{dst} := {' :: '.join(lanes)}"
+
+
 def ext(ops, _, _next_addr=None):
     """The bytes of `left`, then `right`, from the one the immediate names.
     BINSEC decodes it, but leaves half of a 16-byte `dst` stale when `dst` is
@@ -540,7 +570,16 @@ STUBS = {
     | {"vbroadcastf128": vbroadcastf128, "vextractps": vextractps}
     | {"vextractf128": vextractf128}
     | {"aesenc": aesni, "aesenclast": aesni, "aeskeygenassist": aesni},
-    "aarch64": {"mrs": mrs, "tbl": tbl, "cnt": cnt, "umaxp": umaxp, "ext": ext},
+    "aarch64": {
+        "mrs": mrs,
+        "tbl": tbl,
+        "cnt": cnt,
+        "umaxp": umaxp,
+        "ext": ext,
+        "smulh": smulh,
+        "pmull": pmull,
+        "pmull2": pmull,
+    },
 }
 
 
@@ -568,162 +607,350 @@ def test_ext():
     assert stub(["z0.b", "z0.b", "z1.b", "#8"], None) is None
 
 
-# What `check_lifts` compares BINSEC with the CPU on. The first list writes
-# less than a whole register, which zeroes the rest of it. The second keeps
-# what it does not write, or writes it all. No `STUBS` apply.
-NARROW = """
-addv b0, v1.16b
-addv h0, v1.8h
-addv s0, v1.4s
-uaddlv h0, v1.8b
-uaddlv s0, v1.8h
-umaxv b0, v1.16b
-fmov s0, w2
-fmov d0, x2
-mov d0, v1.d[1]
-mov s0, v1.s[3]
-movi d0, #0xff00ff00ff00ff00
-add d0, d1, d2
-ushr d0, d1, #7
-ldr b0, [x1]
-ldr h0, [x1]
-ldr s0, [x1]
-ldr d0, [x1]
-ldur d0, [x1, #1]
-ldp s0, s1, [x1]
-ldp d0, d1, [x1]
-ld1 {v0.8b}, [x1]
-ld1 {v0.8b, v1.8b}, [x1]
-ld1r {v0.2s}, [x1]
-dup v0.8b, w2
-dup v0.4h, v1.h[5]
-dup v0.2s, w2
-ext v0.8b, v1.8b, v2.8b, #3
-movi v0.8b, #0xa5
-movi v0.2s, #1
-mvni v0.4h, #1
-rev16 v0.8b, v1.8b
-rev32 v0.8b, v0.8b
-rev64 v0.8b, v0.8b
-rev64 v0.2s, v1.2s
-shrn v0.8b, v1.8h, #3
-shrn v0.2s, v0.2d, #9
-trn1 v0.8b, v1.8b, v2.8b
-trn2 v0.4h, v1.4h, v2.4h
-uzp1 v0.8b, v1.8b, v2.8b
-uzp2 v0.2s, v1.2s, v2.2s
-xtn v0.8b, v1.8h
-xtn v0.2s, v0.2d
-zip1 v0.4h, v1.4h, v1.4h
-zip2 v0.8b, v0.8b, v1.8b
-add v0.8b, v1.8b, v2.8b
-sub v0.2s, v0.2s, v1.2s
-mul v0.4h, v1.4h, v2.4h
-eor v0.8b, v1.8b, v2.8b
-bic v0.8b, v0.8b, v2.8b
-bsl v0.8b, v1.8b, v2.8b
-orr v0.2s, #1
-ushr v0.2s, v1.2s, #5
-shl v0.4h, v1.4h, #5
-sri v0.8b, v1.8b, #3
-sli v0.2s, v1.2s, #7
-cmeq v0.8b, v0.8b, v1.8b
-mov v0.8b, v1.8b
+# What `check_lifts` leaves out of the comparison, as patterns for a whole
+# instruction. What BINSEC cannot decode needs no entry: a region that runs it
+# ends unproven.
+LIFTS_SKIPPED = [
+    # Goes elsewhere than to the next instruction.
+    r"(b|bl|br|blr|ret|cbn?z|tbn?z|b\.\w+)( .*)?",
+    # Traps, or touches the system, not the state compared.
+    r"(brk|udf|svc|hint|nop|bti|isb|[di]sb|dmb|sb|mrs|msr|\w+asp)( .*)?",
+    # An exclusive store may fail on a CPU for no reason the state shows.
+    r"(ld|st)[al]?x[rp][bh]? .*",
+    # Loads from an address relative to its own, outside the harness.
+    r"ldr(sw)? \w+, [0-9a-f]+",
+    # Data in the text section.
+    r"\..*",
+    # The features in `UNDECODED`, which the CPU may lack.
+    r"(aes|sha\d|eor3|bcax|xar|rax1).*|pmull2? .*\.1q, .*",
+    # BINSEC's formula for a byte-wise shift by a register is too big to run.
+    r"ushl v\d+\.(8|16)b, .*",
+]
+
+# Runs each case in `cases`, a `STATE` each, and writes the `STATE` after it to
+# stdout.
+LIFT_RUNNER = """
+.text
+.globl _start
+_start:
+  adrp x19, cases
+  add x19, x19, :lo12:cases
+next:
+  adrp x0, cases_end
+  add x0, x0, :lo12:cases_end
+  cmp x19, x0
+  b.hs done
+  adrp x0, current
+  str x19, [x0, :lo12:current]
+  ldr x1, [x19, #776]
+  ldr x0, [x19, #784]
+  add x2, x19, #792
+  ld1 {v0.16b-v3.16b}, [x2], #64
+  ld1 {v4.16b-v5.16b}, [x2]
+  st1 {v0.16b-v3.16b}, [x1], #64
+  st1 {v4.16b-v5.16b}, [x1]
+  .irp r, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+  ldr q\\r, [x19, #16 * \\r]
+  .endr
+  ldr x1, [x19, #760]
+  mov sp, x1
+  ldr x1, [x19, #768]
+  msr nzcv, x1
+  mov x29, x0
+  // Each case loads x29 and x30 from here itself.
+  add x30, x19, #744
+  .irp r, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28
+  ldr x\\r, [x30, #8 * \\r - 232]
+  .endr
+  br x29
+after:
+  msr tpidr_el0, x30
+  adrp x30, out
+  add x30, x30, :lo12:out
+  .irp r, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29
+  str x\\r, [x30, #512 + 8 * \\r]
+  .endr
+  .irp r, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+  str q\\r, [x30, #16 * \\r]
+  .endr
+  mrs x0, tpidr_el0
+  str x0, [x30, #752]
+  mov x0, sp
+  str x0, [x30, #760]
+  mrs x0, nzcv
+  str x0, [x30, #768]
+  adrp x19, current
+  ldr x19, [x19, :lo12:current]
+  ldr x1, [x19, #776]
+  str x1, [x30, #776]
+  ldr x0, [x19, #784]
+  str x0, [x30, #784]
+  ld1 {v0.16b-v3.16b}, [x1], #64
+  ld1 {v4.16b-v5.16b}, [x1]
+  add x2, x30, #792
+  st1 {v0.16b-v3.16b}, [x2], #64
+  st1 {v4.16b-v5.16b}, [x2]
+  mov x0, #1
+  mov x1, x30
+  mov x2, #888
+  mov x8, #64
+  svc #0
+  cmp x0, #888
+  b.ne fail
+  add x19, x19, #888
+  b next
+done:
+  mov x0, #0
+  b exit
+fail:
+  mov x0, #1
+exit:
+  mov x8, #93
+  svc #0
+.bss
+.balign 16
+current: .skip 16
+out: .skip 888
+.section .scratch, "aw", @nobits
+.skip 0x30000
+.data
+.balign 16
 """
-WHOLE = """
-ldr q0, [x1]
-ldp q0, q1, [x1]
-ld1 {v0.s}[1], [x1]
-mov v0.b[3], w2
-mov v0.s[1], v1.s[2]
-mov v0.d[1], x2
-xtn2 v0.16b, v1.8h
-shrn2 v0.4s, v1.2d, #9
-orr v0.4s, #1
-ushll v0.8h, v1.8b, #1
-umull v0.2d, v1.2s, v2.2s
-umlal v0.2d, v1.2s, v2.2s
-rev64 v0.16b, v0.16b
-trn1 v0.2d, v1.2d, v2.2d
-zip2 v0.4s, v0.4s, v1.4s
-uzp1 v0.4s, v1.4s, v0.4s
-add v0.4s, v0.4s, v1.4s
-mov v0.16b, v1.16b
-"""
-# The first four vector registers, and the 32 bytes at x1. x2 holds the next 8.
-LIFT_STATE = bytes((0x91 + 37 * i) % 251 + 1 for i in range(104))
+# q0 to q31, x0 to x30, sp, NZCV, the address of the memory around the one a
+# load or store uses, the address of the case, and that memory's contents.
+STATE = struct.Struct("<512s31QQQQQ96s")
+# Where the harness has the cases, after four words, and the memory they use.
+# A case is three words, the second of them the instruction.
+LIFT_CODE, LIFT_MEMORY = 0x1000000, 0x2000000
 
 
-def lift_library(cases, tmp):
-    """A library whose function `case_N` loads q0 to q3 from x0, runs the Nth
-    of `cases`, and stores them back."""
-    source, library = os.path.join(tmp, "lifts.s"), os.path.join(tmp, "lifts.so")
-    with open(source, "w") as f:
-        for i, case in enumerate(cases):
-            f.write(f".globl case_{i}\ncase_{i}:\nldp q0, q1, [x0]\nldp q2, q3, [x0, #32]\n{case}\n")
-            f.write("stp q0, q1, [x0]\nstp q2, q3, [x0, #32]\nret\n")
-    subprocess.run(["cc", "-nostdlib", "-shared", "-o", library, source], check=True)
-    return library
+def lift_state(index, word, mnemonic, ops):
+    """A state to run the instruction `word` in, the same one every time, its
+    address in the harness's memory. Exits for an address it cannot place."""
+    # BINSEC is slow to set a register, so those the instruction does not name
+    # hold the same in every state.
+    shared, rng = random.Random(0), random.Random(word)
+    x = [shared.getrandbits(64) for _ in range(31)]
+    q = [shared.randbytes(16) for _ in range(32)]
+    edges = [0, 1, 1 << 31, (1 << 32) - 1, 1 << 63, (1 << 64) - 1]
+    named = re.findall(r"\b([wxbhsdqv])(\d+)", ", ".join(ops))
+    for kind, r in named:
+        if kind in "wx":
+            x[int(r)] = rng.choice(edges) if rng.random() < 0.2 else rng.getrandbits(64)
+        else:
+            q[int(r)] = rng.randbytes(16)
+    vectors = [int(r) for kind, r in named if kind not in "wx"]
+    if len(vectors) > 1 and rng.random() < 0.3:
+        # Lanes that compare equal.
+        q[vectors[-1]] = q[vectors[-2]][:8] + q[vectors[-1]][8:]
+    if mnemonic in ("udiv", "sdiv"):
+        # BINSEC exits on a division by zero, where the CPU gives 0.
+        x = [value | 1 for value in x]
+    base, offset = LIFT_MEMORY + 0x10000, 0
+    if re.match(r"ld|st|cas|swp|prf", mnemonic):
+        m = re.search(r"\[(x\d+|sp)(?:, (#-?\w+|[wx]\d+|[wx]zr)(?:, ([a-z]+)(?: #(\d+))?)?)?\]", ", ".join(ops))
+        if not m or m[2] in (m[1], m[1].replace("x", "w")):
+            sys.exit(f"ct-binsec: cannot place the address in {mnemonic} {', '.join(ops)}: see `LIFTS_SKIPPED`")
+        if m[1] != "sp":
+            x[int(m[1][1:])] = base
+        if m[2] and m[2][0] == "#":
+            offset = int(m[2][1:], 0)
+        elif m[2] and not m[2].endswith("zr"):
+            r = int(m[2][1:])
+            offset = rng.randrange(1, 64) * (-1 if m[3] in ("sxtw", "sxtx") and rng.random() < 0.5 else 1)
+            # The instruction ignores the upper half of a 32-bit index.
+            x[r] = offset % (1 << 64) if m[2][0] == "x" else rng.getrandbits(32) << 32 | offset % (1 << 32)
+            offset <<= int(m[4] or 0)
+    memory = base + offset - 16
+    return STATE.pack(
+        b"".join(q), *x, base, rng.getrandbits(4) << 28, memory, LIFT_CODE + 16 + 12 * index, rng.randbytes(96)
+    )
 
 
-def on_cpu(cases, library):
-    """q0 to q3 after each of `cases`, as the CPU leaves them."""
-    loaded, after = ctypes.CDLL(library), []
-    x2 = ctypes.c_uint64(int.from_bytes(LIFT_STATE[96:], "little"))
-    for i in range(len(cases)):
-        state = ctypes.create_string_buffer(LIFT_STATE[:64], 64)
-        loaded[f"case_{i}"](state, LIFT_STATE[64:96], x2)
-        after.append(state.raw)
-    return after
+def lift_text(entry):
+    """An instruction as objdump prints it."""
+    return f"{entry[2]} {', '.join(entry[3])}".strip()
 
 
-def lift_mismatch(library, after, tmp, stale=False):
-    """BINSEC's log, unless it leaves q0 to q3 as `after` says for every case
-    in `library`. With `stale`, the first case, whose result is one byte,
-    keeps the rest of q0, as BINSEC's decoder does unpatched."""
-    with open(library, "rb") as f:
-        # Where the first case's two loads are. Each case is 24 bytes.
-        start = f.read().index(struct.pack("<II", 0xAD400400, 0xAD410C02))
-    first, size = start + 8, 24
-    number = lambda value: "0x" + value[::-1].hex()
-    quads = lambda state: [(f"q{r}", number(state[16 * r : 16 * r + 16])) for r in range(4)]
-    setup = "".join(f"  {reg} := {value}\n" for reg, value in quads(LIFT_STATE))
-    setup += f"  x1 := 0x0000000000100000\n  @[x1, 32] := {number(LIFT_STATE[64:96])}\n  x2 := {number(LIFT_STATE[96:])}\n"
-    script = f"starting from {start:#x}\nreplace {start:#x} by\n{setup}  jump at {first:#x}\nend\n"
-    if stale:
-        script += f"replace {first:#x} by\n  q0{{7..0}} := {number(after[0][:1])}\n  jump at {first + 4:#x}\nend\n"
-    for i, state in enumerate(after):
-        script += f"replace {first + size * i + 4:#x} by\n"
-        script += "".join(f"  assert {reg} = {value}\n" for reg, value in quads(state))
-        script += f"{setup}  jump at {first + size * (i + 1):#x}\nend\n"
-    end = first + size * len(after)
-    script += f"replace {end:#x} by\n  halt\nend\nreach {end:#x}\n"
-    path = os.path.join(tmp, "lifts.ini")
-    with open(path, "w") as f:
-        f.write(script)
-    cmd = ["binsec", "-isa", "aarch64", "-sse", "-sse-script", path, "-sse-depth", "100000", library]
-    log = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8").stdout
-    return None if f"reached address {end:#08x}" in log and "Assertion failed" not in log else log
+def lift_values(state):
+    """Each part of `state` as BINSEC names it, with its value."""
+    q, *x, sp, nzcv, memory, _, contents = STATE.unpack(state)
+    values = {f"q{r}": f"0x{q[16 * r : 16 * r + 16][::-1].hex()}" for r in range(32)}
+    values.update((f"x{r}", f"{v:#018x}") for r, v in enumerate(x))
+    values["sp"] = f"{sp:#018x}"
+    values.update((flag, f"{nzcv >> bit & 1}<1>") for flag, bit in zip("nzcv", (31, 30, 29, 28)))
+    values[f"@[{memory:#x}, 96]"] = f"0x{contents[::-1].hex()}"
+    return values
 
 
-def check_lifts():
-    """Exits unless BINSEC and the host's CPU agree on what `NARROW` and
-    `WHOLE` do to the vector registers, and the check sees a stale half.
-    See UPSTREAM.md, "BINSEC keeps a vector register's upper bits"."""
-    cases = [line for line in (NARROW + WHOLE).splitlines() if line]
+def on_cpu(words, states, tmp):
+    """A program that runs each of `words` in its state, and the states the
+    CPU leaves."""
+    program = os.path.join(tmp, "lifts")
+    with open(program + ".bin", "wb") as f:
+        f.writelines(states)
+    with open(program + ".s", "w") as f:
+        f.write(f'{LIFT_RUNNER}cases: .incbin "{program}.bin"\ncases_end:\n.section .cases, "ax"\n.skip 16\n')
+        f.writelines(f"ldp x29, x30, [x30]\n.inst {word:#x}\nb after\n" for word in words)
+    places = [f"-Wl,--section-start=.{name}={at:#x}" for name, at in [("cases", LIFT_CODE), ("scratch", LIFT_MEMORY)]]
+    subprocess.run(["cc", "-nostdlib", "-static", "-no-pie", *places, "-o", program, program + ".s"], check=True)
+    run = subprocess.run([program], stdout=subprocess.PIPE)
+    after = [run.stdout[i : i + STATE.size] for i in range(0, len(run.stdout), STATE.size)]
+    if run.returncode or len(after) != len(words):
+        sys.exit(f"ct-binsec: the CPU cannot run {words[len(after)]:#010x} (status {run.returncode})")
+    return program, after
+
+
+def on_binsec(program, cases, stubs, show=False):
+    """BINSEC's log of `cases`, each the index of a case in `program` and its
+    states before and after, run one after another, or None if it takes too
+    long. It stops at the first that ends in another state. With `show`, it
+    prints the state each ends in."""
+    script, block, held = [], f"starting from {LIFT_CODE:#x}\nreplace {LIFT_CODE:#x} by\n", {}
+    for i, before, after in cases:
+        at = LIFT_CODE + 16 + 12 * i + 4
+        # BINSEC still holds what the last case left, so set only what differs.
+        block += "".join(f"  {part} := {v}\n" for part, v in lift_values(before).items() if held.get(part) != v)
+        script.append(f"{block}  jump at {at:#x}\nend\n")
+        held = lift_values(after)
+        block = f"replace {at + 4:#x} by\n" + "".join(f"  print ({part})\n" for part in held if show)
+        # One comparison for the vector registers, one for the others, one for
+        # the flags, and one for memory: BINSEC is slow to make one for each.
+        *registers, memory = held
+        for parts, prefix in (registers[:32], "0x"), (registers[32:64], "0x"), (registers[64:], "0b"), ([memory], "0x"):
+            value = "".join(held[part].removeprefix("0x").removesuffix("<1>") for part in parts)
+            block += f"  assert ({' :: '.join(parts)}) = {prefix}{value}\n"
+    script.append(f"{block}  jump at {LIFT_CODE + 4:#x}\nend\n{stubs}reach {LIFT_CODE + 4:#x}\n")
+    with open(program + ".ini", "w") as f:
+        f.writelines(script)
+    cmd = ["binsec", "-isa", "aarch64", "-sse", "-sse-script", program + ".ini", "-sse-depth", "1000000", program]
+    limit = 30 + len(cases) / 10
+    try:
+        run = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", timeout=limit)
+    except subprocess.TimeoutExpired:
+        return None
+    return run.stdout
+
+
+def compare_lifts(entries, tmp, stubs=None):
+    """Runs each of `entries`, as `parse_disassembly` gives them, from one
+    state on the CPU and in BINSEC, with its stub or with `stubs`. Returns the
+    entries BINSEC cannot decode, and a report for each it gets wrong."""
+    if stubs is None:
+        target = "aarch64-unknown-linux-gnu"
+        stubs = render_stubs(target, [(0, [entry for entry in entries if entry[2] in STUBS["aarch64"]])], None)
+    words = [int.from_bytes(opcode, "little") for _, opcode, _, _ in entries]
+    before = [lift_state(i, word, *entry[2:]) for i, (word, entry) in enumerate(zip(words, entries))]
+    program, after = on_cpu(words, before, tmp)
+    cases = list(zip(range(len(words)), before, after))
+    unread, wrong, ranges = [], [], [(0, len(cases))]
+    while ranges:
+        start, end = ranges.pop()
+        if start == end:
+            continue
+        log = on_binsec(program, cases[start:end], stubs)
+        if log is None:
+            if end - start == 1:
+                wrong.append(f"{words[start]:#010x} {lift_text(entries[start])}: BINSEC stalls: see `LIFTS_SKIPPED`")
+            else:
+                ranges += [((start + end) // 2, end), (start, (start + end) // 2)]
+            continue
+        m = re.search(r"(Assertion failed|Cut path).*@ (0x[0-9a-f]+)", log)
+        if not m:
+            # It names the last comparison's address after a `cas`.
+            if "reached address" not in log:
+                sys.exit(f"ct-binsec: BINSEC did not compare every instruction\n{log}")
+            continue
+        at, byte = divmod(int(m[2], 16) - LIFT_CODE - 16, 12)
+        if m[1] == "Assertion failed":
+            shown = on_binsec(program, [cases[at]], stubs, show=True) or ""
+            wrong.append(lift_report(words[at], entries[at], before[at], after[at], shown))
+        elif at < start:
+            # The first instruction, which BINSEC takes with the setup.
+            unread.append(entries[start])
+            at = start
+        elif byte == 8:
+            # BINSEC takes a comparison with the instruction after it, which
+            # it cannot decode, so the comparison has yet to run.
+            unread.append(entries[at + 1])
+            ranges.append((at, at + 1))
+            at += 1
+        else:
+            unread.append(entries[at])
+        ranges.insert(0, (at + 1, end))
+    return unread, wrong
+
+
+def lift_report(word, entry, before, after, log):
+    """What BINSEC got wrong, from its `log` of the one case."""
+    text = lift_text(entry)
+    lines = [f"{word:#010x} {text}: BINSEC and the CPU differ"]
+    start, end = lift_values(before), lift_values(after)
+    ends = dict(zip(end, re.findall(r"Value .* : (0x[0-9a-f]+)", log)))
+    number = lambda value: int(value.split("<")[0], 0)
+    for part in end:
+        if number(ends.get(part, "-1")) != number(end[part]):
+            lines.append(f"  {part}: the CPU leaves {end[part]}, BINSEC {ends.get(part)}")
+    used = {re.sub("[bhsdv]", "q", name.replace("w", "x")) for name in re.findall(r"\b(?:[wxqvbhsd]\d+|sp)", text)}
+    shown = [part for part in start if part in used or part in "nzcv" or part[0] == "@" and "[" in text]
+    return "\n".join(lines + [f"  from {', '.join(f'{part} = {start[part]}' for part in shown)}"])
+
+
+def planted_lifts(tmp):
+    """Exits unless `compare_lifts` passes four instructions as they are and
+    reports each once its stub gets it wrong: a flipped bit, the stale upper
+    half of a vector register, stale flags, and a store that does nothing."""
+    planted = [
+        ("8b020020", "add x0, x1, x2", "x0 := x1 + x2 + 1<64>"),
+        ("0ea11c20", "mov v0.8b, v1.8b", "q0{63..0} := q1{63..0}"),
+        ("ab020020", "adds x0, x1, x2", "x0 := x1 + x2"),
+        ("f9000020", "str x0, [x1]", "x0 := x0"),
+    ]
+    out = "\n".join(f"  {i}:\t{word}\t{text.replace(' ', chr(9), 1)}" for i, (word, text, _) in enumerate(planted))
+    entries = parse_disassembly("aarch64-unknown-linux-gnu", out, every=True)
+    stubs = "".join(f"replace opcode {entry[1].hex(' ')} by\n  {row[2]}\nend\n" for entry, row in zip(entries, planted))
+    if (found := compare_lifts(entries, tmp)) != ([], []):
+        sys.exit(f"ct-binsec: BINSEC and the CPU differ on a plain instruction: {found}")
+    if len(compare_lifts(entries, tmp, stubs)[1]) != len(planted):
+        sys.exit("ct-binsec: the comparison with the CPU misses a planted mistake")
+
+
+def check_lifts(target, exe, jobs):
+    """Exits unless BINSEC and the host's CPU agree on what each instruction
+    in the test binary does that BINSEC decodes or `STUBS` gives."""
+    start = time.monotonic()
+    skipped = re.compile("|".join(f"(?:{pattern})" for pattern in LIFTS_SKIPPED))
+    out = subprocess.run(
+        ["objdump", "-d", "--insn-width=16", exe], stdout=subprocess.PIPE, check=True, encoding="utf-8"
+    ).stdout
+    entries = {entry[1]: entry for entry in parse_disassembly(target, out, every=True)}
+    entries = [entry for entry in entries.values() if not skipped.fullmatch(lift_text(entry))]
+    batches = [entries[i::count] for count in [len(entries) // 1000 + 1] for i in range(count)]
+
+    def run(batch):
+        with tempfile.TemporaryDirectory() as tmp:
+            return compare_lifts(batch, tmp)
+
     with tempfile.TemporaryDirectory() as tmp:
-        library = lift_library(cases, tmp)
-        after = on_cpu(cases, library)
-        if log := lift_mismatch(library, after, tmp):
-            sys.exit(f"ct-binsec: BINSEC and the CPU differ on a vector instruction\n{log}")
-        if "Assertion failed" not in (lift_mismatch(library, after, tmp, stale=True) or ""):
-            sys.exit("ct-binsec: the vector check misses a register's stale upper bits")
-    print(f"ct-binsec: BINSEC and the CPU agree on {len(cases)} vector instructions")
+        planted_lifts(tmp)
+    unread, wrong = [], []
+    with ThreadPoolExecutor(jobs) as pool:
+        for batch in pool.map(run, batches):
+            unread += batch[0]
+            wrong += batch[1]
+    if wrong:
+        print("\n".join(wrong))
+        sys.exit(f"ct-binsec: BINSEC and the CPU differ on {len(wrong)} instructions")
+    counts = ", ".join(f"{name} {count}" for name, count in sorted(Counter(entry[2] for entry in unread).items()))
+    took = time.monotonic() - start
+    print(f"ct-binsec: BINSEC and the CPU agree on {len(entries) - len(unread)} instructions; {took:.0f} s")
+    print(f"ct-binsec: not compared, as BINSEC cannot decode them: {counts or 'none'}")
 
 
-def parse_disassembly(target, out):
+def parse_disassembly(target, out, every=False):
     """Parses `objdump -d --insn-width=16` output for instructions whose
-    mnemonic is in `STUBS`, preserving file addresses for RIP-relative sites."""
+    mnemonic is in `STUBS`, or `every` one, preserving file addresses for
+    RIP-relative sites."""
     handlers = STUBS.get(arch(target), {})
     entries = []
     for line in out.splitlines():
@@ -733,7 +960,7 @@ def parse_disassembly(target, out):
         # aarch64's objdump puts a tab between mnemonic and operands, and
         # each target ends a line with a comment or a symbol.
         text = re.split(r"\s+(?://|# |<)", " ".join(fields[2:]))[0].split(None, 1)
-        if not text or text[0] not in handlers:
+        if not text or not every and text[0] not in handlers:
             continue
         # Operands split at commas outside a register list or memory operand.
         ops = re.split(r",\s*(?![^{(]*[})])", text[1].strip()) if len(text) > 1 else []
@@ -1359,13 +1586,13 @@ def main():
     if target != host():
         sys.exit("ct-binsec: gdb runs the test natively, so the target must be the host's")
 
-    if arch(target) == "aarch64":
-        check_lifts()
     exe, backend = build(target)
     names = tests(exe, backend, args.filter, args.exact)
     if all(is_planted(n) for n in names):
         sys.exit("ct-binsec: no ct_binsec test matches {}".format(" ".join(args.filter)))
 
+    if arch(target) == "aarch64" and args.filter == [""]:
+        check_lifts(target, exe, args.jobs)
     # Cached here once, rather than by every first thread at the same time.
     disassembly(target, exe)
     failed = 0

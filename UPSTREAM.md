@@ -204,11 +204,27 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** no; waits for the maintainer's approval to post.
 - **Goes when:** a BINSEC release assigns all 128 bits for that encoding.
 
+### BINSEC multiplies signed numbers as unsigned
+
+- **Breaks:** BINSEC 0.11.3, with unisim_archisec 0.0.14's decoders, lifts aarch64's `smulh`, the high half of a signed 64-bit product, as `umulh`, so a product with a negative factor comes out wrong. s2n-bignum's X25519 and Ed25519 inversions run it, so BINSEC explores the code after one with values the CPU never holds.
+- **Reproduce:** in the `binsec` shell, `binsec -isa aarch64 -disasm-decode 217c4d9b` shows no sign of either factor. With `smulh` taken out of `admin/ct-binsec`'s `STUBS`, its comparison with the CPU fails.
+- **Workaround:** `admin/ct-binsec`'s `STUBS` gives `smulh` its effect. Every region that runs it is as expected with or without the stub.
+- **Reported:** no; waits for the maintainer's approval to post.
+- **Goes when:** a BINSEC release passes `admin/ct-binsec`'s comparison with the CPU without the stub.
+
+### BINSEC multiplies polynomials from a register it has overwritten
+
+- **Breaks:** BINSEC 0.11.3 writes aarch64's `pmull` of 8-bit lanes one 16-bit lane at a time, and reads each lane's factors after writing the last, so every lane but the first comes out wrong when the destination is also a source, as in `pmull v18.8h, v18.8b, v3.8b`. rind runs those only in aws-lc's NEON GHASH, which BINSEC does not explore (see "BINSEC stalls on aws-lc's NEON GHASH").
+- **Reproduce:** in the `binsec` shell, `binsec -isa aarch64 -disasm-decode 52e2230e` computes the second lane from the first. With `pmull` taken out of `admin/ct-binsec`'s `STUBS`, its comparison with the CPU fails.
+- **Workaround:** `admin/ct-binsec`'s `STUBS` gives `pmull` and `pmull2` of 8-bit lanes their effect.
+- **Reported:** no; waits for the maintainer's approval to post.
+- **Goes when:** a BINSEC release passes `admin/ct-binsec`'s comparison with the CPU without the stub.
+
 ### BINSEC keeps a vector register's upper bits
 
 - **Breaks:** an aarch64 instruction that writes a SIMD&FP register as a scalar or a 64-bit vector, such as `addv b0, v1.16b` or `rev64 v0.8b, v0.8b`, zeroes the rest of it. BINSEC 0.11.3, with unisim_archisec 0.0.14's decoders, keeps the old bits, so it explores the code after one with values the CPU never holds.
 - **Reproduce:** in the `binsec` shell without the patch, `binsec -isa aarch64 -disasm-decode 0008200e` assigns bits 0 to 63 of `q0` alone, and `admin/ct-binsec` on aarch64 stops at its first check.
-- **Workaround:** `admin/binsec-vreg-zero.patch`, which `flake.nix` applies to unisim_archisec, zeroes the rest. `admin/ct-binsec` compares BINSEC with the CPU on such instructions, and on ones that keep the upper bits.
+- **Workaround:** `admin/binsec-vreg-zero.patch`, which `flake.nix` applies to unisim_archisec, zeroes the rest. `admin/ct-binsec` compares BINSEC with the CPU on every instruction it decodes in the test binary.
 - **Reported:** [binsec/binsec#76](https://github.com/binsec/binsec/issues/76).
 - **Goes when:** a BINSEC release passes that comparison without the patch.
 
