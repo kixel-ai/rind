@@ -4,7 +4,7 @@
 
 After fix-nightly-prove-lean-timeout ([PR #3294](https://github.com/kixel-ai/rind/pull/3294)) lands per-module `kernel-replay`, profile per-module `kernel-replay` wall time and `perf` hotspots at realistic worker concurrency (the runner's `LEAN_NUM_THREADS=6` / default `<= 4`), shrink or factor any `rind`-owned proof-term blowups that dominate replay time (`Rsaz*` generators, 16M-heartbeat x86_64 bignum proofs, or `decide +kernel` modules), and—if the remaining `std::unordered_map` / `lean::replace_rec_fn` cost lives strictly inside upstream Lean 4 C++—check whether Lean `v4.38.0` addresses it and draft a minimal upstream `leanprover/lean4` reproducer/report for maintainer review without forking Lean.
 
-Non-goals: forking or patching stock Lean 4 (`proofs/lean-toolchain:1`, `v4.36.0`) C++ hash tables (`std::__hash_table` / `lean::replace_rec_fn`, forbidden by `AGENTS.md`'s TCB rule), weakening any theorem statement or kernel-replay check, posting an upstream `leanprover/lean4` issue without maintainer approval (`AGENTS.md`), or duplicating the `lake env` / `.olean` reload work in [eliminate-replay-lake-env-and-olean-reloads](/quest/m0/proof-speed/eliminate-replay-lake-env-and-olean-reloads.md).
+Non-goals: forking or patching stock Lean 4 (`proofs/lean-toolchain:1`, `v4.36.0`) C++ hash tables (`std::__hash_table` / `lean::replace_rec_fn`, forbidden by `AGENTS.md`'s TCB rule), weakening any theorem statement or kernel-replay check, posting an upstream `leanprover/lean4` issue without maintainer approval ([CONTRIBUTING.md](/CONTRIBUTING.md#upstream)), or duplicating the `lake env` / `.olean` reload work in [eliminate-replay-lake-env-and-olean-reloads](/quest/m0/proof-speed/eliminate-replay-lake-env-and-olean-reloads.md).
 
 ## Plan
 
@@ -27,7 +27,7 @@ Implementation steps:
 3. **Handle strictly upstream Lean C++ overhead without forking Lean:**
    - Hard TCB constraint (`AGENTS.md`): never fork or patch Lean 4 (`proofs/lean-toolchain`).
    - Check whether upstream Lean `v4.38.0` (tracked in [lake-on-demand-cache](/quest/m4/lake-on-demand-cache.md)) already changes `std::unordered_map` / `replace_rec_fn` behavior on the top slow modules.
-   - If material `std::unordered_map` / `replace_rec_fn` overhead remains strictly inside upstream Lean C++ on current upstream, produce a minimal self-contained reproducer and draft report for maintainer review (do not post to `leanprover/lean4` without maintainer approval per `AGENTS.md`), recording it in the PR body or an internal follow-up issue.
+   - If material `std::unordered_map` / `replace_rec_fn` overhead remains strictly inside upstream Lean C++ on current upstream, produce a minimal self-contained reproducer and draft report for maintainer review (do not post to `leanprover/lean4` without maintainer approval per [CONTRIBUTING.md](/CONTRIBUTING.md#upstream)), recording it in the PR body or an internal follow-up issue.
 4. **Validate and report:**
    - Record before/after per-module replay timings, total replay wall time, peak RSS, and `perf` hotspot breakdown at `LEAN_NUM_THREADS=6` in the PR body.
    - Run `just prove lean --changed` and `just ci`.
