@@ -422,7 +422,6 @@ ENVIRONMENT = frozenset({
     "low.x86_64.cpu.HaveAvx2.check_ed25519_verify",
     "low.x86_64.cpu.HaveAvx2.check_edwards25519",
     "low.x86_64.cpu.HaveAvx512ForAesGcm.check",
-    "low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5",
     "low.x86_64.cpu.HaveAvx512ForRsa.check",
     "low.x86_64.cpu.HaveAvx512Vl.check",
     "low.x86_64.cpu.HaveAvxMovbeForAesGcm.check",

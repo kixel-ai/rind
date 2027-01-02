@@ -3,13 +3,9 @@
 //
 //! Ref. <https://www.intel.com/content/dam/www/public/us/en/documents/white-papers/communications-ia-cryptographic-paper.pdf>
 
-use core::arch::x86_64::*;
-use core::mem;
-
-use super::aes::{AesKey, HwKey, load_stored, store};
+use super::aes::{AesKey, HwKey};
 use super::aes_ctr;
 use super::aes_gcm_avx::AvxKernel;
-use super::cpu::HaveAvx512ForAesGcm;
 use super::ghash::{self, Clmul, Ghash, GhashTable, GhashTableAvx512};
 use crate::low::ct_equal;
 
@@ -161,14 +157,17 @@ fn short<const ENC: bool>(
         auth[a + i] = if ENC { output } else { input };
     }
     if !tail.is_empty() {
-        let input = ghash::load_partial(tail);
-        ghash::store_partial(tail, xor(&input, &keystream[1 + whole]));
-        // Read back, the ciphertext is without the unused keystream.
-        auth[a + whole] = if ENC {
-            ghash::load_partial(tail)
+        let input = u128::from_le_bytes(ghash::partial_block(tail));
+        let output = input ^ u128::from_le_bytes(keystream[1 + whole]);
+        ghash::store_partial(tail, output.to_le_bytes());
+        // The ciphertext is without the unused keystream. Reading it back from
+        // `tail` instead would wait for the stores just made.
+        let hashed = if ENC {
+            output & (u128::MAX >> (128 - 8 * tail.len()))
         } else {
             input
         };
+        auth[a + whole] = ghash::one_store(hashed.to_le_bytes());
     }
     let lengths = ((aad.len() as u128 * 8) << 64) | (msg.len() as u128 * 8);
     auth[n] = ghash::one_store(lengths.to_be_bytes());
@@ -230,18 +229,11 @@ fn cipher<const ENC: bool>(
         return composed::<ENC>(key, ghash, initial_counter, aad, cipher_inout);
     };
     match ghash.table {
-        GhashTable::Avx512(GhashTableAvx512 { vaes, zen5, .. })
-            if use_avx512_kernel(*zen5, len) =>
+        GhashTable::Avx512(GhashTableAvx512 { vaes, .. })
+            if len >= VAES_AVX512_MINIMUM_CIPHER_LEN =>
         {
             ghash.add(aad);
             vaes.cipher::<ENC>(hw_key, initial_counter, ghash, cipher_inout);
-        }
-        GhashTable::Avx512(GhashTableAvx512 { token, .. }) if len >= AVX512_MINIMUM_CIPHER_LEN => {
-            // SAFETY: only a `HaveAesHardware` token builds `hw_key`, and
-            // `token` proves the remaining features were dynamically checked
-            unsafe {
-                _cipher_avx512::<ENC>(hw_key, ghash, initial_counter, aad, cipher_inout, *token);
-            }
         }
         GhashTable::VaesAvx2(vaes, _) if len >= VAES_AVX2_MINIMUM_CIPHER_LEN => {
             ghash.add(aad);
@@ -342,165 +334,14 @@ fn by8<const ENC: bool>(
     }
 }
 
-#[target_feature(
-    enable = "aes,avx,avx2,avx512bw,avx512f,avx512vl,sse3,ssse3,pclmulqdq,vaes,vpclmulqdq"
-)]
-#[expect(
-    clippy::arithmetic_side_effects,
-    reason = "a tail chunk holds 1 to 64 bytes, so 64 - chunk.len() is a shift below 64"
-)]
-#[expect(
-    clippy::unreachable,
-    reason = "cipher calls this only with an AVX-512 GHASH table"
-)]
-fn _cipher_avx512<const ENC: bool>(
-    key: &HwKey,
-    ghash: &mut Ghash<'_>,
-    initial_counter: &[u8; 16],
-    aad: &[u8],
-    cipher_inout: &mut [u8],
-    _feature_token: HaveAvx512ForAesGcm,
-) {
-    ghash.add(aad);
-
-    let round_keys = key.round_keys_512();
-    let (rk_first, rks, rk_last) = round_keys.split();
-
-    let mut counter = Counter512::new(initial_counter);
-    let (by16_iter, remainder) = cipher_inout.as_chunks_mut::<AVX512_MINIMUM_CIPHER_LEN>();
-
-    let ghash_avx512 = match ghash.table {
-        GhashTable::Avx512(ghash_avx512) => ghash_avx512,
-        _ => unreachable!("cipher calls this only with an AVX-512 GHASH table"),
-    };
-
-    let mut current = _mm_shuffle_epi8(load_stored(&ghash.current), BYTESWAP);
-    for blocks in by16_iter {
-        // prefetch to avoid any stall later
-        super::cpu::prefetch(blocks, 256);
-
-        let c0123 = counter.next4();
-        let c4567 = counter.next4();
-        let c89ab = counter.next4();
-        let ccdef = counter.next4();
-
-        let mut c0123 = _mm512_xor_epi32(c0123, rk_first);
-        let mut c4567 = _mm512_xor_epi32(c4567, rk_first);
-        let mut c89ab = _mm512_xor_epi32(c89ab, rk_first);
-        let mut ccdef = _mm512_xor_epi32(ccdef, rk_first);
-
-        for rk in rks {
-            c0123 = _mm512_aesenc_epi128(c0123, *rk);
-            c4567 = _mm512_aesenc_epi128(c4567, *rk);
-            c89ab = _mm512_aesenc_epi128(c89ab, *rk);
-            ccdef = _mm512_aesenc_epi128(ccdef, *rk);
-        }
-
-        let c0123 = _mm512_aesenclast_epi128(c0123, rk_last);
-        let c4567 = _mm512_aesenclast_epi128(c4567, rk_last);
-        let c89ab = _mm512_aesenclast_epi128(c89ab, rk_last);
-        let ccdef = _mm512_aesenclast_epi128(ccdef, rk_last);
-
-        // SAFETY: `blocks` is 256 bytes due to `as_chunks_mut`
-        let (p0123, p4567, p89ab, pcdef) = unsafe {
-            (
-                _mm512_loadu_si512(blocks.as_ptr().add(0).cast()),
-                _mm512_loadu_si512(blocks.as_ptr().add(64).cast()),
-                _mm512_loadu_si512(blocks.as_ptr().add(128).cast()),
-                _mm512_loadu_si512(blocks.as_ptr().add(192).cast()),
-            )
-        };
-
-        let c0123 = _mm512_xor_epi32(c0123, p0123);
-        let c4567 = _mm512_xor_epi32(c4567, p4567);
-        let c89ab = _mm512_xor_epi32(c89ab, p89ab);
-        let ccdef = _mm512_xor_epi32(ccdef, pcdef);
-
-        // SAFETY: `blocks` is 256 bytes and writable due to `as_chunks_mut`
-        unsafe {
-            _mm512_storeu_si512(blocks.as_mut_ptr().add(0).cast(), c0123);
-            _mm512_storeu_si512(blocks.as_mut_ptr().add(64).cast(), c4567);
-            _mm512_storeu_si512(blocks.as_mut_ptr().add(128).cast(), c89ab);
-            _mm512_storeu_si512(blocks.as_mut_ptr().add(192).cast(), ccdef);
-        }
-
-        let (a0123, a4567, a89ab, acdef) = if ENC {
-            (c0123, c4567, c89ab, ccdef)
-        } else {
-            (p0123, p4567, p89ab, pcdef)
-        };
-
-        let a0123 = _mm512_shuffle_epi8(a0123, BYTESWAP_512);
-        let a4567 = _mm512_shuffle_epi8(a4567, BYTESWAP_512);
-        let a89ab = _mm512_shuffle_epi8(a89ab, BYTESWAP_512);
-        let acdef = _mm512_shuffle_epi8(acdef, BYTESWAP_512);
-
-        let c0___ = _mm512_inserti32x4::<0>(_mm512_setzero_si512(), current);
-        let a0123 = _mm512_xor_epi64(a0123, c0___);
-
-        current = ghash::_mul16(ghash_avx512, a0123, a4567, a89ab, acdef);
-    }
-
-    if remainder.is_empty() {
-        ghash.current = store(_mm_shuffle_epi8(current, BYTESWAP));
-        return;
-    }
-
-    // The tail, under 256 bytes, in one pass of four vectors masked to its
-    // length. AES is latency-bound here, so the unused vectors cost little.
-    let mut ks = [
-        counter.next4(),
-        counter.next4(),
-        counter.next4(),
-        counter.next4(),
-    ];
-    for k in &mut ks {
-        *k = _mm512_xor_epi32(*k, rk_first);
-    }
-    for rk in rks {
-        for k in &mut ks {
-            *k = _mm512_aesenc_epi128(*k, *rk);
-        }
-    }
-
-    let mut tail = [_mm512_setzero_si512(); 4];
-    for ((t, k), chunk) in tail.iter_mut().zip(ks).zip(remainder.chunks_mut(64)) {
-        // The first `chunk.len()` bytes, at least one.
-        let mask = u64::MAX >> (64 - chunk.len());
-        // SAFETY: the mask covers `chunk`, and masked-off bytes are not read
-        let p = unsafe { _mm512_maskz_loadu_epi8(mask, chunk.as_ptr().cast()) };
-        let c = _mm512_xor_epi32(
-            _mm512_maskz_mov_epi8(mask, _mm512_aesenclast_epi128(k, rk_last)),
-            p,
-        );
-        // SAFETY: the mask covers `chunk`, and masked-off bytes are not written
-        unsafe { _mm512_mask_storeu_epi8(chunk.as_mut_ptr().cast(), mask, c) };
-        *t = _mm512_shuffle_epi8(if ENC { c } else { p }, BYTESWAP_512);
-    }
-    current = ghash::_mul_tail(ghash_avx512, current, tail, remainder.len());
-    ghash.current = store(_mm_shuffle_epi8(current, BYTESWAP));
-}
-
-/// How many message bytes needed to benefit from the AVX512 by-16 impl
+/// How many message bytes the 512-bit VAES kernels need to beat the by-8 path.
 ///
-/// `cipher_avx512` _works_ for shorter lengths, but is not worth it.
-const AVX512_MINIMUM_CIPHER_LEN: usize = 16 * 16;
-
-/// From here the VAES kernel wins on every AVX-512 CPU.
-const AVX512_KERNEL_MINIMUM_CIPHER_LEN: usize = 2048;
-
-/// Whether the VAES kernel runs, rather than the by-16 path. On Zen 5 it runs
-/// at every length the by-16 path does: on a Ryzen 9 9950X, over 14 lengths
-/// from 256 to 2047 bytes, the by-16 path's seals took 0.98 to 1.41x its
-/// time, 1.23 to 1.27x at 1350 bytes, and its opens 0.97 to 1.08x.
-#[inline(always)]
-fn use_avx512_kernel(zen5: bool, len: usize) -> bool {
-    len >= if zen5 {
-        AVX512_MINIMUM_CIPHER_LEN
-    } else {
-        AVX512_KERNEL_MINIMUM_CIPHER_LEN
-    }
-}
+/// From here to 2 KB, the by-16 path that once ran below them took 0.97 to
+/// 1.41 times their time on a Ryzen 9 9950X
+/// ([rind#3080](https://github.com/kixel-ai/rind/pull/3080)). On a Zen 4 EPYC
+/// 9V74, moving from it to them took 0.85 to 1.13 times as long
+/// ([rind#3299](https://github.com/kixel-ai/rind/pull/3299)).
+const VAES_AVX512_MINIMUM_CIPHER_LEN: usize = 256;
 
 /// How many message bytes rind's copies of BoringSSL's 256-bit kernels need to beat the AVX
 /// path, whose single blocks are quicker for short messages.
@@ -536,80 +377,6 @@ const VAES_AVX2_MINIMUM_CIPHER_LEN: usize = 256;
 /// opens 0.72-1.02x at every length. They predate the by-8 path's AES-NI
 /// assembly ([rind#2946](https://github.com/kixel-ai/rind/pull/2946)) too.
 const AVX_VALE_SEAL_FROM: usize = 129;
-
-/// This stores the current four counter values, in big endian.
-#[derive(Debug)]
-struct Counter512(__m512i);
-
-impl Counter512 {
-    #[inline]
-    #[target_feature(enable = "ssse3,avx512f")]
-    fn new(bytes: &[u8; 16]) -> Self {
-        let y0 = u128::from_le_bytes(*bytes);
-        let y0 = _mm_set_epi64x((y0 >> 64) as i64, y0 as i64);
-        let y0 = _mm512_broadcast_i32x4(_mm_shuffle_epi8(y0, BYTESWAP_EPI64));
-        // From one, since the first counter block encrypts the tag.
-        Self(_mm512_add_epi32(y0, COUNTER_512_1234))
-    }
-
-    #[target_feature(enable = "sse3,ssse3,avx,avx2,avx512f,avx512bw")]
-    #[must_use]
-    #[inline]
-    fn next4(&mut self) -> __m512i {
-        let r = _mm512_shuffle_epi8(self.0, BYTESWAP_512_EPI64);
-        // 32-bit lanes, so each counter wraps within its last four bytes, as
-        // GCM's from any IV must.
-        self.0 = _mm512_add_epi32(self.0, COUNTER_512_4);
-        r
-    }
-}
-
-// SAFETY: [u8; 64] and __m512i have the same size
-const COUNTER_512_1234: __m512i = unsafe {
-    mem::transmute([
-        0u8, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, //
-        0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, //
-        0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, //
-        0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, //
-    ])
-};
-
-// SAFETY: [u8; 64] and __m512i have the same size
-const COUNTER_512_4: __m512i = unsafe {
-    mem::transmute([
-        0u8, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, //
-        0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, //
-        0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, //
-        0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, //
-    ])
-};
-
-// SAFETY: both u128 and __m128i have the same size and all bits mean the same thing
-const BYTESWAP: __m128i = unsafe { mem::transmute(0x00010203_04050607_08090a0b_0c0d0e0fu128) };
-
-// SAFETY: both u128 and __m128i have the same size and all bits mean the same thing
-const BYTESWAP_EPI64: __m128i =
-    unsafe { mem::transmute(0x08090a0b_0c0d0e0f_00010203_04050607u128) };
-
-// SAFETY: [u8; 64] and __m512i have the same size
-const BYTESWAP_512: __m512i = unsafe {
-    mem::transmute([
-        15u8, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, //
-        31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, //
-        47, 46, 45, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 32, //
-        63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, //
-    ])
-};
-
-// SAFETY: [u8; 64] and __m512i have the same size
-const BYTESWAP_512_EPI64: __m512i = unsafe {
-    mem::transmute([
-        7, 6, 5, 4, 3, 2, 1, 0, 15u8, 14, 13, 12, 11, 10, 9, 8, //
-        23, 22, 21, 20, 19, 18, 17, 16, 31, 30, 29, 28, 27, 26, 25, 24, //
-        39, 38, 37, 36, 35, 34, 33, 32, 47, 46, 45, 44, 43, 42, 41, 40, //
-        55, 54, 53, 52, 51, 50, 49, 48, 63, 62, 61, 60, 59, 58, 57, 56,
-    ])
-};
 
 #[cfg(test)]
 mod test;

@@ -26,6 +26,8 @@ def functions.AesGcm : List Proven :=
    { path := "rind::low::x86_64::aes_gcm_vaes::aes_gcm_enc_update_vaes_avx512", prog := AesGcmAvx512.encUpdate,
      ret := plainRet, statics := AesGcmAvx512.statics },
    { path := "rind::low::x86_64::aes_gcm_vaes::aes_gcm_dec_update_vaes_avx512", prog := AesGcmAvx512.decUpdate,
-     ret := plainRet, statics := AesGcmAvx512.statics }]
+     ret := plainRet, statics := AesGcmAvx512.statics },
+   { path := "rind::low::x86_64::aes_gcm_vaes::gcm_hash_update_avx512", prog := AesGcmAvx512.hashUpdate,
+     ret := plainRet, statics := AesGcmAvx512.statics.take 2 }]
 
 end Rind.X86_64

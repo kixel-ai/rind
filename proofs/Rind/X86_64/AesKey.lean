@@ -15,12 +15,12 @@ open rind.x86_64.aes
 
 /-! ## Key expansion -/
 
-/-- The arrays that `round_keys!` lists are the schedule's own. -/
-theorem listed {N : Usize} (s : Std.Array (Std.Array U8 16#usize) N) {l : List (Std.Array U8 16#usize)}
-    (hl : l.length = N.val) (h : ∀ i < N.val, l[i]! = s.val[i]!) : Std.Array.make N l hl = s := by
-  rw [Std.Array.eq_iff, Std.Array.make_val]
-  refine List.ext_getElem (by rw [s.property]; exact hl) fun i h1 h2 => ?_
-  have := h i (by rw [← hl]; exact h1)
+/-- A key whose every round key `round_keys!` copied from the schedule holds the schedule. -/
+theorem copied {N : Usize} {k s : Std.Array (Std.Array U8 16#usize) N} (h : ∀ i < N.val, k.val[i]! = s.val[i]!) :
+    k = s := by
+  rw [Std.Array.eq_iff]
+  refine List.ext_getElem (by rw [k.property, s.property]) fun i h1 h2 => ?_
+  have := h i (by rw [← k.property]; exact h1)
   rwa [getElem!_pos _ i h1, getElem!_pos _ i h2] at this
 
 theorem index_key {N : Usize} (s : Std.Array (Std.Array U8 16#usize) N) (i : Usize) (hi : i.val < N.val) :
@@ -31,6 +31,31 @@ theorem index_key {N : Usize} (s : Std.Array (Std.Array U8 16#usize) N) (i : Usi
     exact List.getElem?_eq_getElem hi'
   rw [Std.Array.index_usize, found]
 
+theorem update_key {N : Usize} (s : Std.Array (Std.Array U8 16#usize) N) (i : Usize) (b : Std.Array U8 16#usize)
+    (hi : i.val < N.val) : Std.Array.update s i b = ok (s.set i b) := by
+  have hi' : i.val < s.val.length := by rw [s.property]; exact hi
+  have found : s[i]? = some s.val[i.val]! := by
+    rw [getElem!_pos s.val i.val hi']
+    exact List.getElem?_eq_getElem hi'
+  rw [Std.Array.update, found]
+  rfl
+
+/-- Each copy of `round_keys!` extends the round keys copied by one. -/
+theorem copy_next {N : Usize} {k s : Std.Array (Std.Array U8 16#usize) N} {i : Usize} {n : Nat} (hi : i.val < N.val)
+    (hn : n = i.val + 1) (h : ∀ j < i.val, k.val[j]! = s.val[j]!) :
+    ∀ j < n, (k.set i s.val[i.val]!).val[j]! = s.val[j]! := by
+  intro j hj
+  have hk : j < k.val.length := by rw [k.property]; omega
+  rw [Std.Array.set_val_eq, getElem!_pos _ j (by rwa [List.length_set]), List.getElem_set]
+  split
+  · next e => rw [e]
+  · next e => rw [← getElem!_pos k.val j hk]; exact h j (by omega)
+
+/-- The schedule's round keys, copied in order from the first. -/
+macro "round_keys_copied" : tactic =>
+  `(tactic| (refine copied ?_; repeat refine copy_next (by decide) (by decide) ?_
+             exact fun _ h => absurd h (Nat.not_lt_zero _)))
+
 theorem aes128_new_spec (key : Std.Array U8 16#usize) (hw : low.x86_64.cpu.HaveAesHardware) :
     low.x86_64.aes.AesKey128.new key hw ⦃ k =>
       k.round_keys.val.map decodeKeyBlock = keyToRoundKeys .AES_128 (seqNat8ToSeqNat32LE (bvs key.val)) ∧
@@ -38,9 +63,11 @@ theorem aes128_new_spec (key : Std.Array U8 16#usize) (hw : low.x86_64.cpu.HaveA
   unfold low.x86_64.aes.AesKey128.new
   apply WP.spec_bind (aesNi.aes128_expand_spec _ key)
   intro s hs
-  simp (discharger := decide) only [index_key, one_store_eq, bind_ok, lift]
-  rw [WP.spec_ok, listed s _ fun i hi => by change i < 11 at hi; interval_cases i <;> rfl]
-  exact ⟨hs, rfl⟩
+  simp (discharger := decide) only [index_key, update_key, bind_ok, lift]
+  rw [WP.spec_ok]
+  refine ⟨Eq.trans ?_ hs, rfl⟩
+  refine congrArg (fun k : Std.Array (Std.Array U8 16#usize) 11#usize => k.val.map decodeKeyBlock) ?_
+  round_keys_copied
 
 theorem aes192_new_spec (key : Std.Array U8 24#usize) (hw : low.x86_64.cpu.HaveAesHardware) :
     low.x86_64.aes.AesKey192.new key hw ⦃ k =>
@@ -49,9 +76,11 @@ theorem aes192_new_spec (key : Std.Array U8 24#usize) (hw : low.x86_64.cpu.HaveA
   unfold low.x86_64.aes.AesKey192.new
   apply WP.spec_bind (aesNi.aes192_expand_spec _ key)
   intro s hs
-  simp (discharger := decide) only [index_key, one_store_eq, bind_ok, lift]
-  rw [WP.spec_ok, listed s _ fun i hi => by change i < 13 at hi; interval_cases i <;> rfl]
-  exact ⟨hs, rfl⟩
+  simp (discharger := decide) only [index_key, update_key, bind_ok, lift]
+  rw [WP.spec_ok]
+  refine ⟨Eq.trans ?_ hs, rfl⟩
+  refine congrArg (fun k : Std.Array (Std.Array U8 16#usize) 13#usize => k.val.map decodeKeyBlock) ?_
+  round_keys_copied
 
 theorem aes256_new_spec (key : Std.Array U8 32#usize) (hw : low.x86_64.cpu.HaveAesHardware) :
     low.x86_64.aes.AesKey256.new key hw ⦃ k =>
@@ -60,9 +89,11 @@ theorem aes256_new_spec (key : Std.Array U8 32#usize) (hw : low.x86_64.cpu.HaveA
   unfold low.x86_64.aes.AesKey256.new
   apply WP.spec_bind (aesNi.aes256_expand_spec _ key)
   intro s hs
-  simp (discharger := decide) only [index_key, one_store_eq, bind_ok, lift]
-  rw [WP.spec_ok, listed s _ fun i hi => by change i < 15 at hi; interval_cases i <;> rfl]
-  exact ⟨hs, rfl⟩
+  simp (discharger := decide) only [index_key, update_key, bind_ok, lift]
+  rw [WP.spec_ok]
+  refine ⟨Eq.trans ?_ hs, rfl⟩
+  refine congrArg (fun k : Std.Array (Std.Array U8 16#usize) 15#usize => k.val.map decodeKeyBlock) ?_
+  round_keys_copied
 
 /-! ## The block cipher -/
 
@@ -100,9 +131,11 @@ theorem aes128_new_inverse_spec (key : Std.Array U8 16#usize) (hw : low.x86_64.c
   intro s hs
   apply WP.spec_bind (aesNi.aes128_invert_spec _ s)
   intro r hr
-  simp (discharger := decide) only [index_key, one_store_eq, bind_ok]
-  rw [WP.spec_ok, listed r _ fun i hi => by change i < 11 at hi; interval_cases i <;> rfl]
-  exact ⟨hr.trans (congrArg _ hs), rfl⟩
+  simp (discharger := decide) only [index_key, update_key, bind_ok]
+  rw [WP.spec_ok]
+  refine ⟨Eq.trans ?_ (hr.trans (congrArg _ hs)), rfl⟩
+  refine congrArg (fun k : Std.Array (Std.Array U8 16#usize) 11#usize => (k.val.map decodeKeyBlock).reverse) ?_
+  round_keys_copied
 
 theorem aes192_new_inverse_spec (key : Std.Array U8 24#usize) (hw : low.x86_64.cpu.HaveAesHardware) :
     low.x86_64.aes.AesKey192.new_inverse key hw ⦃ d =>
@@ -115,9 +148,11 @@ theorem aes192_new_inverse_spec (key : Std.Array U8 24#usize) (hw : low.x86_64.c
   intro s hs
   apply WP.spec_bind (aesNi.aes192_invert_spec _ s)
   intro r hr
-  simp (discharger := decide) only [index_key, one_store_eq, bind_ok]
-  rw [WP.spec_ok, listed r _ fun i hi => by change i < 13 at hi; interval_cases i <;> rfl]
-  exact ⟨hr.trans (congrArg _ hs), rfl⟩
+  simp (discharger := decide) only [index_key, update_key, bind_ok]
+  rw [WP.spec_ok]
+  refine ⟨Eq.trans ?_ (hr.trans (congrArg _ hs)), rfl⟩
+  refine congrArg (fun k : Std.Array (Std.Array U8 16#usize) 13#usize => (k.val.map decodeKeyBlock).reverse) ?_
+  round_keys_copied
 
 theorem aes256_new_inverse_spec (key : Std.Array U8 32#usize) (hw : low.x86_64.cpu.HaveAesHardware) :
     low.x86_64.aes.AesKey256.new_inverse key hw ⦃ d =>
@@ -130,9 +165,11 @@ theorem aes256_new_inverse_spec (key : Std.Array U8 32#usize) (hw : low.x86_64.c
   intro s hs
   apply WP.spec_bind (aesNi.aes256_invert_spec _ s)
   intro r hr
-  simp (discharger := decide) only [index_key, one_store_eq, bind_ok]
-  rw [WP.spec_ok, listed r _ fun i hi => by change i < 15 at hi; interval_cases i <;> rfl]
-  exact ⟨hr.trans (congrArg _ hs), rfl⟩
+  simp (discharger := decide) only [index_key, update_key, bind_ok]
+  rw [WP.spec_ok]
+  refine ⟨Eq.trans ?_ (hr.trans (congrArg _ hs)), rfl⟩
+  refine congrArg (fun k : Std.Array (Std.Array U8 16#usize) 15#usize => (k.val.map decodeKeyBlock).reverse) ?_
+  round_keys_copied
 
 /-! ## `AesKey`: its CPU check, key expansion, and block cipher -/
 

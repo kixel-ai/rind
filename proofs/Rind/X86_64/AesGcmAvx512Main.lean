@@ -75,22 +75,22 @@ theorem bcasts_run (l : List (VReg × Int)) (hnd : (l.map Prod.fst).Nodup) (s : 
         exact vz_setVz_same s.vg r _ i hi
       · rw [lo p hp i hi, ea, ma]
 
-/-- 512-bit loads of the 64 bytes at `r9 + d` into `r`, for each `(r, d)`. -/
-def zloads (l : List (VReg × Int)) : List Ins := l.map fun p => .vmovdqu8Load p.1 (m .r9 p.2)
+/-- 512-bit loads of the 64 bytes at `b + d` into `r`, for each `(r, d)`. -/
+def zloads (b : Reg) (l : List (VReg × Int)) : List Ins := l.map fun p => .vmovdqu8Load p.1 (m b p.2)
 
-theorem zload_run (s : S) (r : VReg) (d : Int) (hr : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .r9 d)) 64) :
-    execBlock I [.vmovdqu8Load r (m .r9 d)] s =
-      some ({ s with vg := Rind.X86_64.setZv s.vg r (s.vg.mem.readW (s.vg.ea (m .r9 d)) 512) },
-        [.addr (s.vg.ea (m .r9 d))]) := by
-  have l : s.vg.load512 (s.vg.ea (m .r9 d)) = some (s.vg.mem.readW (s.vg.ea (m .r9 d)) 512) := by
+theorem zload_run (s : S) (b : Reg) (r : VReg) (d : Int) (hr : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m b d)) 64) :
+    execBlock I [.vmovdqu8Load r (m b d)] s =
+      some ({ s with vg := Rind.X86_64.setZv s.vg r (s.vg.mem.readW (s.vg.ea (m b d)) 512) },
+        [.addr (s.vg.ea (m b d))]) := by
+  have l : s.vg.load512 (s.vg.ea (m b d)) = some (s.vg.mem.readW (s.vg.ea (m b d)) 512) := by
     simp [State.load512, hr]
   run_block [l]
 
-theorem zloads_run (l : List (VReg × Int)) (hnd : (l.map Prod.fst).Nodup) (s : S)
-    (hr : ∀ p ∈ l, InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .r9 p.2)) 64) :
-    ∃ out tr, execBlock I (zloads l) s = some (out, tr) ∧ Keeps s out ∧ out.k = s.k ∧
+theorem zloads_run (b : Reg) (l : List (VReg × Int)) (hnd : (l.map Prod.fst).Nodup) (s : S)
+    (hr : ∀ p ∈ l, InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m b p.2)) 64) :
+    ∃ out tr, execBlock I (zloads b l) s = some (out, tr) ∧ Keeps s out ∧ out.k = s.k ∧
       out.vg.mem = s.vg.mem ∧ (∀ r ∉ l.map Prod.fst, ∀ i, out.vg.vz r i = s.vg.vz r i) ∧
-      ∀ p ∈ l, ∀ i < 4, out.vg.vz p.1 i = lane128 (s.vg.mem.readW (s.vg.ea (m .r9 p.2)) 512) i := by
+      ∀ p ∈ l, ∀ i < 4, out.vg.vz p.1 i = lane128 (s.vg.mem.readW (s.vg.ea (m b p.2)) 512) i := by
   induction l generalizing s with
   | nil =>
     exact ⟨s, [], rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, fun _ _ _ => rfl,
@@ -99,14 +99,14 @@ theorem zloads_run (l : List (VReg × Int)) (hnd : (l.map Prod.fst).Nodup) (s : 
     obtain ⟨r, d⟩ := p
     simp only [List.map_cons, List.nodup_cons] at hnd
     have hr0 := hr (r, d) List.mem_cons_self
-    let v := s.vg.mem.readW (s.vg.ea (m .r9 d)) 512
+    let v := s.vg.mem.readW (s.vg.ea (m b d)) 512
     let a : S := { s with vg := Rind.X86_64.setZv s.vg r v }
     have ka : Keeps s a := by cases r <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     have ma : a.vg.mem = s.vg.mem := by cases r <;> rfl
-    have ea (d' : Int) : a.vg.ea (m .r9 d') = s.vg.ea (m .r9 d') := by simp only [State.ea, ka.gpr]
+    have ea (d' : Int) : a.vg.ea (m b d') = s.vg.ea (m b d') := by simp only [State.ea, ka.gpr]
     obtain ⟨out, tr, hx, ko, kko, mo, fo, lo⟩ := ih hnd.2 a
       (fun p hp => by rw [ka.rd, ka.wr, ea]; exact hr p (List.mem_cons_of_mem _ hp))
-    refine ⟨out, _, execBlock_app (zload_run s r d hr0) hx, ka.trans ko, kko, mo.trans ma, ?_, ?_⟩
+    refine ⟨out, _, execBlock_app (zload_run s b r d hr0) hx, ka.trans ko, kko, mo.trans ma, ?_, ?_⟩
     · intro r' hr' i
       simp only [List.map_cons, List.mem_cons, not_or] at hr'
       rw [fo r' hr'.2 i]
@@ -118,16 +118,40 @@ theorem zloads_run (l : List (VReg × Int)) (hnd : (l.map Prod.fst).Nodup) (s : 
         interval_cases i <;> rfl
       · rw [lo p hp i hi, ea, ma]
 
+/-- The registers `rs` and the offsets of the 64-byte vectors they take, in order. -/
+def vectors (rs : List VReg) : List (VReg × Int) := (List.range 4).map fun q => (rs.getD q r0, vectorOffset q)
+
+/-- Four loads at `b` leave the 256 bytes' sixteen blocks in `rs`, four to each. -/
+theorem load_vectors (s : S) (b : Reg) {rs : List VReg} (hl : rs.length = 4) (hnd : rs.Nodup)
+    (region : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr b) 256) :
+    ∃ out tr, execBlock I (zloads b (vectors rs)) s = some (out, tr) ∧ Keeps s out ∧ out.k = s.k ∧
+      out.vg.mem = s.vg.mem ∧ (∀ r ∉ rs, ∀ i, out.vg.vz r i = s.vg.vz r i) ∧
+      ∀ k < 16, out.vg.vz (rs.getD (k / 4) r0) (k % 4) =
+        s.vg.mem.readW (s.vg.gpr b + BitVec.ofNat 64 (16 * k)) 128 := by
+  have at_ (q : Nat) : s.vg.ea (m b (vectorOffset q)) = s.vg.gpr b + BitVec.ofNat 64 (0 + 64 * q) :=
+    ea_vec _ _ _ _ _ (BitVec.add_zero _).symm
+  have fst : (vectors rs).map Prod.fst = rs := by
+    match rs, hl with
+    | [_, _, _, _], _ => rfl
+  obtain ⟨out, tr, hx, ko, kk, mo, fo, lo⟩ := zloads_run b (vectors rs) (by rwa [fst]) s (fun p hp => by
+    obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
+    rw [List.mem_range] at hq
+    dsimp only
+    rw [at_ q]
+    exact inRegions_sub region (by omega))
+  refine ⟨out, tr, hx, ko, kk, mo, fun r hr i => fo r (by rwa [fst]) i, fun k hk => ?_⟩
+  have e := lo (rs.getD (k / 4) r0, vectorOffset (k / 4))
+    (List.mem_map.mpr ⟨k / 4, List.mem_range.mpr (by omega), rfl⟩) (k % 4) (by omega)
+  dsimp only at e
+  rw [e, at_, lane128_readW _ _ _ (by omega), addr_add, show 0 + 64 * (k / 4) + 16 * (k % 4) = 16 * k by omega]
+
 /-- The nine round keys below the last and their registers. -/
 def keyPairs : List (VReg × Int) := (List.range 9).map fun q => (keyRegs.getD q r0, -(16 * ((9 - q : Nat) : Int)))
 
-/-- The four vectors of powers and their registers. -/
-def powPairs : List (VReg × Int) := (List.range 4).map fun q => (powRegs.getD q r0, vectorOffset q)
-
-theorem enc_begin1 : EncUpdate.begin_1 = zloads powPairs ++ counterBatch ++ [.lea .rax (m .rcx 16)] := by
+theorem enc_begin1 : EncUpdate.begin_1 = zloads .r9 (vectors powRegs) ++ counterBatch ++ [.lea .rax (m .rcx 16)] := by
   decide
 
-theorem dec_begin1 : DecUpdate.begin_1 = zloads powPairs ++ bcasts keyPairs := by decide
+theorem dec_begin1 : DecUpdate.begin_1 = zloads .r9 (vectors powRegs) ++ bcasts keyPairs := by decide
 
 theorem enc_keys : EncUpdate.vaesencLoopFirst4Vecs_2 = bcasts keyPairs := by decide
 
@@ -157,27 +181,6 @@ theorem load_keys (s : S) (base : Addr) (alg : Algorithm) (ks : List Quad32)
     (List.mem_map.mpr ⟨q, List.mem_range.mpr hq, rfl⟩) i hi
   dsimp only at e
   rw [e, at_ q hq, keyAt _ (by omega) (by omega)]
-
-/-- The kernels load the sixteen powers at `r9` into `powRegs`. -/
-theorem load_powers (s : S) (table : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .r9) 256) :
-    ∃ out tr, execBlock I (zloads powPairs) s = some (out, tr) ∧ Keeps s out ∧ out.k = s.k ∧
-      out.vg.mem = s.vg.mem ∧ (∀ r ∉ powRegs, ∀ i, out.vg.vz r i = s.vg.vz r i) ∧
-      ∀ k < 16, out.vg.vz (powRegs.getD (k / 4) r0) (k % 4) =
-        s.vg.mem.readW (s.vg.gpr .r9 + BitVec.ofNat 64 (16 * k)) 128 := by
-  have at_ (q : Nat) : s.vg.ea (m .r9 (vectorOffset q)) = s.vg.gpr .r9 + BitVec.ofNat 64 (0 + 64 * q) :=
-    ea_vec _ _ _ _ _ (BitVec.add_zero _).symm
-  obtain ⟨out, tr, hx, ko, kk, mo, fo, lo⟩ := zloads_run powPairs (by decide) s (fun p hp => by
-    obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
-    rw [List.mem_range] at hq
-    dsimp only
-    rw [at_ q]
-    exact inRegions_sub table (by omega))
-  refine ⟨out, tr, hx, ko, kk, mo, fun r hr i => fo r (by rwa [show powPairs.map Prod.fst = powRegs by decide]) i,
-    fun k hk => ?_⟩
-  have e := lo (powRegs.getD (k / 4) r0, vectorOffset (k / 4))
-    (List.mem_map.mpr ⟨k / 4, List.mem_range.mpr (by omega), rfl⟩) (k % 4) (by omega)
-  dsimp only at e
-  rw [e, at_, lane128_readW _ _ _ (by omega), addr_add, show 0 + 64 * (k / 4) + 16 * (k % 4) = 16 * k by omega]
 
 theorem lea_rax (s : S) :
     ∃ out, execBlock I [.lea .rax (m .rcx 16)] s = some (out, []) ∧
@@ -287,7 +290,7 @@ theorem dec_bulk (s : S) {buf base : Addr} {len : Nat} {alg : Algorithm} {kw : L
   · have hb : I.eval (.vg .b) s = some true := by rw [E.below]; simpa using hshort
     exact ⟨s, _, Exec.iteT hb (Exec.block rfl), Bulk.short false E hshort⟩
   have hb : I.eval (.vg .b) s = some false := by rw [E.below]; simpa using hshort
-  obtain ⟨a, ta, xa, ka, -, ma, fa, pa⟩ := load_powers s E.table
+  obtain ⟨a, ta, xa, ka, -, ma, fa, pa⟩ := load_vectors s .r9 (rs := powRegs) rfl (by decide) E.table
   obtain ⟨c, tc, xc, kc, -, mc, fc, lc⟩ := load_keys a base alg (keyToRoundKeys alg kw)
     (by rw [ka.gpr]; exact E.r11) (fun k h₁ h₂ => by rw [ka.rd, ka.wr]; exact E.keyRegion k h₁ h₂)
     (fun k h₁ h₂ => by rw [ma]; exact E.keyAt k h₁ h₂)
@@ -399,7 +402,7 @@ theorem enc_bulk (s : S) {buf base : Addr} {len : Nat} {alg : Algorithm} {kw : L
     exact ⟨s, _, Exec.iteT hb (Exec.block rfl), Bulk.short true E hshort⟩
   have hb : I.eval (.vg .b) s = some false := by rw [E.below]; simpa using hshort
   -- The powers, the first counter vectors, and the first round key's address.
-  obtain ⟨a₁, t₁, x₁, k₁, -, m₁, f₁, p₁⟩ := load_powers s E.table
+  obtain ⟨a₁, t₁, x₁, k₁, -, m₁, f₁, p₁⟩ := load_vectors s .r9 (rs := powRegs) rfl (by decide) E.table
   obtain ⟨a₂, x₂, k₂, m₂, f₂, c₂, l₂⟩ := counter_run a₁ icb 0 (keyToRoundKeys alg kw)[0]!
     (fun i hi => by rw [f₁ _ (by decide) i]; exact E.mask i hi)
     (fun i hi => by rw [f₁ _ (by decide) i, Nat.zero_add]; exact E.ctr i hi)

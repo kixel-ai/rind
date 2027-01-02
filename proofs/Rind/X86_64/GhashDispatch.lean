@@ -50,17 +50,6 @@ theorem padBlocks_append (a b : List U8) (ha : a.length % 16 = 0) :
   rw [padBlocks, padBlocks, padBlocks, chunksOf_append (by omega) _ _ _ hj, chunksRest_append (by omega) _ _ _ hj,
     hr, ite_eq_left rfl, List.append_nil, List.map_append, List.append_assoc]
 
-/-- Whole blocks need no padding. -/
-theorem padBlocks_flat (bs : List (Std.Array U8 16#usize)) :
-    padBlocks (bs.flatMap (·.val)) = bs.map fun b => blockBE b.val := by
-  induction bs with
-  | nil => exact padBlocks_nil
-  | cons b bs ih =>
-    have hb : b.val.length = 16 := by simp
-    rw [List.flatMap_cons, padBlocks_append _ _ (by omega), ih, padBlocks, chunksOf_16 _ hb,
-      ite_eq_left (List.eq_nil_of_length_eq_zero (by rw [chunksRest_length, hb]))]
-    rfl
-
 /-- `as_chunks` splits off the whole blocks. -/
 theorem as_chunks16_spec (s : Slice U8) :
     core.slice.Slice.as_chunks 16#usize s ⦃ p =>
@@ -71,6 +60,24 @@ theorem as_chunks16_spec (s : Slice U8) :
   apply List.ext_getElem (by simp [Slice.from_val, chunksOf, Slice.length])
   intro i h1 h2
   simp [Slice.from_val, chunksOf, Std.Array.from_val, Nat.mul_comm]
+
+private theorem and_not15_bv {w : Nat} (x m : BitVec w) (low : ∀ i, m.getLsbD i = decide (i < 4)) :
+    (x &&& ~~~m).toNat = 16 * (x.toNat / 16) := by
+  have e : x &&& ~~~m = (x >>> 4) <<< 4 := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    simp only [BitVec.getLsbD_and, BitVec.getLsbD_not, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ushiftRight, hi,
+      decide_true, Bool.true_and, low]
+    by_cases h : i < 4
+    · simp [h]
+    · simp [h, show 4 + (i - 4) = i by omega]
+  rw [e, BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq,
+    Nat.mod_eq_of_lt (lt_of_le_of_lt (Nat.div_mul_le_self _ _) x.isLt)]
+  omega
+
+/-- `len & !15` is a length's whole blocks. -/
+theorem and_not15_val (x : Usize) : (x &&& ~~~15#usize).val = 16 * (x.val / 16) :=
+  and_not15_bv (w := UScalarTy.Usize.numBits) x.bv (15#usize).bv fun i => Nat.testBit_two_pow_sub_one 4 i
 
 /-! ## `add`, `add_lengths`, and `tag` -/
 
@@ -137,13 +144,6 @@ theorem Hashes.add (bytes : Slice U8) (small : bytes.length < 2 ^ 63) :
       exact congrArg (fun l => reverseBytesQuad32 (leBytesToQuad32 l)) hlast
     rw [h2, h1, padBlocks, ← ht, ite_eq_right empty, List.map_append, ghashPoly_append]
     simp only [Std.Array.to_slice, Slice.from_val, Std.Array.make_val, List.map_cons, List.map_nil, last]
-
-theorem Hashes.addBytes (bytes : List U8) (fits : bytes.length ≤ Usize.max) (small : bytes.length < 2 ^ 63) :
-    low.x86_64.ghash.Ghash.addBytes g bytes ⦃ g' => g'.table = table ∧
-      g'.poly = ghashPoly H g.poly ((padBlocks bytes).map toPoly) ⦄ := by
-  rw [low.x86_64.ghash.Ghash.addBytes, dite_eq_left fits]
-  have one := h.add g hg (Slice.from bytes fits) (by rwa [Slice.length, Slice.from_val])
-  rwa [Slice.from_val] at one
 
 /-- `Ghash::add_lengths` hashes the one block of `gcm_hash`'s bit lengths. -/
 theorem Hashes.add_lengths (aad msg : Usize) (hm : msg.val < 2 ^ 61) :

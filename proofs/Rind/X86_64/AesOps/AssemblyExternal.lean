@@ -18,6 +18,15 @@ opaque low.x86_64.ghash.hash_blocks :
 opaque low.x86_64.ghash.key_powers :
   Std.Array (Std.Array U8 16#usize) 8#usize → Result (Std.Array (Std.Array U8 16#usize) 8#usize)
 
+/-- The 512-bit GHASH on a nonzero multiple of sixteen blocks. -/
+opaque low.x86_64.aes_gcm_vaes.hash_update_avx512 :
+  Std.Array U8 16#usize → low.x86_64.aes_gcm_vaes.Htable → Slice (Std.Array U8 16#usize) →
+    Result (Std.Array U8 16#usize)
+
+/-- The block of two words, little-endian, over whatever the first argument holds. -/
+opaque low.x86_64.ghash.store_block :
+  Std.Array U8 16#usize → Std.U64 → Std.U64 → Result (Std.Array U8 16#usize)
+
 /-- aws-lc's SSSE3 GHASH, which folds at least one whole block into the state. -/
 opaque low.x86_64.ghash_ssse3_x86_64.ghash_call :
   Std.Array U8 16#usize → low.x86_64.ghash_ssse3_x86_64.Ssse3Table →

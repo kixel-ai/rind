@@ -63,6 +63,34 @@ fn hash_blocks_matches_model() {
     }
 }
 
+// Every table the CPU can use, and the ones for CPUs without AES-NI or SSSE3,
+// through the whole dispatch, from a state other than zero and at block counts around the 512-bit GHASH's groups of 16, with
+// and without a partial block after them.
+#[test]
+fn long_inputs_match_model() {
+    let mut rng = Rng(3);
+    for n in [1, 15, 16, 17, 31, 32, 33, 48, 255, 256, 257] {
+        let h = u128::from_be_bytes(block(&mut rng));
+        let first = block(&mut rng);
+        let message: Vec<_> = (0..n).map(|_| block(&mut rng)).collect();
+        for cut in [0, 1, 15] {
+            let message = &message.as_flattened()[..16 * n - cut];
+            let table = model::GhashTable::new(h);
+            let mut want = model::Ghash::new(&table);
+            want.add(&first);
+            want.add(message);
+            let want = want.into_bytes();
+
+            for table in &tables(h) {
+                let mut got = Ghash::new(table);
+                got.add(&first);
+                got.add(message);
+                assert_eq!(got.current, want, "{n} blocks less {cut} bytes");
+            }
+        }
+    }
+}
+
 // The powers `key_powers` makes are those a VAES kernel's setup writes,
 // which the PCLMULQDQ path reads in their place.
 #[test]
@@ -121,13 +149,8 @@ fn partial_blocks() {
 
 // Checks the table the CPU picks, and every slower one it can run: the
 // integer and SSSE3 tables, and PCLMULQDQ where the CPU picks VAES.
-fn check(key: u128, input: &[u8]) {
-    println!("check: input={input:02x?}");
-    let tb = model::GhashTable::new(key);
-    let mut b = model::Ghash::new(&tb);
-    b.add(input);
-    let fb = b.into_bytes();
-
+/// The table the CPU picks for `key`, and each other it can run.
+fn tables(key: u128) -> Vec<GhashTable> {
     let mut tables = vec![
         GhashTable::new(key),
         GhashTable::Nohw(NohwTable::new(&key.to_be_bytes())),
@@ -141,7 +164,17 @@ fn check(key: u128, input: &[u8]) {
     if let Some(hw) = HaveAesHardware::check() {
         tables.push(GhashTable::Clmul(ClmulTable::new(key, hw)));
     }
-    for ta in &tables {
+    tables
+}
+
+fn check(key: u128, input: &[u8]) {
+    println!("check: input={input:02x?}");
+    let tb = model::GhashTable::new(key);
+    let mut b = model::Ghash::new(&tb);
+    b.add(input);
+    let fb = b.into_bytes();
+
+    for ta in &tables(key) {
         let mut a = Ghash::new(ta);
         a.add(input);
         let fa = a.current;

@@ -189,10 +189,10 @@ the stack pointer.
   RFC 5652's PKCS#7 padding, and `Rind/AesKw.lean`'s KW and KWP SP 800-38F's,
   proven equal to cryptol-specs' for AES-256 alone.
 - That `Rind/X86_64/Simd.lean`'s intrinsics compute what their instructions do beyond the inputs they are tested on.
-  For the carry-less product, `Rind/X86_64/Lanes512.lean` proves each lane of
-  VPCLMULQDQ's result, for every immediate, SymCrypt's `clmul64` at
-  `c2e575ac`. Only the pure definition is imported. The lane selectors
-  agree with upstream [x86_PCLMULQDQ](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/x86.ml#L1333-L1342)
+  No kernel rind runs is stated over them any more.
+  For the carry-less product the kernels' proofs use, `Rind/X86_64/Lanes512.lean`
+  proves it SymCrypt's `clmul64` at `c2e575ac`. Only the pure definition is
+  imported. The lane selectors agree with upstream [x86_PCLMULQDQ](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/x86.ml#L1333-L1342)
   by inspection.
   The vector and fuzz drivers compare PSHUFB at 128 and 512 bits against
   Rust byte indexing. These comparisons check memory order, not instruction
@@ -223,7 +223,8 @@ the stack pointer.
   models. The other functional proofs run on [the ArmPilot model](aarch64-sail.md).
 - For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak, AVX2 RSA
   products, SSSE3 ChaCha20, one-pass ChaCha20-Poly1305, SSSE3 and AVX SHA-256,
-  VPAES, VAES key setup, VAES CBC and the VAES AES-GCM updates,
+  VPAES, VAES key setup, VAES CBC, the VAES AES-GCM updates, the AVX-512 GHASH
+  and the store of one block,
   and aarch64's P-521 select, AES instructions, VPAES, one-pass AES-GCM,
   NEON ChaCha20-Poly1305, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and
   VG's aarch64 SHA-512, ChaCha20, ChaCha20-Poly1305 and P-384, VG's x86_64

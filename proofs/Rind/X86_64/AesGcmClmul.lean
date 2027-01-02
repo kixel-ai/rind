@@ -226,6 +226,31 @@ private theorem lengths_bits {la lm top : U128} {a m : Nat} (htop : top.bv = la.
   rw [← hla, ← hlm, ← htop]
   rfl
 
+private theorem byte_le_bytes (x : U128) {i : Nat} (hi : i < 16) :
+    (core.num.U128.to_le_bytes x).val[i]!.bv = byte x.bv i := by
+  rw [← yb_of_lt (by simpa using hi), ← byte_loadBytes _ hi, to_le_bytes_eq, load_store]
+
+/-- A block of a tail's `n` bytes of ciphertext, without the keystream past them. -/
+private theorem kept_spec (x : U128) (tail : Slice U8) (pos : 0 < tail.length) (short : tail.length < 16) :
+    (do
+      let i ← 8#usize * Slice.len tail
+      let s ← 128#usize - i
+      let m ← core.num.U128.MAX >>> s
+      ok (x &&& m)) ⦃ r => ∀ i < 16, byte r.bv i = if i < tail.length then byte x.bv i else 0 ⦄ := by
+  have hl : (Slice.len tail).val = tail.length := Slice.len_val _
+  step as ⟨b, hb⟩
+  step as ⟨s, hs⟩
+  step as ⟨m, _, hm⟩
+  intro i hi
+  have masked : (x &&& m).bv = x.bv &&& (BitVec.allOnes 128 >>> s.val) := congrArg (x.bv &&& ·) hm
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  rw [getLsbD_byte _ _ hj, masked, BitVec.getLsbD_and, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_allOnes]
+  split_ifs with inside
+  · rw [getLsbD_byte _ _ hj, decide_eq_true (by omega), Bool.and_true]
+  · rw [decide_eq_false (by omega), Bool.and_false]
+    exact BitVec.getLsbD_zero.symm
+
 /-- The four blocks of keystream cover the message and one call hashes the whole
 authenticated stream, including both paddings and the length block. -/
 theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
@@ -304,14 +329,22 @@ theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (k
         apply WP.spec_mono (load_partial_slot t.val 0 t (by change t.val.length < 16 at ht; omega) (by simp))
         intro b hb i hi
         rw [hb i hi, Nat.mul_zero, Nat.zero_add]
-      rw [ite_eq_right (by simpa using none)]
+      rw [ite_eq_right (by simpa using none), ← load_partial_eq]
       step with padded tail short as ⟨last, hlast⟩
       step as ⟨k1, hk1⟩
       have hk1 : k1.val = 1 + blocks.val.length := by simpa using hk1
       step with Array.index_usize_spec ks k1 (by change k1.val < ks.val.length; rw [ks.property]; change _ < 5; omega)
         as ⟨kb, hkb⟩
       have hkb : kb = ks.val[1 + blocks.val.length]! := by rw [hkb, ← getElem!_pos, hk1]
-      step with xor_spec as ⟨c, hc⟩
+      generalize hx : core.num.U128.from_le_bytes last ^^^ core.num.U128.from_le_bytes kb = x
+      have hx (i : Nat) (hi : i < 16) : byte x.bv i = last.val[i]!.bv ^^^ kb.val[i]!.bv := by
+        have e : x.bv = loadBytes last.val ^^^ loadBytes kb.val := by
+          rw [← hx, ← from_le_bytes_bv, ← from_le_bytes_bv]; rfl
+        rw [e, ← yb_of_lt (by simpa using hi), ← yb_of_lt (by simpa using hi), ← byte_loadBytes _ hi,
+          ← byte_loadBytes _ hi]
+        simp [byte, BitVec.extractLsb'_xor]
+      have hc (i : Nat) (hi : i < 16) := (byte_le_bytes x hi).trans (hx i hi)
+      generalize core.num.U128.to_le_bytes x = c at hc ⊢
       step with store_partial_spec tail c short as ⟨tail1, hl1, ht1⟩
       have hl1' : tail1.val.length = tail.val.length := hl1
       have out (i : Nat) (hi : i < tail.val.length) : tail1.val[i]!.bv =
@@ -324,12 +357,24 @@ theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (k
         have pad : last.val[i]!.bv = tail.val[i]!.bv := by rw [hlast i (by omega), yb_of_lt hi]
         rw [← pad, ← hc i (by omega), ← rind.modes.getElem!_bvs _ (by omega)]
         simp [List.getElem!_eq_getElem?_getD, Slice.length, hi]
-      apply WP.spec_bind (Pₘ := fun b : Std.Array U8 16#usize =>
-        ∀ i < 16, b.val[i]!.bv = yb (if ENC then tail1.val else tail.val) i)
+      apply WP.spec_bind (Pₘ := fun h : U128 => ∀ i < 16, byte h.bv i = yb (if ENC then tail1.val else tail.val) i)
       · cases ENC
-        · exact (WP.spec_ok _).2 hlast
-        · exact padded tail1 (by rw [hl1]; exact short)
-      · intro hashed hhashed
+        · refine (WP.spec_ok _).2 fun i hi => ?_
+          rw [from_le_bytes_bv, byte_loadBytes _ hi, yb_of_lt (by simpa using hi)]
+          exact hlast i hi
+        · apply WP.spec_mono (kept_spec x tail1 (by rw [hl1]; exact Nat.pos_of_ne_zero none)
+            (by rw [hl1]; exact short))
+          intro h hh i hi
+          rw [hh i hi]
+          simp only [↓reduceIte]
+          split_ifs with inside
+          · have inside : i < tail.val.length := by rw [hl1] at inside; exact inside
+            rw [hx i hi, hlast i hi, yb_of_lt inside, hkb, stream _ i (by omega) hi, ← out i inside, ← yb_of_lt (by omega)]
+          · exact (yb_of_ge (Nat.le_of_not_lt inside)).symm
+      · intro h hh
+        rw [one_store_eq, bind_ok]
+        have hhashed (i : Nat) (hi : i < 16) := (byte_le_bytes h hi).trans (hh i hi)
+        generalize core.num.U128.to_le_bytes h = hashed at hhashed ⊢
         step as ⟨i2, hi2⟩
         have hi2 : i2.val = a.val + blocks.val.length := by simpa using hi2
         have hj0 : i2.val < auth3.val.length := by simp; omega
@@ -608,7 +653,8 @@ theorem tagged_from_of_cipher (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Al
     rintro r ⟨rfl, htag⟩
     exact ⟨hlen, hout, by cases ENC <;> exact htag⟩
 
-private theorem cipher_spec_of_by8 (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm)
+/-- `cipher` where it takes `by8`. -/
+theorem cipher_spec_of_by8 (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm)
     (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk) {table : low.x86_64.ghash.GhashTable}
     (hg : Hashes (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) table) (j0 : Quad32) (y0 : Std.Array U8 16#usize)
     (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8) (haad : aad.length < 2 ^ 61)
@@ -655,30 +701,6 @@ theorem cipher_avx2_dispatch (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Alg
   · apply cipher_spec_of_by8 ENC hk alg kw hkey hg j0 y0 hy aad inout haad hin
     simp only [low.x86_64.aes_gcm.cipher,
       low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN, bind_ok, ite_eq_right h]
-
-/-- The AVX2 tier's short-message path through `tagged_from` is Vale's GCTR
-and GHASH, using the PCLMULQDQ table derived from the VAES key table. -/
-theorem tagged_from_avx2_short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm)
-    (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk) (t : low.x86_64.ghash.Clmul)
-    (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
-    (vaes : low.x86_64.aes_gcm_vaes.VaesKernel) (vale : low.x86_64.aes_gcm_avx.AvxKernel)
-    (hl : vaes.lowPowers = t)
-    (j0 : Quad32) (y0 : Std.Array U8 16#usize) (hy : loadBytes y0.val = reverseBytesQuad32 j0)
-    (aad inout : Slice U8) (haad : aad.length < 2 ^ 61) (hshort : inout.len < 256#usize) :
-    low.x86_64.aes_gcm.tagged_from ENC (.Hw hk) (.VaesAvx2 vaes vale) y0 aad inout ⦃ r =>
-      r.2.length = inout.length ∧
-      bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
-      bvs r.1.val = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0)) (bvs aad.val)
-        (bvs (if ENC then r.2.val else inout.val)))) alg kw ⦄ := by
-  have hin : inout.length < 2 ^ 61 := by
-    have h : inout.len.val < 256 := hshort
-    rw [Slice.len_val] at h
-    omega
-  have hc : ClmulOf (.VaesAvx2 vaes vale) t := .inr (.inr ⟨vaes, vale, rfl, hl⟩)
-  have hw := hc.hw (small_toPoly _) ht
-  apply tagged_from_of_cipher ENC hk alg kw hkey hw j0 y0 hy aad inout hin
-  exact cipher_avx2_dispatch ENC hk alg kw hkey vaes vale hw.hashes j0 y0 hy aad inout haad hin
-    (fun h => (not_le_of_gt hshort h).elim)
 
 /-! ## `tagged`, `seal`, and `open` -/
 

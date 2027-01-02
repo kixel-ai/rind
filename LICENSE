@@ -272,7 +272,8 @@ BoringSSL <https://boringssl.googlesource.com/boringssl>
   aes-gcm-avx512-x86_64, the AVX-512 one based on aes-gcm-avx10-x86_64.S
   from Linux, and rind/src/low/x86_64/aes_gcm_vaes/, rind's structured
   copies of their aes_gcm_enc_update_vaes_avx2, aes_gcm_dec_update_vaes_avx2,
-  aes_gcm_enc_update_vaes_avx512, and aes_gcm_dec_update_vaes_avx512.
+  aes_gcm_enc_update_vaes_avx512, and aes_gcm_dec_update_vaes_avx512,
+  and the GHASH it cuts from aes_gcm_enc_update_vaes_avx512.
   Copyright 2024 The BoringSSL Authors
   License: Apache-2.0. BoringSSL has no NOTICE file.
 

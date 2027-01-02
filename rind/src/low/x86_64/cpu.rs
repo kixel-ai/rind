@@ -164,11 +164,6 @@ impl HaveAvx512ForAesGcm {
             false => None,
         }
     }
-
-    /// AMD's family 1Ah (Zen 5), where the AVX-512 kernels cross over sooner.
-    pub(crate) fn is_zen5(self) -> bool {
-        has(FAMILY_1AH)
-    }
 }
 
 /// Token type reflecting the check for CPU features needed for VAES-AES-GCM
@@ -696,27 +691,6 @@ fn decode(r: Registers) -> u32 {
         features |= DESKTOP_ZEN5;
     }
     features
-}
-
-// --- Safe abstractions over common intrinsics operations ---
-
-/// Prefetch both `table` and `table[stride]`
-///
-/// `table[stride]` may lie outside `table`: its address is computed with
-/// wrapping arithmetic, and prefetching doesn't need a valid pointer.
-#[target_feature(enable = "sse")]
-#[inline]
-pub(crate) fn prefetch<T>(table: &[T], stride: usize) {
-    #[allow(
-        clippy::allow_attributes,
-        unused_unsafe,
-        reason = "`_mm_prefetch` is safe on newer Rust but `unsafe` on the 1.90 MSRV"
-    )]
-    // SAFETY: a prefetch never faults and is not architecturally visible.
-    unsafe {
-        _mm_prefetch(table.as_ptr().cast(), _MM_HINT_T0);
-        _mm_prefetch(table.as_ptr().wrapping_add(stride).cast(), _MM_HINT_T0);
-    }
 }
 
 #[cfg(test)]

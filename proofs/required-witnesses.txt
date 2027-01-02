@@ -919,7 +919,6 @@ rind.x86_64.context_update_spec'
 rind.x86_64.context_with_key_spec
 rind.x86_64.dec_key_new_mode_spec
 rind.x86_64.decode_oaep_spec
-rind.x86_64.decoded_powers_eq
 rind.x86_64.digest_ctx_finish_spec
 rind.x86_64.digest_ctx_update_spec
 rind.x86_64.digest_spec

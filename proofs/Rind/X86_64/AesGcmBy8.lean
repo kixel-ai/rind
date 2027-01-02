@@ -16,8 +16,7 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd
 `by8`, Aeneas's translation, is Vale's `gctr_encrypt_LE` and `ghash_LE`,
 without their bound of 2^32 bytes: its counter mode is `HwKey::ctr8`'s, which
 `Rind.X86_64.AesCtrBridge` proves, then `xor_tail`'s, and its GHASH is the table's,
-`Rind.X86_64.GhashDispatch`'s. The byte lemmas here serve the short path and
-the AVX-512 kernels too.
+`Rind.X86_64.GhashDispatch`'s.
 -/
 
 local notation "P" => Polynomial (ZMod 2)
@@ -31,59 +30,7 @@ theorem bvs_getElem_local (l : List U8) (i : Nat) (hi : i < l.length) :
     (bvs l)[i]! = (l[i]!).bv := by
   rw [getElem!_pos _ i (by simp [bvs]; exact hi), getElem!_pos l i hi, List.getElem_map]
 
-/-! ## Bits of the vector operations -/
-
-/-- `PSHUFB` by `BYTESWAP_EPI64` reverses each 64-bit half's bytes. -/
-theorem shuffle_byteswap_epi64 (v : BitVec 128) :
-    core.core_arch.x86.ssse3._mm_shuffle_epi8 v 0x08090a0b_0c0d0e0f_00010203_04050607#128 =
-      ok (reverseBytesQuad32 (swap v)) := by
-  simp only [core.core_arch.x86.ssse3._mm_shuffle_epi8]
-  congr 1
-  apply BitVec.eq_of_getLsbD_eq; intro k hk
-  rw [getLsbD_ofBytes _ hk, getLsbD_reverseBytesQuad32 _ hk, getLsbD_swap]
-  simp only [getLsbD_byte _ _ (Nat.mod_lt _ (by omega : 8 > 0)), getLsbD_ite]
-  interval_cases k <;> simp +decide [byte]
-
-theorem rev_swap_rev (q : Quad32) : reverseBytesQuad32 (swap (reverseBytesQuad32 q)) = swap q := by
-  apply BitVec.eq_of_getLsbD_eq; intro k hk
-  rw [getLsbD_reverseBytesQuad32 _ hk, getLsbD_swap, getLsbD_swap, getLsbD_reverseBytesQuad32 _ (by omega)]
-  simp only [hk, decide_true, Bool.true_and, show 8 * (15 - k / 8) + k % 8 < 128 by omega]
-  congr 1; omega
-
 /-! ## Bytes and blocks -/
-
-/-- The 16-byte blocks of longer chunks, as vectors. -/
-def blocksAll (chunks : List (List U8)) : List Quad32 :=
-  chunks.flatMap fun c => (chunksOf 16 c).map loadBytes
-
-theorem length_bytes (q : BitVec 128) : (low.x86_64.aes_gcm.bytes q).length = 16 := by
-  simp [low.x86_64.aes_gcm.bytes, storeBytes, leQuad32ToBytes]
-
-theorem bytes_bv (q : BitVec 128) : (low.x86_64.aes_gcm.bytes q).map (·.bv) = leQuad32ToBytes q := by
-  simp only [low.x86_64.aes_gcm.bytes, storeBytes, Std.Array.from_val, List.map_map]
-  conv_rhs => rw [← List.map_id (leQuad32ToBytes q)]
-  rfl
-
-theorem flatMap_bytes_bv (qs : List (BitVec 128)) :
-    (qs.flatMap low.x86_64.aes_gcm.bytes).map (·.bv) = leSeqQuad32ToBytes qs := by
-  rw [leSeqQuad32ToBytes, List.map_flatMap]
-  simp only [bytes_bv]
-
-theorem length_flatMap_bytes (qs : List (BitVec 128)) :
-    (qs.flatMap low.x86_64.aes_gcm.bytes).length = 16 * qs.length := by
-  induction qs with
-  | nil => rfl
-  | cons q qs ih => rw [List.flatMap_cons, List.length_append, length_bytes, ih, List.length_cons]; ring
-
-theorem chunksOf_flatMap_bytes : ∀ (qs : List (BitVec 128)),
-    chunksOf 16 (qs.flatMap low.x86_64.aes_gcm.bytes) = qs.map low.x86_64.aes_gcm.bytes
-  | [] => rfl
-  | q :: qs => by
-    rw [List.flatMap_cons, chunksOf_append (by omega) 1 _ _ (by rw [length_bytes]),
-      chunksOf_self _ (by omega) (length_bytes q), chunksOf_flatMap_bytes qs, List.map_cons, List.singleton_append]
-
-theorem u8_ext {a b : U8} (h : a.bv = b.bv) : a = b := by
-  cases a; cases b; cases h; rfl
 
 /-- Byte `k` of `Y`, zero past its end. -/
 def yb (Y : List U8) (k : Nat) : BitVec 8 := (Y[k]?.map (·.bv)).getD 0
@@ -92,24 +39,6 @@ theorem byte_loadBytes (Y : List U8) {i : Nat} (hi : i < 16) : byte (loadBytes Y
   rw [loadBytes, byte_leBytesToQuad32 _ hi]
   simp only [yb, List.getElem!_eq_getElem?_getD, List.getElem?_map]
   rfl
-
-theorem yb_append (A B : List U8) (k : Nat) :
-    yb (A ++ B) k = if k < A.length then yb A k else yb B (k - A.length) := by
-  unfold yb
-  split
-  · rw [List.getElem?_append_left (by omega)]
-  · rw [List.getElem?_append_right (by omega)]
-
-theorem yb_take (A : List U8) (n k : Nat) : yb (A.take n) k = if k < n then yb A k else 0 := by
-  unfold yb
-  rw [List.getElem?_take]
-  split <;> rfl
-
-theorem yb_replicate (n k : Nat) : yb (List.replicate n 0#u8) k = 0 := by
-  unfold yb
-  by_cases h : k < n
-  · rw [List.getElem?_replicate_of_lt h]; rfl
-  · rw [List.getElem?_eq_none (by simp; omega)]; rfl
 
 /-- GHASH's padded blocks of `X`, as 16-byte slices of `X` zero-extended. -/
 theorem padBlocks_range (X : List U8) (N : Nat) (hN : 16 ≤ N) :
@@ -302,23 +231,16 @@ theorem xor_blocks_spec (f : Nat → BitVec 8) (data : Slice U8) (ks : Slice (St
   · have some : tail.val.length ≠ 0 := none
     have short : tail.length < 16 := by change tail.val.length < 16; omega
     rw [ite_eq_right (by simpa using none)]
-    step with load_partial_slot tail.val 0 tail (by change tail.val.length < 16 at short; omega) (by simp)
-      as ⟨last, hlast⟩
     have inside : blocks.val.length < ks.val.length := by omega
     step with Slice.index_usize_spec ks (Slice.len blocks) inside as ⟨k, hk⟩
     have hk : k = ks.val[blocks.val.length]! := by rw [hk, getElem!_pos] <;> rfl
-    step with xor_spec as ⟨c, hc⟩
-    step with store_partial_spec tail c short as ⟨tail1, hl1, ht1⟩
-    have hl1' : tail1.val.length = tail.val.length := hl1
-    refine finish tail1 hl1' fun i hi => ?_
-    have hcl' : c.val.length = 16 := c.property
-    have at_i := congrArg (·[i]!) ht1
-    simp only [bvs] at at_i
-    rw [rind.modes.getElem!_bvs _ (by omega)] at at_i
-    have pad : last.val[i]!.bv = tail.val[i]!.bv := by
-      rw [hlast i (by omega), Nat.mul_zero, Nat.zero_add, yb_of_lt hi]
-    rw [at_i, ← stream _ (by omega) i (by omega), ← hk, ← pad, ← hc i (by omega), ← rind.modes.getElem!_bvs _ (by omega)]
-    simp [List.getElem!_eq_getElem?_getD, Slice.length, hi]
+    step with xor_partial_bits tail k short as ⟨tail1, hl1, ht1⟩
+    refine finish tail1 hl1 fun i hi => ?_
+    rw [← stream _ (by omega) i (by omega), ← hk]
+    apply BitVec.eq_of_getLsbD_eq
+    intro j hj
+    rw [ht1 i hi j hj, BitVec.getLsbD_xor, ← getLsbD_byte _ _ hj, byte_loadBytes _ (by omega), yb_of_lt (by simp; omega),
+      bit, show (8 * i + j) / 8 = i by omega, show (8 * i + j) % 8 = j by omega]
 
 /-- `xor_tail` XORs the keystream that starts at the counter it is given. -/
 theorem xor_tail_spec (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))

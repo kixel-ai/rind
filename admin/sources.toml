@@ -314,7 +314,9 @@ bytes past the counter block rather than through a seventh argument on the stack
 length as an argument rather than from the round count in the key, in place of the output's
 pointer, since rind runs them in place. On an Intel Arrow Lake P-core, from 256 B to 16 KB, the
 AVX2 copies' seals took 0.98 to 1.01 of BoringSSL's kernels' time and their opens 1.00 to 1.01;
-on an AMD Zen 5 core (Ryzen 9 9950X), from 2 KB to 16 KB, the AVX-512 copies' seals and opens took 0.99 to 1.00)
+on an AMD Zen 5 core (Ryzen 9 9950X), from 2 KB to 16 KB, the AVX-512 copies' seals and opens took 0.99 to 1.00).
+The generator also cuts `gcm_hash_update_avx512` from the AVX-512 kernels' GHASH, for what is hashed
+sixteen blocks at a time without a cipher, such as long associated data
 '''
 verification = '''
 rind's own Lean proofs cover its key setups, `gcm_init_vpclmulqdq_avx2` and
@@ -326,7 +328,10 @@ AVX-512 ones the same masks, given the same key length, data length, and pointer
 key's bytes, counter block, GHASH accumulator, and data, and that, called in place as rind
 calls them, they write over the buffer, the AVX-512 ones' last block partial, its AES-CTR
 output from the counter block, and leave in the accumulator its GHASH from the accumulator's
-value, over the ciphertext's blocks, the last zero-padded. [`proofs/`](proofs/README.md)
+value, over the ciphertext's blocks, the last zero-padded. They show that
+`gcm_hash_update_avx512` takes the same branches and addresses given the same block count and
+pointers, and leaves in the accumulator its GHASH from the accumulator's value over whole
+groups of sixteen blocks. [`proofs/`](proofs/README.md)
 restates those theorems as axioms and proves rind's AES-GCM API around them, with the key
 setups' theorems, on CPUs with VAES, which so earns a ?.
 '''

@@ -6,12 +6,10 @@
 // - https://iacr.org/archive/fse2009/56650054/56650054.pdf (or)
 // - https://www.intel.com/content/dam/doc/white-paper/advanced-encryption-standard-new-instructions-set-paper.pdf
 
-use core::arch::x86_64::*;
 use core::mem::size_of;
 
 use super::aes_nohw::NohwKey;
 use super::cpu::{HaveAesHardware, HaveSsse3};
-use super::ghash::one_store;
 use super::vpaes_x86_64::{VpaesDecKey, VpaesKey};
 use crate::low;
 
@@ -261,80 +259,16 @@ impl HwKey {
             Self::Aes256(a256) => (a256 as *const AesKey256).cast(),
         }
     }
-
-    #[target_feature(enable = "avx512f")]
-    pub(crate) fn round_keys_512(&self) -> RoundKeys512 {
-        match self {
-            Self::Aes128(AesKey128 {
-                round_keys: [a, b, c, d, e, f, g, h, i, j, k],
-                ..
-            }) => RoundKeys512::Aes128([
-                broadcast_block(a),
-                broadcast_block(b),
-                broadcast_block(c),
-                broadcast_block(d),
-                broadcast_block(e),
-                broadcast_block(f),
-                broadcast_block(g),
-                broadcast_block(h),
-                broadcast_block(i),
-                broadcast_block(j),
-                broadcast_block(k),
-            ]),
-            Self::Aes192(a192) => {
-                let mut rks = [_mm512_setzero_si512(); 13];
-                for (out, rk) in rks.iter_mut().zip(&a192.round_keys) {
-                    *out = broadcast_block(rk);
-                }
-                RoundKeys512::Aes192(rks)
-            }
-            Self::Aes256(AesKey256 {
-                round_keys: [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o],
-                ..
-            }) => RoundKeys512::Aes256([
-                broadcast_block(a),
-                broadcast_block(b),
-                broadcast_block(c),
-                broadcast_block(d),
-                broadcast_block(e),
-                broadcast_block(f),
-                broadcast_block(g),
-                broadcast_block(h),
-                broadcast_block(i),
-                broadcast_block(j),
-                broadcast_block(k),
-                broadcast_block(l),
-                broadcast_block(m),
-                broadcast_block(n),
-                broadcast_block(o),
-            ]),
-        }
-    }
 }
 
-pub(crate) enum RoundKeys512 {
-    Aes128([__m512i; 11]),
-    Aes192([__m512i; 13]),
-    Aes256([__m512i; 15]),
-}
-
-impl RoundKeys512 {
-    pub(crate) fn split(&self) -> (__m512i, &[__m512i], __m512i) {
-        match self {
-            Self::Aes128(rks) => (rks[0], &rks[1..10], rks[10]),
-            Self::Aes192(rks) => (rks[0], &rks[1..12], rks[12]),
-            Self::Aes256(rks) => (rks[0], &rks[1..14], rks[14]),
-        }
-    }
-}
-
-/// Copies the round keys at the indices listed, each by its own 16-byte move.
+/// Copies the round keys at the indices listed into a key, one at a time.
 ///
-/// LLVM makes `memcpy` of a loop or an array's move, whose wider loads stall
-/// until the stores of the schedule just written reach the cache. That took up
-/// to twice the time to set up a key.
+/// LLVM makes `memcpy` of a loop, an array's move or an array built from them,
+/// whose wider loads stall until the stores of the schedule just written reach
+/// the cache. That took up to twice the time to set up a key. It copies each of
+/// these assignments by a 16-byte load and store.
 macro_rules! round_keys {
-    ($schedule:ident: $($i:literal)*) => { [$(one_store($schedule[$i])),*] };
+    ($key:ident = $schedule:ident: $($i:literal)*) => { $($key.round_keys[$i] = $schedule[$i];)* };
 }
 
 /// An AES-128 key for AES-NI, which only a `HaveAesHardware` token builds.
@@ -358,11 +292,13 @@ impl AesKey128 {
         let mut schedule = [[0; 16]; 10 + 1];
         // SAFETY: the token proves the CPU has AES-NI and SSSE3.
         unsafe { aes128_expand(&mut schedule, key) };
-        Self {
-            round_keys: round_keys!(schedule: 0 1 2 3 4 5 6 7 8 9 10),
+        let mut this = Self {
+            round_keys: [[0; 16]; 10 + 1],
             unused: [0; 64],
             rounds: 9,
-        }
+        };
+        round_keys!(this = schedule: 0 1 2 3 4 5 6 7 8 9 10);
+        this
     }
 
     #[must_use]
@@ -375,6 +311,8 @@ impl AesKey128 {
     }
 
     /// The inverse cipher's key, as [`HwDecKey`] holds it.
+    // Out of line for the same reason as `new`.
+    #[inline(never)]
     fn new_inverse(key: &[u8; 16], _: HaveAesHardware) -> Self {
         let mut schedule = [[0; 16]; 10 + 1];
         // SAFETY: the token proves the CPU has AES-NI and SSSE3.
@@ -382,11 +320,13 @@ impl AesKey128 {
         let mut inverse = [[0; 16]; 10 + 1];
         // SAFETY: as above.
         unsafe { aes128_invert(&mut inverse, &schedule) };
-        Self {
-            round_keys: round_keys!(inverse: 0 1 2 3 4 5 6 7 8 9 10),
+        let mut this = Self {
+            round_keys: [[0; 16]; 10 + 1],
             unused: [0; 64],
             rounds: 9,
-        }
+        };
+        round_keys!(this = inverse: 0 1 2 3 4 5 6 7 8 9 10);
+        this
     }
 }
 
@@ -409,11 +349,13 @@ impl AesKey192 {
         let mut schedule = [[0; 16]; 12 + 1];
         // SAFETY: the token proves the CPU has AES-NI and SSSE3.
         unsafe { aes192_expand(&mut schedule, key) };
-        Self {
-            round_keys: round_keys!(schedule: 0 1 2 3 4 5 6 7 8 9 10 11 12),
+        let mut this = Self {
+            round_keys: [[0; 16]; 12 + 1],
             unused: [0; 32],
             rounds: 11,
-        }
+        };
+        round_keys!(this = schedule: 0 1 2 3 4 5 6 7 8 9 10 11 12);
+        this
     }
 
     #[must_use]
@@ -426,6 +368,8 @@ impl AesKey192 {
     }
 
     /// The inverse cipher's key, as [`HwDecKey`] holds it.
+    // Out of line for the same reason as `new`.
+    #[inline(never)]
     fn new_inverse(key: &[u8; 24], _: HaveAesHardware) -> Self {
         let mut schedule = [[0; 16]; 12 + 1];
         // SAFETY: the token proves the CPU has AES-NI and SSSE3.
@@ -433,19 +377,14 @@ impl AesKey192 {
         let mut inverse = [[0; 16]; 12 + 1];
         // SAFETY: as above.
         unsafe { aes192_invert(&mut inverse, &schedule) };
-        Self {
-            round_keys: round_keys!(inverse: 0 1 2 3 4 5 6 7 8 9 10 11 12),
+        let mut this = Self {
+            round_keys: [[0; 16]; 12 + 1],
             unused: [0; 32],
             rounds: 11,
-        }
+        };
+        round_keys!(this = inverse: 0 1 2 3 4 5 6 7 8 9 10 11 12);
+        this
     }
-}
-
-#[target_feature(enable = "avx512f")]
-fn broadcast_block(block: &[u8; 16]) -> __m512i {
-    // SAFETY: the caller's feature token enables AVX-512 and `block` is a
-    // complete round key.
-    unsafe { _mm512_broadcast_i32x4(_mm_loadu_si128(block.as_ptr().cast())) }
 }
 
 /// An AES-256 key for AES-NI, which only a `HaveAesHardware` token builds.
@@ -472,10 +411,12 @@ impl AesKey256 {
         let mut schedule = [[0; 16]; 14 + 1];
         // SAFETY: the token proves the CPU has AES-NI and SSSE3.
         unsafe { aes256_expand(&mut schedule, key) };
-        Self {
-            round_keys: round_keys!(schedule: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14),
+        let mut this = Self {
+            round_keys: [[0; 16]; 14 + 1],
             rounds: 13,
-        }
+        };
+        round_keys!(this = schedule: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14);
+        this
     }
 
     #[must_use]
@@ -488,6 +429,8 @@ impl AesKey256 {
     }
 
     /// The inverse cipher's key, as [`HwDecKey`] holds it.
+    // Out of line for the same reason as `new`.
+    #[inline(never)]
     fn new_inverse(key: &[u8; 32], _: HaveAesHardware) -> Self {
         let mut schedule = [[0; 16]; 14 + 1];
         // SAFETY: the token proves the CPU has AES-NI and SSSE3.
@@ -495,10 +438,12 @@ impl AesKey256 {
         let mut inverse = [[0; 16]; 14 + 1];
         // SAFETY: as above.
         unsafe { aes256_invert(&mut inverse, &schedule) };
-        Self {
-            round_keys: round_keys!(inverse: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14),
+        let mut this = Self {
+            round_keys: [[0; 16]; 14 + 1],
             rounds: 13,
-        }
+        };
+        round_keys!(this = inverse: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14);
+        this
     }
 }
 
@@ -1810,26 +1755,6 @@ fn aes256_decrypt(out: &mut [u8; 16], block: &[u8; 16], round_keys: &[[u8; 16]; 
             options(nostack),
         );
     }
-}
-
-/// Read one round key without requiring an aligned reference.
-#[inline]
-pub(super) fn load_stored(block: &[u8; 16]) -> __m128i {
-    // SAFETY: SSE2 is baseline and the array contains all 16 readable bytes.
-    unsafe { _mm_loadu_si128(block.as_ptr().cast()) }
-}
-
-/// `v`'s bytes, the lowest first, as `_mm_storeu_si128` stores them.
-#[inline]
-pub(super) fn store(v: __m128i) -> [u8; 16] {
-    // SAFETY: every x86_64 CPU has SSE2
-    let (lo, hi) = unsafe {
-        (
-            _mm_cvtsi128_si64(v) as u64,
-            _mm_cvtsi128_si64(_mm_unpackhi_epi64(v, v)) as u64,
-        )
-    };
-    (u128::from(hi) << 64 | u128::from(lo)).to_le_bytes()
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]

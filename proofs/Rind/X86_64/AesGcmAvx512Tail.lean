@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.GcmInitAvx512
 public import Rind.X86_64.AesGcmAvx2Reduce
-public import Rind.X86_64.GhashAvx512
+public import Rind.X86_64.Lanes512
 public import Rind.X86_64.VaesRound
 public import RindIsa.X86_64.AesGcmAvx512
 public import VerifiedGarbage.Proof.Framework.Mem

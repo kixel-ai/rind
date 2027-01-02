@@ -35,7 +35,7 @@ private theorem resumed {alg kw g} (hg : GcmReady alg kw g) :
       exact hc.hashes (small_toPoly _) ht
     · have hp := hh ▸ avx512Powers_of t h token hv
       rw [hgh]
-      exact avx512_hashes (small_toPoly _) hp htc
+      exact avx512_hashes hp htc
   · exact ht
 
 /-- Translate each call independently. -/

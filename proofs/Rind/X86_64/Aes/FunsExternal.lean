@@ -1,7 +1,6 @@
 module
 public import Rind.X86_64.Funs
 public import Rind.X86_64.Aes.AssemblyExternal
-public import Rind.X86_64.AesGcmModel
 public import Rind.X86_64.AesOps.Funs
 
 @[expose] public section
@@ -49,9 +48,6 @@ opaque low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check
 
 opaque low.x86_64.cpu.HaveAvx512ForAesGcm.check
   : Result (Option low.x86_64.cpu.HaveAvx512ForAesGcm)
-
-opaque low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5
-  : low.x86_64.cpu.HaveAvx512ForAesGcm → Result Bool
 
 opaque low.x86_64.cpu.HaveAvx512ForAesGcm.Insts.CoreCloneClone.clone
   : low.x86_64.cpu.HaveAvx512ForAesGcm → Result low.x86_64.cpu.HaveAvx512ForAesGcm

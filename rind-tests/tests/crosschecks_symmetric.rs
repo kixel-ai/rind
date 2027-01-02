@@ -1258,10 +1258,10 @@ mod aead {
     // Every message and AAD length to 32 blocks, each with every partial tail,
     // so each path through the aarch64 kernels runs, the eight-way loop's
     // repeat included, and so does every tail after x86_64's 128- and 256-byte
-    // chunks. Then every message length across x86_64's switch to rind's copies
-    // of BoringSSL's 512-bit kernels at 2048 bytes, through every tail after
-    // its first chunk past it. They work in place, which a block stored before
-    // it is loaded would break.
+    // chunks, and its switch to rind's copies of BoringSSL's 512-bit kernels at
+    // 256 bytes. Then longer messages, where those kernels' 256-byte loop runs
+    // eight times or more, with every tail. They work in place, which a block
+    // stored before it is loaded would break.
     #[test]
     fn aes_gcm_every_length() {
         let msg: Vec<u8> = (0..2048 + 256 + 15).map(|i| (i * 7 + 3) as u8).collect();

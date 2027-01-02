@@ -9,10 +9,6 @@
 //!
 //! The latter two especially, as we're using the arithmetic from those.
 
-use core::arch::x86_64::*;
-use core::mem;
-
-use super::aes::{load_stored, store};
 use super::aes_gcm_avx::AvxKernel;
 use super::aes_gcm_vaes::VaesKernel;
 use super::cpu::{
@@ -474,62 +470,17 @@ unsafe fn hash_blocks(xi: &mut [u8; 16], powers: &[[u8; 16]; 8], blocks: &[[u8; 
 
 #[derive(Clone)]
 pub(crate) struct GhashTableAvx512 {
-    /// rind's copies of BoringSSL's 512-bit kernels, for long messages, whose
-    /// table also holds the powers the 512-bit multiplies here take, and the
-    /// PCLMULQDQ path's, for inputs too short to fill the 512-bit vectors.
+    /// rind's copies of BoringSSL's 512-bit kernels and GHASH, for long
+    /// inputs, whose table also holds the PCLMULQDQ path's powers, for short
+    /// ones.
     pub(crate) vaes: VaesKernel,
-    /// Runs the VAES kernels from 256 bytes rather than 2 KB.
-    pub(super) zen5: bool,
-    pub(crate) token: HaveAvx512ForAesGcm,
 }
 
 impl GhashTableAvx512 {
     pub(crate) fn new(h: u128, token: HaveAvx512ForAesGcm) -> Self {
         Self {
             vaes: VaesKernel::avx512(h, token),
-            zen5: token.is_zen5(),
-            token,
         }
-    }
-
-    /// H^16, H^15, ... H^1: descending, so a tail of `n` blocks multiplies
-    /// by the last `n`.
-    fn powers(&self) -> &[__m512i; 4] {
-        // SAFETY: 16 `__m128i` are four `__m512i`, the table is 64-byte
-        // aligned as `__m512i` needs, and any bits are a valid `__m512i`.
-        unsafe { &*core::ptr::from_ref(self.vaes.powers()).cast() }
-    }
-
-    /// Folds groups of 16 blocks into the state `xi`, in GCM's byte order.
-    #[target_feature(enable = "vpclmulqdq,avx512bw,avx512f,avx512vl")]
-    fn by16(&self, xi: &mut [u8; 16], groups: &[[[u8; 16]; 16]]) {
-        let bswap_mask = _mm512_broadcast_i32x4(BYTESWAP);
-        let mut current = _mm_shuffle_epi8(load_stored(xi), BYTESWAP);
-
-        for group in groups {
-            let group = group.as_flattened();
-            // SAFETY: `group` is 256 readable bytes
-            let (m0123, m4567, m89ab, mcdef) = unsafe {
-                (
-                    _mm512_loadu_epi8(group.as_ptr().add(0).cast()),
-                    _mm512_loadu_epi8(group.as_ptr().add(64).cast()),
-                    _mm512_loadu_epi8(group.as_ptr().add(128).cast()),
-                    _mm512_loadu_epi8(group.as_ptr().add(192).cast()),
-                )
-            };
-
-            let m0123 = _mm512_shuffle_epi8(m0123, bswap_mask);
-            let m4567 = _mm512_shuffle_epi8(m4567, bswap_mask);
-            let m89ab = _mm512_shuffle_epi8(m89ab, bswap_mask);
-            let mcdef = _mm512_shuffle_epi8(mcdef, bswap_mask);
-
-            let c0___ = _mm512_inserti32x4::<0>(_mm512_setzero_si512(), current);
-            let m0123 = _mm512_xor_epi64(m0123, c0___);
-
-            current = _mul16(self, m0123, m4567, m89ab, mcdef);
-        }
-
-        *xi = store(_mm_shuffle_epi8(current, BYTESWAP));
     }
 }
 
@@ -574,11 +525,11 @@ impl<'a> Ghash<'a> {
             GhashTable::Clmul(table) | GhashTable::Avx(table, _) => table.clmul(),
             GhashTable::VaesAvx2(vaes, _) => vaes.low_powers(),
             GhashTable::Avx512(avx512) => {
-                let (groups, rest) = blocks.as_chunks::<16>();
-                if !groups.is_empty() {
-                    // SAFETY: `avx512.token` proves the features were
-                    // dynamically checked.
-                    unsafe { avx512.by16(&mut self.current, groups) };
+                let (bulk, rest) = blocks.split_at(blocks.len() & !15);
+                if !bulk.is_empty() {
+                    // SAFETY: `avx512` holds a 512-bit kernel, and `bulk`
+                    // is a nonzero multiple of 16 blocks.
+                    unsafe { avx512.vaes.hash_avx512(&mut self.current, bulk) };
                 }
                 return avx512.vaes.low_powers().ghash(&mut self.current, rest);
             }
@@ -589,137 +540,14 @@ impl<'a> Ghash<'a> {
     }
 }
 
+/// Loads `bytes`, fewer than 16, zero-padded to a block that a 16-byte load
+/// reads next.
 #[inline]
-#[target_feature(enable = "vpclmulqdq,avx512f,avx512vl")]
-pub(crate) fn _mul16(
-    table: &GhashTableAvx512,
-    x0123: __m512i,
-    x4567: __m512i,
-    x89ab: __m512i,
-    xcdef: __m512i,
-) -> __m128i {
-    let powers = table.powers();
-    let gfpoly = _mm512_broadcast_i32x4(GF128_POLY_LO);
-
-    let lo0 = _mm512_clmulepi64_epi128(x0123, powers[0], 0x00);
-    let lo1 = _mm512_clmulepi64_epi128(x4567, powers[1], 0x00);
-    let lo2 = _mm512_clmulepi64_epi128(x89ab, powers[2], 0x00);
-
-    let lo01 = _mm512_xor_epi32(lo0, lo1);
-    let lo3 = _mm512_clmulepi64_epi128(xcdef, powers[3], 0x00);
-    let lo = _mm512_ternarylogic_epi64(lo2, lo3, lo01, TERNARY_XOR);
-    let mi0 = _mm512_clmulepi64_epi128(x0123, powers[0], 0x01);
-
-    let mi1 = _mm512_clmulepi64_epi128(x4567, powers[1], 0x01);
-    let mi2 = _mm512_clmulepi64_epi128(x89ab, powers[2], 0x01);
-    let mi012 = _mm512_ternarylogic_epi32(mi0, mi1, mi2, TERNARY_XOR);
-    let mi3 = _mm512_clmulepi64_epi128(xcdef, powers[3], 0x01);
-
-    let mi4 = _mm512_clmulepi64_epi128(x0123, powers[0], 0x10);
-    let mi01234 = _mm512_ternarylogic_epi32(mi012, mi3, mi4, TERNARY_XOR);
-    let mi5 = _mm512_clmulepi64_epi128(x4567, powers[1], 0x10);
-    let mi6 = _mm512_clmulepi64_epi128(x89ab, powers[2], 0x10);
-
-    let mi = _mm512_ternarylogic_epi64(mi01234, mi5, mi6, TERNARY_XOR);
-    let lo_r = _mm512_clmulepi64_epi128(gfpoly, lo, 0x01);
-    let mi7 = _mm512_clmulepi64_epi128(xcdef, powers[3], 0x10);
-    let mi = _mm512_xor_epi32(mi7, mi);
-
-    let lo_s = _mm512_shuffle_epi32(lo, 0b01_00_11_10);
-    let hi0 = _mm512_clmulepi64_epi128(x0123, powers[0], 0x11);
-    let hi1 = _mm512_clmulepi64_epi128(x4567, powers[1], 0x11);
-    let hi2 = _mm512_clmulepi64_epi128(x89ab, powers[2], 0x11);
-
-    let mi = _mm512_ternarylogic_epi32(lo_r, lo_s, mi, TERNARY_XOR);
-    let hi3 = _mm512_clmulepi64_epi128(xcdef, powers[3], 0x11);
-    let hi012 = _mm512_ternarylogic_epi32(hi0, hi1, hi2, TERNARY_XOR);
-    let mi_r = _mm512_clmulepi64_epi128(gfpoly, mi, 0x01);
-
-    let hi = _mm512_xor_epi32(hi012, hi3);
-    let mi_s = _mm512_shuffle_epi32(mi, 0b01_00_11_10);
-    let r = _mm512_ternarylogic_epi32(mi_r, mi_s, hi, TERNARY_XOR);
-
-    // xor together all terms of `r`
-    let a = _mm512_extracti32x4_epi32::<0>(r);
-    let b = _mm512_extracti32x4_epi32::<1>(r);
-    let c = _mm512_extracti32x4_epi32::<2>(r);
-    let d = _mm512_extracti32x4_epi32::<3>(r);
-    let ab = _mm_xor_si128(a, b);
-    _mm_ternarylogic_epi32(ab, c, d, TERNARY_XOR)
+pub(crate) fn load_partial(bytes: &[u8]) -> [u8; 16] {
+    one_store(partial_block(bytes))
 }
 
-/// Hashes a tail of `len` bytes, under 256, into `current`.
-///
-/// `x` holds the tail's blocks byte-reversed and zero-padded, so the vectors
-/// past it are zero. Block `i` of `n` is multiplied by H^(n-i), so the sum
-/// needs one reduction rather than one per block.
-#[expect(
-    clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    reason = "len <= 256, so n <= 16 = powers.len(), 4 * j < n, and 1 <= h.len() <= 4"
-)]
-#[inline]
-#[target_feature(enable = "vpclmulqdq,avx512f,avx512vl")]
-pub(crate) fn _mul_tail(
-    table: &GhashTableAvx512,
-    current: __m128i,
-    x: [__m512i; 4],
-    len: usize,
-) -> __m128i {
-    // `x` holds at most 16 blocks, and the table 16 powers.
-    assert!(len <= 256);
-    let n = len.div_ceil(16);
-    if n == 0 {
-        return current;
-    }
-
-    // The powers descend to H^1, so H^n is `n` blocks before their end.
-    let powers = table.vaes.powers();
-    let (mut lo, mut mi, mut hi) = (
-        _mm512_setzero_si512(),
-        _mm512_setzero_si512(),
-        _mm512_setzero_si512(),
-    );
-    for (j, x) in x.into_iter().enumerate().take(n.div_ceil(4)) {
-        let x = match j {
-            0 => _mm512_xor_epi64(x, _mm512_inserti32x4::<0>(_mm512_setzero_si512(), current)),
-            _ => x,
-        };
-        // Up to four blocks left from here on, from H^(n-4j); slicing them
-        // bounds the load by the table, whatever the arithmetic.
-        let h = &powers[16 - n + 4 * j..][..(n - 4 * j).min(4)];
-        // Two quadwords per block.
-        let mask = u8::MAX >> (8 - 2 * h.len());
-        // SAFETY: the mask covers `h`; masked-off lanes are not read.
-        let h = unsafe { _mm512_maskz_loadu_epi64(mask, h.as_ptr().cast()) };
-        lo = _mm512_xor_epi32(lo, _mm512_clmulepi64_epi128(x, h, 0x00));
-        mi = _mm512_ternarylogic_epi32(
-            mi,
-            _mm512_clmulepi64_epi128(x, h, 0x01),
-            _mm512_clmulepi64_epi128(x, h, 0x10),
-            TERNARY_XOR,
-        );
-        hi = _mm512_xor_epi32(hi, _mm512_clmulepi64_epi128(x, h, 0x11));
-    }
-
-    let gfpoly = _mm512_broadcast_i32x4(GF128_POLY_LO);
-    let lo_r = _mm512_clmulepi64_epi128(gfpoly, lo, 0x01);
-    let lo_s = _mm512_shuffle_epi32(lo, 0b01_00_11_10);
-    let mi = _mm512_ternarylogic_epi32(lo_r, lo_s, mi, TERNARY_XOR);
-    let mi_r = _mm512_clmulepi64_epi128(gfpoly, mi, 0x01);
-    let mi_s = _mm512_shuffle_epi32(mi, 0b01_00_11_10);
-    let r = _mm512_ternarylogic_epi32(mi_r, mi_s, hi, TERNARY_XOR);
-
-    // xor together all terms of `r`
-    let a = _mm512_extracti32x4_epi32::<0>(r);
-    let b = _mm512_extracti32x4_epi32::<1>(r);
-    let c = _mm512_extracti32x4_epi32::<2>(r);
-    let d = _mm512_extracti32x4_epi32::<3>(r);
-    let ab = _mm_xor_si128(a, b);
-    _mm_ternarylogic_epi32(ab, c, d, TERNARY_XOR)
-}
-
-/// Loads `bytes`, fewer than 16, zero-padded to a block.
+/// `bytes`, fewer than 16, zero-padded to a block, for arithmetic on its words.
 ///
 /// It builds the block in registers from overlapping loads, branching on the
 /// length alone. Copying to a zeroed block instead calls `memcpy`, whose
@@ -732,7 +560,7 @@ pub(crate) fn _mul_tail(
     reason = "n < 16, and each arm reads only within its n bytes and shifts by under 64"
 )]
 #[inline]
-pub(crate) fn load_partial(bytes: &[u8]) -> [u8; 16] {
+pub(super) fn partial_block(bytes: &[u8]) -> [u8; 16] {
     let n = bytes.len();
     assert!(n < 16);
     let le64 = |i: usize| u64::from_le_bytes(bytes[i..i + 8].try_into().unwrap());
@@ -748,8 +576,21 @@ pub(crate) fn load_partial(bytes: &[u8]) -> [u8; 16] {
         }
         0 => (0, 0),
     };
-    // SAFETY: every x86_64 CPU has SSE2
-    store_vector(unsafe { _mm_set_epi64x(hi as i64, lo as i64) })
+    join(lo, hi)
+}
+
+/// The block of words `lo` and `hi`, little-endian.
+#[inline(always)]
+fn join(lo: u64, hi: u64) -> [u8; 16] {
+    (u128::from(hi) << 64 | u128::from(lo)).to_le_bytes()
+}
+
+/// XORs `keystream` into `tail`, fewer than 16 bytes, in general registers:
+/// through a stored block, each step waits for the last one's store.
+#[inline]
+pub(super) fn xor_partial(tail: &mut [u8], keystream: &[u8; 16]) {
+    let text = u128::from_le_bytes(partial_block(tail)) ^ u128::from_le_bytes(*keystream);
+    store_partial(tail, text.to_le_bytes());
 }
 
 /// `block`, written by one full-width store where the compiler would write its
@@ -757,17 +598,29 @@ pub(crate) fn load_partial(bytes: &[u8]) -> [u8; 16] {
 #[inline]
 pub(super) fn one_store(block: [u8; 16]) -> [u8; 16] {
     let block = u128::from_le_bytes(block);
-    // SAFETY: every x86_64 CPU has SSE2
-    store_vector(unsafe { _mm_set_epi64x((block >> 64) as i64, block as i64) })
+    let mut out = [0; 16];
+    store_block(&mut out, block as u64, (block >> 64) as u64);
+    out
 }
 
-/// One full-width store, so the 16-byte loads that read it are forwarded.
-#[inline]
-fn store_vector(block: __m128i) -> [u8; 16] {
-    let mut out = [0; 16];
-    // SAFETY: SSE2 is baseline and the array contains 16 writable bytes.
-    unsafe { _mm_storeu_si128(out.as_mut_ptr().cast(), block) };
-    out
+/// Writes `lo` and then `hi` to `out` by one store.
+#[inline(always)]
+fn store_block(out: &mut [u8; 16], lo: u64, hi: u64) {
+    // SAFETY: every x86_64 CPU has SSE2, and the routine writes only the 16
+    // bytes of `out`.
+    unsafe { asm_call!(unsafe extern "sysv64" store_block_asm(out, lo, hi)) }
+}
+
+/// The code of [`store_block`].
+#[unsafe(naked)]
+unsafe extern "sysv64" fn store_block_asm(out: *mut [u8; 16], lo: u64, hi: u64) {
+    core::arch::naked_asm!(
+        "movq xmm0, rsi",
+        "movq xmm1, rdx",
+        "punpcklqdq xmm0, xmm1",
+        "movdqu [rdi], xmm0",
+        "ret",
+    );
 }
 
 /// Stores the first `out.len()` bytes, fewer than 16, of `block`, without
@@ -803,23 +656,6 @@ pub(crate) fn store_partial(out: &mut [u8], block: [u8; 16]) {
         0 => {}
     }
 }
-
-/// Constant for vpternlogd which is three-operand XOR.
-///
-/// Find `xorABC` in Table 5.2, Intel Volume 2C: Instruction Set Reference, V
-/// <https://cdrdv2-public.intel.com/825761/326018-sdm-vol-2c.pdf>
-const TERNARY_XOR: i32 = 0x96;
-
-// SAFETY: sizeof(u128) == sizeof(__m128i), all bits have same meaning
-const BYTESWAP: __m128i = unsafe { mem::transmute(0x00010203_04050607_08090a0b_0c0d0e0fu128) };
-
-/// The high half of the ghash polynomial R, rotated left by one, in the top
-/// qword.
-///
-/// R is 0xe100..00u128
-// SAFETY: sizeof(u128) == sizeof(__m128i), all bits have same meaning
-const GF128_POLY_LO: __m128i =
-    unsafe { mem::transmute([0xc2000000_00000000_00000000_00000000u128]) };
 
 /// 1/x in the multiplies' bit order: R rotated left by one.
 const GF128_X_INVERSE: u128 = 0xc2000000_00000000_00000000_00000001;

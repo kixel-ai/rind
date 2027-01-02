@@ -10,7 +10,8 @@
 //! registers what BoringSSL's read from memory, so no branch depends on
 //! memory: the GHASH accumulator 16 bytes past the counter block (`State`),
 //! and the key's length as an argument, in place of the output's pointer,
-//! which is the input's.
+//! which is the input's. The generator also cuts `gcm_hash_update_avx512`, a
+//! GHASH without a cipher, from the AVX-512 kernels.
 //!
 //! As rind's Linux build emits them, the key setups,
 //! `gcm_init_vpclmulqdq_avx2` and `_avx512`, are formally verified
@@ -26,11 +27,9 @@
 //! makes the calls that `Generated/VaesUpdateLinked.lean` lists. All of them
 //! encrypt and decrypt in place.
 
-use core::arch::x86_64::*;
-
 use super::aes::HwKey;
 use super::cpu::{HaveAvx512ForAesGcm, HaveVaesAvx2ForAesGcm};
-use super::ghash::{Clmul, Ghash};
+use super::ghash::{Clmul, Ghash, one_store, xor_partial};
 
 /// Which kernel runs, decided once from the CPU's features.
 #[derive(Clone, Copy)]
@@ -79,12 +78,6 @@ impl VaesKernel {
         Self { htable, width }
     }
 
-    /// The 512-bit kernel's table, H^16 down to H^1, which only
-    /// `GhashTableAvx512`, the one holder of a 512-bit kernel, reads.
-    pub(crate) fn powers(&self) -> &[[u8; 16]; 16] {
-        &self.htable.0
-    }
-
     /// H^8 down to H^1, which the PCLMULQDQ path multiplies by: the 256-bit
     /// kernel's first eight blocks, and the 512-bit kernel's last eight.
     pub(crate) fn low_powers(&self) -> Clmul<'_> {
@@ -103,6 +96,18 @@ impl VaesKernel {
     fn halves(&self) -> [&[[u8; 16]; 8]; 2] {
         let chunks = self.htable.0.as_chunks::<8>().0;
         [&chunks[0], &chunks[1]]
+    }
+
+    /// Folds `blocks` into the state `xi`, in GCM's byte order.
+    ///
+    /// # Safety
+    ///
+    /// The kernel must be a 512-bit one, and `blocks.len()` a nonzero multiple
+    /// of 16: the routine loads 16 blocks before it tests the count.
+    pub(super) unsafe fn hash_avx512(&self, xi: &mut [u8; 16], blocks: &[[u8; 16]]) {
+        // SAFETY: the kernel's token proves the CPU has the routine's
+        // features, and the caller guarantees the block count.
+        unsafe { hash_update_avx512(xi, &self.htable, blocks) }
     }
 
     /// Encrypts (if `ENC`) or decrypts `inout` in place, from the counter
@@ -154,9 +159,7 @@ impl VaesKernel {
             if !ENC {
                 ghash.add(partial);
             }
-            for (b, k) in partial.iter_mut().zip(keystream) {
-                *b ^= k;
-            }
+            xor_partial(partial, &keystream);
             if ENC {
                 ghash.add(partial);
             }
@@ -222,29 +225,29 @@ unsafe fn update_dec_avx512(inout: &mut [u8], key: &HwKey, state: &mut State, ht
     }
 }
 
+#[inline(always)]
+unsafe fn hash_update_avx512(xi: &mut [u8; 16], htable: &Htable, blocks: &[[u8; 16]]) {
+    // SAFETY: The caller guarantees the routine's CPU features and block
+    // count. It only reads the table and the blocks.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" gcm_hash_update_avx512(
+            xi, htable, blocks.as_ptr(), blocks.len(),
+        ))
+    }
+}
+
 /// The update kernels' counter block, then their GHASH accumulator, which
 /// they read 16 bytes past the counter block.
 #[repr(C)]
 struct State([[u8; 16]; 2]);
 
 /// `block` with `n` added to the big-endian 32-bit counter in its last four
-/// bytes.
+/// bytes, in one store, so the kernel's 16-byte load of it is forwarded.
 fn add_to_counter(block: &[u8; 16], n: u32) -> [u8; 16] {
     let [.., a, b, c, d] = *block;
     let ctr = u32::from_be_bytes([a, b, c, d]).wrapping_add(n);
-    let mut out = [0u8; 16];
-    // SAFETY: every x86_64 CPU has SSE2, and `block` and `out` are 16
-    // readable and writable bytes. One vector store, so the kernel's 16-byte
-    // load of it is forwarded.
-    unsafe {
-        let v = _mm_and_si128(
-            _mm_loadu_si128(block.as_ptr().cast()),
-            _mm_set_epi32(0, -1, -1, -1),
-        );
-        let ctr = _mm_slli_si128(_mm_cvtsi32_si128(i32::from_le_bytes(ctr.to_be_bytes())), 12);
-        _mm_storeu_si128(out.as_mut_ptr().cast(), _mm_or_si128(v, ctr));
-    }
-    out
+    let rest = u128::from_be_bytes(*block) >> 32 << 32;
+    one_store((rest | u128::from(ctr)).to_be_bytes())
 }
 
 /// A table the kernels load, aligned so no load splits a cache line.
@@ -363,4 +366,14 @@ kernel! {
     ctr_pattern = AVX512_CTR_PATTERN,
     gfpoly = AVX512_GFPOLY,
     inc_4blocks = AVX512_INC_4BLOCKS,
+}
+kernel! {
+    fn gcm_hash_update_avx512(
+        xi: *mut [u8; 16],
+        htable: *const Htable,
+        blocks: *const [u8; 16],
+        len: usize,
+    ) in "aes_gcm_vaes", "__TEXT,__text_vaes_hash";
+    bswap_mask = AVX512_BSWAP_MASK,
+    gfpoly = AVX512_GFPOLY,
 }

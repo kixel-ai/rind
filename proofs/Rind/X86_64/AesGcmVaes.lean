@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.AesGcmAvx512
 public import Rind.X86_64.VaesUpdate
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
@@ -21,13 +22,12 @@ open low.x86_64.aes_gcm_vaes
 
 /-- rind runs a VAES tier of AES-GCM on this CPU: its entry guard passes, and
 its CPU-feature checks find AES-NI and PCLMULQDQ, and then either the AVX-512
-tier, with its core's Zen 5 test, or the AVX2 one. None reads an input. -/
+tier or the AVX2 one. None reads an input. -/
 def RunsVaesAesGcm : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧
   (∃ hw, low.x86_64.cpu.HaveAesHardware.check = ok (some hw)) ∧
   (∃ s, low.x86_64.cpu.HaveSsse3.check = ok s) ∧
-  ((∃ token zen5, low.x86_64.cpu.HaveAvx512ForAesGcm.check = ok (some token) ∧
-      low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5 token = ok zen5) ∨
+  ((∃ token, low.x86_64.cpu.HaveAvx512ForAesGcm.check = ok (some token)) ∨
     (low.x86_64.cpu.HaveAvx512ForAesGcm.check = ok none ∧
       ∃ token, low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = ok (some token)))
 
@@ -67,8 +67,8 @@ theorem aes_gcm_new_vaes_spec (h : RunsVaesAesGcm) (alg : Algorithm) (key : Slic
   generalize hdef : core.num.U128.from_be_bytes (storeBytes (aesEncrypt alg kw (mkfour 0 0 0 0))) = hash
   have hbv : hash.bv = reverseBytesQuad32 (aesEncrypt alg kw (mkfour 0 0 0 0)) := hdef ▸ from_be_bytes_store _
   have hpoly : toPoly hash.bv = polyLE (aesEncrypt alg kw (mkfour 0 0 0 0)) := by rw [hbv]; rfl
-  rcases htier with ⟨token, zen5, h512, hzen⟩ | ⟨h512, token, h2⟩
-  · obtain ⟨t, hnew, -, htc, -, hv⟩ := avx512_new_tables hash token zen5 hzen
+  rcases htier with ⟨token, h512⟩ | ⟨h512, token, h2⟩
+  · obtain ⟨t, hnew, htc, hv⟩ := avx512_new_tables hash token
     simp only [low.x86_64.ghash.GhashTable.new, hhw, h512, hnew, bind_ok, WP.spec_ok]
     exact ⟨hwk, hash, rfl, hwk_is, hkl, hpoly,
       .inr ⟨t, token, rfl, hv, hpoly ▸ htc⟩⟩
@@ -104,7 +104,7 @@ theorem aes_gcm_encrypt_vaes (he : ∃ e, low.entry.Entry.new_secret = ok e) (al
   · have hp := hh ▸ avx512Powers_of t h token hv
     exact aes_gcm_encrypt_avx512 he hk alg kw hhk t hp htc nonce aad inout tag
       fun j0 y0 hy hin _ => vaes_cipher_of_bulk true t.vaes hk alg _ hhk _ j0 y0 hy inout
-        (hv ▸ avx512_bulk true h token hk alg _ hhk hh j0 inout (by omega)) (avx512_hashes (small_toPoly _) hp htc)
+        (hv ▸ avx512_bulk true h token hk alg _ hhk hh j0 inout (by omega)) (avx512_hashes hp htc)
 
 /-- `AesGcm::decrypt` on a VAES tier: refused as `encrypt` is, the buffer left
 as it was; otherwise it succeeds exactly when the tag is AES-GCM's, leaving
@@ -133,7 +133,7 @@ theorem aes_gcm_decrypt_vaes (he : ∃ e, low.entry.Entry.new_secret = ok e)
   · have hp := hh ▸ avx512Powers_of t h token hv
     exact aes_gcm_decrypt_avx512 he hheld hk alg kw hhk t hp htc nonce aad inout tag
       fun j0 y0 hy hin _ => vaes_cipher_of_bulk false t.vaes hk alg _ hhk _ j0 y0 hy inout
-        (hv ▸ avx512_bulk false h token hk alg _ hhk hh j0 inout (by omega)) (avx512_hashes (small_toPoly _) hp htc)
+        (hv ▸ avx512_bulk false h token hk alg _ hhk hh j0 inout (by omega)) (avx512_hashes hp htc)
 
 /-- On a VAES tier, `tagged_from` ciphers the message from the counter after
 `j0` and computes the tag from `j0`, for either direction, and the table
@@ -160,7 +160,7 @@ theorem VaesReady.tagged {alg : Algorithm} {kw : List (BitVec 32)} {g : mid.aes_
         vaes_cipher_of_bulk ENC _ hk alg kw hhk _ j0 y0 hy inout
           (avx2_bulk ENC h token hk alg kw hhk hh j0 inout (by omega)) hw.hashes)
   · have hp := hh ▸ avx512Powers_of t h token hv
-    have hw := avx512_hw (small_toPoly _) hp htc
+    have hw := avx512_hw hp htc
     rw [hgh]
     refine ⟨hw.hashes, fun ENC j0 y0 hy aad inout haad hin => ?_⟩
     exact tagged_from_of_cipher ENC hk alg kw hhk hw j0 y0 hy aad inout hin

@@ -1,60 +1,161 @@
 module
-public import Rind.X86_64.AesGcmAvx512
-public import Rind.X86_64.AesKw
+public import Rind.AesModesBytes
+public import Rind.X86_64.AesGcmClmul
 public import Rind.X86_64.VaesKey
 @[expose] public section
 
-open Aeneas Aeneas.Std Result rind.vale rind.simd
+open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
+
+/-!
+# `VaesKernel::cipher` around the update kernels
+
+`cipher` gives a kernel the whole blocks (AVX2) or the whole buffer (AVX-512),
+with the counter after J0 and the GHASH accumulator, then ciphers and hashes
+what an AVX2 kernel leaves of a last block. `vaes_cipher_of_bulk` proves that
+GCTR and GHASH from `VaesBulkSpec`, the kernel call's own contract, which
+`Rind.X86_64.VaesUpdate` proves.
+-/
 
 namespace rind.x86_64
 open rind.x86_64.aes
 
 open low.x86_64.aes_gcm_vaes
 
-private theorem tail_spec (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
-    (hkey : HwKeyIs alg kw hk) (icb : Quad32) (rest : List U8) (hr : rest.length ≤ 16) :
-    ∃ out, VaesKernel.tail hk (reverseBytesQuad32 icb) rest = ok out ∧
-      bvs out = gctrEncrypt icb (bvs rest) alg kw := by
-  let mask := aesEncrypt alg kw (reverseBytesQuad32 icb)
-  let bytes := low.x86_64.aes_gcm.bytes mask
-  let out := rest.zipWith (fun (b k : U8) => (⟨b.bv ^^^ k.bv⟩ : U8)) bytes
-  have hbytes : bytes.length = 16 := (storeBytes mask).property
-  have hl : out.length = rest.length := by simp [out, hbytes, Nat.min_eq_left hr]
-  refine ⟨out, ?_, ?_⟩
-  · unfold VaesKernel.tail
-    simp only [hwkey_encrypt_block hk alg kw hkey, load_store, bind_ok]
-    rfl
-  · apply eq_gctr
-    · simpa [bvs] using hl
-    · intro j hj
-      have hrest : j < rest.length := by simpa [bvs] using hj
-      have h16 : j < 16 := by omega
-      have hmask : (bvs bytes)[j]! = byte mask j := by
-        rw [show bvs bytes = leQuad32ToBytes mask by exact bytes_bv _, leQuad32ToBytes_getElem! _ h16]
-      have hmb : bytes[j].bv = byte mask j := by
-        rw [getElem!_pos _ _ (by simp [bvs, hbytes, h16]), List.getElem_map] at hmask
-        exact hmask
-      simp only [ksByte, show j / 16 = 0 by omega, show j % 16 = j by omega, inc32_zero]
-      rw [getElem!_pos (bvs out) j (by simpa [bvs, hl] using hrest), getElem!_pos (bvs rest) j hj]
-      simp only [bvs, List.getElem_map, out, List.getElem_zipWith]
-      change rest[j].bv ^^^ bytes[j].bv = rest[j].bv ^^^ byte mask j
-      rw [hmb]
+private theorem from_be_bytes128 (a : Std.Array U8 16#usize) :
+    (core.num.U128.from_be_bytes a).val = ofBe (bvs a.val) := by
+  unfold core.num.U128.from_be_bytes
+  simp only [UScalar.val, BitVec.toNat_cast]
+  exact toNat_fromBEBytes _
 
-/-- Contract of the naked call, in the representation passed by the Rust
-wrapper. The counter block stays in place across the call. -/
+private theorem from_be_bytes32 (a : Std.Array U8 4#usize) :
+    (core.num.U32.from_be_bytes a).val = ofBe (bvs a.val) := by
+  unfold core.num.U32.from_be_bytes
+  simp only [UScalar.val, BitVec.toNat_cast]
+  exact toNat_fromBEBytes _
+
+private theorem bvs_append (a b : List U8) : bvs (a ++ b) = bvs a ++ bvs b := List.map_append
+
+private theorem inc32_mod (q : Quad32) (n : Nat) : inc32 q (n % 2 ^ 32) = inc32 q n := by
+  unfold inc32
+  congr 2
+  apply BitVec.eq_of_toNat_eq
+  simp
+
+/-- A block's last four bytes, read as a big-endian word, are its low 32 bits. -/
+private theorem counter_word (b : Std.Array U8 16#usize) (w : Std.Array U8 4#usize) (h : b.val.drop 12 = w.val) :
+    (core.num.U32.from_be_bytes w).bv = (blockBE b.val).extractLsb' 0 32 := by
+  apply BitVec.eq_of_toNat_eq
+  have whole : (blockBE b.val).toNat = ofBe (bvs b.val) := by
+    rw [← from_be_blockBE b]
+    exact from_be_bytes128 b
+  have split : bvs b.val = bvs (b.val.take 12) ++ bvs w.val := by
+    rw [← h, ← bvs_append, List.take_append_drop]
+  have small := ofBe_lt (bvs w.val)
+  have left : (core.num.U32.from_be_bytes w).bv.toNat = ofBe (bvs w.val) := from_be_bytes32 w
+  have four : (bvs w.val).length = 4 := by simp [bvs]
+  rw [four] at small
+  rw [left, BitVec.extractLsb'_toNat, whole, split, ofBe_append, four, Nat.shiftRight_zero,
+    show (256 ^ 4 : Nat) = 2 ^ 32 by norm_num, Nat.mul_add_mod_of_lt (by simpa using small)]
+
+private theorem replace_low (q : BitVec 128) (low : BitVec 32) :
+    q >>> 32 <<< 32 ||| low.setWidth 128 = q.extractLsb' 32 96 ++ low := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [BitVec.getLsbD_or, BitVec.getLsbD_setWidth, BitVec.getLsbD_append, BitVec.getLsbD_extractLsb',
+    BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ushiftRight]
+  by_cases h : i < 32
+  · simp [h, hi]
+  · simp [h, hi, show i - 32 < 96 by omega, show 32 + (i - 32) = i by omega,
+      BitVec.getLsbD_of_ge low i (by omega)]
+
+private theorem word_ofNat (n : U32) : n.bv = BitVec.ofNat 32 n.val := by
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_ofNat]
+  exact (Nat.mod_eq_of_lt n.bv.isLt).symm
+
+/-- `add_to_counter` adds to a block's big-endian counter, modulo `2 ^ 32`. -/
+theorem add_to_counter_spec (b : Std.Array U8 16#usize) (n : U32) :
+    add_to_counter b n ⦃ r => blockBE r.val = inc32 (blockBE b.val) n.val ⦄ := by
+  have size : b.val.length = 16 := by simp
+  unfold add_to_counter
+  step as ⟨b15, h15⟩
+  step as ⟨b14, h14⟩
+  step as ⟨b13, h13⟩
+  step as ⟨b12, h12⟩
+  have last := counter_word b (Std.Array.make 4#usize [b12, b13, b14, b15]) (by
+    refine List.ext_getElem (by simp) fun i h1 h2 => ?_
+    have : i < 4 := by simpa using h2
+    interval_cases i <;> simp [*])
+  generalize Std.Array.make 4#usize [b12, b13, b14, b15] = w at last ⊢
+  clear h12 h13 h14 h15
+  simp only [lift, bind_ok]
+  step as ⟨high, hhigh, _⟩
+  step as ⟨rest, hrest, _⟩
+  simp only [one_store_eq, WP.spec_ok, blockBE_to_be]
+  have top : rest.bv = blockBE b.val >>> 32 <<< 32 := by
+    apply BitVec.eq_of_toNat_eq
+    have whole : (core.num.U128.from_be_bytes b).val = (blockBE b.val).toNat :=
+      congrArg BitVec.toNat (from_be_blockBE b)
+    have size : U128.size = 2 ^ 128 := by simp [U128.size, U128.numBits]
+    rw [BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight, ← whole, ← hhigh, ← size]
+    exact hrest
+  have low : (core.num.U32.wrapping_add (core.num.U32.from_be_bytes w) n).bv =
+      (blockBE b.val).extractLsb' 0 32 + BitVec.ofNat 32 n.val := by
+    rw [core.num.U32.wrapping_add_bv_eq, last, word_ofNat n]
+  refine Eq.trans ?_ (replace_low (blockBE b.val) _)
+  exact congrArg₂ (· ||| ·) top (congrArg (BitVec.setWidth 128) low)
+
+/-- The bytes of a message that `kernel` ciphers itself: whole blocks with
+AVX2, every byte with AVX-512. -/
+def low.x86_64.aes_gcm_vaes.VaesKernel.bulkLen (kernel : VaesKernel) (len : Nat) : Nat :=
+  match kernel.width with
+  | .Avx2 _ => 16 * (len / 16)
+  | .Avx512 _ => len
+
+/-- The update kernel that `cipher` calls. -/
+def low.x86_64.aes_gcm_vaes.VaesKernel.update (ENC : Bool) (kernel : VaesKernel)
+    (hk : low.x86_64.aes.HwKey) (bulk : Slice U8) (state : State) : Result (Slice U8 × State) :=
+  match kernel.width with
+  | .Avx2 _ => if ENC then update_enc_avx2 bulk hk state kernel.htable else update_dec_avx2 bulk hk state kernel.htable
+  | .Avx512 _ =>
+    if ENC then update_enc_avx512 bulk hk state kernel.htable else update_dec_avx512 bulk hk state kernel.htable
+
+/-- The two blocks the kernels keep their state in, as memory holds them. -/
+def vaesUpdate.stateOf (counter xi : BitVec 128) : State :=
+  Std.Array.make 2#usize [storeBytes counter, storeBytes xi]
+
+open vaesUpdate (stateOf)
+
+/-- Contract of the kernel's call: it ciphers what it takes from the counter
+after J0, hashes the ciphertext, and leaves the counter block in place. -/
 def VaesBulkSpec (ENC : Bool) (kernel : VaesKernel) (hk : low.x86_64.aes.HwKey) (alg : Algorithm)
     (kw : List (BitVec 32)) (j0 : Quad32) (inout : Slice U8) : Prop :=
-  let bulk := inout.val.take (kernel.bulkLen inout.length)
-  ∀ c : Quad32, bulk ≠ [] → ∃ cur head,
-    kernel.update ENC hk (reverseBytesQuad32 (inc32 j0 1)) (reverseBytesQuad32 c) bulk =
-      ok (reverseBytesQuad32 (inc32 j0 1), reverseBytesQuad32 cur, head) ∧
-    bvs head = gctrEncrypt (inc32 j0 1) (bvs bulk) alg kw ∧
-    toPoly cur = ghashPoly (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (toPoly c)
-      ((padBlocks (if ENC then head else bulk)).map toPoly)
+  ∀ (c : Quad32) (bulk : Slice U8), bulk.val = inout.val.take (kernel.bulkLen inout.length) → bulk.val ≠ [] →
+    kernel.update ENC hk bulk (stateOf (reverseBytesQuad32 (inc32 j0 1)) (reverseBytesQuad32 c)) ⦃ r =>
+      ∃ cur, r.2 = stateOf (reverseBytesQuad32 (inc32 j0 1)) (reverseBytesQuad32 cur) ∧
+        bvs r.1.val = gctrEncrypt (inc32 j0 1) (bvs bulk.val) alg kw ∧
+        toPoly cur = ghashPoly (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (toPoly c)
+          ((padBlocks (if ENC then r.1.val else bulk.val)).map toPoly) ⦄
 
-/-- The Rust wrapper preserves GCTR and GHASH across the AVX2 whole-block
-split, including empty input. AVX-512 hashes and ciphers the whole buffer
-inside the naked update. -/
+/-- A partial block XORed with the keystream's first bytes, as `cipher` does it. -/
+private theorem partial_spec (rest : Slice U8) (short : rest.length < 16) (alg : Algorithm) (kw : List (BitVec 32))
+    (icb : Quad32) (ks : Std.Array U8 16#usize) (hks : loadBytes ks.val = aesEncrypt alg kw (reverseBytesQuad32 icb)) :
+    low.x86_64.ghash.xor_partial rest ks ⦃ out => bvs out.val = gctrEncrypt icb (bvs rest.val) alg kw ⦄ := by
+  apply WP.spec_mono (xor_partial_bits rest ks short)
+  rintro out ⟨len, bits⟩
+  simp only [Slice.length] at len short bits
+  refine eq_gctr _ _ _ _ _ (by simp [bvs, len]) fun j hj => ?_
+  have hj : j < rest.val.length := by simpa [bvs] using hj
+  have get (l : List U8) : (bvs l)[j]! = (l[j]!).bv := by
+    simp only [bvs, List.getElem!_eq_getElem?_getD, List.getElem?_map]
+    cases l[j]? <;> rfl
+  rw [get, get, ksByte, show j / 16 = 0 by omega, show j % 16 = j by omega, inc32_zero]
+  apply BitVec.eq_of_getLsbD_eq
+  intro k hk
+  rw [bits j hj k hk, hks, BitVec.getLsbD_xor, getLsbD_byte _ _ hk, bit,
+    show (8 * j + k) / 8 = j by omega, show (8 * j + k) % 8 = k by omega]
+
+/-- `cipher` is GCTR and GHASH over the whole message, given its kernel's contract. -/
 theorem vaes_cipher_of_bulk (ENC : Bool) (kernel : VaesKernel)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
     (table : low.x86_64.ghash.GhashTable) (j0 : Quad32) (y0 : Std.Array U8 16#usize)
@@ -63,106 +164,143 @@ theorem vaes_cipher_of_bulk (ENC : Bool) (kernel : VaesKernel)
     (hadd : Hashes (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) table) :
     VaesCipherSpec ENC kernel hk alg kw table j0 y0 inout := by
   intro g hg small
-  let c := blockBE g.current.val
-  let n := kernel.bulkLen inout.length
-  let bulk := inout.val.take n
-  let rest := inout.val.drop n
-  let icb := inc32 j0 1
-  let ctr := reverseBytesQuad32 icb
-  let H := polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))
-  have htake : bulk ++ rest = inout.val := List.take_append_drop _ _
-  have hlen : bulk.length + rest.length = inout.length := by rw [← List.length_append, htake]
-  have hrest : rest.length < 16 := by
-    simp only [rest, List.length_drop, n, VaesKernel.bulkLen]
-    cases kernel.width <;> simp
-    omega
-  have halign : rest ≠ [] → bulk.length % 16 = 0 := by
-    intro hr
-    cases hw : kernel.width
-    · have hn : n = 16 * (inout.length / 16) := by simp [n, VaesKernel.bulkLen, hw]
-      have hle : n ≤ inout.val.length := by rw [hn]; change 16 * (inout.length / 16) ≤ inout.length; omega
-      rw [show bulk.length = min n inout.val.length from List.length_take, Nat.min_eq_left hle, hn]
-      omega
-    · have hn : n = inout.length := by simp [n, VaesKernel.bulkLen, hw]
-      exact (hr (List.drop_eq_nil_iff.mpr hn.ge)).elim
-  have hctr : addToCounter (loadBytes y0.val) 1 = ctr := by
-    rw [addToCounter, hy, reverseBytesQuad32_involutive]
-  have step : ∃ cur head,
-      (if bulk.isEmpty then ok (ctr, reverseBytesQuad32 c, []) else
-        kernel.update ENC hk ctr (reverseBytesQuad32 c) bulk) =
-        ok (ctr, reverseBytesQuad32 cur, head) ∧
-      bvs head = gctrEncrypt icb (bvs bulk) alg kw ∧
-      toPoly cur = ghashPoly H (toPoly c) ((padBlocks (if ENC then head else bulk)).map toPoly) := by
-    by_cases h : bulk = []
-    · refine ⟨c, [], ?_, ?_, ?_⟩
-      · simp [h]
-      · simp [h, bvs, gctrEncrypt, leSeqQuad32ToBytes, gctrEncryptRecursive,
-          leBytesToSeqQuad32_eq, chunksOf_of_lt]
-      · simp [h, padBlocks_nil, ghashPoly_nil]
-    · have he : bulk.isEmpty = false := List.isEmpty_eq_false_iff.mpr h
-      simpa only [he, Bool.false_eq_true, ite_false] using hbulk c h
-  obtain ⟨cur, head, hb, hhead, hhash⟩ := step
-  have hhl : head.length = bulk.length := by
-    simpa only [bvs, List.length_map, length_gctrEncrypt] using congrArg List.length hhead
-  have headHash : (if ENC then head else bulk).length = bulk.length := by cases ENC <;> simp [hhl]
-  have hbody : VaesKernel.cipher ENC kernel hk y0 g inout = (do
-      let ctr := addToCounter (loadBytes y0.val) 1
-      let updated : Result (BitVec 128 × BitVec 128 × List U8) :=
-        if bulk.isEmpty then ok (ctr, loadBytes g.current.val, []) else
-          kernel.update ENC hk ctr (loadBytes g.current.val) bulk
-      let (ivec, xi, head) ← updated
-      let g : low.x86_64.ghash.Ghash := ⟨g.table, storeBytes xi⟩
-      let finished : Result (low.x86_64.ghash.Ghash × List U8) := if rest.isEmpty then ok (g, head) else do
-        let suffix ← VaesKernel.tail hk (addToCounter ivec (bulk.length / 16)) rest
-        let next ← g.addBytes (if ENC then suffix else rest)
-        ok (next, head ++ suffix)
-      let (final, out) ← finished
-      if h : out.length ≤ Usize.max then ok (final, Slice.from out h) else fail .panic) := rfl
-  rw [hbody]
-  dsimp only
-  rw [hctr, ← rev_blockBE g.current.val, hb, bind_ok]
+  obtain ⟨tb, cur⟩ := g
+  simp only at hg
+  subst hg
+  have j0BE : blockBE y0.val = j0 := by rw [blockBE, hy, reverseBytesQuad32_involutive]
+  have load (b : Std.Array U8 16#usize) (q : Quad32) (h : blockBE b.val = q) : b = storeBytes (reverseBytesQuad32 q) := by
+    rw [← h, rev_blockBE]
+    exact (store_decode b).symm
+  have fits : kernel.bulkLen inout.length ≤ inout.length := by
+    unfold VaesKernel.bulkLen
+    split <;> omega
+  have select : ∃ n : Usize, n.val = kernel.bulkLen inout.length ∧
+      (match kernel.width with
+        | .Avx2 _ => do
+          let i1 ← lift (~~~15#usize)
+          let bulk ← lift (Slice.len inout &&& i1)
+          ok (kernel.width, bulk)
+        | .Avx512 _ => ok (kernel.width, Slice.len inout)) = ok (kernel.width, n) := by
+    unfold VaesKernel.bulkLen
+    cases kernel.width with
+    | Avx2 t => exact ⟨_, by rw [and_not15_val, Slice.len_val], by simp only [lift, bind_ok]⟩
+    | Avx512 t => exact ⟨_, Slice.len_val _, rfl⟩
+  obtain ⟨n, hn, select⟩ := select
+  unfold VaesKernel.cipher
+  apply WP.spec_bind (Pₘ := fun r => r = (kernel.width, n))
+  · exact (congrArg (fun m => m ⦃ r => r = (kernel.width, n) ⦄) select).mpr ((WP.spec_ok _).2 rfl)
+  rintro _ rfl
   simp only [uncurry_apply_pair]
-  have state : low.x86_64.ghash.Ghash.poly ⟨g.table, storeBytes (reverseBytesQuad32 cur)⟩ = toPoly cur := by
-    rw [low.x86_64.ghash.Ghash.poly, blockBE_store, reverseBytesQuad32_involutive]
-  by_cases hempty : rest = []
-  · rw [hempty, List.append_nil] at htake
-    have hbound : head.length ≤ Usize.max := by
-      rw [hhl, htake]; exact inout.property
-    simp only [hempty, List.isEmpty_nil, ite_true, bind_ok, uncurry_apply_pair, dite_eq_left hbound, WP.spec_ok]
-    refine ⟨hg, ?_, ?_⟩
-    · rw [Slice.from_val, ← htake]; exact hhead
-    · rw [Slice.from_val, ← htake, state]; exact hhash
-  · have hne : rest.isEmpty = false := List.isEmpty_eq_false_iff.mpr hempty
-    have ht : addToCounter ctr (bulk.length / 16) = reverseBytesQuad32 (inc32 icb (bulk.length / 16)) := by
-      simp only [addToCounter, ctr, reverseBytesQuad32_involutive]
-    obtain ⟨restOut, hr, hro⟩ := tail_spec hk alg kw hkey (inc32 icb (bulk.length / 16)) rest (by omega)
-    have hrl : restOut.length = rest.length := by
-      simpa only [bvs, List.length_map, length_gctrEncrypt] using congrArg List.length hro
-    have hbound : (head ++ restOut).length ≤ Usize.max := by
-      rw [List.length_append, hhl, hrl, hlen]
-      exact inout.property
-    have tailHash : (if ENC then restOut else rest).length = rest.length := by cases ENC <;> simp [hrl]
-    have fits := inout.property
-    simp only [Slice.length] at hlen small
-    simp only [hne, Bool.false_eq_true, ite_false, ht, hr, bind_ok, Std.bind_assoc]
-    apply WP.spec_bind (hadd.addBytes ⟨g.table, storeBytes (reverseBytesQuad32 cur)⟩ hg
-      (if ENC then restOut else rest) (by omega) (by omega))
-    rintro next ⟨hnt, hcur⟩
-    simp only [bind_ok, uncurry_apply_pair, dite_eq_left hbound, WP.spec_ok]
-    refine ⟨hnt, ?_, ?_⟩
-    · rw [Slice.from_val]
-      have hmap : (bulk.map fun b : U8 => b.bv).length = bulk.length := List.length_map _
-      simp only [bvs, List.map_append] at hhead hro ⊢
-      rw [hhead, hro, ← hmap,
-        ← gctr_at_block_boundary _ _ _ _ _ (by simpa using halign hempty), ← List.map_append, htake]
-    · rw [Slice.from_val]
-      change next.poly = ghashPoly H (toPoly c)
-        ((padBlocks (if ENC then head ++ restOut else inout.val)).map toPoly)
-      rw [hcur, state, hhash, ← ghashPoly_append, ← List.map_append,
-        ← padBlocks_append _ _ (by rw [headHash]; exact halign hempty)]
-      congr 3
-      cases ENC
-      · exact htake
-      · rfl
+  apply WP.spec_bind (core.slice.Slice.split_at_mut.spec inout n (by rw [hn]; exact fits))
+  rintro ⟨⟨bulk, rest⟩, back⟩ ⟨bulkLen, restLen, bulkIs, restIs, back_spec⟩
+  simp only at bulkLen restLen bulkIs restIs back_spec ⊢
+  rw [hn] at bulkIs restIs bulkLen restLen back_spec
+  have short : rest.length < 16 := by
+    rw [restLen, VaesKernel.bulkLen]
+    split <;> omega
+  have align : rest.val ≠ [] → bulk.length % 16 = 0 := by
+    intro some
+    have pos : 0 < rest.length := List.length_pos_iff.mpr some
+    rw [restLen] at pos
+    rw [bulkLen]
+    unfold VaesKernel.bulkLen at pos ⊢
+    revert pos
+    split <;> omega
+  have whole : inout.val = bulk.val ++ rest.val := by rw [bulkIs, restIs, List.take_append_drop]
+  apply WP.spec_bind (add_to_counter_spec y0 1#u32)
+  intro a ha
+  rw [j0BE, show (1#u32).val = 1 from rfl] at ha
+  have empty_eq (s : Slice U8) : core.slice.Slice.is_empty s = ok (decide (s.val = [])) := by
+    simp [core.slice.Slice.is_empty, Slice.length]
+  rw [empty_eq, bind_ok]
+  apply WP.spec_bind (Pₘ := fun r => r.2.1.length = bulk.length ∧
+    r.2.2.val[0]! = a ∧ bvs r.2.1.val = gctrEncrypt (inc32 j0 1) (bvs bulk.val) alg kw ∧
+    toPoly (blockBE r.1.val) = ghashPoly (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (toPoly (blockBE cur.val))
+      ((padBlocks (if ENC then r.2.1.val else bulk.val)).map toPoly))
+  · by_cases none : bulk.val = []
+    · simp only [none, decide_true, ↓reduceIte, WP.spec_ok]
+      refine ⟨trivial, by simp, ?_, ?_⟩
+      · simp [none, bvs, gctrEncrypt, leSeqQuad32ToBytes, gctrEncryptRecursive, leBytesToSeqQuad32_eq, chunksOf_of_lt]
+      · simp [none, padBlocks_nil, ghashPoly_nil]
+    · have state : (Std.Array.make 2#usize [a, cur] : State) =
+          stateOf (reverseBytesQuad32 (inc32 j0 1)) (reverseBytesQuad32 (blockBE cur.val)) := by
+        rw [stateOf, ← load a _ ha, ← load cur _ rfl]
+      have run := hbulk (blockBE cur.val) bulk bulkIs none
+      simp only [VaesKernel.update] at run
+      simp only [none, decide_false, Bool.false_eq_true, ↓reduceIte, state]
+      apply WP.spec_bind run
+      rintro ⟨out, st⟩ ⟨c, rfl, hout, hhash⟩
+      simp only at hout hhash ⊢
+      have len : out.length = bulk.length := by
+        simpa only [bvs, List.length_map, length_gctrEncrypt] using congrArg List.length hout
+      step as ⟨x, hx⟩
+      have hx : x = storeBytes (reverseBytesQuad32 c) := by simpa [stateOf] using hx
+      refine ⟨len, by simp [stateOf, ← load a _ ha], hout, ?_⟩
+      rw [hx, blockBE_store, reverseBytesQuad32_involutive]
+      exact hhash
+  rintro ⟨xi, out, st⟩ ⟨outLen, hst, hout, hhash⟩
+  simp only at outLen hst hout hhash
+  simp only [uncurry_apply_pair, empty_eq, bind_ok]
+  by_cases none : rest.val = []
+  · simp only [none, decide_true, ↓reduceIte, WP.spec_ok]
+    have joined := (back_spec out rest (by rw [outLen, bulkLen]) restLen).1
+    rw [none, List.append_nil] at joined whole
+    refine ⟨trivial, ?_, ?_⟩
+    · rw [joined, whole]; exact hout
+    · rw [joined, whole]; exact hhash
+  have align := align none
+  simp only [none, decide_false, Bool.false_eq_true, ↓reduceIte]
+  step as ⟨ivec, hivec⟩
+  have hivec : ivec = a := by rw [← hst, hivec]; simp
+  subst hivec
+  step as ⟨i, hi⟩
+  simp only [lift, bind_ok]
+  apply WP.spec_bind (add_to_counter_spec ivec _)
+  intro ctr hctr
+  have hctr : blockBE ctr.val = inc32 (inc32 j0 1) (bulk.length / 16) := by
+    rw [hctr, ha, UScalar.cast_val_eq, hi, Slice.len_val, outLen]
+    exact inc32_mod _ _
+  rw [hwkey_encrypt_block hk alg kw hkey, bind_ok]
+  have pad := partial_spec rest short alg kw (inc32 (inc32 j0 1) (bulk.length / 16))
+    (storeBytes (aesEncrypt alg kw (loadBytes ctr.val))) (by rw [load_store, ← rev_blockBE, hctr])
+  have text (p : Slice U8) (h : bvs p.val = gctrEncrypt (inc32 (inc32 j0 1) (bulk.length / 16)) (bvs rest.val) alg kw) :
+      p.length = rest.length ∧ (back (out, p)).val = out.val ++ p.val ∧
+      bvs (back (out, p)).val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw := by
+    have len : p.length = rest.length := by
+      simpa only [bvs, List.length_map, length_gctrEncrypt] using congrArg List.length h
+    have joined := (back_spec out p (by rw [outLen, bulkLen]) (by rw [len, restLen])).1
+    refine ⟨len, joined, ?_⟩
+    have size : (bvs bulk.val).length = bulk.length := List.length_map _
+    rw [joined, whole, bvs_append, bvs_append, hout, h,
+      gctr_at_block_boundary _ _ _ _ _ (by rw [size]; exact align), size]
+  have join (x y : List U8) (hx : x.length = bulk.length) :
+      ghashPoly (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0)))
+        (ghashPoly (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (toPoly (blockBE cur.val)) ((padBlocks x).map toPoly))
+        ((padBlocks y).map toPoly) =
+      ghashPoly (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (toPoly (blockBE cur.val))
+        ((padBlocks (x ++ y)).map toPoly) := by
+    rw [← ghashPoly_append, ← List.map_append, ← padBlocks_append _ _ (by rw [hx]; exact align)]
+  cases ENC
+  · simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_assoc] at hhash ⊢
+    apply WP.spec_bind (hadd.add ⟨tb, xi⟩ rfl rest (by omega))
+    rintro ⟨tb', acc⟩ ⟨ht, hacc⟩
+    simp only at ht
+    subst ht
+    simp only [bind_ok, Std.uncurry_apply_pair]
+    apply WP.spec_bind pad
+    intro p hp
+    obtain ⟨-, -, cipher⟩ := text p hp
+    refine (WP.spec_ok _).2 ⟨rfl, cipher, ?_⟩
+    rw [hacc, low.x86_64.ghash.Ghash.poly, hhash, join _ _ rfl, ← whole]
+    rfl
+  · simp only [↓reduceIte, bind_ok, Std.uncurry_apply_pair] at hhash ⊢
+    apply WP.spec_bind pad
+    intro p hp
+    obtain ⟨len, joined, cipher⟩ := text p hp
+    apply WP.spec_bind (hadd.add ⟨tb, xi⟩ rfl p (by omega))
+    rintro g' ⟨ht, hacc⟩
+    refine (WP.spec_ok _).2 ⟨ht, cipher, ?_⟩
+    rw [hacc, low.x86_64.ghash.Ghash.poly, hhash, join _ _ outLen, ← joined]
+    rfl
 
 end rind.x86_64
