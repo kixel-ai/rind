@@ -140,9 +140,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3) (hm : ke
     sysv_x86_64_call.vgmlkem]
 
 theorem rind.x86_64.witness.keyPairProbeOfCheck (h : xwingApi.KeyProbe) :
-    hypotheses_of% rind.x86_64.MlKemLayout.keyPairProbe_of_check := h
+    hypotheses_of% rind.x86_64.MlKemLayout.keyPairProbe_of_check := ⟨h, rfl, trivial⟩
 #check_witness rind.x86_64.MlKemLayout.keyPairProbe_of_check using rind.x86_64.witness.keyPairProbeOfCheck
 
 theorem rind.x86_64.witness.encapsProbeOfChecks (h : xwingApi.EncapsProbe) :
-    hypotheses_of% rind.x86_64.MlKemLayout.encapsProbe_of_checks := h
+    hypotheses_of% rind.x86_64.MlKemLayout.encapsProbe_of_checks := ⟨h, rfl, trivial⟩
 #check_witness rind.x86_64.MlKemLayout.encapsProbe_of_checks using rind.x86_64.witness.encapsProbeOfChecks
