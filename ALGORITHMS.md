@@ -210,7 +210,7 @@ CI tests this backend on x86_64 with `--cfg rind_portable`.
 | ML-KEM-768 | ✓¹³⁶ · s2n-bignum + mlkem-native + Graviola + verified-garbage | ✓¹³⁶ · s2n-bignum + mlkem-native + Graviola | ✓⁶ · mlkem-native + rind + Graviola |
 | X-Wing, over the rows it builds on | ? · rind |  |  |
 | ML-DSA-44, ML-DSA-65, ML-DSA-87 | ? · s2n-bignum + mldsa-native |  | ? · mldsa-native + rind |
-| RSA signatures, OAEP, key generation | ✓¹³⁴⁶ (2048-bit SHA-256 signatures, 4096-bit PKCS#1 SHA-256 signing on Linux only, 2048-bit SHA-256 OAEP on Linux only) · s2n-bignum + aws-lc ⚡ + Graviola ⚡ + verified-garbage | s2n-bignum + aws-lc ⚡ + Graviola ⚡ + verified-garbage | Graviola ⚡ + rind ⚡ |
+| RSA signatures, OAEP, key generation | ✓¹³⁴⁶ (2048-bit SHA-256 signatures, 4096-bit PKCS#1 SHA-256 signing, 2048-bit SHA-256 OAEP) · s2n-bignum + aws-lc ⚡ + Graviola ⚡ + verified-garbage | ✓¹³⁴⁶ (2048-bit SHA-256 signatures, 4096-bit PKCS#1 SHA-256 signing, 2048-bit SHA-256 OAEP; Linux only) · s2n-bignum + aws-lc ⚡ + Graviola ⚡ + verified-garbage | Graviola ⚡ + rind ⚡ |
 <!-- admin/audit other marks: end -->
 
 - portable: SHA-256 and SHA-384/512 run aws-lc's C block functions,
