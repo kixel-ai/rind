@@ -45,7 +45,17 @@ def NoEncaps (k : ℕ) : Prop := k = 3 → low.x86_64.mlkem768_vg.Encaps.check =
 
 theorem keyPair_check (h : KeyPairProbe 3) : ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = ok o := h rfl
 
+/-! The replay checker sees the wrapper predicate at API boundaries.  Keep its
+CPU-only witness explicit so the environment classification applies to the
+underlying probe without treating the wrapper as an environment fact. -/
+theorem keyPairProbe_of_check (h : ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = ok o) :
+    KeyPairProbe 3 := fun _ => h
+
 theorem encaps_check (h : EncapsProbe 3) : ∃ o, low.x86_64.mlkem768_vg.Encaps.check = ok o := (h rfl).1
+
+theorem encapsProbe_of_checks
+    (h : (∃ o, low.x86_64.mlkem768_vg.Encaps.check = ok o) ∧
+      ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = ok o) : EncapsProbe 3 := fun _ => h
 
 theorem encapsHashed_check (h : EncapsProbe 3) : ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = ok o := (h rfl).2
 

@@ -6,6 +6,7 @@ theorems = [
     "rind.aarch64.MlDsaApi.new_44",
     "rind.aarch64.MlDsaApi.new_65",
     "rind.aarch64.MlDsaApi.new_87",
+    "rind.aarch64.MlDsaVerify.Owned.new",
     "rind.aarch64.MlDsaApi.verify_44",
     "rind.aarch64.MlDsaApi.verify_44_returns",
     "rind.aarch64.MlDsaApi.verify_65",
@@ -58,6 +59,15 @@ theorems = [
     "rind.aarch64.MlDsaSignApi.sign_65_returns",
     "rind.aarch64.MlDsaSignApi.sign_87",
     "rind.aarch64.MlDsaSignApi.sign_87_returns",
+    "rind.aarch64.MlDsaKeyPair.generate_44_returns",
+    "rind.aarch64.MlDsaKeyPair.from_seed_44_returns",
+    "rind.aarch64.MlDsaKeyPair.generate_65_returns",
+    "rind.aarch64.MlDsaKeyPair.from_seed_65_returns",
+    "rind.aarch64.MlDsaKeyPair.generate_87_returns",
+    "rind.aarch64.MlDsaKeyPair.from_seed_87_returns",
+    "rind.aarch64.witness.dsa.signs44",
+    "rind.aarch64.witness.dsa.signs65",
+    "rind.aarch64.witness.dsa.signs87",
 ]
 operations = ["mldsa44-sign", "mldsa65-sign", "mldsa87-sign"]
 arch = "aarch64"
@@ -74,6 +84,7 @@ theorems = [
     "rind.x86_64.MlDsaApi.new_44",
     "rind.x86_64.MlDsaApi.new_65",
     "rind.x86_64.MlDsaApi.new_87",
+    "rind.x86_64.MlDsaVerify.Owned.new",
     "rind.x86_64.MlDsaApi.verify_44",
     "rind.x86_64.MlDsaApi.verify_44_returns",
     "rind.x86_64.MlDsaApi.verify_65",
@@ -150,6 +161,15 @@ theorems = [
     "rind.x86_64.MlDsaSignApi.sign_65_returns",
     "rind.x86_64.MlDsaSignApi.sign_87",
     "rind.x86_64.MlDsaSignApi.sign_87_returns",
+    "rind.x86_64.MlDsaKeyPair.generate_44_returns",
+    "rind.x86_64.MlDsaKeyPair.from_seed_44_returns",
+    "rind.x86_64.MlDsaKeyPair.generate_65_returns",
+    "rind.x86_64.MlDsaKeyPair.from_seed_65_returns",
+    "rind.x86_64.MlDsaKeyPair.generate_87_returns",
+    "rind.x86_64.MlDsaKeyPair.from_seed_87_returns",
+    "rind.x86_64.witness.dsa.signs44",
+    "rind.x86_64.witness.dsa.signs65",
+    "rind.x86_64.witness.dsa.signs87",
 ]
 operations = ["mldsa44-sign", "mldsa65-sign", "mldsa87-sign"]
 arch = "x86_64"
@@ -165,6 +185,7 @@ theorems = [
     "rind.portable.MlDsaApi.new_44",
     "rind.portable.MlDsaApi.new_65",
     "rind.portable.MlDsaApi.new_87",
+    "rind.portable.MlDsaVerify.Owned.new",
     "rind.portable.MlDsaApi.verify_44",
     "rind.portable.MlDsaApi.verify_44_returns",
     "rind.portable.MlDsaApi.verify_65",
@@ -217,6 +238,15 @@ theorems = [
     "rind.portable.MlDsaSignApi.sign_65_returns",
     "rind.portable.MlDsaSignApi.sign_87",
     "rind.portable.MlDsaSignApi.sign_87_returns",
+    "rind.portable.MlDsaKeyPair.generate_44_returns",
+    "rind.portable.MlDsaKeyPair.from_seed_44_returns",
+    "rind.portable.MlDsaKeyPair.generate_65_returns",
+    "rind.portable.MlDsaKeyPair.from_seed_65_returns",
+    "rind.portable.MlDsaKeyPair.generate_87_returns",
+    "rind.portable.MlDsaKeyPair.from_seed_87_returns",
+    "rind.portable.witness.dsa.signs44",
+    "rind.portable.witness.dsa.signs65",
+    "rind.portable.witness.dsa.signs87",
 ]
 operations = ["mldsa44-sign", "mldsa65-sign", "mldsa87-sign"]
 arch = "portable"

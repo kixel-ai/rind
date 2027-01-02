@@ -6,6 +6,19 @@ import Rind.Aarch64.WitnessMarks
 import all Rind.Aarch64.FunsExternal
 import all Rind.FunsExternal
 
+theorem rind.aarch64.witness.dsa.ownedNewRoot :
+    hypotheses_of% rind.aarch64.MlDsaVerify.Owned.new := by trivial
+#check_witness rind.aarch64.MlDsaVerify.Owned.new using rind.aarch64.witness.dsa.ownedNewRoot
+theorem rind.aarch64.witness.dsa.signs44Root :
+    hypotheses_of% rind.aarch64.witness.dsa.signs44 := by trivial
+#check_witness rind.aarch64.witness.dsa.signs44 using rind.aarch64.witness.dsa.signs44Root
+theorem rind.aarch64.witness.dsa.signs65Root :
+    hypotheses_of% rind.aarch64.witness.dsa.signs65 := by trivial
+#check_witness rind.aarch64.witness.dsa.signs65 using rind.aarch64.witness.dsa.signs65Root
+theorem rind.aarch64.witness.dsa.signs87Root :
+    hypotheses_of% rind.aarch64.witness.dsa.signs87 := by trivial
+#check_witness rind.aarch64.witness.dsa.signs87 using rind.aarch64.witness.dsa.signs87Root
+
 #check_witness rind.aarch64.MlDsaCt.pointwise_acc_l4_ct using rind.aarch64.witness.assembly.pointwise_acc_l4_ct
 #check_witness rind.aarch64.MlDsaCt.pointwise_acc_l5_ct using rind.aarch64.witness.assembly.pointwise_acc_l5_ct
 #check_witness rind.aarch64.MlDsaCt.pointwise_acc_l7_ct using rind.aarch64.witness.assembly.pointwise_acc_l7_ct

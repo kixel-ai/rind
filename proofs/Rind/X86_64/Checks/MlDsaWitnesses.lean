@@ -6,6 +6,20 @@ import Rind.X86_64.WitnessMarks
 import all Rind.FunsExternal
 import all Rind.X86_64.FunsExternal
 
+theorem rind.x86_64.witness.dsa.ownedNewRoot :
+    hypotheses_of% rind.x86_64.MlDsaVerify.Owned.new := by trivial
+#check_witness rind.x86_64.MlDsaVerify.Owned.new using rind.x86_64.witness.dsa.ownedNewRoot
+
+theorem rind.x86_64.witness.dsa.signs44Root :
+    hypotheses_of% rind.x86_64.witness.dsa.signs44 := by trivial
+#check_witness rind.x86_64.witness.dsa.signs44 using rind.x86_64.witness.dsa.signs44Root
+theorem rind.x86_64.witness.dsa.signs65Root :
+    hypotheses_of% rind.x86_64.witness.dsa.signs65 := by trivial
+#check_witness rind.x86_64.witness.dsa.signs65 using rind.x86_64.witness.dsa.signs65Root
+theorem rind.x86_64.witness.dsa.signs87Root :
+    hypotheses_of% rind.x86_64.witness.dsa.signs87 := by trivial
+#check_witness rind.x86_64.witness.dsa.signs87 using rind.x86_64.witness.dsa.signs87Root
+
 #check_witness rind.x86_64.MlDsaPortable.montgomery_reduce_spec using rind.x86_64.witness.mlDsa.portableMontgomery
 #check_witness rind.x86_64.MlDsaPortable.mldsa_caddq_spec using rind.x86_64.witness.mlDsa.portableCaddq
 #check_witness rind.x86_64.MlDsaPortable.mldsa_reduce_spec using rind.x86_64.witness.mlDsa.portableReduce
