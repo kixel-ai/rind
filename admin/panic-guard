@@ -919,8 +919,20 @@ class Rust:
         named = new.name == old.name
         same = new.function == old.function or (
             named and new.function.startswith("rind.") and item_of(new) == item_of(old) and not self.stays(old))
-        # Under its own name, it may start to fix more, as it may add a premise.
-        return same and (new.fixed in (old.fixed, ()) or named and not collections.Counter(old.fixed) - collections.Counter(new.fixed))
+        if not same or new.fixed in (old.fixed, ()):
+            return same
+        # Under its own name, a claim that fixed nothing may start to, as it may add a
+        # premise. One that did may only add a call that a premise says returned.
+        was, now = collections.Counter(old.fixed), collections.Counter(new.fixed)
+        return named and (not was or not was - now and all(returned(new.statement, value) for value in now - was))
+
+
+def returned(statement: str, call: str) -> bool:
+    """Whether a premise of `statement` says that `call`, a function with its
+    arguments, returned a value. A constant is no call, though a premise may say
+    what it is."""
+    side = re.escape(call)
+    return " " in call and bool(re.search(rf"(?:^|[→∧] |\(){side} = Result\.ok |(?:^|[→∧] |\()Result\.ok (?:\w+|\(\)) = {side}(?= [→∧]|\))", statement))
 
 
 def defines(found: set[tuple[frozenset[str], str]], owner: str, name: str) -> bool:

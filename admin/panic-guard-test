@@ -396,14 +396,23 @@ class Ratchet(unittest.TestCase):
             premise = f"{fixed} = Result.ok b → " if " " in fixed else ""
             return theorem(name=f"rind.x86_64.{name}", fixed=(fixed,) if fixed else (), statement=f"{premise}rind.PanicFree (a {fixed})")
 
+        def more(value, premise, kept="PKCS1_SHA256"):
+            return replace(constant, fixed=(value, kept), statement=f"{premise}rind.PanicFree (a {kept} {value})")
+
         constant, every = verify("PKCS1_SHA256"), verify()
         sha384, sha512 = (verify(f"pss_sha{size} salt") for size in (384, 512))
         for before, after, needs in ((constant, sha512, True), (constant, verify("pss_sha512 salt", "other"), True), (sha384, sha512, True),
                                      (sha384, verify("pss_sha512 salt", "other"), True), (every, verify("pss_sha512 salt", "other"), True),
                                      # Under its own name, a claim may start to fix a value, with a reason.
                                      (every, sha512, False),
-                                     (constant, replace(constant, fixed=("new bytes", "PKCS1_SHA256")), False),
-                                     (constant, replace(constant, fixed=("new bytes", "PSS_SHA256")), True),
+                                     (constant, more("new bytes", "new bytes = Result.ok k → "), False),
+                                     (constant, more("new bytes", "x = y → Result.ok k = new bytes → "), False),
+                                     (constant, more("new bytes", "new bytes = Result.ok k → ", "PSS_SHA256"), True),
+                                     # But no constant, and nothing that no premise says was returned.
+                                     (constant, more("EMPTY", ""), True), (constant, more("EMPTY", "EMPTY = Result.ok k → "), True),
+                                     (constant, more("new bytes", ""), True), (constant, more("new bytes", "renew bytes = Result.ok k → "), True),
+                                     (constant, more("new bytes", "new bytes more = Result.ok k → "), True),
+                                     (constant, more("new bytes", "Result.ok k = new bytes more → "), True),
                                      # The same returned value, or any.
                                      (sha384, verify("pss_sha384 salt", "other"), False), (sha384, verify(name="other"), False)):
             found = self.weaker(Manifest([], [after], [], [Change((before.shared,), "why")]), Manifest([], [before], []))
