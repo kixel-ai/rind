@@ -4,7 +4,7 @@
 
 Measure `slean`'s cold build in the first post-[#3258](https://github.com/kixel-ai/rind/pull/3258) + post-[#3294](https://github.com/kixel-ai/rind/pull/3294) nightly `prove / lean` run on `main` (at 8 threads) and, if the `HpkeWitnesses` → `ChaCha20Poly1305Audit` → `Checks.*Witnesses` import chain still materially bottlenecks nightly wall time, decouple `ChaCha20Poly1305Audit` from `HpkeWitnesses` across `X86_64` and `Aarch64` without losing proof or audit coverage; otherwise retire this quest with the measured numbers.
 
-Non-goals: refactoring witness imports before post-`#3258` 8-thread nightly data exists, weakening proof or witness-audit coverage, editing host-side runner `async.slice` / `CPUWeight=20` config in this repository (file an infra follow-up if CPU sharing dominates), or duplicating `lake env` / `.olean` reload or `kernel-replay` term-blowup work in [eliminate-replay-lake-env-and-olean-reloads](/quest/m0/proof-speed/eliminate-replay-lake-env-and-olean-reloads.md) and [profile-kernel-replay-term-blowup](/quest/m0/proof-speed/profile-kernel-replay-term-blowup.md).
+Non-goals: refactoring witness imports before post-`#3258` 8-thread nightly data exists, weakening proof or witness-audit coverage, editing host-side runner `async.slice` / `CPUWeight=20` config in this repository (file an infra follow-up if CPU sharing dominates), or duplicating `lake env` / `.olean` reload or `kernel-replay` term-blowup work in `eliminate-replay-lake-env-and-olean-reloads` and [profile-kernel-replay-term-blowup](/quest/m0/proof-speed/profile-kernel-replay-term-blowup.md).
 
 ## Plan
 
@@ -47,5 +47,4 @@ Implementation steps:
 ## Related
 
 - [Proof checks run fast on pushes and dev, with strict full verification on release gates](/quest/m0/proof-speed/README.md) - parent proof-speed epic tracking nightly `prove / lean` wall times
-- [Eliminate repeated lake env startups and per-module .olean reloads across Lean replay and audits](/quest/m0/proof-speed/eliminate-replay-lake-env-and-olean-reloads.md) - sibling quest covering replay/audit startup overhead
 - [Profile per-module kernel-replay term blowups after per-module replay lands](/quest/m0/proof-speed/profile-kernel-replay-term-blowup.md) - sibling quest covering post-`#3294` per-module replay profiling

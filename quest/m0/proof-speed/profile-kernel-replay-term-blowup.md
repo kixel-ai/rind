@@ -4,7 +4,7 @@
 
 After fix-nightly-prove-lean-timeout ([PR #3294](https://github.com/kixel-ai/rind/pull/3294)) lands per-module `kernel-replay`, profile per-module `kernel-replay` wall time and `perf` hotspots at realistic worker concurrency (the runner's `LEAN_NUM_THREADS=6` / default `<= 4`), shrink or factor any `rind`-owned non-evaluation proof-term blowups that dominate replay time (`ChaCha20Poly1305Rounds4` at 796 s, `VgAes` at 276 s, `Rsaz*` generators, and 16M-heartbeat x86_64 bignum proofs), and—if the remaining `std::unordered_map` / `lean::replace_rec_fn` cost lives strictly inside upstream Lean 4 C++—check whether Lean `v4.38.0` addresses it and draft a minimal upstream `leanprover/lean4` reproducer/report for maintainer review without forking Lean.
 
-Non-goals: forking or patching stock Lean 4 (`proofs/lean-toolchain:1`, `v4.36.0`) C++ hash tables (`std::__hash_table` / `lean::replace_rec_fn`, forbidden by `AGENTS.md`'s TCB rule), weakening any theorem statement or kernel-replay check, posting an upstream `leanprover/lean4` issue without maintainer approval ([CONTRIBUTING.md](/CONTRIBUTING.md#upstream)), reworking `MlDsaSeed*` or other `decide +kernel` evaluation modules (owned separately by [replace-mldsa-seed-decide-kernel](/quest/m0/proof-speed/replace-mldsa-seed-decide-kernel.md)), or duplicating the `lake env` / `.olean` reload work in [eliminate-replay-lake-env-and-olean-reloads](/quest/m0/proof-speed/eliminate-replay-lake-env-and-olean-reloads.md).
+Non-goals: forking or patching stock Lean 4 (`proofs/lean-toolchain:1`, `v4.36.0`) C++ hash tables (`std::__hash_table` / `lean::replace_rec_fn`, forbidden by `AGENTS.md`'s TCB rule), weakening any theorem statement or kernel-replay check, posting an upstream `leanprover/lean4` issue without maintainer approval ([CONTRIBUTING.md](/CONTRIBUTING.md#upstream)), reworking `MlDsaSeed*` or other `decide +kernel` evaluation modules (owned separately by [replace-mldsa-seed-decide-kernel](/quest/m0/proof-speed/replace-mldsa-seed-decide-kernel.md)), or duplicating the `lake env` / `.olean` reload work in `eliminate-replay-lake-env-and-olean-reloads`.
 
 ## Plan
 
@@ -41,6 +41,5 @@ Verified evidence in current `main`:
 
 ## Related
 
-- [Eliminate repeated lake env startups and per-module .olean reloads across Lean replay and audits](/quest/m0/proof-speed/eliminate-replay-lake-env-and-olean-reloads.md) - sibling quest owning the `lake env` / `.olean` reload side of `#3295`
 - [Replace slow decide +kernel reductions in MlDsaSeed and top replay hotspots](/quest/m0/proof-speed/replace-mldsa-seed-decide-kernel.md) - sibling quest owning `MlDsaSeed*` and other `decide +kernel` evaluation hotspots
 - [Share Lake builds with on-demand lake cache get/put](/quest/m4/lake-on-demand-cache.md) - tracks the upstream Lean `v4.38.0` bump
