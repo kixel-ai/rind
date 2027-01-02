@@ -320,8 +320,7 @@ def open_lock(path, inherited=True):
 # ------------------------------------------------------------------ Lean slots
 
 lean_slot = None
-# The most runs any host has at once, light ones included, which `admin/memory-budget`
-# lowers to what this one fits.
+# The most slots any host has, which `admin/memory-budget` lowers to what this one fits.
 MAX_SLOTS = 16
 # The process that ends this run at the end of its budget.
 budget = None
@@ -367,10 +366,10 @@ def stop_lean_budget():
     budget = None
 
 
-def hold_lean_host(light=False):
+def hold_lean_host():
     """Bound the heavy local Lean phases across one user's concurrent checkouts:
     one at a time, or on Linux up to `MAX_SLOTS` as CPUs, RAM and cgroup limits
-    allow. A `light` run, under half the memory cap, takes half a slot.
+    allow.
 
     Only the head of lean-queue.lock may take a slot beyond lean.lock, which
     older checkouts also hold. We count those holders, but an older script
@@ -395,7 +394,7 @@ def hold_lean_host(light=False):
         slots = [first, *(open_lock(locks / f"lean-{n}.lock") for n in range(2, MAX_SLOTS + 1))]
         # `nix develop` sets no cap, and `quest gate` leaves the scope
         # `sh/subshell.sh` capped. Without one, this run waits to run alone.
-        status_of(["bash", "-c", f'source "$1" && {"light_caps && " if light else ""}cap_gate_scope', "bash", ROOT / "sh/memory-cap.sh"])
+        status_of(["bash", "-c", 'source "$1" && cap_gate_scope', "bash", ROOT / "sh/memory-cap.sh"])
         # It locks this process's descriptors, which keep the lock once it exits,
         # and the queue's, which only it has open, so its exit frees that one.
         queue = open_lock(locks / "lean-queue.lock")

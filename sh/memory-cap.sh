@@ -9,16 +9,6 @@ mem_high=${RIND_SUBSHELL_MEMORY_HIGH:-24G}
 mem_max=${RIND_SUBSHELL_MEMORY_MAX:-28G}
 swap_max=${RIND_SUBSHELL_SWAP_MAX:-4G}
 
-# Half of each, or the caller's own where that is less, for a run that
-# `admin/prove` takes half a Lean slot for.
-light_caps() {
-    local name half
-    for name in mem_high:12G mem_max:14G swap_max:2G; do
-        half=$(numfmt --from=iec "${name#*:}") && name=${name%:*} && [[ ${!name} != 0 ]] || continue
-        (($(numfmt --from=iec "${!name}") <= half)) || printf -v "$name" %s "$half"
-    done
-}
-
 # Lowers the `quest gate` scope this shell runs in to those limits, keeping each
 # of its own that is lower, and fails outside one. A proof moved to a scope of its
 # own would outlive the gate's deadline and keep its Lean slot. It reads
