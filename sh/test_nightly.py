@@ -115,6 +115,8 @@ class Callers(unittest.TestCase):
                     rows += [] if same else [dict(extra)]
                 for row in rows:
                     at = {**ctx, **{f"matrix.{k}": v for k, v in row.items()}}
+                    on = evaluate(job["runs-on"], at) if job["runs-on"].startswith("${{") else job["runs-on"]
+                    at["runner.os"] = next((name for image, name in (("windows", "Windows"), ("macos", "macOS")) if image in str(on)), "Linux")
                     ran = [s.get("name") for s in job["steps"] if "run" in s and not s["run"].startswith("sh/export-dev-shell.sh") and ("if" not in s or evaluate(s["if"], at))]
                     self.assertTrue(ran, (name, id, row))
                     found |= {(id, *sorted(map(str, row.values())), step) for step in ran}
@@ -134,6 +136,8 @@ class Callers(unittest.TestCase):
             if name == "build":
                 self.assertEqual({leg[-1] for leg in weekly if leg[0] == "i686-windows"},
                                  {"Run tests (debug)", "Run doc tests (debug)", "Run tests (release)"})
+                self.assertEqual(sorted(leg[:-1] for leg in nightly if leg[-1] == "Build the library's objects"),
+                                 [("build", "release", "stable", "windows-latest"), ("build", "stable", "windows-11-arm")])
                 for runner in ("windows-latest", "windows-11-arm", "macos-latest"):
                     self.assertTrue(any(runner in leg for leg in nightly), runner)
             if name == "ctgrind":

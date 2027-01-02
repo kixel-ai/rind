@@ -900,6 +900,8 @@ def main():
     source.add_argument("--no-build", action="store_true", help="read the objects the last run built")
     source.add_argument("--windows", metavar="DIR", help="read the Windows libraries that sh/windows-objects.sh left in DIR")
     args = parser.parse_args()
+    if args.windows == "":
+        parser.error("--windows needs a directory")
     # `admin/prove bytes` rebuilds the same directories.
     ab.asm.host.hold("scratch")
     results, failures = {}, []
