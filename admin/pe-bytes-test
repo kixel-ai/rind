@@ -289,7 +289,7 @@ class Clobbers(unittest.TestCase):
 class Tables(unittest.TestCase):
     """The tables compiled code hands to assembly in a register."""
 
-    K, L = ("rind::low::x86_64::K", 0), ("rind::low::x86_64::L", 0)
+    K, L = ("rind::low::x86_64::K", 0, ""), ("rind::low::x86_64::L", 0, "")
 
     def check(self, linux, windows, **calls):
         return pe.misplaced(linux, windows, {name: set(calls.get(name, ())) for name in windows})
@@ -298,7 +298,7 @@ class Tables(unittest.TestCase):
         self.assertEqual(self.check({"f": {self.K}, "inlined": {self.L}}, {"f": {self.K}, "g": {self.L}}), [])
 
     def test_another_table_or_offset_fails(self):
-        for other in (self.L, (self.K[0], 8)):
+        for other in (self.L, (self.K[0], 8, "")):
             with self.subTest(other):
                 self.assertEqual(len(self.check({"f": {self.K}}, {"f": {other}})), 2)
                 # One of two loads is wrong.
@@ -325,9 +325,54 @@ class Tables(unittest.TestCase):
                 return pe.windows_tables("x86_64", set())[0]
 
         self.assertEqual(reach(0, 1), {"f": {self.K}})
-        self.assertEqual(reach(8, 1), {"f": {(self.K[0], 8)}})
+        self.assertEqual(reach(8, 1), {"f": {(self.K[0], 8, "")}})
         self.assertEqual(reach(0, 2), {"f": {self.L}})
         self.assertEqual(reach(0, 1, ".bss"), {"f": set()})
+
+
+class Halves(unittest.TestCase):
+    """The `adrp` and `add` that an aarch64 wrapper passes a table with."""
+
+    K = "rind::low::aarch64::mlkem::K"
+
+    def windows(self, relocations, texts=("adrp x2, 0x0", "add x2, x2, #0x0", "ret")):
+        words = [0x90000002 if text.startswith("adrp") else 0x91000042 if text.startswith("add") else 0xD65F03C0 for text in texts]
+        code = struct.pack(f"<{len(words)}I", *words)
+        obj = pe.parse(coff([(".text", code, relocations, 16, TEXT), (".rdata", bytes(16), [], 64, RDATA), (".rdata", bytes(16), [], 64, RDATA)],
+                            [("f", 0, 1, pe.EXTERNAL), ("K", 0, 2, pe.EXTERNAL), ("L", 0, 3, pe.EXTERNAL)]))
+        names = {"f": "f", "K": self.K, "L": self.K[:-1] + "L"}
+        with (
+            patch.object(ab, "units_of", lambda triple: ["o"]), patch.object(pe, "read", lambda path: obj), patch.object(ab, "demangled", lambda path: names),
+            patch.object(pe, "definitions", lambda triple: {names[s.name]: [("o", s)] for s in obj.symbols.values()}),
+            patch.object(pe, "disassembled", lambda path: {1: [[4 * n, code[4 * n:4 * n + 4], text] for n, text in enumerate(texts)]}),
+        ):
+            return pe.windows_tables("aarch64", set())[0], pe.half_addresses(WINDOWS)
+
+    PAIR = ((0, pe.PAGEBASE, 1), (4, pe.PAGEOFFSET_A, 1))
+
+    def test_both_halves_count(self):
+        whole, failures = self.windows(self.PAIR)
+        self.assertEqual((whole, failures), ({"f": {(self.K, 0, pe.half("aarch64", page)) for page in (True, False)}}, []))
+        for at, why in enumerate(("uses a page without the rest", "finds a page that no relocation names")):
+            kept = [self.PAIR[at]]
+            with self.subTest(kept):
+                found, failures = self.windows(kept)
+                self.assertEqual(len(pe.misplaced(whole, found, {"f": set()})), 1)
+                self.assertIn(why, failures[0])
+
+    def test_a_half_lost_beside_a_whole_address_fails(self):
+        """Where the set of what a function reaches does not change."""
+        texts = ("adrp x2, 0x0", "add x2, x2, #0x0") * 2 + ("ret",)
+        pairs = [*self.PAIR, (8, pe.PAGEBASE, 1), (12, pe.PAGEOFFSET_A, 1)]
+        whole, failures = self.windows(pairs, texts)
+        self.assertEqual(failures, [])
+        for lost in pairs:
+            with self.subTest(lost):
+                found, failures = self.windows([pair for pair in pairs if pair != lost], texts)
+                self.assertEqual((found, len(failures)), (whole, 1))
+
+    def test_halves_of_two_tables_fail(self):
+        self.assertIn("uses a page without the rest", self.windows([self.PAIR[0], (4, pe.PAGEOFFSET_A, 2)])[1][0])
 
 
 class Handwritten(unittest.TestCase):
@@ -362,24 +407,28 @@ class Win64(unittest.TestCase):
                  "leaq (%rax), %rsp", "movq 0x8(%rsp), %rdi", "retq"]
         loads[0] = "movq 0x58(%rbp), %rax"
         self.assertEqual(self.keeps(*saves, *writes, *loads), [])
-        for at, load in [(1, "movaps 0x70(%rbp), %xmm6"), (3, "movq -0x8(%rax), %rbp"), (6, "movq 0x10(%rsp), %rdi"), (5, "leaq 0x8(%rax), %rsp"),
+        for at, load in [(0, "movq 0x50(%rbp), %rax"), (0, "movq 0x58(%rcx), %rax"), (0, "leaq 0x58(%rbp), %rax"), (1, "movaps 0x70(%rbp), %xmm6"), (3, "movq -0x8(%rax), %rbp"), (6, "movq 0x10(%rsp), %rdi"), (5, "leaq 0x8(%rax), %rsp"),
                          (4, "movq -0x8(%rcx), %rbx")]:
             with self.subTest(load):
-                found = self.keeps(*saves, *writes, *loads[:at], load, *loads[at + 1:])
-                self.assertEqual(len(found), 1, found)
-                self.assertIn("from slots other than it saved them to", found[0])
+                self.assertIn("returns with another value in", "".join(self.keeps(*saves, *writes, *loads[:at], load, *loads[at + 1:])))
 
     def test_each_planted_fault_fails(self):
         for texts, why in [
             (["movq %rcx, %rsi", "retq"], "writes rsi before it saves it"),
             (["xorl %edi, %edi", "retq"], "writes rdi before it saves it"),
             (["vpxor %ymm6, %ymm6, %ymm6", "retq"], "writes xmm6 before it saves it"),
-            (["pushq %rsi", "movq %rcx, %rsi", "retq"], "returns without restoring rsi"),
-            (["movaps %xmm15, (%rsp)", "pxor %xmm15, %xmm15", "retq"], "returns without restoring xmm15"),
-            (["popq %rbx", "retq"], "loads rbx before it saves it"),
-            (["pushq %rbx", "pushq %rdi", "xorl %ebx, %ebx", "xorl %edi, %edi", "popq %rbx", "popq %rdi", "retq"], "restores rbx, rdi from slots other than it saved them to"),
+            (["pushq %rsi", "movq %rcx, %rsi", "retq"], "returns with another value in rsi"),
+            (["movaps %xmm15, (%rsp)", "pxor %xmm15, %xmm15", "retq"], "returns with another value in xmm15"),
+            (["popq %rbx", "retq"], "writes rbx before it saves it"),
+            (["pushq %rbx", "pushq %rdi", "xorl %ebx, %ebx", "xorl %edi, %edi", "popq %rbx", "popq %rdi", "retq"], "returns with another value in rdi"),
+            # Something else took the slot, or part of it, or half of it was loaded.
+            (["pushq %rbx", "xorl %ebx, %ebx", "movq %rax, (%rsp)", "popq %rbx", "retq"], "returns with another value in rbx"),
+            (["pushq %rbx", "xorl %ebx, %ebx", "vmovdqa %ymm0, -0x18(%rsp)", "popq %rbx", "retq"], "returns with another value in rbx"),
+            (["pushq %rbx", "xorl %ebx, %ebx", "movl $0x0, 0x4(%rsp)", "popq %rbx", "retq"], "returns with another value in rbx"),
+            (["movaps %xmm6, (%rsp)", "pxor %xmm6, %xmm6", "vmovdqa (%rsp), %ymm6", "retq"], "returns with another value in xmm6"),
+            (["pushq %rax", "retq"], "returns with another value in rsp"),
             # A load of data is no restore, where a later write or load does not follow it.
-            (["pushq %rbx", "popq %rbx", "addq $0x8, %rbx", "retq"], "returns without restoring rbx"),
+            (["pushq %rbx", "popq %rbx", "addq $0x8, %rbx", "retq"], "returns with another value in rbx"),
             (["mulxq %rax, %rbx, %rcx", "retq"], "writes rbx before it saves it"),
             (["xchgq %rbx, %rax", "retq"], "writes rbx before it saves it"),
             (["cmpxchgq %rax, %rbx", "retq"], "writes rbx before it saves it"),
@@ -391,6 +440,11 @@ class Win64(unittest.TestCase):
         ]:
             with self.subTest(texts):
                 self.assertIn(why, self.keeps(*texts))
+
+    def test_what_follows_a_return_is_a_function_of_its_own(self):
+        body = ("pushq %rbx", "xorl %ebx, %ebx", "popq %rbx", "retq")
+        self.assertEqual(self.keeps(*body, *body), [])
+        self.assertEqual(self.keeps(*body, *body[:2], body[3]), ["returns with another value in rbx", "returns with another value in rsp"])
 
     def test_every_register_windows_keeps_is_covered(self):
         for reg in pe.WIN64_SAVED:
@@ -436,6 +490,14 @@ class OpensslWin64(unittest.TestCase):
             for at in restores:
                 with self.subTest(n=n, dropped=texts[at]):
                     self.assertTrue(keeps(texts[:at] + texts[at + 1:]))
+            # The spilled stack pointer is loaded before them, and no neighbour of it will do.
+            spill = next(at for at in range(first, 0, -1) if re.match(r"movq 0x[0-9a-f]+\(%rbp\), %rsi$", texts[at]))
+            for at in (spill, *restores):
+                offset = re.search(r"-?0x[0-9a-f]+", texts[at])[0]
+                for by in (-16, -8, 8, 16):
+                    moved = int(offset, 16) + by
+                    with self.subTest(n=n, moved=texts[at], by=by):
+                        self.assertTrue(keeps([*texts[:at], texts[at].replace(offset, f"{'-' * (moved < 0)}{abs(moved):#x}", 1), *texts[at + 1:]]))
 
 
 class X18(unittest.TestCase):

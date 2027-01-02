@@ -47,6 +47,7 @@ import collections
 import functools
 import importlib.machinery
 import importlib.util
+import itertools
 import os
 import re
 import struct
@@ -498,8 +499,14 @@ def is_table(name, section):
     return name.startswith("rind::low::") and ".llvm." not in name and section.startswith((".rdata", ".rodata", ".data.rel.ro"))
 
 
+def half(arch, page):
+    """Which half of an address a relocation fills, since aarch64 takes two: the
+    `adrp` that finds its page, and the instruction that adds the rest."""
+    return "" if arch == "x86_64" else "'s page" if page else "'s place in its page"
+
+
 def linux_tables(arch, naked):
-    """{compiled function: {(static it reaches, offset)}} of the Linux build."""
+    """{compiled function: {(static it reaches, offset, which half)}} of the Linux build."""
     triple, found = ab.LINUX[arch], {}
     tables = {name for name, where in ab.defs(triple).items() if is_table(name, where[0][2])}
     homes = {(where[0][0], where[0][2]) for name, where in ab.defs(triple).items() if name in tables}
@@ -518,7 +525,8 @@ def linux_tables(arch, naked):
             ends = {b: at + len(raw) for at, raw, _ in insns for b in range(at, at + len(raw))}
             for at, kind, target, addend in ab.relocations(path, symbol, start, start + size):
                 if at in near:
-                    reach.add(ab.resolve(path, target, ab.effective(arch, False, kind, addend, 0, ends[start + at] - start - at)))
+                    to_end = ends[start + at] - start - at
+                    reach.add((*ab.resolve(path, target, ab.effective(arch, False, kind, addend, 0, to_end)), half(arch, kind == "R_AARCH64_ADR_PREL_PG_HI21")))
     return found
 
 
@@ -538,8 +546,49 @@ def windows_tables(arch, naked):
                 continue
             home, defined = definitions(triple)[static][0]
             if is_table(static, read(home).sections[defined.section].name):
-                reach.add(reached(path, target, field(arch, kind, section.data[at:at + 4], ends[at] - at)[1]))
+                reach.add((*reached(path, target, field(arch, kind, section.data[at:at + 4], ends[at] - at)[1]), half(arch, kind == PAGEBASE)))
     return found, calls
+
+
+def half_addresses(triple):
+    """Fails each aarch64 instruction that takes half of an address the linker
+    does not fill: an `adrp` without a relocation, which finds a page of the code
+    itself, and a use of the page it finds without the rest of that address.
+    Where a function takes one table twice, `misplaced` would not see either."""
+    failures = []
+    for path in ab.units_of(triple):
+        names = ab.demangled(path)
+        for index, insns in disassembled(path).items():
+            fills = {at: (kind, target) for at, kind, target in read(path).sections[index].relocations}
+            owners = sorted((s.value, names[s.name]) for s in read(path).symbols.values() if s.section == index and s.name in names)
+            # {register: the symbol whose page it holds}
+            pages = {}
+            for at, _, text in insns:
+                kind, target = fills.get(at, (None, None))
+                owner = max((o for o in owners if o[0] <= at), default=(0, path))
+                where = f"{owner[1]}+{at - owner[0]:#x}"
+                words = re.findall(r"\b[xw](\d+)\b", text)
+                if text.startswith("adrp"):
+                    pages[words[0]] = target
+                    if kind != PAGEBASE:
+                        failures.append(f"{where} finds a page that no relocation names: {text}")
+                        del pages[words[0]]
+                    continue
+                if re.match(r"(b|br|blr?|ret|cbn?z|tbn?z)\b|b\.", text):
+                    if re.match(r"(b|br|ret)\b", text):
+                        pages = {}
+                    elif text.startswith("bl"):
+                        pages = {reg: page for reg, page in pages.items() if 19 <= int(reg) <= 28}
+                    continue
+                # Before its operands in memory, a load of a pair names two that it writes.
+                written = 0 if re.match(r"st|cmp|cmn|tst|ccmp|prfm", text) else 2 if re.match(r"ldn?p|ldax?p|ldxp|ldpsw", text) else 1
+                vector = not re.match(r"\S+ [xw]\d", text)
+                for reg in words[0 if vector else written:]:
+                    if reg in pages and (kind not in (PAGEOFFSET_A, PAGEOFFSET_L) or target != pages[reg]):
+                        failures.append(f"{where} uses a page without the rest of its address: {text}")
+                for reg in words[:0 if vector else written]:
+                    pages.pop(reg, None)
+    return failures
 
 
 def misplaced(linux, windows, calls):
@@ -547,7 +596,7 @@ def misplaced(linux, windows, calls):
     tables in Windows'. One may leave a table to its callers, if each reaches
     it: LLVM can make a table that a function always passes on an argument."""
     failures = []
-    shown = lambda refs: ", ".join(f"{name}+{offset:#x}" for name, offset in sorted(refs))
+    shown = lambda refs: ", ".join(f"{name}+{offset:#x}{part}" for name, offset, part in sorted(refs))
     for name in sorted(linux.keys() & windows.keys()):
         if more := windows[name] - linux[name]:
             failures.append(f"{name} reaches {shown(more)}, which it does not in the Linux build")
@@ -638,73 +687,116 @@ def written(text):
 
 def keeps(insns):
     """Why a routine with Windows' convention may not return the registers it
-    preserves, or [] if it does. It reads the code once, in order. At a return,
-    each register written since it was saved must have been loaded last, and
-    those saved at offsets from one address must be loaded from one address, as
-    far apart. So a register that gets another's value fails. It does not check
-    that the two addresses are the same, or that nothing overwrote the slots."""
+    preserves, or [] if it does. What follows a return, such as an exception
+    handler, it reads as a function of its own. It reads the code once, in order,
+    and follows each value through registers and the stack by the register or
+    instruction it came from and what was added since. At a return, each
+    preserved register and the stack pointer must hold what they did at entry, so
+    a load of another slot, or through another pointer, fails.
+
+    It takes no branch, and OpenSSL's loops move the stack pointer. So in a frame
+    that a routine aligned for itself, it knows how far apart two addresses are
+    but not two from before and after a loop. There it asks that one distance
+    gives every register its own value, the spilled stack pointer's included. It
+    does not see a store through an address it cannot tell from a slot's, such
+    as an indexed one."""
     fresh = iter(range(1 << 30))
-    # Each register that may hold an address: what it is an offset from, and the offset.
     at = collections.defaultdict(lambda: (next(fresh), 0))
-    # Where each preserved register was saved, and where its value now is from,
-    # which is None once it is no longer the caller's.
-    slots, loaded, failures = {}, {}, []
+    entry = {reg: (reg, 0) for reg in (*WIN64_SAVED, "rsp")}
+    at.update(entry)
+    # {address: (size, value)} of each store it followed.
+    memory, failures = {}, []
+    # The address and size of each load from an aligned frame, and `memory` then.
+    loads = []
 
     def moved(reg, by):
-        at[reg] = at[reg][0], at[reg][1] + by
+        return at[reg][0], at[reg][1] + by
+
+    def store(address, size, value):
+        for other in [o for o, (length, _) in memory.items() if o[0] == address[0] and o[1] < address[1] + size and address[1] < o[1] + length]:
+            del memory[other]
+        memory[address] = size, value
+
+    def load(address, size):
+        if address[0] != "rsp":
+            loads.append((address, size, dict(memory)))
+            return ("load", len(loads) - 1), 0
+        length, value = memory.get(address, (0, None))
+        return value if length == size else (next(fresh), 0)
+
+    def resolved(value, apart):
+        """A value with each load in it read, where an address used to load from a
+        frame is `apart` from the same one when it stored there."""
+        base, by = value
+        if not isinstance(base, tuple):
+            return value
+        address, size, then = loads[base[1]]
+        if known := resolved(address, apart):
+            length, found = then.get((known[0], known[1] + apart.get(known[0], 0)), (0, None))
+            known = resolved(found, apart) if length == size else None
+        return known and (known[0], known[1] + by)
+
+    def wrong():
+        """The registers that a return would leave with another value, as few as
+        one distance for each frame gives."""
+        apart = collections.defaultdict(lambda: {0})
+        for (frame, by), _, then in loads:
+            if not isinstance(frame, tuple):
+                apart[frame] |= {slot - by for other, slot in then if other == frame}
+        return min(([reg for reg, value in entry.items() if resolved(at[reg], dict(zip(apart, chosen))) != value]
+                    for chosen in itertools.product(*apart.values())), key=len)
+
+    def put(reg, value):
+        reg = WHOLE.get(reg, reg)
+        if reg in WIN64_SAVED and at[reg] == entry[reg] != value and all(held != entry[reg] for _, held in memory.values()):
+            failures.append(f"writes {reg} before it saves it")
+        at[reg] = value
+
+    def address(m):
+        return moved(m["base"], int(m["offset"] or "0", 16))
+
+    def width(name):
+        """The bytes of a register's or an instruction's operand, or as many as
+        any has where the name does not say."""
+        sizes = {"xmm": 16, "ymm": 32, "zmm": 64}
+        return sizes.get(name[:3]) or (8 if re.fullmatch(r"r[a-z]{2}|r\d+", name) else 64)
 
     for _, _, text in insns:
         if m := re.match(r"push\w*(?: %(\w+))?$", text):
-            moved("rsp", -8)
-            if (reg := WHOLE.get(m.group(1))) and reg not in loaded:
-                slots[reg] = at["rsp"]
-        elif (m := re.match(rf"{MOVES} %(?P<reg>\w+), {SLOT}$", text)) and m["base"] == "rsp":
-            if (reg := WHOLE.get(m["reg"])) and reg not in loaded:
-                slots[reg] = at["rsp"][0], at["rsp"][1] + int(m["offset"] or "0", 16)
-        elif (m := re.match(r"pop\w* %(?P<reg>\w+)$", text)) or (m := re.match(rf"{MOVES} {SLOT}, %(?P<reg>\w+)$", text)):
-            popped = text.startswith("pop")
-            base, offset = at["rsp"] if popped else at[m["base"]]
-            reg = WHOLE.get(m["reg"], m["reg"])
-            if popped:
-                moved("rsp", 8)
-            at[reg] = next(fresh), 0
-            if reg in WIN64_SAVED:
-                if reg not in slots:
-                    failures.append(f"loads {reg} before it saves it")
-                loaded[reg] = base, offset + (0 if popped else int(m["offset"] or "0", 16))
-        elif text.startswith("popf"):
-            moved("rsp", 8)
+            value = at[m.group(1)] if m.group(1) else (next(fresh), 0)
+            at["rsp"] = moved("rsp", -8)
+            store(at["rsp"], 8, value)
+        elif m := re.match(r"pop\w*(?: %(\w+))?$", text):
+            value = load(at["rsp"], 8)
+            at["rsp"] = moved("rsp", 8)
+            if m.group(1):
+                put(m.group(1), value)
+        elif (m := re.match(rf"{MOVES} %(?P<reg>\w+), {SLOT}$", text)) and m["base"] != "rip":
+            store(address(m), width(m["reg"]), at[WHOLE.get(m["reg"], m["reg"])] if width(m["reg"]) < 32 else (next(fresh), 0))
+        elif (m := re.match(rf"{MOVES} {SLOT}, %(?P<reg>\w+)$", text)) and m["base"] != "rip":
+            put(m["reg"], load(address(m), width(m["reg"])))
         elif m := re.match(r"(add|sub)q \$(-?0x[0-9a-f]+), %(\w+)$", text):
-            moved(m.group(3), int(m.group(2), 16) * (1 if m.group(1) == "add" else -1))
-            if m.group(3) in WIN64_SAVED:
-                if m.group(3) not in slots:
-                    failures.append(f"writes {m.group(3)} before it saves it")
-                loaded[m.group(3)] = None
+            put(m.group(3), moved(m.group(3), int(m.group(2), 16) * (1 if m.group(1) == "add" else -1)))
+        elif m := re.match(r"movq %(\w+), %(\w+)$", text):
+            put(m.group(2), at[m.group(1)])
+        elif (m := re.match(rf"leaq {SLOT}, %(?P<reg>\w+)$", text)) and m["base"] != "rip":
+            put(m["reg"], address(m))
         elif re.match(r"(rep )?ret", text):
-            groups = {}
-            for reg, source in loaded.items():
-                if reg not in slots:
-                    continue  # reported where it was written
-                if source is None:
-                    failures.append(f"returns without restoring {reg}")
-                else:
-                    base, offset = slots[reg]
-                    groups.setdefault(base, {}).setdefault((source[0], source[1] - offset), []).append(reg)
-            failures += [f"restores {', '.join(sorted(r for regs in group.values() for r in regs))} from slots other than it saved them to"
-                         for group in groups.values() if len(group) > 1]
-            loaded.clear()
+            failures += [f"returns with another value in {reg}" for reg in wrong()]
+            # What follows is another function, such as an exception handler.
+            at.clear()
+            at.update(entry)
+            memory.clear()
+            loads.clear()
         else:
-            moves = re.match(rf"(?:movq %(?P<from>\w+)|leaq {SLOT}), %\w+$", text)
-            source = at[moves["from"] or moves["base"]] if moves and moves["base"] != "rip" else None
             if text.startswith("call"):
                 for reg in ("rax", "rcx", "rdx", *(f"r{n}" for n in range(8, 12))):
                     at[reg] = next(fresh), 0
+            elif (m := re.search(rf"{SLOT}$", text)) and m["base"] != "rip" and not READS.match(text):
+                registers = re.findall(r"%(\w+)", text[:m.start()])
+                store(address(m), width(registers[-1]) if registers else 64, (next(fresh), 0))
             for reg in written(text):
-                at[reg] = (source[0], source[1] + int(moves["offset"] or "0", 16)) if source else (next(fresh), 0)
-                if reg in WIN64_SAVED:
-                    if reg not in slots:
-                        failures.append(f"writes {reg} before it saves it")
-                    loaded[reg] = None
+                put(reg, (next(fresh), 0))
     return sorted(set(failures))
 
 
@@ -724,7 +816,7 @@ def convention(arch, naked):
     alone = [f"{path} is assembly of the Windows build alone: prove it, or list it in WIN64 and say so in the docs"
              for path in sorted(handwritten(triple) - WIN64 - ab.index(ab.LINUX[arch]).keys())]
     if arch == "aarch64":
-        failures, count = alone, 0
+        failures, count = alone + half_addresses(triple), 0
         for path in ab.units_of(triple):
             for index, insns in disassembled(path).items():
                 count += len(insns)
