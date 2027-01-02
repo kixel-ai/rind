@@ -187,7 +187,7 @@ class Selection(unittest.TestCase):
 
     def test_pe_bytes(self):
         # A module outside the backends can hold an inlined call of a routine.
-        self.check("pe-bytes", ["rind/src/low/x86_64/aes_gcm.rs", "rind/src/mid/aes_gcm.rs", "rind/src/high/rsa.rs", "admin/apple-bytes", "proofs/hol-light/objects.txt"],
+        self.check("pe-bytes", ["rind/src/low/x86_64/aes_gcm.rs", "rind/src/mid/aes_gcm.rs", "rind/src/high/rsa.rs", "admin/apple-bytes", "proofs/hol-light/objects.txt", "sh/windows-objects.sh"],
                    ["docs/architecture.md", "quest/README.md", "site/build.py"])
         self.assertEqual(TASKS["pe-bytes"]["tier"], "pr")
         self.assertFalse(TASKS["pe-bytes"]["cache"])

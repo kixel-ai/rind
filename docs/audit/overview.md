@@ -273,7 +273,8 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   of System V's convention saves rdi, rsi, and xmm6 to xmm15, which that may
   overwrite, by the function's unwind directives, and that one that writes any of
   them itself, as its `asm!` block may, saves those. On aarch64, it checks that no instruction uses x18 but to load
-  through it.
+  through it. That build is cross-compiled on Linux. The nightly `build.yml` makes the same comparison with the
+  libraries its two Windows runners build, with the same version of rustc.
 - **`admin/ct-vartime`**, in the nightly check, scans the release builds of every
   Linux target rind builds, and `thumbv6m-none-eabi`, for divisions and
   floating point, against an allowlist of public operands; on `thumbv6m`

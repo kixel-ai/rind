@@ -3,7 +3,7 @@
 bytes of its Linux build, and that Windows code keeps to the calling convention
 around them.
 
-Usage: admin/pe-bytes [--no-build]
+Usage: admin/pe-bytes [--no-build | --windows DIR]
 
 `admin/prove bytes`, `admin/prove hol-light`, and `admin/vg-bytes` hold rind's
 Linux build to the instructions each proof is about. This builds the release
@@ -39,6 +39,11 @@ It reads the unwind directives rather than each save, trusts that a routine's
 slots still hold what it saved, and follows a routine's address only into the
 functions that the one taking it leads to. `admin/win64-stack` checks the stack.
 
+`--windows` reads the Windows libraries that `sh/windows-objects.sh` left in DIR
+instead of cross-compiling them, as build.yml does with the ones its Windows jobs
+build. Those jobs take the dev shell's version of rustc, since another may
+compile the callers differently.
+
 No `benchmarks/verified/` row covers Windows, so this earns none a mark.
 """
 
@@ -71,8 +76,30 @@ UNCHECKED = {
 }
 
 
+# The directory of each Windows build's assembly that `take` read, by triple.
+ASSEMBLY = {}
+
+
 def stop(why):
     sys.exit(f"admin/pe-bytes: {why}")
+
+
+def take(directory, triple):
+    """Reads `triple`'s library from `sh/windows-objects.sh`'s output instead of
+    building it."""
+    source = os.path.join(directory, triple)
+    files = os.listdir(source) if os.path.isdir(source) else []
+    rlibs = [f for f in files if f.endswith(".rlib")]
+    if len(rlibs) != 1:
+        stop(f"{source} holds {len(rlibs)} rlibs, not one")
+    # Apart from a build's, which `--no-build` reads.
+    ab.UNITS[triple] = os.path.join(ab.ASM, f"{triple}-taken")
+    ab.unpack(triple, os.path.join(source, rlibs[0]))
+    units = {os.path.basename(path)[:-2] for path in ab.units_of(triple)}
+    texts = {f[:-2] for f in files if f.endswith(".s")}
+    if not units or units != texts:
+        stop(f"{source}'s assembly is not of the {len(units)} codegen units its library holds")
+    ASSEMBLY[triple] = source
 
 
 # ------------------------------------------------------------ COFF objects
@@ -205,7 +232,8 @@ def function(path, symbol):
 
 @functools.cache
 def assembly_lines(triple, path):
-    asm = os.path.join(ab.ASM, triple, "release", "deps", os.path.basename(path)[:-2] + ".s")
+    folder = ASSEMBLY.get(triple) or os.path.join(ab.ASM, triple, "release", "deps")
+    asm = os.path.join(folder, os.path.basename(path)[:-2] + ".s")
     with open(asm, errors="replace") as f:
         lines = f.read().splitlines()
     labels = {line[:-1].strip('"'): n for n, line in enumerate(lines) if re.match(r'^[^\s#/].*:$', line)}
@@ -868,7 +896,9 @@ WIN64 = {f"rind::low::x86_64::sha{n}::windows::sha{n}_block_data_order_avx2" for
 
 def main():
     parser = argparse.ArgumentParser(prog="admin/pe-bytes")
-    parser.add_argument("--no-build", action="store_true", help="read the objects the last run built")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--no-build", action="store_true", help="read the objects the last run built")
+    source.add_argument("--windows", metavar="DIR", help="read the Windows libraries that sh/windows-objects.sh left in DIR")
     args = parser.parse_args()
     # `admin/prove bytes` rebuilds the same directories.
     ab.asm.host.hold("scratch")
@@ -877,7 +907,10 @@ def main():
     for arch in ab.ARCHES:
         if not args.no_build:
             ab.build(ab.LINUX[arch])
-            ab.build(WINDOWS[arch])
+            if args.windows:
+                take(args.windows, WINDOWS[arch])
+            else:
+                ab.build(WINDOWS[arch])
         linux_idx = ab.index(ab.LINUX[arch])
         whole = handwritten(WINDOWS[arch])
         # Last, what a proof covers, which says how to read it.
