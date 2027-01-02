@@ -931,8 +931,8 @@ def returned(statement: str, call: str) -> bool:
     """Whether a premise of `statement` says that `call`, a function with its
     arguments, returned a value. A constant is no call, though a premise may say
     what it is."""
-    side = re.escape(call)
-    return " " in call and bool(re.search(rf"(?:^|[→∧] |\(){side} = Result\.ok |(?:^|[→∧] |\()Result\.ok (?:\w+|\(\)) = {side}(?= [→∧]|\))", statement))
+    start, side = r"(?:^|[→∧,] |\()", re.escape(call)
+    return " " in call and bool(re.search(rf"{start}(?:{side} = Result\.ok |Result\.ok (?:\w+|\(\)) = {side}(?: [→∧]|\)))", statement))
 
 
 def defines(found: set[tuple[frozenset[str], str]], owner: str, name: str) -> bool:

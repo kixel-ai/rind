@@ -405,7 +405,7 @@ class Ratchet(unittest.TestCase):
                                      (sha384, verify("pss_sha512 salt", "other"), True), (every, verify("pss_sha512 salt", "other"), True),
                                      # Under its own name, a claim may start to fix a value, with a reason.
                                      (every, sha512, False),
-                                     (constant, more("new bytes", "new bytes = Result.ok k → "), False),
+                                     (constant, more("new bytes", "∀ (k : Key), new bytes = Result.ok k → "), False),
                                      (constant, more("new bytes", "x = y → Result.ok k = new bytes → "), False),
                                      (constant, more("new bytes", "new bytes = Result.ok k → ", "PSS_SHA256"), True),
                                      # But no constant, and nothing that no premise says was returned.
