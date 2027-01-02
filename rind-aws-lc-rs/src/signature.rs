@@ -506,15 +506,21 @@ impl EcdsaVerificationAlgorithm {
             // Split by public length. The low `len` bytes, left-padded with
             // zeros, represent the input iff every excess byte is zero.
             let (excess, low) = scalar.split_at(scalar.len().saturating_sub(len));
+            // OR consumes the entire prefix, without locating its first
+            // nonzero byte. Where there is one, every byte of `padded` becomes
+            // ones too, a scalar out of every curve's range.
+            let high = excess.iter().fold(0u8, |acc, byte| acc | byte);
+            let [too_wide, _] = u16::from(high).wrapping_neg().to_be_bytes();
             let mut padded = Wiped::new(vec![0; len]);
             for (out, byte) in padded.iter_mut().rev().zip(low.iter().rev()) {
                 *out = *byte;
             }
-            let invalid = PrivateKey::from_scalar(algorithm, &padded).is_err();
-            // OR consumes the entire prefix, without locating its first
-            // nonzero byte. Reveal only the combined refusal decision.
-            let high = excess.iter().fold(0u8, |acc, byte| acc | byte);
-            rind::constant_time::verify(&[high, u8::from(invalid)], &[0, 0])
+            for out in padded.iter_mut() {
+                *out |= too_wide;
+            }
+            // This reveals only whether the whole input is in range, not
+            // which part of it refused it.
+            PrivateKey::from_scalar(algorithm, &padded)
                 .is_ok()
                 .then_some(padded)
         }

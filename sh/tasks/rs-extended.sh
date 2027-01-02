@@ -7,14 +7,34 @@ task() {
             # What `rs` leaves to `just ci` and the nightly run, for the same
             # crates: the other targets' builds, rind's feature sets, the doc
             # tests, and the docs.
-            local units=" ${QUEST_UNITS:?} " out
+            local units=" ${QUEST_UNITS:?} " out unit targets libs
             # shellcheck disable=SC2206 # Quest's `-p <package ID>` pairs
             packages=(${QUEST_CARGO_PACKAGES:?})
+            # The fuzz targets and the benches build in `rs-extended-full`, and
+            # these crates hold nothing else.
+            out=$units
+            for unit in rind-fuzz rind-bench rind-bench-boring; do out=${out/ $unit / }; done
+            [[ -n "${out// /}" ]] || return 0
             clippy_wrapper
-            # What --tests leaves unbuilt, and so unlinted: benches, examples,
-            # binaries that set `test = false`, such as the fuzz targets, and a
-            # library no test links.
-            run cargo build "${packages[@]}" --all-targets --locked --profile test-fast
+            # What --tests leaves unbuilt, and so unlinted: examples,
+            # binaries that set `test = false`, and a library no test links.
+            # Every package is named, so Cargo unifies the features `rs` built with.
+            out=$(cargo metadata --format-version 1 --no-deps --locked |
+                jq -r --arg units "$units" '.packages[] | .name as $name
+                    | select(($units | contains(" \($name) ")) and $name != "rind-fuzz")
+                    | .targets[] | select(.kind[0] == "bin") | "--bin", .name') || return 1
+            mapfile -t targets <<<"$out"
+            [[ -n "$out" ]] || targets=()
+            # Cargo refuses --lib of packages that have none, as `rind-tests` has not.
+            # A plain assignment, so a failed query fails the task rather than
+            # reading as no library.
+            out=$(cargo metadata --format-version 1 --no-deps --locked |
+                jq -r --arg units "$units" '.packages[] | select(any(.targets[]; .kind | index("lib")))
+                    | .name as $name | select($units | contains(" \($name) ")) | "-p", $name') || return 1
+            mapfile -t libs <<<"$out"
+            [[ -n "$out" ]] || libs=()
+            ((!${#libs[@]})) || targets+=(--lib)
+            run cargo build "${packages[@]}" --tests --examples ${targets[@]+"${targets[@]}"} --locked --profile test-fast
             if [[ "$units" == *" rind "* || "$units" == *" rind-tests "* ]]; then
                 # rind's `zeroize` feature, whose impls the zeroing test holds
                 # to their claim: it requires `ZeroizeOnDrop` of every type it
@@ -30,30 +50,8 @@ task() {
                 run cargo clippy -p rind --no-default-features --features alloc --lib --locked --profile test-fast -- --deny warnings
                 # And without an allocator.
                 run cargo clippy -p rind --no-default-features --lib --locked --profile test-fast -- --deny warnings
-                # Compile the instrumentation on the host without starting Valgrind.
-                (
-                    source sh/rustflags.sh
-                    target=${CARGO_BUILD_TARGET:-host-tuple}
-                    if [[ $target == host-tuple ]]; then
-                        target=$(rustc --print host-tuple)
-                    fi
-                    append_rustflags "$target" --cfg=rind_ctgrind
-                    if [[ $(uname -s) == Linux ]]; then
-                        RUSTC_WORKSPACE_WRAPPER='' run cargo check -p rind -p rind-tests --lib --tests --locked
-                        RUSTC_WORKSPACE_WRAPPER='' run sh/crates.sh adapter -- cargo check --lib --test it --locked
-                    else
-                        run cargo clippy -p rind -p rind-tests --lib --tests --locked --profile test-fast -- --deny warnings
-                    fi
-                )
             fi
             # Doc tests need a library.
-            # A plain assignment, so a failed query fails the task rather than
-            # reading as no library.
-            out=$(cargo metadata --format-version 1 --no-deps --locked |
-                jq -r --arg units "$units" '.packages[] | select(any(.targets[]; .kind | index("lib")))
-                    | .name as $name | select($units | contains(" \($name) ")) | "-p", $name') || return 1
-            mapfile -t libs <<<"$out"
-            [[ -n "$out" ]] || libs=()
             ((${#libs[@]})) || return 0
             # Keep the all-targets package set for feature unification.
             # Cargo skips non-libraries for --doc, but dropping them here
@@ -67,6 +65,10 @@ task() {
             # docs.rs, whose cfg this build sets. Its dependencies build in check mode, which the tests'
             # build never shares, so clippy there would only cost.
             RUSTC_WORKSPACE_WRAPPER='' RUSTDOC="$PWD/sh/rustdoc-docsrs.sh" RUSTDOCFLAGS='--deny warnings' run cargo doc "${libs[@]}" --no-deps --locked --profile test-fast
+            # Without `alloc`, rind's front page links items that build leaves out.
+            if [[ $units == *' rind '* ]]; then
+                RUSTC_WORKSPACE_WRAPPER='' RUSTDOC="$PWD/sh/rustdoc-docsrs.sh" RUSTDOCFLAGS='--deny warnings' run cargo doc -p rind --no-default-features --no-deps --locked --profile test-fast
+            fi
             ;;
         *)
             echo "error: $1 has no step for $2" >&2

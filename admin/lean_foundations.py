@@ -433,7 +433,6 @@ ENVIRONMENT = frozenset({
     "low.x86_64.cpu.HaveSha256.check",
     "low.x86_64.cpu.HaveSse41.check",
     "low.x86_64.cpu.HaveSsse3.check",
-    "low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe",
     "low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check",
     "low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check",
     "low.x86_64.curve25519_ifma.Curve25519Ifma.check",
@@ -824,26 +823,62 @@ def unaudited_reason(relpath: str) -> str | None:
     return None
 
 
-def unclassified(module: tuple, name: tuple) -> bool:
-    """Whether nothing here says what a stated definition of rind's is: Aeneas's
-    or another tool's output, upstream's, a disclosed model, spec, or call rule,
-    or a module `STATED_MODULES` lists. It could be an ungrounded spec, so a ✓
-    may not rest on it until its author lists the module or its footnote. The
-    caller has already set aside the modules of a pinned library."""
-    if translated(module):
-        return False
+STATED_DEFINITIONS = ROOT / "proofs/stated-definitions.jsonl"
+
+
+@functools.cache
+def stated_definitions():
+    """Exact (module, declaration) pairs, including private and compiler-generated names."""
+    with STATED_DEFINITIONS.open() as rows:
+        return frozenset((tuple(module), (*prefix, name))
+                         for module, prefix, *names in map(json.loads, rows) for name in names)
+
+
+def stated_text(definitions):
+    """Share each module and namespace without flattening Lean name components."""
+    groups = {}
+    for module, name in definitions:
+        groups.setdefault((module, name[:-1]), []).append(name[-1])
+    return "".join(sorted(
+        json.dumps([module, prefix, *sorted(names, key=json.dumps)], ensure_ascii=False, separators=(",", ":")) + "\n"
+        for (module, prefix), names in groups.items()
+    ))
+
+
+def check_stated_definitions(found, directory, delta):
+    """A partial replay can detect additions. Only a complete one can prune
+    obsolete permissions. Never change the inventory in place."""
+    if delta:
+        found = found | stated_definitions()
+    text = stated_text(found)
+    if text != STATED_DEFINITIONS.read_text():
+        candidate = directory / STATED_DEFINITIONS.name
+        candidate.write_text(text)
+        raise ValueError(f"{STATED_DEFINITIONS} differs from replay. Classify specs in SPECS_AWAITING_GROUNDING "
+                         f"and review the remaining glue in {candidate}. New definitions:\n{stated_text(found - stated_definitions())}")
+
+
+def unclassified(module: tuple, name: tuple, glue=None) -> str | None:
+    """What still needs classification for this stated definition. Collect the
+    exact names that need an inventory entry during the same graph walk."""
     dotted = ".".join(map(str, module))
     if module[0] != "Rind":
         observer = X86_OBSERVER if dotted == "Foundations.Isa.Observer" else ""
-        return not (module_trust_tags(module, name, "definition", observer) or dotted in VENDORED_MACHINE or module[:2] == ("VerifiedGarbage", "Impl"))
+        if module_trust_tags(module, name, "definition", observer) or dotted in VENDORED_MACHINE or module[:2] == ("VerifiedGarbage", "Impl"):
+            return None
+        return "module"
     shared = module[1] not in TARGETS
-    if not shared and len(module) > 3 and module[2] in ("Generated", "Release", "Abi"):
-        return False
-    return not (
-        ".".join(map(str, module[1 if shared else 2:])) in STATED_MODULES["shared" if shared else "target"]
-        or dotted in ABI_MODULES or dotted in VENDORED_UPSTREAM or hand_model(dotted) is not None
-        or ungrounded_spec(module, name)
-    )
+    generated = not shared and len(module) > 3 and module[2] in ("Generated", "Release", "Abi")
+    listed = ".".join(map(str, module[1 if shared else 2:])) in STATED_MODULES["shared" if shared else "target"]
+    if generated or listed or dotted in ABI_MODULES:
+        if ungrounded_spec(module, name) or computing_hand_model(module, name):
+            return None
+        if glue is not None:
+            glue.add((module, name))
+        return None if (module, name) in stated_definitions() else "definition"
+    if translated(module) or dotted in VENDORED_UPSTREAM or hand_model(dotted) is not None or ungrounded_spec(module, name):
+        return None
+    return "module"
 
 
 def module_trust_tags(module: tuple, name: tuple, kind: str, relpath: str) -> set[str]:

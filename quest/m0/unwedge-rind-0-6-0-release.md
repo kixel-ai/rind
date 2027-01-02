@@ -7,7 +7,7 @@ breaking monomorphic/RSA API wave ([verify-pre-1-0-api](/quest/m0/verify-pre-1-0
 including `#3157`), the refreshed six-host benchmark report with populated
 `build_cost` ([bench-report-refresh](/quest/m0/bench-report-refresh.md)),
 yanking the six removed `rind-*` crates
-([yank-removed-crates](/quest/m0/yank-removed-crates.md)), and clean scheduled
+(yank-removed-crates), and clean scheduled
 nightly/weekly prove runs with a fresh `admin/replay_status.py` on
 `rind.kixel.me` all pass—so `0.6.0` ships the settled API surface, compatible
 work after `0.6.0` ships on `0.6.x` per `docs/stability.md`, and the post-`0.6.0`
@@ -59,7 +59,6 @@ After all `## Required` quests land:
 - [Verify rind's pre-1.0 public API surface end-to-end](/quest/m0/verify-pre-1-0-api.md) - finishes the remaining breaking monomorphic/RSA API wave (including `#3157`) before cutting `0.6.0`
 - [Enforce symmetric 1024-bit RSA prime floor in rind core and fix MultiPrimeRsa error reporting](/quest/m0/fix-rsa-prime-floor-and-multiprime-der.md) - tightens `rind::rsa`'s private-key prime floor in the `0.6.0` breaking RSA wave rather than a `0.6.x` patch
 - [Refresh the benchmark report before rind 0.6.0](/quest/m0/bench-report-refresh.md) - refreshes benchmarks and populates `build_cost` on the final `0.6.0` code
-- [Yank removed crates still live on crates.io](/quest/m0/yank-removed-crates.md) - yanks the six removed `rind-*` crates before publishing `0.6.0`
 
 ## Waiting
 
@@ -67,6 +66,5 @@ After all `## Required` quests land:
 
 ## Related
 
-- [Fix nightly prove/lean 6-hour timeout and partial verdict persistence](/quest/m0/proof-speed/fix-nightly-prove-lean-timeout.md) - unblocks nightly `prove / lean` stability behind `#3209`
+- [Fix nightly prove/lean 6-hour timeout and partial verdict persistence](https://github.com/kixel-ai/rind/pull/3294) - unblocks nightly `prove / lean` stability behind `#3209`
 - [Gate stable with release-checks.yml and publish from it daily](/quest/m0/release-gate.md) - moves publishing onto `stable`
-- [Tighten README positioning, fix broken proof links, and remove stale benchmark bullets](/quest/m0/readme-positioning-and-checked-claims.md) - cleans up the `README.md` shipping with `0.6.0`

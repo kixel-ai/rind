@@ -2,8 +2,9 @@
 # Run `just ci`: quest.toml's tasks over the branch diff against BASE (the PR
 # base, then a main upstream, then origin/main), or every task with --all.
 # Over a diff it runs the pr tier, the merge queue's set, plus the nightly
-# tasks a PR owes before it opens: rs-extended, semver, and site. Quest reuses
-# this host's passes for the same inputs.
+# tasks a PR owes before it opens: rs-extended, semver, site if the diff edits
+# it or deletes a file, and rs-extended-full if it edits the fuzz targets or the
+# benches. Quest reuses this host's passes for the same inputs.
 # CHECK_QUEUE=1, for the merge queue, runs the pr tier's affected tasks alone,
 # stops at the first failure, and reuses no pass an earlier run left on disk.
 # CHECK_MODULES names the tasks to run instead, whatever their tier, or in the
@@ -23,7 +24,7 @@ if [[ $# -gt 2 || (-n "$query" && "$query" != --query) ]]; then
 fi
 
 if [[ -z "$query" && -z "${CHECK_QUEUE:-}" && "${GITHUB_ACTIONS:-}" != true &&
-    -z "${QUEST_GATE_ADMITTED:-}" && "${RIND_NO_GATE:-}" != 1 ]] &&
+    -z "${QUEST_GATE_ADMITTED:-}${QUEST_GATE_LEASE:-}" && "${RIND_NO_GATE:-}" != 1 ]] &&
     command -v quest >/dev/null 2>&1; then
     exec quest gate -- env QUEST_GATE_ADMITTED=1 "$0" "$@"
 fi
@@ -70,7 +71,7 @@ elif [[ "$base" != --all ]]; then
     # Not piped, so a failed query fails the run instead of reading as no
     # affected task.
     picked=$(quest test "${args[@]}" --json)
-    owed='["rs-extended", "semver", "site"]'
+    owed='["rs-extended", "semver"]'
     [[ -z "${CHECK_QUEUE:-}" ]] || owed='[]'
     names=$(jq -r --argjson owed "$owed" '.include[] | select(.tier == "pr" or (.task as $t | $owed | index($t))) | .task' <<<"$picked")
     while IFS= read -r name; do
@@ -78,8 +79,7 @@ elif [[ "$base" != --all ]]; then
     done <<<"$names"
     # What a task's paths cannot say: admin/test-scope's map changes when a
     # file under rind/src/{low,mid,high}/ is added or deleted, a rename's two
-    # sides included, and the site's link check catches a link to any file
-    # the branch deleted, which site/inputs.txt need not list.
+    # sides included.
     layout=$({
         git diff --name-only --no-renames --diff-filter=AD "$merge_base"
         git ls-files --others --exclude-standard
@@ -87,9 +87,18 @@ elif [[ "$base" != --all ]]; then
     if [[ -n "$layout" && " ${only[*]+"${only[*]}"} " != *" scope "* ]]; then
         only+=(scope)
     fi
-    if [[ -z "${CHECK_QUEUE:-}" && " ${only[*]+"${only[*]}"} " != *" site "* ]] &&
-        [[ -n "$(git diff --name-only --no-renames --diff-filter=D "$merge_base")" ]]; then
-        only+=(site)
+    # The nightly run builds the site, the fuzz targets and the benches
+    # whatever reaches them. A PR owes them for a change to their own code. It
+    # also owes the site for a deleted file, whose link the site's check
+    # catches, and which site/inputs.txt need not list.
+    if [[ -z "${CHECK_QUEUE:-}" ]]; then
+        edited=$({
+            git diff --name-only --no-renames "$merge_base"
+            git ls-files --others --exclude-standard
+        })
+        deleted=$(git diff --name-only --no-renames --diff-filter=D "$merge_base")
+        if [[ -n "$deleted" ]] || grep -qE '^(site/|sh/site\.sh$)' <<<"$edited"; then only+=(site); fi
+        if grep -qE '^(fuzz|rind-bench[^/]*)/' <<<"$edited"; then only+=(rs-extended-full); fi
     fi
     # The queue's CHECK_MODULES keeps only the affected tasks it names, as
     # the aarch64 job's does those whose result depends on the host.

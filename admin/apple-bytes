@@ -29,7 +29,8 @@ The routines are `admin/prove-bytes list`'s, the `proof` lines of
 `proofs/hol-light/objects.txt`, those `proofs/verified-garbage/RindIsa/Proven/`
 proves in `proven` and `provenBlocks`, every pyca/verified-garbage `vg_*`
 function rind defines, and the statics their proofs read through a register.
-A row covers one whose upstream or Rust name its proof names. A routine is covered on macOS only if its bytes match and they would
+A row covers one whose upstream or Rust name its proof names, or that
+`FAMILIES` says it runs. A routine is covered on macOS only if its bytes match and they would
 match in any layout: on Linux each naked function has a section of its own,
 whose alignment the routine's own `.p2align` sets, but by default Mach-O puts them in
 one `__text` and promises the entry only the alignment rustc writes before it
@@ -43,10 +44,12 @@ when the loops inside need less.
 
 A routine that differs or matches only in this layout passes only if
 `UNCHECKED` says why no row without `os = "linux"` runs it, and no such row
-names it: a row's proof may describe a routine without naming it, so names
-alone cannot show which rows run it. A routine in neither build passes, as
+covers it: a row's proof may describe a routine without naming it, so each
+routine in `UNCHECKED` needs a family that says which rows run it. A routine in neither build passes, as
 `admin/prove` lets it. A row with `os = "linux"` whose every routine matches
-in any layout is listed, since it could drop the mark.
+in any layout is listed, since it could drop the mark. That sees only the
+routines the row's proof names or a family gives it, so check what else it
+runs before dropping one.
 """
 
 import argparse
@@ -61,6 +64,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from typing import NamedTuple
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.dont_write_bytecode = True
@@ -100,8 +104,9 @@ def require_tools(building):
         sys.exit(f"admin/apple-bytes: this shell lacks {', '.join(missing)}; run in the flake's hol-light shell, which has them: sh/subshell.sh hol-light -- admin/apple-bytes check")
 
 
-# An instruction that only fills space, by its text: a NOP. Zero bytes, which
-# an assembler also pads with, are told by their bytes (`is_padding`).
+# An instruction that only fills space, by its text: a NOP. aarch64's zero
+# bytes, which an assembler also pads with, are told by their bytes
+# (`is_padding`).
 NOP = re.compile(r"^(nop\w*|data16|cs nop\w*|xchgw? %ax, ?%ax)\b")
 # Where each architecture's disassembly starts a comment.
 COMMENT = {"x86_64": "#", "aarch64": "//"}
@@ -204,9 +209,10 @@ def routines():
 
 
 def vg_routines(arch, linux_idx):
-    """Every naked function rind imports from pyca/verified-garbage, which
-    `admin/vg-bytes` checks in the Linux build only."""
-    return sorted((arch, "naked", path, path.rsplit("::", 1)[1]) for path in linux_idx if re.search(rf"^rind::low::{arch}::vg::(\w+::)?vg_\w+$", path))
+    """Every naked function rind imports from pyca/verified-garbage, or
+    re-encodes for AVX-IFMA, which `admin/vg-bytes` checks in the Linux build
+    only."""
+    return sorted((arch, "naked", path, path.rsplit("::", 1)[1]) for path in linux_idx if re.search(rf"^rind::low::{arch}::(vg::(\w+::)?|avx_ifma::\w+::)vg_\w+$", path))
 
 
 def build(triple):
@@ -424,12 +430,14 @@ def disassemble(arch, obj, sym):
     return insns
 
 
-def is_padding(insn):
-    return bool(NOP.match(insn[2])) or not any(insn[1])
+def is_padding(arch, insn):
+    """Whether `insn` only fills space. Zero bytes do on aarch64, where they
+    trap. On x86_64 they are `addb %al, (%rax)`, and assemblers pad with NOPs."""
+    return bool(NOP.match(insn[2])) or arch == "aarch64" and not any(insn[1])
 
 
-def trim(insns):
-    while insns and is_padding(insns[-1]):
+def trim(arch, insns):
+    while insns and is_padding(arch, insns[-1]):
         insns.pop()
     return insns
 
@@ -577,7 +585,7 @@ def asm_block(arch, triple, obj, sym):
     count = lambda lines: sum(1 for line in lines if re.match(r"^\t[a-z]", line))
     before = count(pre)
     after = count(body[len(pre) + 1 + len(block):])
-    insns = trim(disassemble(arch, obj, sym))
+    insns = trim(arch, disassemble(arch, obj, sym))
     n = len(insns) - before - after
     if n <= 0:
         return None, None
@@ -637,11 +645,11 @@ def less_aligned(arch, names):
     return [n for n in names if static_alignment(APPLE[arch], n) < static_alignment(LINUX[arch], n)]
 
 
-def same_instructions(a, b):
+def same_instructions(arch, a, b):
     """Whether two routines hold the same instructions in order, ignoring
     padding and branch targets' addresses: the difference is only alignment."""
     def texts(insns):
-        return [re.sub(r"0x[0-9a-f]+.*$|<.*>", "", i[2]) if BRANCH.match(i[2]) else re.sub(r"-?0x[0-9a-f]+(?=\(%rip\))|<.*>", "", i[2]) for i in insns if not is_padding(i)]
+        return [re.sub(r"0x[0-9a-f]+.*$|<.*>", "", i[2]) if BRANCH.match(i[2]) else re.sub(r"-?0x[0-9a-f]+(?=\(%rip\))|<.*>", "", i[2]) for i in insns if not is_padding(arch, i)]
     return texts(a) == texts(b)
 
 
@@ -654,7 +662,7 @@ def extract(arch, triple, kind, path, found):
     apple = "apple" in triple
     own = 1
     if kind == "naked":
-        insns = trim(disassemble(arch, obj, sym))
+        insns = trim(arch, disassemble(arch, obj, sym))
         body, entry = assembly(triple, obj, sym) if apple else ([], 1)
         if apple:
             own = own_section(obj, sym)
@@ -685,27 +693,66 @@ def rows():
     return all_rows()
 
 
-# Routines whose rows' proofs do not name them, as (routine name pattern,
-# arch, pattern of an operation the row covers, a CPU feature the row needs):
-# AES-GCM's proofs name Vale's specs, not each routine, and the routines run
-# only where AVX does.
-UNNAMED = [(r"^(gcm\d+_(en|de)crypt_opt|compute_iv_stdcall)$", "x86_64", r"-gcm", "avx")]
+# CPU features each architecture's Apple target enables at compile time, of
+# those FAMILIES reads. `check` holds them to rustc's.
+APPLE_FEATURES = {"x86_64": frozenset(), "aarch64": frozenset({"aes", "sha2"})}
 
 
-def covers(row, arch, name, path=""):
-    """Whether `row` of `arch` names the routine `name`, upstream's name for
-    the function at `path`, or that function's own name, or UNNAMED gives it."""
-    if row.get("arch") != arch:
-        return False
-    if any(re.search(rf"\b{re.escape(n)}\b", row["proof"]) for n in {name, path.rsplit("::", 1)[-1]} if n):
-        return True
-    return any(
-        re.search(n, name) and a == arch and any(re.search(o, op) for op in row["operations"]) and feature in row.get("cpu", [])
-        for n, a, o, feature in UNNAMED)
+class Family(NamedTuple):
+    """The rows that run some routines, whether or not their proofs name them."""
+
+    arch: str
+    # Patterns of the routines' names and of the operations that run them.
+    routines: str
+    operations: str
+    # The CPU features they run with, or for `!feature` only without.
+    cpu: tuple
+
+    def runs(self, row, apple=False):
+        """Whether `row` covers a CPU, or an Apple one, that runs them. A row
+        covers any CPU but for the features it requires or rules out."""
+        cpu = {*row.get("cpu", []), *(APPLE_FEATURES[self.arch] if apple else ())}
+        negated = {f[1:] if f.startswith("!") else f"!{f}" for f in self.cpu}
+        return row.get("arch") == self.arch and not negated & cpu and any(re.search(self.operations, op) for op in row["operations"])
 
 
-def covering(arch, name, path=""):
-    return [r for r in rows() if covers(r, arch, name, path)]
+# Each routine in UNCHECKED needs one, so that a row whose proof does not name
+# a routine it runs still fails.
+FAMILIES = [
+    # AES-GCM's proofs name Vale's specs, not each routine.
+    Family("x86_64", r"^(gcm\d+_(en|de)crypt_opt|compute_iv_stdcall)$", r"-gcm", ("avx",)),
+    # `mont::mont_mul` runs it for a modulus or prime of neither 1024 nor 2048
+    # bits. RSA-2048's are, and RSA-4096's modulus is not.
+    Family("x86_64", r"^bn_mulx4x_mont$", r"^rsa(?!2048-)", ("bmi2", "adx")),
+    # The fallbacks for aarch64 CPUs without the crypto extension.
+    Family("aarch64", r"^vpaes_\w+$", r"aes", ("!aes",)),
+    Family("aarch64", r"^gcm_init_neon$", r"-gcm", ("!aes",)),
+    Family("aarch64", r"^sha256_block_data_order_nohw$", r"sha256|^hpke-", ("!sha2",)),
+]
+
+
+def families(arch, name):
+    return [f for f in FAMILIES if f.arch == arch and re.search(f.routines, name)]
+
+
+def names(row, arch, name, path=""):
+    """Whether the proof of `row` of `arch` names the routine `name`,
+    upstream's name for the function at `path`, or that function's own name."""
+    return row.get("arch") == arch and any(re.search(rf"\b{re.escape(n)}\b", row["proof"]) for n in {name, path.rsplit("::", 1)[-1]} if n)
+
+
+def covers(row, arch, name, path="", apple=False):
+    """Whether `row` names the routine or, on any of its CPUs or on Apple's,
+    runs it."""
+    return names(row, arch, name, path) or any(f.runs(row, apple) for f in families(arch, name))
+
+
+def check_apple_features():
+    """Stops unless each Apple target enables its APPLE_FEATURES."""
+    for arch, wanted in APPLE_FEATURES.items():
+        cfg = subprocess.run(["rustc", "--print", "cfg", "--target", APPLE[arch]], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        if missing := wanted - set(re.findall(r'^target_feature="(.*)"$', cfg, re.M)):
+            sys.exit(f"admin/apple-bytes: {APPLE[arch]} no longer enables {', '.join(sorted(missing))}, as APPLE_FEATURES says")
 
 
 def compare(arch, kind, path, linux_idx, apple_idx):
@@ -737,7 +784,7 @@ def compare(arch, kind, path, linux_idx, apple_idx):
     if less := less_aligned(arch, lin["statics"]):
         return "differs", "Apple aligns a static it reaches less: " + ", ".join(less)
     if lin["data"] != app["data"] or lin["relocs"] != app["relocs"]:
-        why = "padding only" if same_instructions(lin["insns"], app["insns"]) else "instructions differ"
+        why = "padding only" if same_instructions(arch, lin["insns"], app["insns"]) else "instructions differ"
         return "differs", f"{why}: linux {len(lin['data'])} B, apple {len(app['data'])} B, apple entry at {app['entry'] % 64} mod 64"
     if app["fragile"]:
         return "fragile", f"{len(lin['data'])} B, but it aligns to {app['fragile']} B inside, more than Apple's layout promises it, so another build moves its padding"
@@ -768,6 +815,7 @@ def proven(arch, path, app):
 
 def check(args):
     require_tools(building=not args.no_build)
+    check_apple_features()
     todo = routines()
     results = {}
     for arch in ARCHES:
@@ -777,7 +825,10 @@ def check(args):
         linux_idx, apple_idx = index(LINUX[arch]), index(APPLE[arch])
         mine = {(a, path): (a, kind, path, name) for a, kind, path, name in todo if a == arch}
         for r in vg_routines(arch, linux_idx):
-            mine.setdefault((arch, r[2]), r)
+            # No Intel Mac has AVX-IFMA, so Apple's build leaves its copies out
+            # (`rind/src/low/x86_64/adx_mux.rs`). Any it gains is compared.
+            if r[2] in apple_idx or "::avx_ifma::" not in r[2]:
+                mine.setdefault((arch, r[2]), r)
         for a, kind, path, name in mine.values():
             results[(a, name, path)] = compare(a, kind, path, linux_idx, apple_idx)
     failures, report, counts = judge(results)
@@ -815,7 +866,7 @@ UNCHECKED = {
             "vpaes_set_encrypt_key",
         )
     },
-    ("x86_64", "bn_mulx4x_mont"): "Apple's copy includes an attribution string after the return. The RSA rows use Karatsuba",
+    ("x86_64", "bn_mulx4x_mont"): "Apple's copy includes an attribution string after the return. The RSA-2048 rows use Karatsuba, and the RSA-4096 row is Linux's",
 }
 
 
@@ -826,7 +877,7 @@ def judge(results):
     counts = {"same": 0, "fragile": 0, "differs": 0, "absent": 0, "unused": 0}
     for (arch, name, path), (state, detail) in sorted(results.items()):
         counts[state] += 1
-        unmarked = [r for r in covering(arch, name, path) if r.get("os") != "linux"]
+        unmarked = [r for r in rows() if r.get("os") != "linux" and covers(r, arch, name, path, apple=True)]
         if state in ("same", "absent", "unused"):
             # admin/prove marks a routine no build keeps absent, and checks nothing of it.
             # Apple runs no copy of an unused one.
@@ -834,7 +885,10 @@ def judge(results):
                 failures.append((arch, name))
                 report.append(f"FAIL     {arch} {name}: {'matches in any layout' if state == 'same' else detail}, so UNCHECKED should drop it")
             continue
-        if (arch, name) not in UNCHECKED or unmarked:
+        if (arch, name) in UNCHECKED and not families(arch, name):
+            failures.append((arch, name))
+            report.append(f"FAIL     {arch} {name}: {detail}; no family in FAMILIES says which rows run it")
+        elif (arch, name) not in UNCHECKED or unmarked:
             failures.append((arch, name))
             report.append(f"FAIL     {arch} {name}: {detail}" + ("" if (arch, name) in UNCHECKED else "; UNCHECKED does not say why no checked row runs it"))
             for r in unmarked:

@@ -69,6 +69,7 @@ workspace = "cargo"
 cpu_features = true
 paths = [
   "rind*/**",
+  "docs/cookbook.md",
   "admin/loom/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
@@ -85,6 +86,7 @@ run = "sh/dispatch.sh task rs"
 
 # Cross-package #[path] imports are invisible to Cargo metadata.
 [tests.rs.unit_inputs]
+rind = ["docs/cookbook.md"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
 rind-loom = ["rind/src/low/generic/"]
 
@@ -152,7 +154,7 @@ run = "sh/dispatch.sh task wasm-fixture"
 tier = "pr"
 paths = [
   ".github/workflows/ctgrind.yml",
-  "admin/check-vg-traces",
+  "admin/check-vg-traces", "rind/Cargo.toml",
   "admin/constant_time.py", "benchmarks/constant-time.toml",
   "admin/ct-binsec",
   "admin/ct-sde",
@@ -418,36 +420,33 @@ cache = false
 paths = [
   "docs/benchmarks.md", "README.md", "benchmarks/", "admin/verified.py", "quest/", "rind-rustls/tests/allocations.rs",
   "proofs/", "thirdparty/s2n-bignum/", "rind/src/", "rind/build.rs", "rind/Cargo.toml",
-  "Cargo.toml", "Cargo.lock", "flake.nix", ".github/workflows/prove.yml", "sh/release-proved.sh",
+  "Cargo.toml", "Cargo.lock", "flake.nix", ".github/workflows/prove.yml", ".github/workflows/bench.yml", "sh/release-proved.sh",
 ]
 inputs = [
   "admin/constant_time.py", "admin/replay_status.py", "ALGORITHMS.md",
-  "admin/bench-report", "admin/s2n_fork.py", "admin/proof-docs-test",
+  "admin/bench-report", "admin/bench-live-test", "admin/apple-bytes", "admin/git_env.py", "admin/s2n_fork.py", "admin/proof-docs-test",
   "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/prove_lib/", "admin/prove-bytes", "admin/kernel-replay*", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
   "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/proof-quotes-hand-models",
   "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/drop-cosim*",
   "admin/linked-words", "admin/kraken-objects", "admin/aarch64-words", "admin/vg-*", "admin/upstream", "admin/spec-tests/check-core-models",
   "admin/test-lean-dependencies",
+  "admin/red-team-test", "admin/red_team_axioms.py", "admin/audit",
   "sh/dispatch.sh",
   "sh/tasks/lib.sh",
   "sh/tasks/bench.sh",
 ]
 run = "sh/dispatch.sh task bench"
 
-# The scripts' self-tests, apart from `bench` so that a diff outside what they
-# read, as most to quest/ and proofs/ are, skips them. They also need each quest
-# and proof that benchmarks/ links to exist, which `bench` checks.
+# The self-tests use synthetic fixtures. The bench task checks the real
+# reports, verified inventory, replay records and Apple assembly.
 [tests.bench-test]
 tier = "pr"
 paths = [
-  "admin/constant_time.py", "admin/replay_status.py", "ALGORITHMS.md",
-  "rind/src/test/binsec.rs", "rind/src/mid/xwing.rs", "rind/src/high/signature/any.rs",
-  "proofs/Rind/*/*Ct.lean", "proofs/Rind/*/*Asm.lean", "proofs/Rind/Aarch64/AesBlock.lean",
-  "README.md", "benchmarks/", "flake.nix", "quest/m2/README.md", "rind-rustls/tests/allocations.rs", "rind/src/low/", "thirdparty/s2n-bignum/",
-  "proofs/Rind/*/Generated/", "proofs/Rind/Sha3.lean", "proofs/copies.toml", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven.lean", "proofs/verified-garbage/RindIsa/Proven/",
-  "admin/bench-report", "admin/ledger", "admin/proof-quotes", "admin/tcb-allowlist", "proofs/allowed-axioms.jsonl", "admin/bench-report-test", "admin/verified.py", "admin/verified-test", "admin/git_env.py", "admin/s2n_fork.py", "admin/apple-bytes", "admin/apple-bytes-test",
-  "admin/hol-axioms", "admin/hol-axioms*.toml", "admin/import-vg", "admin/lean-copies", "admin/lean_*.py", "admin/prove-bytes", "admin/prove_lib/", "proofs/extract/", "admin/wrapper-abi/manifest.py",
-  ".github/workflows/bench.yml",
+  "admin/constant_time.py", "admin/replay_status.py",
+  "admin/bench-report", "admin/bench-report-test", "admin/verified.py", "admin/verified-test",
+  "admin/git_env.py", "admin/s2n_fork.py",
+  "admin/apple-bytes", "admin/apple-bytes-test", "admin/hol-axioms", "admin/import-vg",
+  "admin/lean_*.py", "admin/prove-bytes", "admin/prove_lib/", "admin/wrapper-abi/manifest.py",
 ]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/bench-test.sh"]
 run = "sh/dispatch.sh task bench-test"
@@ -479,17 +478,21 @@ paths = ["**/*.nix"]
 inputs = [".gitignore", "**/.gitignore", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/nix.sh"]
 run = "sh/dispatch.sh task nix"
 
-# The advisory database can change and a cargo-vet trust grant can expire.
+# The advisory database can change and a cargo-vet trust grant can expire, which
+# the nightly run catches. On a pull request these two follow the lockfiles and
+# rind's own manifest, since no lockfile says whether rind ships a dependency
+# or only tests with it. Another crate's manifest edit that leaves the lockfile
+# alone waits for the nightly run.
 [tests.deny]
 tier = "pr"
-paths = ["**/Cargo.toml", "**/Cargo.lock", "deny.toml"]
+paths = ["rind/Cargo.toml", "**/Cargo.lock", "deny.toml"]
 cache = false
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/deny.sh"]
 run = "sh/dispatch.sh task deny"
 
 [tests.vet]
 tier = "pr"
-paths = ["**/Cargo.toml", "**/Cargo.lock", "supply-chain/"]
+paths = ["rind/Cargo.toml", "**/Cargo.lock", "supply-chain/"]
 cache = false
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vet.sh"]
 run = "sh/dispatch.sh task vet"
@@ -522,11 +525,15 @@ inputs = [
   "admin/import-sail",
   "admin/audit",
   "flake.nix",
+  "admin/git_env.py",
   "admin/hol-axioms*.toml",
+  "admin/kernel-replay-fixtures/LocalWitness.lean",
   "admin/lean-modules",
+  "admin/lean-translations",
   "admin/lean-heartbeats-allowlist",
   "admin/lean_dependencies.py",
   "admin/ledger",
+  "admin/ledger-test",
   "admin/olean-audit.lean",
   "admin/olean-audit-fixtures/",
   "admin/proof-quotes",
@@ -535,7 +542,11 @@ inputs = [
   "admin/prove-bytes",
   "admin/prove-bytes-test",
   "admin/tcb-allowlist",
+  "admin/test-hol-axioms*.lean",
+  "admin/test-scope.toml",
+  "admin/test-vg-programs.lean",
   "admin/vg-bridges",
+  "admin/vg-contracts.lean",
   "sh/dispatch.sh",
   "sh/tasks/lib.sh",
   "sh/tasks/ledger.sh",
@@ -565,17 +576,17 @@ cache = false
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ledger-ratchet.sh", "admin/lean_copies.py", "admin/lean_source.py", "admin/lean-modules", "admin/lean-heartbeats-allowlist"]
 run = "sh/dispatch.sh task ledger-ratchet"
 
-# The self-tests that read every Lean file, as `ledger` does, but run beside it.
+# The ledger task checks the live proof tree and Rust bindings. These
+# scripts build their own copies, quotes, translations and source files.
 [tests.ledger-test]
 tier = "pr"
 paths = [
-  "proofs/", "rind/src/low/", ".gitignore", "**/.gitignore",
-  "admin/ledger", "admin/ledger-test", "admin/verified.py", "admin/x86-inventory", "admin/audit", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean_*.py", "admin/test-scope.toml", "admin/assembly-wrapper-bindings", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
-  "benchmarks/lean-proofs/", "benchmarks/verified/", "thirdparty/s2n-bignum/RIND.md",
-  "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-quote.sh", "admin/proof-quotes-hand-models", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove_lib/", "admin/prove-bytes",
+  "admin/ledger", "admin/ledger-test", "admin/verified.py", "admin/x86-inventory", "admin/audit",
+  "admin/audit-scope", "admin/lean_*.py",
+  "admin/test-scope.toml", "admin/s2n_fork.py", "admin/prove_lib/",
+  "admin/proof-quotes", "admin/proof-quotes-test", "admin/proof-quotes-hand-models",
+  "admin/import-fiat", "admin/import-proof-quotes",
   "admin/lean-translations", "admin/lean-translations-test", "admin/lean-modules", "admin/git_env.py",
-  "admin/hol-axioms", "admin/wrapper-abi/", "admin/test-vg-programs.lean",
-  "admin/test-hol-axioms*.lean", "admin/vg-contracts.lean",
 ]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ledger-test.sh"]
 run = "sh/dispatch.sh task ledger-test"
@@ -598,7 +609,7 @@ paths = [
   "admin/prove-fork-dependents", "admin/prove-fork-dependents-test",
 ]
 # admin/lean-verdicts-test reads all that decides a verdict.
-inputs = ["benchmarks/verified/", "benchmarks/lean-proofs/", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/copies.toml", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
+inputs = ["benchmarks/verified/", "benchmarks/lean-proofs/", "proofs/allowed-axioms.jsonl", "proofs/stated-definitions.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/copies.toml", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
 run = "sh/dispatch.sh task prove-test"
 
 [tests.artifact-cache]
@@ -625,13 +636,14 @@ run = "sh/dispatch.sh task license"
 
 # The rest of `rs` for the same crates, which `just ci` runs before a PR: the
 # other targets' builds, rind's feature sets, the doc tests,
-# and the docs. The task uses the flake's pinned toolchain, so the flake is an input.
+# and the docs. `rs-extended-full` holds what only the nightly run owes. The task uses the flake's pinned toolchain, so the flake is an input.
 [tests.rs-extended]
 tier = "nightly"
 workspace = "cargo"
 cpu_features = true
 paths = [
   "rind*/**",
+  "docs/cookbook.md",
   "admin/loom/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
@@ -648,6 +660,37 @@ run = "sh/dispatch.sh task rs-extended"
 
 # Cross-package #[path] imports are invisible to Cargo metadata.
 [tests.rs-extended.unit_inputs]
+rind = ["docs/cookbook.md"]
+rind-fuzz = ["rind-tests/tests/oracle/"]
+rind-loom = ["rind/src/low/generic/"]
+
+# What `rs-extended` leaves to the nightly run, for the same crates: the fuzz
+# targets, the benches, and the constant-time instrumentation. `just ci` also
+# runs it on a diff that touches fuzz/ or a rind-bench crate (sh/ci.sh).
+[tests.rs-extended-full]
+tier = "nightly"
+workspace = "cargo"
+cpu_features = true
+paths = [
+  "rind*/**",
+  "docs/cookbook.md",
+  "admin/loom/",
+  "admin/spec-tests/",
+  "admin/wasm-fixture/",
+  "fuzz/",
+  "thirdparty/",
+  "clippy.toml",
+  "Cargo.toml",
+  "Cargo.lock",
+  ".config/nextest.toml",
+]
+inputs = ["flake.nix", "flake.lock", "sh/crates.sh", "sh/rustflags.sh", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/rs-extended-full.sh"]
+cache = true
+run = "sh/dispatch.sh task rs-extended-full"
+
+# Cross-package #[path] imports are invisible to Cargo metadata.
+[tests.rs-extended-full.unit_inputs]
+rind = ["docs/cookbook.md"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
 rind-loom = ["rind/src/low/generic/"]
 
@@ -675,6 +718,7 @@ paths = [
   ".github/actions/nix/",
   "README.md",
   "docs/benchmarks.md",
+  "docs/cookbook.md",
   "benchmarks/tiers-intro.md",
   "CONTRIBUTING.md",
   "admin/ledger",
@@ -692,6 +736,8 @@ paths = [
   "proofs/Foundations/",
   "proofs/verified-garbage/",
   "docs/migrating/guide.md",
+  "docs/platforms.md",
+  "docs/randomness.md",
   "admin/bench-report",
   "admin/constant_time.py",
   "admin/replay_status.py",
@@ -788,8 +834,12 @@ cache = true
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/msrv.sh"]
 run = "sh/dispatch.sh task msrv"
 
-# Variable-time instructions in rind's release builds.
-[tests.vartime]
+# Variable-time instructions in rind's release builds, a task for each backend,
+# so an edit to one backend's own directory rebuilds only the targets that
+# compile it. Together they scan every target of admin/ct-vartime
+# (sh/test_affected.py), which fails if a build reads a directory its task
+# excludes.
+[tests.vartime-x86_64]
 tier = "pr"
 paths = [
   "rind/src/",
@@ -802,16 +852,72 @@ paths = [
   "flake.lock",
   "admin/ct-vartime",
   "admin/prove_lib/cargo.py",
-  "admin/ct-vartime-test",
   "admin/ct-vartime.toml",
   "thirdparty/",
   "clippy.toml",
   "sh/portable.rustflags",
   "sh/subshell.sh",
 ]
+exclude = ["rind/src/low/aarch64/", "rind/src/low/portable/"]
 cache = true
-inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vartime.sh"]
-run = "sh/dispatch.sh task vartime"
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vartime-x86_64.sh"]
+run = "sh/dispatch.sh task vartime-x86_64"
+
+[tests.vartime-aarch64]
+tier = "pr"
+paths = [
+  "rind/src/",
+  "rind/README.md",
+  "rind/Cargo.toml",
+  "rind/build.rs",
+  "Cargo.toml",
+  "Cargo.lock",
+  "flake.nix",
+  "flake.lock",
+  "admin/ct-vartime",
+  "admin/prove_lib/cargo.py",
+  "admin/ct-vartime.toml",
+  "thirdparty/",
+  "clippy.toml",
+  "sh/portable.rustflags",
+  "sh/subshell.sh",
+]
+exclude = ["rind/src/low/x86_64/", "rind/src/low/portable/"]
+cache = true
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vartime-aarch64.sh"]
+run = "sh/dispatch.sh task vartime-aarch64"
+
+[tests.vartime-portable]
+tier = "pr"
+paths = [
+  "rind/src/",
+  "rind/README.md",
+  "rind/Cargo.toml",
+  "rind/build.rs",
+  "Cargo.toml",
+  "Cargo.lock",
+  "flake.nix",
+  "flake.lock",
+  "admin/ct-vartime",
+  "admin/prove_lib/cargo.py",
+  "admin/ct-vartime.toml",
+  "thirdparty/",
+  "clippy.toml",
+  "sh/portable.rustflags",
+  "sh/subshell.sh",
+]
+exclude = ["rind/src/low/x86_64/", "rind/src/low/aarch64/"]
+cache = true
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vartime-portable.sh"]
+run = "sh/dispatch.sh task vartime-portable"
+
+# The scan's self-test, on fixtures of its own.
+[tests.vartime-test]
+tier = "pr"
+paths = ["admin/ct-vartime", "admin/ct-vartime-test", "admin/prove_lib/cargo.py", "sh/portable.rustflags", "flake.nix", "flake.lock", "sh/subshell.sh"]
+cache = true
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vartime-test.sh"]
+run = "sh/dispatch.sh task vartime-test"
 
 # rind's build of each imported routine against the code its proof is about, on
 # Linux and Apple, and the Lean axioms generated from HOL Light theorems'
@@ -840,8 +946,10 @@ paths = [
   "admin/prove-bytes",
   "admin/prove-bytes-test",
   "admin/apple-bytes",
+  "admin/apple-bytes-test",
   "admin/hol-axioms*",
   "admin/test-hol-axioms",
+  "admin/red_team_axioms.py",
 ]
 cache = false
 inputs = [
@@ -909,12 +1017,49 @@ paths = [
   "admin/ct-vartime",
   "admin/prove_lib/cargo.py",
   "admin/win64-stack",
-  "admin/win64-stack-test",
   "sh/subshell.sh",
 ]
 cache = false
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/win64-stack.sh"]
 run = "sh/dispatch.sh task win64-stack"
+
+# Windows runs the assembly the proofs are of only if its own build holds the
+# same bytes, and its callers keep what Windows expects kept. LLVM can put such a
+# call in any module, so this takes all of the library. Not cached, as above.
+[tests.pe-bytes]
+tier = "pr"
+paths = [
+  "rind/src/",
+  "rind/build.rs",
+  "rind/Cargo.toml",
+  "Cargo.toml",
+  "Cargo.lock",
+  "flake.nix",
+  "flake.lock",
+  "admin/apple-bytes",
+  "admin/pe-bytes",
+  "admin/pe-bytes-test",
+  "admin/prove-bytes",
+  "admin/prove_lib/asm.py",
+  "admin/prove_lib/cargo.py",
+  "admin/prove_lib/host.py",
+  "admin/wrapper-abi/",
+  "proofs/hol-light/objects.txt",
+  "proofs/verified-garbage/RindIsa/Proven.lean",
+  "proofs/verified-garbage/RindIsa/Proven/",
+  "sh/subshell.sh",
+]
+cache = false
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/pe-bytes.sh"]
+run = "sh/dispatch.sh task pe-bytes"
+
+# The scan's self-test, on fixtures of its own and OpenSSL's two flavors.
+[tests.win64-stack-test]
+tier = "pr"
+paths = ["rind/src/low/x86_64/openssl/", "admin/win64-stack", "admin/win64-stack-test", "admin/ct-vartime", "admin/prove_lib/cargo.py", "sh/portable.rustflags", "flake.nix", "flake.lock", "sh/subshell.sh"]
+cache = true
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/win64-stack-test.sh"]
+run = "sh/dispatch.sh task win64-stack-test"
 
 # The fixture builds this checkout's adapters under the rind-patch shims.
 [tests.patch]

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Exercise the upstream quote check with mutations in an isolated fixture."""
+"""Exercise the upstream quote check with mutations in an isolated synthetic fixture."""
 
+import hashlib
 from pathlib import Path
 import re
 import runpy
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -18,29 +20,70 @@ FIAT25519_32 = Path("proofs/Rind/Portable/Edwards32/Curve25519/Fiat.lean")
 FIAT25519_SCALAR = Path("proofs/Rind/Portable/Edwards32/Curve25519/FiatScalar.lean")
 FIAT_SRC = Path("rind/src/low/generic/fiat")
 
+# A minimal printer registration for each routine the wrapper can dispatch.
+VALE_CASES = {
+    "compute_iv_stdcall": ("Compute_iv_stdcall", "", "counter_block_spec", "counter_block nonce iv hkeys t"),
+    "gcm128_encrypt_opt": ("Gcm_blocks_stdcall", "128", "gcm128_encrypt_opt_spec", "aead true (.Aes128 k) hkeys b t"),
+    "gcm256_encrypt_opt": ("Gcm_blocks_stdcall", "256", "gcm256_encrypt_opt_spec", "aead true (.Aes256 k) hkeys b t"),
+    "gcm128_decrypt_opt": ("Gcm_blocks_decrypt_stdcall", "128", "gcm128_decrypt_opt_spec", "aead false (.Aes128 k) hkeys b t"),
+    "gcm256_decrypt_opt": ("Gcm_blocks_decrypt_stdcall", "256", "gcm256_decrypt_opt_spec", "aead false (.Aes256 k) hkeys b t"),
+}
+VALE_WRAPPER_RS = """pub(crate) fn counter_block() {
+    asm_call!(unsafe extern "sysv64" compute_iv_stdcall());
+}
+
+pub(crate) fn aead<const ENC: bool>(key: HwKey) {
+    let routine: Aead = match (ENC, key) {
+        (true, HwKey::Aes128(_)) => gcm128_encrypt_opt,
+        (true, HwKey::Aes256(_)) => gcm256_encrypt_opt,
+        (false, HwKey::Aes128(_)) => gcm128_decrypt_opt,
+        (false, HwKey::Aes256(_)) => gcm256_decrypt_opt,
+    };
+    asm_call!(unsafe extern "sysv64" routine());
+}
+"""
+VALE_SYMBOLS = {
+    ("x86_64", f"rind::low::x86_64::aes_gcm_avx::{name}", "vale.o"): name
+    for name in VALE_CASES
+}
+
+
+def vale_fixture(directory):
+    bindings, blocks = [], []
+    for symbol, (procedure, bits, name, call) in VALE_CASES.items():
+        module = "GCMdecryptOpt" if "decrypt" in symbol else "GCMencryptOpt"
+        prefix = f"Vale_AES_X64_{module}.va_"
+        alg = f" Vale_AES_AES_common_s.AES_{bits}" if bits else ""
+        binding = (
+            f'    ("{symbol}", (fun win -> {prefix}code_{procedure} win{alg}, '
+            f'{prefix}codegen_success_{procedure} win{alg}), {17 if bits else 6}, false);\n'
+        )
+        bindings.append(binding)
+        statement = f"procedure {procedure}(inline x: nat)\n    ensures true;\n"
+        (directory / f"{procedure}.vaf").write_text(statement)
+        blocks.append(
+            f"/--\n```vale\n{statement}```\n```ocaml\n{binding}```\n-/\n"
+            f"@[step]\naxiom {name} :\n    low.x86_64.aes_gcm_avx.{call} ⦃ fun _ => True ⦄\n"
+        )
+    (directory / "Main.ml").write_text("".join(bindings))
+    return "namespace rind.x86_64\n\n" + "\n".join(blocks)
+
 
 class QuoteTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # Each scan reads a whole source tree, which no test changes.
-        cls.symbols = CHECK["proof_symbols"]()
         cls.ledger = runpy.run_path(str(ROOT / "admin/ledger"))
-        cls.lean = cls.ledger["lean_files"]()
-        # `admin/ledger check` scans every file for trust overrides, and
-        # ledger-test covers the scan, so no render here repeats it.
-        cls.enterClassContext(patch.dict(cls.ledger["render"].__globals__, {"tcb_check": lambda files, allow: None}))
 
     def setUp(self):
-        scratch = ROOT / ".tmp"
-        scratch.mkdir(exist_ok=True)
-        work = self.enterContext(tempfile.TemporaryDirectory(dir=scratch))
-        self.root = Path(work)
-        for path in (MODULE, WRAPPER):
-            target = self.root / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes((ROOT / path).read_bytes())
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.vale = self.root / "vale-excerpts"
+        self.vale.mkdir()
+        (self.root / MODULE).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / MODULE).write_text(vale_fixture(self.vale))
+        (self.root / WRAPPER).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / WRAPPER).write_text(VALE_WRAPPER_RS)
         self.check = CHECK["check_vale"]
-        self.enterContext(patch.dict(self.check.__globals__, {"ROOT": self.root}))
+        self.enterContext(patch.dict(self.check.__globals__, {"ROOT": self.root, "VALE": self.vale, "CHECKED": set()}))
 
     def replace(self, file, before, after):
         path = self.root / file
@@ -49,18 +92,66 @@ class QuoteTests(unittest.TestCase):
         path.write_text(old.replace(before, after, 1))
 
     def test_mutated_quote(self):
+        self.check(VALE_SYMBOLS)
         self.replace(MODULE, "procedure Compute_iv_stdcall(", "procedure Changed(")
         with self.assertRaisesRegex(ValueError, "counter_block_spec: quote differs"):
-            self.check(self.symbols)
+            self.check(VALE_SYMBOLS)
+
+    def fiat_fixture(self):
+        # The importer resolves paths relative to itself. Put it alongside
+        # the synthetic sources and build expected quotes without fiat_contract.
+        (self.root / "admin").mkdir()
+        importer = self.root / "admin/import-fiat"
+        shutil.copyfile(ROOT / "admin/import-fiat", importer)
+        rev = runpy.run_path(str(importer))["REV"]
+        (self.root / FIAT_SRC).mkdir(parents=True)
+        originals = {}
+        for filename, (module, prefix, path, ops) in CHECK["FIAT_SOURCES"].items():
+            if prefix == "fiat_25519":
+                modulus = "//! s-c = 2^255 - 19\n"
+                coq = "UnsaturatedSolinas"
+                bounds = [("loose", "0x6000000"), ("tight", "0x2000000")]
+                if filename == "curve25519_64":
+                    bounds = [("loose", "0x18000000000000"), ("tight", "0x10000000000000")]
+            else:
+                modulus = "//! m = 0xffffffff\n"
+                coq = "WordByWordMontgomery"
+                bounds = [("montgomery_domain", "0xffffffff")]
+            types = [(f"{prefix}_{kind}_field_element", bound) for kind, bound in bounds]
+            input_type, output_type = types[0][0], types[-1][0]
+            declarations = "".join(
+                f"/** The type {ty} is a field element. */\n/** Bounds: 0x0 ~> {bound} */\n"
+                for ty, bound in types
+            )
+            source = modulus + declarations
+            file = Path(f"proofs/Rind/{module}.lean")
+            for op in ops:
+                name = f"{prefix}_{op}"
+                args = CHECK["FIAT_ARGS"].get(op, "z x")
+                params = [f"z: &mut {output_type}"]
+                params.extend("flag: u8" if arg == "flag" else f"{arg}: &{input_type}" for arg in args.split()[1:])
+                contract = (
+                    f"/// The function {name} operates on field elements.\n"
+                    "/// Postconditions: 0 ≤ eval arg1 < m\n"
+                    "#[inline]\n"
+                    f"pub fn {name}({', '.join(params)}) {{\n"
+                )
+                source += contract + "}\n"
+                lemma = {"set_one": "one", "carry_scmul_121666": "carry_scmul_const"}.get(op, op)
+                originals.setdefault(file, f"namespace {CHECK['namespace'](module)}\n\n")
+                originals[file] += (
+                    f"/-- `{lemma}_correct` in https://github.com/mit-plv/fiat-crypto/blob/{rev}/src/PushButtonSynthesis/{coq}.v\n"
+                    f"```rust\n{modulus}{declarations}{contract}```\n-/\n@[step]\n"
+                    f"axiom {name}_spec :\n    {path}.{name} {args} ⦃ fun _ => True ⦄\n\n"
+                )
+            (self.root / FIAT_SRC / f"{filename}.rs").write_text(source)
+        for file, original in originals.items():
+            (self.root / file).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / file).write_text(original)
+        return originals
 
     def test_fiat_contracts(self):
-        for file in (
-            Path("admin/import-fiat"),
-            *{Path(f"proofs/Rind/{module}.lean") for module, _, _, _ in CHECK["FIAT_SOURCES"].values()},
-            *(FIAT_SRC / f"{filename}.rs" for filename in CHECK["FIAT_SOURCES"]),
-        ):
-            (self.root / file).parent.mkdir(parents=True, exist_ok=True)
-            (self.root / file).write_bytes((ROOT / file).read_bytes())
+        originals = self.fiat_fixture()
         check = CHECK["check_fiat"]
         check()
         for file, before, after, error in (
@@ -77,22 +168,35 @@ class QuoteTests(unittest.TestCase):
                 self.replace(file, before, after)
                 with self.assertRaisesRegex(ValueError, error):
                     check()
-                (self.root / file).write_bytes((ROOT / file).read_bytes())
+                (self.root / file).write_text(originals[file])
 
     def test_fiat_import(self):
         importer = runpy.run_path(str(ROOT / "admin/import-fiat"))
         check = importer["check_proofs"]
+        upstream = (
+            "#![allow(non_camel_case_types)]\n"
+            "#[allow(unused)]\n"
+            "pub const fn fiat_p256_cmovznz_u32(out1: &mut u32, arg1: u8, arg2: u32, arg3: u32) {\n"
+            "  let x2: u32 = ((arg1 as u32) + (0 as u32));\n"
+            "  *out1 = ((x2 & arg3) | ((!x2) & arg2));\n"
+            "}\n"
+            "pub const fn fiat_p256_subborrowx_u32(out1: &mut u32, out2: &mut u8, arg1: u8, arg2: u32) {\n"
+            "  let x1: u32 = ((arg2 + (arg1 as u32)) + 1);\n"
+            "  *out1 = x1;\n"
+            "  *out2 = (arg1 + 0);\n"
+            "}\n"
+        )
+        digest = hashlib.sha256(upstream.encode()).hexdigest()
+        imported = importer["header"]("fiat-rust/src/p256_32.rs") + "\n" + importer["edit"]("p256_32", upstream)
         source = FIAT_SRC / "p256_32.rs"
         (self.root / FIAT_SRC).mkdir(parents=True)
-        with patch.dict(check.__globals__, {"OUT": self.root / FIAT_SRC}):
-            for name in importer["PROVEN_SOURCES"]:
-                file = FIAT_SRC / f"{name}.rs"
-                (self.root / file).write_bytes((ROOT / file).read_bytes())
+        (self.root / source).write_text(imported)
+        with patch.dict(check.__globals__, {"OUT": str(self.root / FIAT_SRC), "PROVEN_SOURCES": {"p256_32": digest}}):
             check()
             self.replace(source, "wrapping_add(wrapping_add(", "wrapping_sub(wrapping_add(")
             with self.assertRaisesRegex(SystemExit, "does not recover"):
                 check()
-            (self.root / source).write_bytes((ROOT / source).read_bytes())
+            (self.root / source).write_text(imported)
             # Undo still recovers the original attribute, but a fresh import
             # catches the missing lint change.
             self.replace(source, "#[allow(dead_code)]", "#[allow(unused)]")
@@ -100,33 +204,26 @@ class QuoteTests(unittest.TestCase):
                 check()
 
     def test_quote_of_another_procedure_in_same_file(self):
-        vale = CHECK["VALE"]
         quote = CHECK["quote"]
-        _, counter = quote(vale / "Compute_iv_stdcall.vaf")
-        _, encrypt = quote(vale / "Gcm_blocks_stdcall.vaf")
-        # Both are authentic excerpts from Vale.AES.X64.GCMencryptOpt.vaf.
+        _, counter = quote(self.vale / "Compute_iv_stdcall.vaf")
+        _, encrypt = quote(self.vale / "Gcm_blocks_stdcall.vaf")
         self.replace(MODULE, counter, encrypt)
         with self.assertRaisesRegex(ValueError, "counter_block_spec: quote differs"):
-            self.check(self.symbols)
+            self.check(VALE_SYMBOLS)
 
     def test_dispatch_calls_other_key_size(self):
         self.replace(WRAPPER, "=> gcm128_encrypt_opt,", "=> gcm256_encrypt_opt,")
         with self.assertRaisesRegex(ValueError, "gcm128_encrypt_opt_spec's Vale printer binding"):
-            self.check(self.symbols)
+            self.check(VALE_SYMBOLS)
 
     def test_excerpt_declares_another_procedure(self):
-        vale = CHECK["VALE"]
         wrong = self.root / "wrong-vale-excerpts"
-        wrong.mkdir()
-        for file in vale.iterdir():
-            (wrong / file.name).write_bytes(file.read_bytes())
-        # Use another authentic declaration from the same source file,
-        # under the file name of the expected declaration.
-        other = (vale / "Compute_iv_stdcall.vaf").read_bytes()
-        (wrong / "Gcm_blocks_stdcall.vaf").write_bytes(other)
+        shutil.copytree(self.vale, wrong)
+        # Use another declaration under the file name of the expected procedure.
+        (wrong / "Gcm_blocks_stdcall.vaf").write_bytes((self.vale / "Compute_iv_stdcall.vaf").read_bytes())
         with patch.dict(self.check.__globals__, {"VALE": wrong}):
             with self.assertRaisesRegex(ValueError, "does not declare the printer's procedure Gcm_blocks_stdcall"):
-                self.check(self.symbols)
+                self.check(VALE_SYMBOLS)
 
     def test_commented_out_quote_beside_live_axiom(self):
         path = self.root / MODULE
@@ -138,30 +235,55 @@ class QuoteTests(unittest.TestCase):
         # The quoted declaration is commented out; a live one has no docstring.
         path.write_text(text[:doc] + "/-\n" + text[doc:end] + "\n-/\n\n" + text[step:end] + text[end:])
         with self.assertRaisesRegex(ValueError, "counter_block_spec: expected the live axiom's docstring, found 0"):
-            self.check(self.symbols)
+            self.check(VALE_SYMBOLS)
 
     def test_x86_uses_assumption_setting(self):
-        aws = CHECK["AWS"]
-        wrong = self.root / "wrong-saw-settings"
-        wrong.mkdir()
-        for file in CHECK["SAW_X86_QUOTES"]:
-            (wrong / file).write_bytes((aws / file).read_bytes())
-        (wrong / "do-prove.saw").write_text("let do_prove = false;\n")
+        aws = self.root / "saw-settings"
+        aws.mkdir()
+        saw_files = {
+            "verify-SHA512-x86.saw": 'include "x86_64-sandybridge+.saw";\ninclude "SHA512.saw";\n',
+            "x86_64-sandybridge+.saw": 'let ARCH = "X86_64";\n',
+            "SHA512-include.saw": 'include "SHA512-common.saw";\n',
+            "SHA512-common-include.saw": 'include "../common/asm_helpers.saw";\n',
+            "asm-switch.saw": 'include "../common/helpers.saw";\nlet asm_switch = if eval_bool {{ARCH@@[0..2] == "X86"}} then true else false;\n',
+            "do-prove.saw": "let do_prove = true;\n",
+        }
+        for name, text in saw_files.items():
+            (aws / name).write_text(text)
         check = CHECK["check_saw_x86"]
-        with patch.dict(check.__globals__, {"AWS": wrong}):
+        with patch.dict(check.__globals__, {"AWS": aws}):
+            check()
+            (aws / "do-prove.saw").write_text("let do_prove = false;\n")
             with self.assertRaisesRegex(ValueError, "do-prove.saw's SAW verification setting"):
                 check()
 
+    def render_ledger(self, files, *, groups=(), quoted=""):
+        render = self.ledger["render"]
+        fixture = {
+            "lean_files": lambda: files,
+            # Ledger links normally resolve through proofs/copies.toml.
+            "lean_path": lambda module: f"proofs/{module.replace('.', '/')}.lean",
+            "GROUPS": groups,
+            "ABI": {},
+            "tcb_allowlist": lambda: [],
+            "QUOTED": {"nsym": self.ledger["QUOTED"]["nsym"]} if quoted else {},
+            "hand_models": lambda: {},
+            "hand_model_files": lambda: [],
+        }
+
+        def quote_list(command, *, text):
+            self.assertEqual(command[1:], [ROOT / "admin/proof-quotes", "list"])
+            return quoted
+
+        with patch.dict(render.__globals__, fixture), patch("subprocess.check_output", quote_list):
+            return render()
+
     def test_ledger_detects_unlisted_escaped_axiom(self):
-        ledger = self.ledger
-        files = self.lean
-        render = ledger["render"]
         for declaration in ("axiom «extra assumption» : True", "axiom«adjacent assumption» : True"):
-            escaped = ledger["strip"](declaration)
+            escaped = self.ledger["strip"](declaration)
             with self.subTest(declaration=declaration):
-                with patch.dict(render.__globals__, {"lean_files": lambda: files + [("proofs/Rind/Unexpected.lean", escaped)]}):
-                    with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*Unexpected\.lean"):
-                        render()
+                with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*Unexpected\.lean"):
+                    self.render_ledger([("proofs/Rind/Unexpected.lean", escaped)])
 
     def test_ledger_ignores_identifiers_containing_axiom(self):
         ledger = self.ledger
@@ -186,31 +308,34 @@ class QuoteTests(unittest.TestCase):
 
     def test_ledger_rejects_duplicate_quoted_names_only(self):
         ledger = self.ledger
-        files = self.lean
-        render = ledger["render"]
+        nsym = "proofs/Rind/Aarch64/AwsLc.lean"
+        grouped = "proofs/Rind/X86_64/Generated/S2nBignum.lean"
+        base_files = [
+            (nsym, ledger["strip"]("axiom compress_aligned_spec : True\n")),
+            (grouped, ledger["strip"]("axiom base_spec : True\n")),
+        ]
+        groups = [g for g in ledger["GROUPS"] if re.fullmatch(g[0], "X86_64/Generated/S2nBignum.lean")]
+        quoted_out = "nsym Aarch64/AwsLc.lean compress_aligned_spec rind/src/low/aarch64/sha512.rs rind.aarch64\n"
         other = "\nnamespace Other\naxiom {} : True\nend Other"
 
         def with_extra(path, name, copies=1):
             extra = ledger["strip"](other.format(name) * copies)
-            return [(f, t + extra if f == path else t) for f, t in files]
+            return [(f, t + extra if f == path else t) for f, t in base_files]
 
-        nsym = "proofs/Rind/Aarch64/AwsLc.lean"
-        with patch.dict(render.__globals__, {"lean_files": lambda: with_extra(nsym, "compress_aligned_spec")}):
-            with self.assertRaisesRegex(SystemExit, r"names `Aarch64/AwsLc\.lean:compress_aligned_spec`, which more than one axiom"):
-                render()
+        def render(files):
+            return self.render_ledger(files, groups=groups, quoted=quoted_out)
+
+        with self.assertRaisesRegex(SystemExit, r"names `Aarch64/AwsLc\.lean:compress_aligned_spec`, which more than one axiom"):
+            render(with_extra(nsym, "compress_aligned_spec"))
         # A file the ledger groups by path may repeat a short name.
-        grouped = "proofs/Rind/X86_64/Generated/S2nBignum.lean"
-        with patch.dict(render.__globals__, {"lean_files": lambda: files}):
-            plain = render()
-        with patch.dict(render.__globals__, {"lean_files": lambda: with_extra(grouped, "extra_spec", copies=2)}):
-            self.assertEqual(render(), plain)
+        self.assertEqual(render(with_extra(grouped, "extra_spec", copies=2)), render(base_files))
 
 
 class HandModelQuotes(unittest.TestCase):
     """Inline item declarations fail when their Rust source changes."""
 
     def fixture(self, source, fence):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         (root / "proofs/Rind/X86_64").mkdir(parents=True)
         (root / "rind/src").mkdir(parents=True)
         (root / "rind/src/source.rs").write_text(source)
@@ -229,7 +354,7 @@ class HandModelQuotes(unittest.TestCase):
             check(root)
 
     def test_fence_without_directive_fails(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         (root / "proofs/Rind/X86_64").mkdir(parents=True)
         (root / "proofs/Rind/X86_64/Model.lean").write_text("module\n/-!\n```rust\nfn f() {}\n```\n-/\n")
         check = runpy.run_path(str(ROOT / "admin/proof-quotes-hand-models"))["check"]
@@ -237,7 +362,7 @@ class HandModelQuotes(unittest.TestCase):
             check(root)
 
     def test_quote_all_count_fails(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         (root / "proofs/Rind/X86_64").mkdir(parents=True)
         (root / "rind/src").mkdir(parents=True)
         source = "fn f() {}\n"
@@ -252,7 +377,7 @@ class HandModelQuotes(unittest.TestCase):
             check(root)
 
     def test_scoped_item_selects_later_match(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         (root / "proofs/Rind/X86_64").mkdir(parents=True)
         (root / "rind/src").mkdir(parents=True)
         source = "impl A {\n    fn f() {\n        1;\n    }\n}\nimpl B {\n    fn f() {\n        2;\n    }\n}\n"

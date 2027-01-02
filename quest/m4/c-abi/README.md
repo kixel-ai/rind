@@ -80,5 +80,4 @@ All children are gated behind this epic's `## Required` prerequisites (hot-tier 
 
 ## Related
 
-- [Finish macOS AArch64 RSA-4096 and OAEP apple-bytes proof coverage](/quest/m1/rsa-aarch64-end-to-end.md) - Linux AArch64 RSA is already `✓¹³⁴⁶`; remaining macOS Mach-O rows track independently
 - [Clean up rind's pre-1.0 public API for safety, footprint, and consistency](/quest/m4/api-cleanup/README.md) - pre-1.0 API cleanup epic whose audit confirmed zero breaking C-ABI blockers

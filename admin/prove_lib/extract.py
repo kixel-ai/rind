@@ -46,7 +46,7 @@ def translate(families):
     # once even when several translations miss together.
     target = None
     setup = threading.Lock()
-    inputs = charon_inputs(toolchain)
+    inputs = {backend: charon_inputs(toolchain, backend) for backend in {backend_of(t) for t in translations}}
     version = capture(["aeneas", "-version"])
     store.connect()
 
@@ -55,7 +55,8 @@ def translate(families):
         dest = OUT / f"lean-{translation.stem}"
         options = aeneas_options(translation)
         command = charon_command(translation, wrappers, "@ROOT@")
-        key = host.sha256(json.dumps(["charon", inputs, version, command, rustflags(translation), options],
+        backend = backend_of(translation)
+        key = host.sha256(json.dumps(["charon", inputs[backend], version, command, rustflags(translation), options],
                                      sort_keys=True))
 
         def make():
@@ -66,10 +67,10 @@ def translate(families):
             llbc = OUT / f"{translation.stem}.llbc"
             try:
                 charon(translation, target, wrappers)
-                if charon_inputs(toolchain) != inputs:
+                if charon_inputs(toolchain, backend) != inputs[backend]:
                     raise Failed(f"Rust inputs changed while translating {translation.name}")
                 cache.aeneas(store, llbc, dest, options, version)
-                if charon_inputs(toolchain) != inputs:
+                if charon_inputs(toolchain, backend) != inputs[backend]:
                     raise Failed(f"Rust inputs changed while translating {translation.name}")
             finally:
                 llbc.unlink(missing_ok=True)
@@ -129,7 +130,9 @@ def charon(translation, target, checking):
         fcntl.flock(local, fcntl.LOCK_EX)
         if not directory.exists():
             restore_seed(directory, seed, translation.triple)
+        started = time.time_ns()
         run(charon_command(translation, checking, ROOT), cwd="rind", env=environment, stdin=DEVNULL)
+        check_read(translation, directory, started)
         if not (seed / translation.triple / ".rind-seed-complete").exists():
             publish_seed(directory, seed, translation.triple)
 
@@ -219,15 +222,53 @@ def sweep_seeds(root):
                 directory.rmdir()
 
 
-def charon_inputs(toolchain):
-    """Hash shared Rust inputs once. Flags and resolved manifest arguments
-    enter each translation's key separately."""
+# The backends of which `rind/build.rs` picks one, each with a directory of its own
+# in `rind/src/low`.
+BACKENDS = ("x86_64", "aarch64", "portable")
+
+
+def backend_of(translation):
+    """The backend that `rind/build.rs` should pick for a translation."""
+    arch = translation.triple.partition("-")[0]
+    forced = any("rind_portable" in flags for flags in rustflags(translation).values())
+    return "portable" if forced or arch not in BACKENDS else arch
+
+
+def sources(backend):
+    """The files in `rind/src` that a build of `backend` may read: all but those in
+    the other backends' directories."""
+    others = tuple(f"rind/src/low/{other}/" for other in BACKENDS if other != backend)
+    return [path for path in host.files_under(["rind/src"]) if not path.startswith(others)]
+
+
+def check_read(translation, directory, started):
+    """Fail if the build read a file in `rind/src` that the translation's key leaves
+    out, by the list the compiler wrote of the files it read. What it reads follows
+    from the files in the key, so a later edit to the others can't change that."""
+    listed = [path for path in directory.rglob("rind-*.d") if path.stat().st_mtime_ns >= started]
+    if not listed:
+        raise Failed(f"Charon's build of {translation.name} listed no files it read")
+    source, keyed = Path("rind/src").resolve(), {Path(path).resolve() for path in sources(backend_of(translation))}
+    for path in listed:
+        # As Make spells them, a space in a path escaped. `#[path]` leaves its `..` in.
+        words = re.split(r"(?<!\\)\s+", path.read_text())
+        read = {Path(word.removesuffix(":").replace("\\ ", " ")).resolve() for word in words if word}
+        if source / "lib.rs" not in read:
+            raise Failed(f"{path} does not list rind/src/lib.rs")
+        if left_out := sorted(file for file in read - keyed if file.is_relative_to(source)):
+            raise Failed(f"Charon's build of {translation.name} read {left_out[0]}, which its cache key leaves out")
+
+
+def charon_inputs(toolchain, backend):
+    """Hash the Rust inputs of `backend`'s translations: all of `rind/src` but the
+    other backends' directories, which `check_read` holds each build to. Flags and
+    resolved manifest arguments enter each translation's key separately."""
     settings = [path for directory in (Path(".cargo"), Path("rind/.cargo"))
                 for path in (directory / "config", directory / "config.toml") if path.is_file()]
     env = {name: value for name, value in os.environ.items()
            if name.startswith(("CHARON_", "CARGO_PROFILE_", "CARGO_UNSTABLE_"))
            or name in ("RUSTC_BOOTSTRAP", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER")}
-    files = host.files_hash(["Cargo.toml", "rind/Cargo.toml", "rind/build.rs", "rind/src", *settings])
+    files = host.files_hash(["Cargo.toml", "rind/Cargo.toml", "rind/build.rs", *sources(backend), *settings])
     # lib.rs includes this through a symlink, which files_hash skips.
     readme = host.sha256(Path("rind/README.md").read_bytes())
     return host.sha256(json.dumps([toolchain, platform.system(), platform.machine(), env, files, readme, lock_inputs()],

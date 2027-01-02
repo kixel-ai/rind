@@ -4,6 +4,7 @@ which YAML cannot import, to quest.toml's map."""
 
 import json
 import re
+import runpy
 import subprocess
 import sys
 import unittest
@@ -83,21 +84,30 @@ class Selection(unittest.TestCase):
         ], ["docs/architecture.md", "rind-tests/tests/api.rs"])
 
     def test_self_tests(self):
-        # A diff reaching none of what a self-test reads skips it, and one
-        # reaching what it reads beside its script does not.
+        # Live invariants follow repository inputs. Each self-test follows
+        # only the scripts and fixtures it exercises.
         proof, rust = "proofs/Rind/X86_64/Digest.lean", "rind/src/low/x86_64/mont_exp.rs"
-        self.check("bench", ["quest/README.md", proof], [])
+        inventory = "benchmarks/verified/aes.toml"
+        shared = [proof, rust, inventory, "proofs/copies.toml", "proofs/Rind/X86_64/Axioms.lean",
+                  "proofs/Rind/Aarch64/Generated/S2nBignum.lean"]
+        self.check("bench", [
+            *shared, "quest/README.md", "admin/bench-live-test", "admin/apple-bytes", ".github/workflows/bench.yml",
+        ], [])
         self.check("bench-test", [
-            "quest/m2/README.md", "benchmarks/verified/", "benchmarks/lean-proofs/aarch64/mlkem.json",
-            "proofs/Rind/Aarch64/Generated/S2nBignum.lean", rust, ".github/workflows/bench.yml",
-        ], ["quest/README.md", proof])
+            "admin/bench-report", "admin/apple-bytes", "admin/prove-bytes",
+            "admin/verified.py", "admin/verified-test", "admin/bench-report-test",
+        ], [*shared, "quest/README.md", "quest/m2/README.md", ".github/workflows/bench.yml", "admin/bench-live-test"])
         sail = ["admin/sail-snapshot", "admin/import-sail", "admin/sail/provenance", "admin/sail/Armv9.lean.txt"]
         self.check("audit", ["quest/README.md", rust, *sail], ["admin/audit-test"])
         self.check("audit-test", [
             "admin/audit", "admin/audit-test", "admin/bench-report", "ALGORITHMS.md", "Cargo.lock", "rind-ring/Cargo.toml",
             "rind/src/lib.rs", "admin/loom/src/lib.rs", "sh/tasks/audit-test.sh", *sail,
         ], ["quest/README.md", proof, rust, "rind-ring/src/aead.rs"])
-        self.check("ledger-test", [proof, rust, "admin/lean_source.py"], ["quest/README.md", "admin/memory-budget"])
+        self.check("ledger", [*shared, "admin/lean_source.py", "admin/lean-translations", "admin/test-scope.toml"], [])
+        self.check("ledger-test", [
+            "admin/ledger", "admin/lean_source.py", "admin/proof-quotes", "admin/lean-translations", "admin/verified.py",
+            "admin/ledger-test", "admin/lean-translations-test", "admin/proof-quotes-test",
+        ], [*shared, "quest/README.md", "admin/memory-budget"])
         self.check("ledger-ratchet", [
             "admin/panic-guard", "proofs/panic-guard.toml", proof, "admin/lean-modules", "admin/lean-heartbeats-allowlist",
         ], [rust, "admin/lean_foundations.py"])
@@ -144,9 +154,43 @@ class Selection(unittest.TestCase):
         self.assertEqual(TASKS["vg-traces"]["tier"], "pr")
 
     def test_vartime(self):
-        self.check("vartime", ["admin/ct-vartime.toml", "rind/src/low/x86_64/aes_gcm.rs", "rind/src/high/rsa.rs"],
+        # A backend's own directory reaches its targets alone, and code they share every one.
+        backends = ("x86_64", "aarch64", "portable")
+        for backend in backends:
+            name = f"vartime-{backend}"
+            others = [f"rind/src/low/{other}/mod.rs" for other in backends if other != backend]
+            self.check(name, [
+                f"rind/src/low/{backend}/mod.rs", "rind/src/low/generic/ctr.rs", "rind/src/low/mod.rs", "rind/src/low/new/mod.rs",
+                "rind/src/mid/mlkem.rs", "rind/src/high/rsa.rs", "rind/src/lib.rs", "admin/ct-vartime", "admin/ct-vartime.toml", "Cargo.lock",
+            ], [*others, "admin/ct-vartime-test", "docs/architecture.md", "quest/README.md", "site/build.py"])
+            self.assertEqual(TASKS[name]["tier"], "pr")
+            self.assertTrue(Path("rind/src/low", backend).is_dir())
+        self.check("vartime-test", ["admin/ct-vartime", "admin/ct-vartime-test"], ["admin/ct-vartime.toml", "rind/src/low/mod.rs"])
+
+    def test_vartime_targets(self):
+        # The tasks scan each of admin/ct-vartime's targets once.
+        scan = runpy.run_path("admin/ct-vartime")
+        names = [name.removeprefix("vartime-") for name in TASKS if name.startswith("vartime-") and name != "vartime-test"]
+        for name in names:
+            self.assertIn(f"admin/ct-vartime {name}\n", Path(f"sh/tasks/vartime-{name}.sh").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(target for name in names for target in scan["GROUPS"][name]), sorted(scan["TARGETS"]))
+
+    def test_win64_stack(self):
+        self.check("win64-stack", ["rind/src/low/x86_64/aes_gcm.rs", "admin/win64-stack"], ["admin/win64-stack-test"])
+        self.check("win64-stack-test", [
+            "admin/win64-stack", "admin/win64-stack-test", "admin/ct-vartime", "rind/src/low/x86_64/openssl/sha256_block_data_order_avx2.windows.s",
+        ], ["rind/src/low/x86_64/aes_gcm.rs"])
+
+    def test_dependencies(self):
+        self.check("deny", ["Cargo.lock", "admin/parse-asm/Cargo.lock", "deny.toml", "rind/Cargo.toml"], ["rind-tests/Cargo.toml"])
+        self.check("vet", ["Cargo.lock", "supply-chain/audits.toml", "rind/Cargo.toml"], ["rind-tests/Cargo.toml"])
+
+    def test_pe_bytes(self):
+        # A module outside the backends can hold an inlined call of a routine.
+        self.check("pe-bytes", ["rind/src/low/x86_64/aes_gcm.rs", "rind/src/mid/aes_gcm.rs", "rind/src/high/rsa.rs", "admin/apple-bytes", "proofs/hol-light/objects.txt"],
                    ["docs/architecture.md", "quest/README.md", "site/build.py"])
-        self.assertEqual(TASKS["vartime"]["tier"], "pr")
+        self.assertEqual(TASKS["pe-bytes"]["tier"], "pr")
+        self.assertFalse(TASKS["pe-bytes"]["cache"])
 
     def test_prove_bytes(self):
         self.check("prove-bytes", [
@@ -221,9 +265,10 @@ class Selection(unittest.TestCase):
 
 class Agreement(unittest.TestCase):
     def test_rust_tasks(self):
-        # rs-extended is the rest of rs, for the same crates.
+        # rs-extended and rs-extended-full are the rest of rs, for the same crates.
         for key in ("paths", "unit_inputs"):
-            self.assertEqual(TASKS["rs"][key], TASKS["rs-extended"][key])
+            for name in ("rs-extended", "rs-extended-full"):
+                self.assertEqual(TASKS["rs"][key], TASKS[name][key])
 
     def test_every_filter_is_checked(self):
         named = {path.stem for path in Path(".github/workflows").glob("*.yml") if push_paths(path)}
@@ -231,12 +276,15 @@ class Agreement(unittest.TestCase):
                          "compare a new push filter with quest.toml here")
 
     def test_site(self):
-        # The deploy's push filter names only the prose the site quotes, and its schedule picks up the other inputs.
+        # Deploy immediately when quoted prose changes; the schedule picks up the other inputs.
         lines = Path("site/inputs.txt").read_text(encoding="utf-8").splitlines()
         listed = {line for line in lines if line and not line.startswith("#")}
         self.assertEqual(set(TASKS["site"]["paths"]), listed | {
             "site/", "sh/site.sh", "flake.nix", "flake.lock", ".github/actions/nix/"})
-        prose = {"README.md", "docs/migrating/guide.md"}
+        prose = {
+            "README.md", "docs/cookbook.md", "docs/migrating/guide.md",
+            "docs/platforms.md", "docs/randomness.md",
+        }
         self.assertLessEqual(prose, listed)
         self.assertEqual(set(workflow_paths("site-deploy")), prose | {
             "site/**", ".github/workflows/site-deploy.yml"})

@@ -219,6 +219,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** [sourceware bug 33855](https://sourceware.org/bugzilla/show_bug.cgi?id=33855), fixed in gdb 18.1.
 - **Goes when:** the flake's gdb is 18.1 or later.
 
+### BINSEC stalls with fixed aarch64 vector registers
+
+- **Breaks:** On aarch64 without SVE, gdb saves the initial vector registers in a `CORE` note of type `NT_FPREGSET`. Loading it stalls BINSEC 0.11.3 in RSA. With SVE, gdb writes `NT_ARM_SVE` instead and BINSEC leaves those registers symbolic.
+- **Reproduce:** On a Neoverse V3, add `q30 := 0x00000000000000000000000000000000` just after `starting from core with` in `admin/ct-binsec`'s script and run `sh/subshell.sh binsec -- admin/ct-binsec --timeout 65 rsa2048_oaep_refused`. On the same capture, fixing only q30 or supplying an all-zero `NT_FPREGSET` note timed out after 43,082 instructions. With only q31 fixed or all registers symbolic, the region finished in 19 seconds or less after 6,716,215 instructions. Neither FPSR nor FPCR needs to be fixed to reproduce the stall.
+- **Workaround:** `keep_first_thread` in `admin/ct-binsec` hides the aarch64 vector note. Symbolic public registers include every concrete starting value.
+- **Reported:** No.
+- **Goes when:** BINSEC completes the RSA and key encoding regions with the original note within the nightly 480-second budget.
+
 ### BINSEC stalls on AVX2 P-384 public-key derivation
 
 - **Breaks:** BINSEC 0.11.3 stalls in `vg_p384_mul4_avx2` while deriving the public key from the first private scalar in `ct_binsec_ecdsa_p384`. Both [weekly x86_64 builds](https://github.com/kixel-ai/rind/actions/runs/51959825540) reached 4,388 distinct instructions in 480 seconds without a solver query or a completed path.
@@ -498,7 +506,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Breaks:** `emit_link_directives` in boring-sys 5.6.1's `build/main.rs` prints `cargo:rustc-link-search=native` for `out/build/lib`, `out/build/crypto`, `out/build/ssl` and `out/build` without checking that each exists (the `.exists()` filter applies only after joining an MSVC subdirectory, and `msvc_lib_subdir` returns `None` off MSVC, so on macOS every path is emitted as is). Its CMake build leaves `libcrypto.a` and `libssl.a` directly in `out/build`. Of the four directories, `out/build` exists, `out/build/ssl` exists (CMake's own `ssl/test` subtree, holding no archive), and `out/build/lib` and `out/build/crypto` do not exist. Checked in the build output of the pinned Rust 1.98.1 macOS build, whose build script printed `cargo:rustc-link-search=native` for those four directories, then `cargo:rustc-link-lib=c++`, `cargo:rustc-link-lib=static=crypto` and `cargo:rustc-link-lib=static=ssl`. Apple's `ld` warns `directory not found for option '-L...'` on the two missing ones, and on Rust 1.98.1 the `linker_messages` lint is on by default, so `CARGO_BUILD_WARNINGS=deny` fails the build of every `rind-bench-boring` bench. GNU `ld` ignores a missing `-L` directory, so Linux does not hit it. boring-sys emits no `cargo:root` metadata, so a bench `build.rs` cannot create the directories, and a build-side fix needs a fork of boring-sys.
 - **Reproduce:** on macOS with Rust 1.98.1, remove the `[lints.rust]` table from `rind-bench-boring/Cargo.toml`, then run `CARGO_BUILD_WARNINGS=deny cargo build -p rind-bench-boring --bench sha1 --locked --profile test-fast`. It fails with `warning: linker stderr: ld: directory not found for option` and ``error: warnings are denied by `build.warnings` configuration``. Restore the table afterwards.
 - **Workaround:** `rind-bench-boring/Cargo.toml` sets `[lints.rust] linker_messages = "allow"`, which covers every bench target of that unpublished package, on macOS and elsewhere. No published crate or other workspace member sets it, and `CARGO_BUILD_WARNINGS=deny` stays on.
-- **Reported:** no; [cloudflare/boring](https://github.com/cloudflare/boring) is outside the orgs where agents may post (AGENTS.md).
+- **Reported:** no. Posting to [cloudflare/boring](https://github.com/cloudflare/boring) needs the maintainer's approval.
 - **Goes when:** boring-sys stops emitting search paths its build does not create; then the `[lints.rust]` table goes from `rind-bench-boring/Cargo.toml`.
 
 ### dimpl checks CertificateVerify curves only behind `_crypto-common`

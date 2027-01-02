@@ -49,6 +49,12 @@ pub fn spki(input: &[u8]) -> bool {
     sequence(input).is_some_and(|contents| contents.first() == Some(&0x30))
 }
 
+/// As [`trailing`], of a public key that may be raw bytes instead, whose first
+/// two can pass for a tag and a length: only a `SubjectPublicKeyInfo` counts.
+pub fn trailing_spki(input: &[u8]) -> bool {
+    spki(input) && trailing(input)
+}
+
 /// Whether `input` is a `SubjectPublicKeyInfo` whose algorithm identifier
 /// holds more after its object identifier than the `NULL` parameters or
 /// none. aws-lc ignores whatever follows it, and rind refuses it.
@@ -57,6 +63,38 @@ pub fn spki_parameters(input: &[u8]) -> bool {
         .and_then(sequence)
         .and_then(element)
         .is_some_and(|(_, _, parameters)| !matches!(parameters, [] | [0x05, 0x00]))
+}
+
+/// As [`spki_parameters`], of an RSA key alone, by any of its names: an
+/// `rsaEncryption`, `id-RSAES-OAEP`, or `id-ea-rsa` one.
+pub fn rsa_spki_parameters(input: &[u8]) -> bool {
+    const ID_EA_RSA: &[u8] = &[0x55, 0x08, 0x01, 0x01];
+    spki_parameters(input)
+        && (matches!(pkcs1_spki(input), Some(0x01 | 0x07)) || spki_oid(input) == Some(ID_EA_RSA))
+}
+
+/// Whether `input` is a `SubjectPublicKeyInfo` that restricts its RSA key to
+/// PSS, an `id-RSASSA-PSS` one, whatever its parameters.
+pub fn pss_spki(input: &[u8]) -> bool {
+    pkcs1_spki(input) == Some(0x0a)
+}
+
+/// The last arc of the PKCS#1 object identifier that names a
+/// `SubjectPublicKeyInfo`'s algorithm.
+fn pkcs1_spki(input: &[u8]) -> Option<u8> {
+    const PKCS1: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01];
+    match spki_oid(input)?.strip_prefix(PKCS1)? {
+        &[arc] => Some(arc),
+        _ => None,
+    }
+}
+
+/// The object identifier of a `SubjectPublicKeyInfo`'s algorithm.
+fn spki_oid(input: &[u8]) -> Option<&[u8]> {
+    match element(sequence(sequence(input)?)?)? {
+        (0x06, oid, _) => Some(oid),
+        _ => None,
+    }
 }
 
 /// An ECDSA signature as `r || s`, each `len` bytes, from its algorithm's
@@ -102,4 +140,78 @@ pub fn spki_key(input: &[u8]) -> Option<&[u8]> {
         return None;
     };
     Some(key)
+}
+
+/// `point`, or the uncompressed point an X9.62 hybrid one carries, if its
+/// prefix agrees with `y`'s parity. No oracle parses a hybrid point.
+pub fn unhybrid(point: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    match (point.first(), point.last()) {
+        (Some(&prefix @ (0x06 | 0x07)), Some(&y)) if y & 1 == prefix & 1 => {
+            [&[0x04][..], &point[1..]].concat().into()
+        }
+        _ => point.into(),
+    }
+}
+
+/// The DER encoding of a fixed-width ECDSA signature, or `None` if it is not
+/// `2 * len` bytes.
+pub fn asn1(signature: &[u8], len: usize) -> Option<Vec<u8>> {
+    if signature.len() != 2 * len {
+        return None;
+    }
+    let mut body = Vec::new();
+    for int in signature.chunks(len) {
+        let int = &int[int.iter().take_while(|&&b| b == 0).count()..];
+        // A zero is one zero byte, and a set high bit needs one before it.
+        let pad = int.first().is_none_or(|&first| first & 0x80 != 0);
+        body.extend([0x02, (int.len() + usize::from(pad)) as u8]);
+        body.extend(pad.then_some(0));
+        body.extend(int);
+    }
+    Some(encode(0x30, &body))
+}
+
+/// The DER element of `tag` and `contents`, up to 65535 bytes.
+pub fn encode(tag: u8, contents: &[u8]) -> Vec<u8> {
+    let len = u16::try_from(contents.len()).unwrap();
+    let [high, low] = len.to_be_bytes();
+    let header = match len {
+        0..=0x7f => vec![tag, low],
+        0x80..=0xff => vec![tag, 0x81, low],
+        _ => vec![tag, 0x82, high, low],
+    };
+    [&header, contents].concat()
+}
+
+/// Whether rind refuses a private key by design that aws-lc loads: one with
+/// bytes after it, or a curve given by explicit parameters.
+pub fn refused_private(key: &[u8]) -> bool {
+    trailing(key) || explicit_curve(key)
+}
+
+/// Whether a PKCS#8 or SEC1 `key` gives its curve's parameters, a sequence,
+/// where a named curve is an object identifier. A PKCS#8 key may give them in
+/// its algorithm identifier, or in the SEC1 key it holds.
+fn explicit_curve(key: &[u8]) -> bool {
+    let Some(fields) = sequence(key) else {
+        return false;
+    };
+    let sequence_first = |(_, parameters)| {
+        elements(parameters)
+            .next()
+            .is_some_and(|(tag, _)| tag == 0x30)
+    };
+    match elements(fields).nth(1) {
+        Some((0x30, algorithm)) => {
+            elements(algorithm)
+                .nth(1)
+                .is_some_and(|(tag, _)| tag == 0x30)
+                || elements(fields)
+                    .nth(2)
+                    .is_some_and(|(_, inner)| explicit_curve(inner))
+        }
+        _ => elements(fields)
+            .find(|(tag, _)| *tag == 0xa0)
+            .is_some_and(sequence_first),
+    }
 }

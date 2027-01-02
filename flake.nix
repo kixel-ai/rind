@@ -17,12 +17,11 @@
       url = "github:kixel-ai/quest";
       inputs.flake-utils.follows = "flake-utils";
     };
-    # swole, which runs rind-bench's benchmarks: it counts the weekly bench's
-    # instructions under SwoleSim, its own x86_64 translator, and times the
-    # native rows and the benchmark report's hosts. Bumping the rev can move
-    # every count and start new series. Cargo.toml pins its
-    # `swole` harness: move both together.
-    swole.url = "github:kixel-ai/swole/148b50bcd0bbc37fde242c0d63ee5a250c4f7fab";
+    # Swole counts the weekly bench's instructions under SwoleSim and times
+    # the native rows and the benchmark report's hosts. Bumping the rev can
+    # move every count and start new series. Move the runner and Cargo.toml's
+    # `swole` harness together.
+    swole.url = "github:kixel-ai/swole/a13da59cec92e62838ba4a423fc450dacda48017";
     swole.inputs = {
       quest.follows = "quest";
       nixpkgs.follows = "nixpkgs";
@@ -619,108 +618,6 @@
             fi
           '';
 
-          # Keep plain Cargo tests and unadmitted Lake builds out of local
-          # development. The wrappers remove only their own directory before
-          # delegating, so mbx's Cargo shim and the shell's other tools remain
-          # the ones that execute.
-          cargo-guard = pkgs.writeShellScriptBin "cargo" ''
-            set -euo pipefail
-            guard_dir=''${BASH_SOURCE[0]%/*}
-            args=("$@")
-            subcommand=
-            while (($#)); do
-              case "$1" in
-                +*) shift ;;
-                --locked | --offline | -q | -v | --quiet | --verbose) shift ;;
-                --color | --config | -Z)
-                  shift
-                  (($#)) && shift
-                  ;;
-                --color=* | --config=* | -Z*) shift ;;
-                test) subcommand=test; break ;;
-                *) break ;;
-              esac
-            done
-            allowed=
-            for arg in "''${args[@]}"; do
-              case "$arg" in
-                --doc | --no-run | --list | --help | -h) allowed=1 ;;
-              esac
-            done
-            if [[ "$subcommand" != test || -n "$allowed" ||
-              "''${RIND_ALLOW_CARGO_TEST:-}" == 1 ||
-              "''${GITHUB_ACTIONS:-}" == true ]]; then
-              IFS=: read -r -a path_entries <<<"$PATH"
-              delegate_path=
-              after_guard=
-              for path_entry in "''${path_entries[@]}"; do
-                if [[ "$path_entry" == "$guard_dir" ]]; then
-                  after_guard=1
-                  continue
-                fi
-                if [[ -z "$after_guard" && -x "$path_entry/cargo" ]]; then continue; fi
-                if [[ -n "$delegate_path" ]]; then delegate_path+=:; fi
-                delegate_path+=$path_entry
-              done
-              delegate=$(PATH=$delegate_path command -v cargo)
-              PATH=$delegate_path exec "$delegate" "''${args[@]}"
-            fi
-            echo "cargo test is guarded; use 'just test <family>' or 'cargo nextest run --cargo-profile test-fast'" >&2
-            exit 2
-          '';
-
-          lake-guard = pkgs.writeShellScriptBin "lake" ''
-            set -euo pipefail
-            guard_dir=''${BASH_SOURCE[0]%/*}
-            args=("$@")
-            command=
-            while (($#)); do
-              case "$1" in
-                -d | --dir | -f | --file | -j | --jobs | --threads | --log-level)
-                  shift
-                  (($#)) && shift
-                  ;;
-                --*=*) shift ;;
-                -*) shift ;;
-                *) command=$1; break ;;
-              esac
-            done
-            allowed=
-            for arg in "''${args[@]}"; do
-              case "$arg" in
-                --no-build | --help | -h) allowed=1 ;;
-              esac
-            done
-            if [[ "$command" != build || -n "$allowed" ||
-              "''${RIND_IN_PROVE:-}" == 1 ||
-              "''${RIND_ALLOW_LAKE_BUILD:-}" == 1 ||
-              "''${GITHUB_ACTIONS:-}" == true ]]; then
-              IFS=: read -r -a path_entries <<<"$PATH"
-              delegate_path=
-              after_guard=
-              for path_entry in "''${path_entries[@]}"; do
-                if [[ "$path_entry" == "$guard_dir" ]]; then
-                  after_guard=1
-                  continue
-                fi
-                if [[ -z "$after_guard" && -x "$path_entry/lake" ]]; then continue; fi
-                if [[ -n "$delegate_path" ]]; then delegate_path+=:; fi
-                delegate_path+=$path_entry
-              done
-              delegate=$(PATH=$delegate_path command -v lake)
-              PATH=$delegate_path exec "$delegate" "''${args[@]}"
-            fi
-            echo "lake build is guarded; use 'just prove lean <Module>'" >&2
-            exit 2
-          '';
-
-          cargo-guard-path = ''
-            export PATH="${cargo-guard}/bin:$PATH"
-          '';
-          lake-guard-path = ''
-            export PATH="${lake-guard}/bin:$PATH"
-          '';
-
           benchPackages = [
             rust-stable.minimal
             swole.packages.${system}.default
@@ -735,16 +632,13 @@
 
           mkDevShell =
             args:
-            let
-              guardShellHook = args.guardShellHook or "";
-            in
             pkgs.mkShell (
-              (builtins.removeAttrs args [ "guardShellHook" ])
+              args
               // {
                 # `nix develop` sets $out inside the checkout, where these shells install nothing.
                 NIX_NO_SELF_RPATH = "1";
-                # The shim runs before the guards, which then sit first on PATH.
-                shellHook = dev-cargo-path + (args.shellHook or "") + mbx-shim + cargo-guard-path + guardShellHook;
+                # The shim last, so nothing a shell's own hook adds goes ahead of it.
+                shellHook = dev-cargo-path + (args.shellHook or "") + mbx-shim;
               }
             );
 
@@ -981,10 +875,10 @@
                 pkgs.gnused
                 pkgs.gnutar
               ];
-              guardShellHook = lake-guard-path;
             };
 
-            # `just ci` runs `admin/ct-vartime` and `admin/win64-stack` in it:
+            # `just ci` runs `admin/ct-vartime`, `admin/win64-stack`, and
+            # `admin/pe-bytes` in it:
             # llvm-objdump, and the standard library of each target they build
             # rind's rlib for.
             ct-vartime = mkDevShell {
@@ -1006,6 +900,7 @@
                     "powerpc64le-unknown-linux-gnu"
                     "riscv64gc-unknown-linux-gnu"
                     "x86_64-pc-windows-msvc"
+                    "aarch64-pc-windows-msvc"
                     "s390x-unknown-linux-gnu"
                   ];
                 })
@@ -1015,6 +910,12 @@
           }
           # Linux only, since valgrind and qemu-user need a Linux host.
           // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            # SwoleSim counts on both Linux targets. The weekly workflow
+            # uses x86_64 to keep the instruction series comparable.
+            bench = mkDevShell {
+              packages = benchPackages;
+            };
+
             # Native timing also builds BoringSSL via bindgen, records the
             # CPU and compares with the previous scheduled run via gh.
             bench-native = mkDevShell {
@@ -1206,13 +1107,6 @@
               env.RIND_CT_SDE = "${ct-sde}/bin/sde";
 
               shellHook = sde-certs;
-            };
-
-            # The bench workflow's instruction counts, `swole sim` and
-            # `swole sim <base>`, which build rind-bench with its C
-            # baselines. swole counts on x86_64 Linux only.
-            bench = mkDevShell {
-              packages = benchPackages;
             };
           };
 
