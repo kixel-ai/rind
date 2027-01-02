@@ -46,7 +46,6 @@ Implementation steps:
 - [Profile per-module kernel-replay term blowups after per-module replay lands](/quest/m0/proof-speed/profile-kernel-replay-term-blowup.md) - shrinks `ChaCha20Poly1305Rounds4` / `VgAes` / `Rsaz*` / bignum term blowups
 - [Prune unused declarations from kept VG modules and measure final prove lean times](/quest/m0/proof-speed/prune-vg-proofs/trim-unused-vg-declarations.md) - shrinks kept `VerifiedGarbage/` `.olean` footprint
 - [Eliminate repeated lake env startups and per-module .olean reloads across Lean replay and audits](/quest/m0/proof-speed/eliminate-replay-lake-env-and-olean-reloads.md) - lands the `#3305` pass caches before this quest audits/retires them
-- [Cache subshell dev environments as a bridge and deduplicate just check](/quest/m0/ci-speed/cache-subshell-env-and-dedup-local-check.md) - lands the `#3325` Nix env cache bridge before this quest retires it
 - [Classify and bound local prove failure burn and VG/HOL concurrency](/quest/m0/proof-speed/classify-and-bound-local-prove-failures.md) - settles `#3255` local bounds before this quest recalibrates them
 
 ## Related

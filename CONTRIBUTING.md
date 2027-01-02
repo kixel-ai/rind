@@ -80,7 +80,9 @@ rev=$(jq -er '.nodes[.nodes.root.inputs.quest].locked.rev' flake.lock) &&
 
 [Nix](https://nixos.org) provides the rest of the toolchain.
 `sh/subshell.sh <shell> -- <command>` runs a command in one of
-`flake.nix`'s named shells as `nix develop .#<shell> --command <command>`.
+`flake.nix`'s named shells as `nix develop .#<shell> --command <command>`, from a
+saved copy of the shell's environment in `~/.cache/rind/dev-shells` while `flake.nix`
+and what it reads stay the same. `RIND_SUBSHELL_NO_CACHE=1` takes a fresh one.
 It never collects garbage: freeing the Nix store is the host operator's job, which the
 maintainers' hosts leave to one collector under disk pressure. `just check` is the
 local loop over what the branch changed: it
@@ -369,7 +371,7 @@ Have at least these sections:
 - **Alternatives**: any alternative approaches considered.
 - **Follow-ups**: any issues encountered or quests created.
 
-For PRs you write, run `just check` before every push and `just ci` before opening a PR, marking it ready, or pushing to a ready PR. CI runs no checks on pull requests. The queue and `just release-check` cover release-plz's release PR.
+For PRs you write, run `just check` before every push and `just ci` before opening a PR, marking it ready, or pushing to a ready PR. `just ci` covers what `just check` does, so there is no need to run that first. CI runs no checks on pull requests. The queue and `just release-check` cover release-plz's release PR.
 
 For Dependabot PRs, inspect the lockfile diff and confirm the PR leaves the review tools and their configuration untouched. Run `sh/cooldown.sh <base>` and `cargo vet --locked` on the PR's head for local review. Run `just ci` only in the merge queue or in a disposable VM or container with a clean home, no tokens, and no SSH agent. Dependency updates can run new build scripts and tests.
 Compare `just ci-select <base>` with `CHECK_QUEUE=1 just ci-select <base>` to see which applicable checks the queue omits (`rs-extended`, `rs-extended-full`, `semver`, and `site` are the only ones it can). If any are omitted, run `just ci <base>` in the disposable runner before picking the PR.

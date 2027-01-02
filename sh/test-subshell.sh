@@ -175,6 +175,116 @@ for bad in "-s390x -- true" "ct-vartime" "ct-vartime cargo" "ct-vartime --" ".#x
     fi
 done
 
+# The snapshot's key hashes every path of the checkout that flake.nix names outside
+# its comments. `self` would be the whole checkout.
+flake_inputs=$(sed -n '/^flake_inputs=(/,/^)/p' sh/subshell.sh | sed '1d;$d;s/^ *//' | sort)
+flake_code=$(sed 's/^ *#.*//' flake.nix)
+named=$({
+    printf '%s\n' flake.nix flake.lock
+    grep -oE '\.\.?/[[:alnum:]_./-]+' <<<"$flake_code" | sed 's,^\./,,'
+} | sort -u)
+if [[ "$flake_inputs" != "$named" ]] || grep -nwE 'self' <<<"$flake_code" >&2; then
+    printf 'sh/subshell.sh keys a shell by\n%s\nbut flake.nix reads\n%s\n' "$flake_inputs" "$named" >&2
+    exit 1
+fi
+
+# A snapshot of a shell: `nix` is a stub that records each call and, as
+# `print-dev-env`, links a profile into a store and prints an environment.
+(
+    unset GITHUB_ACTIONS RIND_SUBSHELL_NO_CACHE "${!RIND_SUBSHELL_@}"
+    export LC_ALL=C XDG_CACHE_HOME=$stubs/cache CALLS=$stubs/calls STORE=$stubs/store BASH_PATH=$bash
+    mkdir -p "$stubs/snapshot" "$stubs/flake" "$STORE"
+    cat >"$stubs/snapshot/nix" <<'EOF'
+#!/usr/bin/env bash
+echo "$1" >>"$CALLS"
+# The shell that stands in for a snapshot runs as long as its command, so it must
+# not hold the lock.
+if [[ "$1" == develop ]]; then
+    if ls -l /proc/$$/fd 2>/dev/null | grep -qF "$XDG_CACHE_HOME"; then echo locked; else echo developed; fi
+    exit 7
+fi
+[[ "$1 $2 $4" == 'print-dev-env --profile .#miri' ]] || exit 9
+[[ -z "${FAIL:-}" ]] || exit 1
+if [[ -n "${CHANGE:-}" ]]; then echo changed >>"$CHANGE"; fi
+sleep "${DELAY:-0}"
+store=$(mktemp -d "$STORE/env.XXXXXX")
+ln -s "$store" "$3-1-link"
+ln -s "${3##*/}-1-link" "$3"
+printf '%s\n' "BASH='$BASH_PATH'" "export FROM_SHELL=\$((40 + 2))"
+EOF
+    chmod +x "$stubs/snapshot/nix"
+    # shellcheck disable=SC2030 # Only these runs need the stub.
+    PATH=$stubs/snapshot:$PATH
+    cd "$stubs/flake"
+    for input in $flake_inputs; do
+        mkdir -p "$(dirname "$input")"
+        echo "$input" >"$input"
+    done
+    shells=$XDG_CACHE_HOME/rind/dev-shells
+    # Runs a command in the shell after `$1`, and wants the calls of `nix` in `$2`.
+    expect_calls() {
+        local when=$1 want=$2 got status=0 out="42|a b|c'd|$STORE/env"
+        if [[ "$want" == *develop ]]; then out=developed; fi
+        : >"$CALLS"
+        # shellcheck disable=SC2016 # The command expands these.
+        got=$(bash "$root/sh/subshell.sh" miri -- \
+            bash -c 'echo "$FROM_SHELL|$1|$2|${NIX_GCROOT%.*}"; exit 7' x 'a b' "c'd") || status=$?
+        [[ "$got|$status" == "$out|7" && "$(xargs <"$CALLS")" == "$want" ]] || {
+            printf 'sh/subshell.sh after %s called nix for "%s", not "%s", exited %s and printed:\n%s\n' \
+                "$when" "$(xargs <"$CALLS")" "$want" "$status" "$got" >&2
+            exit 1
+        }
+    }
+    expect_calls "nothing" print-dev-env
+    expect_calls "a run" ""
+    for input in $flake_inputs; do
+        echo edit >>"$input"
+        expect_calls "an edit to $input" print-dev-env
+    done
+    # Without its garbage collector root, the store may have lost the shell.
+    rm -r "$STORE"/env.*
+    expect_calls "a collected store" print-dev-env
+    expect_calls "taking it again" ""
+    rm "$shells"/miri-*.profile
+    expect_calls "losing its root" print-dev-env
+    RIND_SUBSHELL_NO_CACHE=1 expect_calls "RIND_SUBSHELL_NO_CACHE" develop
+    GITHUB_ACTIONS=true expect_calls "CI" develop
+
+    # A failed snapshot, or one that the flake changed under, leaves none.
+    for failure in FAIL=1 CHANGE=flake.nix; do
+        echo edit >>flake.nix
+        export "${failure?}"
+        expect_calls "$failure" "print-dev-env develop"
+        unset FAIL CHANGE
+        expect_calls "recovering from $failure" print-dev-env
+    done
+
+    # Runs that start together take one, and none of their commands holds the lock.
+    echo edit >>flake.nix
+    : >"$CALLS"
+    for run in 1 2 3 4 5 6; do
+        DELAY=1 bash "$root/sh/subshell.sh" miri -- bash -c 'echo "$FROM_SHELL"; ls -l /proc/$$/fd /dev/fd 2>/dev/null' >"$stubs/run$run" &
+    done
+    wait
+    if [[ "$(cat "$stubs"/run? | grep -cx 42)" != 6 || "$(xargs <"$CALLS")" != print-dev-env ]] || grep -F "$shells" "$stubs"/run?; then
+        echo "concurrent sh/subshell.sh runs called nix for \"$(xargs <"$CALLS")\" and printed:" >&2
+        cat "$stubs"/run? >&2
+        exit 1
+    fi
+
+    # Taking one drops those unused for 14 days. A run counts as a use.
+    find "$shells" -name '*.env' -exec touch -d '15 days ago' {} +
+    expect_calls "15 days" ""
+    used=$(find "$shells" -name '*.env' -mtime -1)
+    echo edit >>flake.nix
+    expect_calls "another edit" print-dev-env
+    left=("$shells"/*.env)
+    [[ -e "$used" && ${#left[@]} == 2 && "$(find "$shells" -name '*.profile' | wc -l)" == 2 ]] || {
+        printf 'sh/subshell.sh kept these snapshots:\n%s\n' "$(ls "$shells")" >&2
+        exit 1
+    }
+)
+
 # sh/export-dev-shell.sh hands a job's later steps what the shell changed: a
 # value of several lines whole, PATH in order, and no directory that
 # `nix develop` deletes as it exits.
@@ -190,6 +300,7 @@ chmod +x "$stubs/export/nix"
 : >"$stubs/env"
 : >"$stubs/path"
 export_shell() {
+    # shellcheck disable=SC2031 # The snapshot runs' PATH is theirs alone.
     CHANGED=old KEPT=same GITHUB_ENV=$stubs/env GITHUB_PATH=$stubs/path PATH="$stubs/export:$PATH" \
         "$bash" "$root/sh/export-dev-shell.sh" "$1"
 }
