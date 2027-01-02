@@ -221,7 +221,7 @@ export const intro = [
 	"**Rind’s ✓ means correct results and no panics**, verified by Lean’s kernel with zero `sorry` and zero open hypotheses. Superscript footnotes (**¹–⁶**) mark non-upstream trust-base items (plain **✓** uses audited upstream foundations only). Constant time appears on its own line as CT; [key wiping](/side-channels) is checked separately.",
 	rule,
 	ct.rule,
-	`Some proofs cover only one operating system. For example, the [assembly bytes on macOS](${repoUrl}/blob/main/admin/apple-bytes) can differ from the ones proven on Linux. No mark covers Windows, whose PE/COFF builds nothing checks against the proofs. See the [proof inventory](${verifiedToml}).`,
+	`Some proofs cover only one operating system. For example, the [assembly bytes on macOS](${repoUrl}/blob/main/admin/apple-bytes) can differ from the ones proven on Linux. No mark covers Windows, where [only the assembly](${repoUrl}/blob/main/admin/pe-bytes) is checked against the proven one. See the [proof inventory](${verifiedToml}).`,
 ];
 
 // Each mark the grid can show, with the kind of cell it marks, or "os" for a proof limited to one OS.
