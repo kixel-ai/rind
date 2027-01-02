@@ -32,18 +32,18 @@ case "$action" in
         ;;
 esac
 
-if [[ "$action" != task && "${GITHUB_ACTIONS:-}" != true &&
-    -z "${QUEST_GATE_ADMITTED:-}${QUEST_GATE_LEASE:-}" && "${RIND_NO_GATE:-}" != 1 ]] &&
-    command -v quest >/dev/null 2>&1; then
-    exec quest gate -- env QUEST_GATE_ADMITTED=1 "$0" "$@"
-fi
-
 # A host toolchain may differ from CI's pinned one. This flake's dev shell sets
-# IN_RIND_DEV_SHELL.
+# IN_RIND_DEV_SHELL. Checked before the gate, so a mistake costs no wait for a slot.
 if [[ -z "${IN_RIND_DEV_SHELL:-}" && -z "${ALLOW_HOST_TOOLCHAIN:-}" ]]; then
     echo "error: run inside the Nix dev shell ('nix develop' or direnv) so tools match CI" >&2
     echo "       or set ALLOW_HOST_TOOLCHAIN=1 to use the host toolchain anyway" >&2
     exit 1
+fi
+
+if [[ "$action" != task && "${GITHUB_ACTIONS:-}" != true &&
+    "${QUEST_GATE_ADMITTED:-}" != 1 && -z "${QUEST_GATE_LEASE:-}" && "${RIND_NO_GATE:-}" != 1 ]] &&
+    command -v quest >/dev/null 2>&1; then
+    exec quest gate -- env QUEST_GATE_ADMITTED=1 "$0" "$@"
 fi
 
 cd "$(git rev-parse --show-toplevel)"
