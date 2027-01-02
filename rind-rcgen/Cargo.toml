@@ -58,6 +58,6 @@ rcgen = { version = "0.14.11", default-features = false, features = ["aws_lc_rs"
 rind-rustls = { path = "../rind-rustls" }
 rustls = { version = "0.23.23", default-features = false, features = ["aws-lc-rs", "std"] }
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
-getrandom = { version = "0.4", features = ["wasm_js"] }
+rind = { version = "0.5.0", path = "../rind", default-features = false, features = ["wasm_js"] }
 wasm-bindgen-test = "0.3"
 

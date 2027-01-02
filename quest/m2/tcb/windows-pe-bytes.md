@@ -14,7 +14,7 @@ Non-goals: reviving native Windows Charon/Aeneas forks (`kixel-ai/charon`, `kixe
 
 Decided 2027-01-01 (maintainer, `/quest-plan` vision backlog audit): ✅ add this dedicated `[M]` quest in `m2/tcb/` to fulfill `VISION.md`'s explicit Linux ELF + macOS Mach-O + Windows PE/COFF emitted-bytes commitment without reviving Windows Charon/Aeneas forks.
 
-1. Reuse the structured routine-metadata design from [harden-prove-bytes-win64-stack-and-apple-bytes](/quest/m0/harden-prove-bytes-win64-stack-and-apple-bytes.md) (`admin/apple-bytes`) rather than prose regexes so `admin/pe-bytes` shares one common routine manifest with ELF and Mach-O.
+1. Reuse the `FAMILIES` routine metadata of `admin/apple-bytes` ([PR #3280](https://github.com/kixel-ai/rind/pull/3280)) rather than prose regexes so `admin/pe-bytes` shares one common routine manifest with ELF and Mach-O.
 2. Inventory every assembly routine whose Win64/ARM64 Windows bytes differ from Linux ELF (starting with Win64 AVX2 SHA-256/SHA-512 and any `sysv64` vs Win64 ABI wrappers) and verify that `#[cfg(windows)]` wrappers preserve `rsi`, `rdi`, and `xmm6..xmm15` and respect `admin/win64-stack`.
 3. Add negative unit tests (`admin/pe-bytes-test`) mutating emitted bytes, relocations, and Win64 clobbers, wire into CI, and update `benchmarks/verified/README.md` and `ALGORITHMS.md`.
 
@@ -25,6 +25,5 @@ Decided 2027-01-01 (maintainer, `/quest-plan` vision backlog audit): ✅ add thi
 
 ## Related
 
-- [Harden prove-bytes clobber checks, win64-stack tracking, and apple-bytes coverage](/quest/m0/harden-prove-bytes-win64-stack-and-apple-bytes.md) - establishes structured routine metadata and hardened `win64-stack` checks that `admin/pe-bytes` builds on
 - [Expand binary-level machine-code verification beyond Linux ELF drop glue](/quest/m4/expand-binary-level-verification.md) - extends release drop-glue proofs to Mach-O and PE/COFF
 - [Prove x86_64 SHA-2 in Lean on Kraken](/quest/m1/foundations/x86-sha2-kraken/README.md) - Kraken-grounded SHA-2 proofs that Win64 AVX2 SHA-2 can share

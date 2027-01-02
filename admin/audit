@@ -186,30 +186,72 @@ def docs_rs_errors(manifest, lib, readme):
     return errors
 
 
-def packaged_tests_errors(manifest, workspace_dependencies, has_tests):
-    """Whether a published crate ships tests that cannot compile from crates.io.
+# The published crates whose unit tests, in src/, need an unpublished crate,
+# rind-test-support, and with it the workspace's vectors and keys, so that they
+# run only from a checkout. Cargo builds no unit test of a dependency, and no
+# `exclude` can take a `mod tests` out of the file it tests.
+CHECKOUT_UNIT_TESTS = {"rind": {"rind-test-support"}, "rind-rustls": {"rind-test-support"}}
+
+
+def features_of(spec):
+    """The features a dependency's `spec` names."""
+    return set(spec.get("features", [])) if isinstance(spec, dict) else set()
+
+
+def packaged_tests_errors(manifest, workspace_dependencies, has_tests, sources=()):
+    """Whether a published crate ships tests that cannot compile from crates.io:
+    those in tests/, if it `has_tests`, and the unit tests in `sources`, the text
+    of each file under src/.
 
     `cargo package` strips each dev-dependency that names no version, whether or
     not its target is published, but keeps the tests that import it.
     """
     package = manifest["package"]
-    if package.get("publish", True) in (False, []) or not has_tests:
+    if package.get("publish", True) in (False, []):
         return []
+    dependencies = manifest.get("dependencies", {})
     stripped = set()
     for table in [manifest, *manifest.get("target", {}).values()]:
         for name, spec in table.get("dev-dependencies", {}).items():
+            features = features_of(spec)
             if isinstance(spec, dict) and spec.get("workspace"):
                 spec = workspace_dependencies[name]
-            if isinstance(spec, dict) and "version" not in spec:
+                features |= features_of(spec)
+            # A dependency of the same name stays, but without the features
+            # that only the dev-dependency asks for.
+            stays = name in dependencies and features <= features_of(dependencies[name])
+            if isinstance(spec, dict) and "version" not in spec and not stays:
                 stripped.add(name)
+    errors = []
     # Cargo ignores `exclude` beside `include`, and a `!` pattern adds files back.
     exclude = package.get("exclude", [])
-    if not stripped or ("tests/**" in exclude and "include" not in package and not any(e.startswith("!") for e in exclude)):
-        return []
-    return [
-        f"{package['name']}/Cargo.toml packages tests/, but `cargo package` strips its versionless dev-dependencies "
-        f'({", ".join(sorted(stripped))}); set exclude = ["tests/**"], with no `include` or `!` pattern'
-    ]
+    if has_tests and stripped and not (
+        "tests/**" in exclude and "include" not in package and not any(e.startswith("!") for e in exclude)
+    ):
+        errors.append(
+            f"{package['name']}/Cargo.toml packages tests/, but `cargo package` strips its versionless dev-dependencies "
+            f'({", ".join(sorted(stripped))}); set exclude = ["tests/**"], with no `include` or `!` pattern'
+        )
+    # A crate's own name, as a dev-dependency on itself with more features, is
+    # no import of a stripped crate.
+    named = {ident for text in sources for ident in idents(text)}
+    used = {name for name in stripped - {package["name"]} if name.replace("-", "_") in named}
+    allowed = CHECKOUT_UNIT_TESTS.get(package["name"], set())
+    if refused := sorted(used - allowed):
+        errors.append(
+            f"{package['name']}/src has unit tests that use {', '.join(refused)}, which `cargo package` strips as a "
+            "versionless dev-dependency; give it a version, or move them to tests/"
+        )
+    if unused := sorted(allowed - used):
+        errors.append(
+            f"{package['name']}'s unit tests use no stripped {', '.join(unused)}; take it out of CHECKOUT_UNIT_TESTS"
+        )
+    return errors
+
+
+def sources(path):
+    """The text of each Rust file under a crate's src/."""
+    return [p.read_text(encoding="utf-8") for p in sorted((path / "src").rglob("*.rs"))]
 
 
 def workspace():
@@ -743,7 +785,7 @@ def main():
             if errors := [
                 e
                 for path, manifest in members()
-                for e in packaged_tests_errors(manifest, dependencies, (path / "tests").is_dir())
+                for e in packaged_tests_errors(manifest, dependencies, (path / "tests").is_dir(), sources(path))
             ]:
                 sys.exit("\n".join(f"error: {e}" for e in errors))
         case ["unsafe"]:

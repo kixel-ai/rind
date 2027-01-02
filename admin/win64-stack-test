@@ -15,7 +15,14 @@ loader.exec_module(ws)
 
 
 def failures(*insns):
-    lines = [f"{4 * i:8x}:      \t{insn}" for i, insn in enumerate(insns)]
+    """What the check says of `insns`, each four bytes long. One that calls
+    `__chkstk` carries its relocation, as llvm-objdump prints it."""
+    lines = []
+    for i, insn in enumerate(insns):
+        insn, _, callee = insn.partition(" -> ")
+        lines.append(f"{4 * i:8x}:      \t{insn}")
+        if callee:
+            lines.append(f"\t\t{4 * i + 1:016x}:  IMAGE_REL_AMD64_REL32\t{callee}")
     functions, failed = ws.check("\n".join(["0000000000000000 <f>:", *lines]))
     assert functions == ["f"]
     return failed
@@ -32,6 +39,12 @@ class Check(unittest.TestCase):
             "movl\t%eax, -0x4(%esp)",
             "movq\t%rdi, -0x8(%rsp)          # imm = 0x8",
             "jmpq\t*-0x8(%rsp)",
+            # An `ss` that ends a name is no prefix.
+            "movss\t-0x8(%rsp), %xmm0",
+            "addss\t-0x8(%rsp), %xmm0",
+            "vmovss\t-0x8(%rsp), %xmm0",
+            "vmovss\t%xmm0, -0x8(%rsp)",
+            "ss\t\tmovss\t-0x8(%rsp), %xmm0",
         ]:
             [failed] = failures("retq", insn)
             self.assertIn("f+0x4: ", failed)
@@ -42,11 +55,105 @@ class Check(unittest.TestCase):
             [failed] = failures(insn)
             self.assertIn("by 4104", failed)
 
+    def test_refuses_skipping_the_guard_page_in_steps(self):
+        for insns, moved in [
+            (["subq\t$0xbb8, %rsp", "subq\t$0xbb8, %rsp"], 6000),
+            (["subq\t$0x1000, %rsp", "andq\t$-0x40, %rsp"], 4152),
+            (["pushq\t%rbx", "leaq\t-0x800(%rsp), %rsp", "movq\t%rax, %rbx", "addq\t$-0x808, %rsp"], 4104),
+            # A probe of the first page leaves the second.
+            (["subq\t$0x1000, %rsp", "movq\t%rax, 0x800(%rsp)", "subq\t$0x900, %rsp"], 4352),
+            (["subq\t$0x1000, %rsp", "addq\t$0x10, %rsp", "subq\t$0x18, %rsp"], 4104),
+            # Neither of these reads the stack.
+            (["subq\t$0x1000, %rsp", "nopl\t(%rsp)", "subq\t$0x8, %rsp"], 4104),
+            (["subq\t$0x1000, %rsp", "leaq\t(%rsp), %rdi", "subq\t$0x8, %rsp"], 4104),
+            (["subq\t$0x1000, %rsp", "popcntl\t%r8d, %r9d", "subq\t$0x8, %rsp"], 4104),
+        ]:
+            with self.subTest(insns):
+                [failed] = failures(*insns)
+                self.assertIn(f"by {moved}", failed)
+
+    def test_follows_a_forward_branch(self):
+        [failed] = failures(
+            "subq\t$0x1000, %rsp",
+            "jne\t0x10 <f+0x10>",
+            "movq\t%rax, (%rsp)",
+            "retq",
+            "subq\t$0x8, %rsp",
+        )
+        self.assertIn("f+0x10: ", failed)
+        # Only the code before the return moved the stack.
+        self.assertEqual([], failures("subq\t$0x1000, %rsp", "retq", "subq\t$0x8, %rsp"))
+
+    def test_aligns_each_path_once(self):
+        """`rsaz_1024_sqr_avx2` aligns to 2 KiB on one path, then to 1 KiB on both."""
+        aligns = ["subq\t$0x480, %rsp", "je\t0xc <f+0xc>", "andq\t$-0x800, %rsp", "andq\t$-0x400, %rsp"]
+        self.assertEqual([], failures(*aligns, "subq\t$0x388, %rsp"))
+        [failed] = failures(*aligns, "subq\t$0x390, %rsp")
+        self.assertIn("by 4104", failed)
+
+    def test_refuses_a_move_it_cannot_size(self):
+        for insn in [
+            "subq\t%rax, %rsp",
+            "subq\t0x8(%rdi), %rsp",
+            "addq\t%rcx, %rsp",
+            "leaq\t-0x8(%rsp,%rcx,8), %rsp",
+            "andq\t%rcx, %rsp",
+            "cmovbq\t%rax, %rsp",
+            "sbbq\t%rcx, %rsp",
+            "decq\t%rsp",
+            "popq\t%rsp",
+            "xchgq\t%rsp, %rax",
+            "imulq\t%rax, %rsp",
+            "imulq\t$0x8, %rax, %rsp",
+            "mulxq\t%rax, %rcx, %rsp",
+            "negq\t%rsp",
+        ]:
+            with self.subTest(insn):
+                [failed] = failures(insn)
+                self.assertIn("by an amount this cannot tell", failed)
+
+    def test_allows_only_the_register_chkstk_probed(self):
+        self.assertEqual([], failures("movl\t$0x28b8, %eax", "callq\t0x9 <f+0x9> -> __chkstk", "subq\t%rax, %rsp"))
+        for insns in [
+            ["callq\t0x5 <f+0x5> -> memcpy", "subq\t%rax, %rsp"],
+            ["callq\t0x5 <f+0x5> -> __chkstk", "subq\t%rcx, %rsp"],
+            ["callq\t0x5 <f+0x5> -> __chkstk", "movq\t%rcx, %rax", "subq\t%rax, %rsp"],
+        ]:
+            with self.subTest(insns):
+                self.assertEqual(1, len(failures(*insns)))
+
+    def test_a_branch_around_chkstk_probes_nothing(self):
+        [failed] = failures("je\t0x8 <f+0x8>", "callq\t0x9 <f+0x9> -> __chkstk", "subq\t%rax, %rsp")
+        self.assertIn("f+0x8: ", failed)
+
+    def test_allows_reads_of_the_stack_pointer(self):
+        for insn in ["cmpq\t%rax, %rsp", "testq\t%rsp, %rsp", "pushq\t%rsp", "xchgq\t%rax, (%rsp)", "mulq\t%rsp", "imulq\t%rsp", "divq\t%rsp", "idivq\t%rsp", "mull\t%esp"]:
+            with self.subTest(insn):
+                self.assertEqual([], failures(insn))
+
+    def test_reads_past_prefixes(self):
+        [failed] = failures("rex64\t\tsubq\t$0x1008, %rsp")
+        self.assertIn("by 4104", failed)
+        [failed] = failures("rex.W subq\t%rcx, %rsp")
+        self.assertIn("cannot tell", failed)
+
+    def test_allows_probed_pages(self):
+        for probe in ["movq\t%rax, (%rsp)", "orq\t$0x0, (%rsp)", "popq\t%rax"]:
+            with self.subTest(probe):
+                self.assertEqual([], failures("subq\t$0x1000, %rsp", probe, "subq\t$0x1000, %rsp"))
+        # These touch the eight bytes below.
+        for probe in ["pushq\t%rax", "callq\t0x8 <f+0x8>"]:
+            with self.subTest(probe):
+                self.assertEqual([], failures("subq\t$0xff8, %rsp", probe, "subq\t$0x1000, %rsp"))
+                [failed] = failures("subq\t$0x1000, %rsp", probe)
+                self.assertIn("by 4104", failed)
+        self.assertEqual([], failures("subq\t$0x1000, %rsp", "leaq\t0x10(%rbp), %rsp", "subq\t$0x1000, %rsp"))
+
     def test_allows_the_rest(self):
+        self.assertEqual([], failures("leaq\t-0x1000(%rsp), %rsp"))
+        self.assertEqual([], failures("subq\t$0x1000, %rsp"))
         self.assertEqual([], failures(
             "leaq\t-0x40(%rsp), %rsp",
-            "leaq\t-0x1000(%rsp), %rsp",
-            "subq\t$0x1000, %rsp",
             "andq\t$-0x400, %rsp",
             "leaq\t0x1bf8(%rsp), %rsp",
             "leaq\t-0x60(%rsp), %rsi",

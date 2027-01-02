@@ -190,7 +190,7 @@ struct Buffers<'a> {
 #[inline(always)]
 #[expect(
     clippy::unreachable,
-    reason = "cipher sends AES-192 to another routine, as Vale has none for it"
+    reason = "aes_gcm::vale, the only way here, refuses AES-192, as Vale has no routine for it"
 )]
 fn aead<const ENC: bool>(
     key: &HwKey,
