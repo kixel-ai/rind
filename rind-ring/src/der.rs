@@ -26,6 +26,7 @@ pub(crate) fn pkcs8_v1_only(der: &[u8]) -> Result<(), KeyRejected> {
 /// Refuses an RSA PKCS#8 document unless it is version 1 and names
 /// `rsaEncryption`, as ring does, where rind also takes `id-RSAES-OAEP` and
 /// `id-ea-rsa`. ring names a wrong algorithm before a v2 document.
+#[cfg(feature = "alloc")]
 pub(crate) fn rsa_pkcs8(der: &[u8]) -> Result<(), KeyRejected> {
     /// 1.2.840.113549.1.1.1, then `NULL`.
     const ALGORITHM: &[u8] = &[

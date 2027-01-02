@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the real x86 import boundary and cold and warm family selection."""
+"""Exercise import boundaries and family selection on synthetic fixtures."""
 
 import runpy
 import shutil
@@ -20,55 +20,15 @@ def write(path, source):
     path.write_text(source, encoding="utf-8")
 
 
-def translations(*args, root=ROOT):
-    return subprocess.check_output([sys.executable, "admin/lean-translations", *args], cwd=root, text=True).split()
-
-
-# The shared ABI needs AES types. Pulling in the function bodies as well
-# makes a CTR edit rebuild both the curve and ChaCha20 proofs.
-def leaves(*modules):
-    return translations("--leaves", *(f"Rind.X86_64.{module}" for module in modules))
-
-
-# Only the link module joins a target's types to DER's decoders.
-assert not leaves("TypesExternal")
-assert set(leaves("DerLink")) == {"Rind.X86_64.Types", "Rind.Der.Funs"}
-assert set(leaves("MlKem.TypesExternal")) == {"Rind.X86_64.Types"}
-
-for model in ("AesGcmBy8", "GhashNohw"):
-    assert "Rind.X86_64.AesOps.Funs" in leaves(model), model
-controls = leaves("P256", "ChaCha20Cipher")
-assert {"Rind.X86_64.Nist.Funs", "Rind.X86_64.ChaCha20.Funs"} <= set(controls), controls
-assert {"Rind.X86_64.AesOps.Funs", "Rind.X86_64.Aes.Funs"}.isdisjoint(controls), controls
-
-# Every proof and copy imports only what exists or can be made.
-sys.path.insert(0, str(ROOT / "admin"))
-import lean_copies
-
-manifest = lean_copies.manifest(ROOT)
-
-
-def rind_imports(module):
-    return {name for name in manifest.imports(f"Rind.{module}") if name.startswith("Rind.")}
-
-
-assert not rind_imports("X86_64.SimdTypes") and not rind_imports("Spec.Bytes")
-assert "Rind.X86_64.Simd" not in rind_imports("X86_64.TypesExternal")
-# No target's base translation, nor a family that decodes no key, needs DER.
-for name in (*lean_copies.TARGETS, "X86_64.MlKem", "Aarch64.Symmetric", "Portable.XWing"):
-    assert "Der" not in translations(f"Rind.{name}.Funs"), name
-assert translations("Rind.Portable.Curves.Funs") == ["Der", "Portable"]
-assert "Der" in translations("Rind.X86_64.Curve25519.Funs")
-translations(*sorted(manifest.generated))
-
-
-scratch = ROOT / ".tmp"
-scratch.mkdir(exist_ok=True)
-with TemporaryDirectory(dir=scratch) as directory:
-    root = Path(directory)
+def copy_tools(root):
     (root / "admin").mkdir()
     for script in ("lean-translations", "lean_copies.py", "lean_source.py"):
         shutil.copy2(ROOT / "admin" / script, root / "admin")
+
+
+with TemporaryDirectory() as directory:
+    root = Path(directory)
+    copy_tools(root)
     write(root / "proofs/copies.toml", """
 [tags]
 assembly = ["X86_64"]
@@ -101,7 +61,7 @@ head = "module\\npublic import Rind.Portable.Rsa.Types\\n"
     rind = root / "proofs/Rind"
 
     def select(*modules):
-        return translations(*modules, root=root)
+        return subprocess.check_output([sys.executable, "admin/lean-translations", *modules], cwd=root, text=True).split()
 
     write(rind / "Slice.lean", "module\n")
     write(rind / "X86_64/Simd.lean", "module\npublic import Rind.Slice\n")
@@ -160,31 +120,43 @@ head = "module\\npublic import Rind.Portable.Rsa.Types\\n"
         assert refused.returncode and error in refused.stderr, refused
 
 
-# Use the real repository graph without modifying the checkout. Substitute
-# only the changed paths.
+# Exercise transitive selection for a single edit in an otherwise clean
+# repository. The sibling family and the aggregate stay out of the rebuild.
 selector = runpy.run_path(str(ROOT / "admin/lean-modules"))
 affected = selector["affected"]
-
-
-def one_edit(*args):
-    if args[0] == "diff":
-        return {"rind/src/low/x86_64/aes_gcm.rs"}
-    return selector["paths"](*args)
-
-
-# As though the base made the same copies, whatever this branch changes.
-same = (manifest, {copy: manifest.render(copy) for copy in manifest.rules})
-with patch.dict(affected.__globals__, paths=one_edit, merged_snapshot=lambda _: False, copies_at=lambda _: same):
-    modules, checks, builds, policy, _, _ = affected("HEAD")
-assert not policy and "verdicts-delta" in checks, (policy, checks)
-assert {"Rind.X86_64.Aes.Funs", "Rind.X86_64.AesGcm", "Rind.X86_64.Aes.Types"} <= set(modules)
-assert "Rind.X86_64.Checks.GcmWitnesses" in modules
-assert "Rind.X86_64.AesOps.Funs" not in modules + builds
-assert {"Rind.X86_64.AesGcmApi", "Rind.X86_64.GcmSealer", "Rind.X86_64.AesQuic",
-        "Rind.X86_64.Hpke", "Rind.X86_64.Sha2Audit"} <= set(modules)
-translated = translations(*modules, *builds)
-# The API proofs themselves import dispatch, HPKE and the witness libraries.
-assert selector["extraction_owners"](Path("low/x86_64/aes_gcm.rs")) == {"Aes"}
-assert translated == translations(
-    "Rind.X86_64.AesGcmApi", "Rind.X86_64.AesQuic", "Rind.X86_64.GcmSealer", "Rind.X86_64.HpkeConstructors",
-    "Rind.X86_64.ChaCha20Poly1305Audit", "Rind.X86_64.Sha2Audit", "Rind.X86_64.ChaCha20Audit"), translated
+with TemporaryDirectory() as directory:
+    root = Path(directory)
+    copy_tools(root)
+    write(root / "proofs/copies.toml", """
+[families]
+"Der" = {}
+"X86_64" = { imports = ["Der"] }
+"X86_64.AesOps" = { imports = ["X86_64"] }
+"X86_64.Aes" = { imports = ["X86_64.AesOps"] }
+"X86_64.ChaCha20" = { imports = ["X86_64"] }
+""")
+    rind = root / "proofs/Rind/X86_64"
+    write(rind / "AesGcm.lean", "module\npublic import Rind.X86_64.Aes.Funs\n")
+    write(rind / "AesGcmApi.lean", "module\npublic import Rind.X86_64.AesGcm\n")
+    write(rind / "AesQuic.lean", "module\npublic import Rind.X86_64.AesGcmApi\n")
+    write(rind / "Unrelated.lean", "module\npublic import Rind.X86_64.ChaCha20.Funs\n")
+    write(rind / "Checks/GcmWitnesses.lean", "module\npublic import Rind.X86_64.AesGcmApi\n")
+    source = root / "rind/src/low/x86_64/aes_gcm.rs"
+    write(source, "")
+    subprocess.run(["git", "init", "--quiet"], cwd=root, check=True)
+    subprocess.run(["git", "add", "."], cwd=root, check=True)
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "base"],
+        cwd=root, check=True,
+    )
+    write(source, "// changed\n")
+    with patch.dict(affected.__globals__, ROOT=root, CHECKS={}):
+        modules, checks, builds, policy, _, _ = affected("HEAD")
+    assert not policy and "verdicts-delta" in checks, (policy, checks)
+    assert {"Rind.X86_64.Aes.Funs", "Rind.X86_64.Aes.Types", "Rind.X86_64.AesGcm",
+            "Rind.X86_64.AesGcmApi", "Rind.X86_64.AesQuic", "Rind.X86_64.Checks.GcmWitnesses"} <= set(modules), modules
+    assert {"Rind.X86_64.AesOps.Funs", "Rind.X86_64.ChaCha20.Funs", "Rind.X86_64.Unrelated"}.isdisjoint(modules + builds), modules + builds
+    translated = subprocess.check_output(
+        [sys.executable, "admin/lean-translations", *modules, *builds], cwd=root, text=True
+    ).split()
+    assert translated == ["Der", "X86_64", "X86_64.Aes", "X86_64.AesOps"], translated

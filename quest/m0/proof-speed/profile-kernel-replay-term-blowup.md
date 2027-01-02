@@ -25,7 +25,7 @@ Implementation steps:
    - Verify every edited theorem preserves identical proof statements, passes `admin/lean-heartbeats` (tightening allowlist entries where reduced), and passes `just prove lean --changed` and full `kernel-replay` with identical verdicts.
 3. **Handle strictly upstream Lean C++ overhead without forking Lean:**
    - Hard TCB constraint (`AGENTS.md`): never fork or patch Lean 4 (`proofs/lean-toolchain`).
-   - Check whether upstream Lean `v4.38.0` (tracked in [lake-on-demand-cache](/quest/m0/proof-speed/lake-on-demand-cache.md)) already changes `std::unordered_map` / `replace_rec_fn` behavior on the top slow modules.
+   - Check whether upstream Lean `v4.38.0` (tracked in [lake-on-demand-cache](/quest/m4/lake-on-demand-cache.md)) already changes `std::unordered_map` / `replace_rec_fn` behavior on the top slow modules.
    - If material `std::unordered_map` / `replace_rec_fn` overhead remains strictly inside upstream Lean C++ on current upstream, produce a minimal self-contained reproducer and draft report for maintainer review (do not post to `leanprover/lean4` without maintainer approval per `AGENTS.md`), recording it in the PR body or an internal follow-up issue.
 4. **Validate and report:**
    - Record before/after per-module replay timings, total replay wall time, peak RSS, and `perf` hotspot breakdown at `LEAN_NUM_THREADS=3` in the PR body.
@@ -47,4 +47,4 @@ Implementation steps:
 ## Related
 
 - [Eliminate repeated lake env startups and per-module .olean reloads across Lean replay and audits](/quest/m0/proof-speed/eliminate-replay-lake-env-and-olean-reloads.md) - sibling quest owning the `lake env` / `.olean` reload side of `#3295`
-- [Share Lake builds with on-demand lake cache get/put](/quest/m0/proof-speed/lake-on-demand-cache.md) - tracks the upstream Lean `v4.38.0` bump
+- [Share Lake builds with on-demand lake cache get/put](/quest/m4/lake-on-demand-cache.md) - tracks the upstream Lean `v4.38.0` bump

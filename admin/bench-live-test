@@ -1,0 +1,503 @@
+#!/usr/bin/env python3
+"""Check live-repository invariants for benchmarks and Apple bytes.
+
+Run by `sh/tasks/bench.sh` (`[tests.bench]`), so routine Rust and proof PRs
+recheck these real-repository invariants without rerunning the fixture-only
+script self-tests in `[tests.bench-test]`.
+"""
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+import pathlib
+import re
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import git_env
+
+git_env.clear()
+
+
+def load_script(name, filename):
+    loader = importlib.machinery.SourceFileLoader(name, os.path.join(HERE, filename))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    loader.exec_module(module)
+    return module
+
+
+br = load_script("bench_report", "bench-report")
+ab = load_script("apple_bytes", "apple-bytes")
+
+ZEN3 = {"intel": 0, "adx": 1, "aes": 1, "vaes": 1, "avx2": 1, "sha": 1}
+
+
+class LiveVerified(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.table = br.load_verified()
+
+    def test_sha3_coverage_uses_the_audit_slug(self):
+        full = next(e for e in self.table if e.get("id") == "sha3-x86-64")
+        audit = br.proof_audit(full, None)
+        hosts = br.load_hosts(br.DATA_DIR)
+        md = br.report(hosts, None, [full], [])[br.REPORT]
+        line, = [line for line in md.splitlines() if f"[Source]({full['link']})" in line]
+        self.assertIn("[Coverage](https://rind.kixel.me/verified/sha3-x86-64)", line)
+        data = br.site_data(hosts, None, [full | {"audit": audit}], [])
+        self.assertEqual([(a["slug"], data["verified"][a["index"]]["id"]) for a in data["audits"]],
+                         [("sha3-x86-64", "sha3-x86-64")])
+
+    def test_catalog_groups_the_ledger(self):
+        # A row this cannot describe fails here.
+        catalog = br.site_data({}, None, self.table, [])["foundation_catalog"]
+        self.assertEqual([s["id"] for s in catalog["axiom_sections"]], ["unaudited", "mixed", "audited"])
+        self.assertTrue(all(s["axioms"] > 0 for s in catalog["axiom_sections"]))
+        self.assertNotRegex(json.dumps(catalog), r"(?i)verified-garbage|\bBAIF\b|Beneficial[- ]AI")
+
+    def test_libcrux_hmac_proof_is_one_shot_only(self):
+        h = br.load_hosts(br.DATA_DIR)["nixos"] | {"main": "HEAD"}
+        h["results"].append({"operation": "hmac-sha256/{lib}/64B", "library": "libcrux", "ns": 100})
+        grid = br.site_data({"nixos": h}, None, self.table, [])["hosts"][0]["grid"]
+        for size in ["64B", "1350B"]:
+            self.assertIsInstance(grid[f"hmac-sha256/{size}"]["libcrux"], int)
+            self.assertEqual(grid[f"hmac-sha256/reused-key/{size}"]["libcrux"], "untimed")
+
+    def test_xwing_inherits_component_dates_and_notes(self):
+        table = self.table
+        cpu = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "avx512vl", "avx512ifma"], 1)
+        h = {"main": "c36bd9a8^", "cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}}
+        for step in ["keygen", "decaps"]:
+            proof = br.proof_for(table, "rind", f"xwing-{step}", h)
+            # Both rest on vendored VG code, so the tie keeps X-Wing's own entry and note.
+            self.assertEqual(br.status_of(br.proof_for(table, "rind", f"mlkem768-{step}", h)), "assumed")
+            self.assertIn(f"xwing-{step}", proof["operations"])
+            self.assertEqual(br.status_of(proof), "assumed")
+            self.assertEqual(br.status_of(br.proof_for(table, "rind", f"xwing-{step}", h | {"main": "c36bd9a8"})), "assumed")
+        h["main"] = "8cea8464^"
+        cpu.update(avxifma=1, avx512ifma=0, avx512vl=0)
+        self.assertIsNotNone(br.proof_for(table, "rind", "xwing-keygen", h))
+        for step in ["encaps", "decaps"]:
+            self.assertIsNone(br.proof_for(table, "rind", f"xwing-{step}", h))
+        arm = {"main": "61b07ab5^", "cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": {"sha3": 0}}}
+        self.assertEqual(br.status_of(br.proof_for(table, "rind", "xwing-encaps", arm)), "assumed")
+        self.assertEqual(br.status_of(br.proof_for(table, "rind", "mlkem768-encaps", arm)), "assumed")
+        self.assertEqual(br.status_of(br.proof_for(table, "rind", "xwing-encaps", arm | {"main": "61b07ab5"})), "assumed")
+
+    def test_incremental_chacha20poly1305_rows(self):
+        table = self.table
+        host = {"main": "HEAD", "cpu": {"arch": "x86_64"}, "os": "Linux"}
+        for size in ["16B", "64B", "256B", "1350B", "16KB"]:
+            bench = f"rind-bench/benches/aead_sealer.rs::chacha20poly1305_sealer::rind[{size}]"
+            name = br.bench_id(bench)
+            self.assertIsNone(br.operation_of(name))
+            row = name.replace("/rind/", "/")
+            for arch in ["x86_64", "aarch64"]:
+                h = host | {"cpu": {"arch": arch}}
+                proof = br.proof_for(table, "rind", row, h)
+                self.assertIsNotNone(proof)
+                self.assertEqual(br.status_of(proof), "full")
+                self.assertEqual(proof["blockers"], [])
+                self.assertIn("abi", proof["footnotes"])
+                self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": proof["since"] + "^"}))
+            self.assertIsNone(br.proof_for(table, "rind", row, host | {"cpu": {"arch": "portable"}}))
+        # admin/apple-bytes finds the proven SSSE3 routine in Apple's build.
+        for features in [[], ["ssse3"], ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"]]:
+            with self.subTest(features=features):
+                cpu = dict.fromkeys(["avx2", "ssse3"], 0) | dict.fromkeys(features, 1)
+                apple = host | {"os": "macOS", "rind_cpu": {"cpuid": cpu}}
+                self.assertEqual(br.status_of(br.proof_for(table, "rind", row, apple)), "full")
+
+    def test_incremental_aes_gcm(self):
+        table = self.table
+        h = {"main": "HEAD", "cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": {"aes": 0}}}
+        for bench in ["aes128_gcm_sealer::rind[16B]", "aes256_gcm_sealer::rind[1350B]"]:
+            name = br.bench_id(f"rind-bench/benches/aead_sealer.rs::{bench}")
+            self.assertIsNone(br.operation_of(name))
+            row = name.replace("/rind/", "/")
+            entry = br.proof_for(table, "rind", row, h)
+            self.assertEqual(br.status_of(entry), "full")
+            self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": entry["since"] + "^"}))
+            self.assertIsNone(br.proof_for(table, "rind", row, h | {"os": "macOS"}))
+            for arch, covered in [("x86_64", True), ("portable", True)]:
+                host = h | {"cpu": {"arch": arch}}
+                self.assertEqual(br.proof_for(table, "rind", row, host) is not None, covered)
+
+    def test_portable_aes_rows_rest_on_both_widths(self):
+        table = self.table
+        host = {"main": "HEAD", "cpu": {"arch": "portable"}, "os": "Linux"}
+        rows = [
+            f"aes{bits}-{op}" for bits in [128, 192, 256]
+            for op in ["ctr/1350B", "cbc-encrypt/1350B", "cbc-decrypt/1350B", "cbc-key/decrypt",
+                       "gcm/key", "gcm/1350B", "gcm-open/1350B"]
+        ]
+        rows += ["quic-header-protection/aes128", "quic-header-protection/aes256"]
+        weekly = set(br.verified_rows())
+        for bits in [128, 256]:
+            for op in ["kw_wrap", "kw_unwrap", "kwp_wrap", "kwp_unwrap"]:
+                for size in ["16B", "32B"]:
+                    name = br.bench_id(f"rind-bench/benches/key_wrap.rs::aes{bits}_{op}::rind[{size}]")
+                    row = name.replace("/rind/", "/")
+                    self.assertIn(row, weekly)
+                    rows.append(row)
+        for row in rows:
+            with self.subTest(row=row):
+                entry = br.proof_for(table, "rind", row, host)
+                self.assertIsNotNone(entry)
+                self.assertEqual(br.status_of(entry), "full")
+                # One mark covers the 64-bit and the microcontroller builds.
+                roots = entry["theorems"]
+                portable = {t.removeprefix("rind.portable.") for t in roots if t.startswith("rind.portable.")}
+                mcu = {t.removeprefix("rind.mcu.") for t in roots if t.startswith("rind.mcu.")}
+                self.assertTrue(portable)
+                self.assertEqual(portable, mcu)
+
+    def test_x86_chacha20poly1305_proofs_follow_the_selected_path(self):
+        table = self.table
+        sse = {"ssse3": 1, "sse4.1": 1}
+        avx2 = sse | dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt"], 1)
+        ifma = avx2 | dict.fromkeys(["avx512f", "avx512vl", "avx512ifma"], 1)
+        # kixel-ai/rind#2132 replaced the VG routines longer messages run.
+        current = "08b202989934a8f8c32f0b8c945eaed0734b31a8"
+        for os_name in ["Linux", "macOS"]:
+            host = {"cpu": {"arch": "x86_64"}, "os": os_name, "rind_cpu": {"cpuid": sse}}
+            for revision, covered in [(current + "^", False), (current, True)]:
+                entry = br.proof_for(table, "rind", "chacha20poly1305/32B", host | {"main": revision})
+                self.assertEqual(entry is not None and br.status_of(entry) == "full", covered)
+            for cpu in [sse, avx2, *(ifma | {name: 1} for name in ["intel", "zen4", "zen5"]), {"ssse3": 1, "sse4.1": 0}]:
+                h = {"main": "HEAD", "cpu": {"arch": "x86_64"}, "os": os_name, "rind_cpu": {"cpuid": cpu}}
+                for aead in ["chacha20poly1305", "xchacha20poly1305"]:
+                    for size in ["32B", "1350B", "16KB"]:
+                        row = f"{aead}/{size}"
+                        with self.subTest(os=os_name, cpu=cpu, row=row):
+                            self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), "full")
+
+    def test_intel_mac_uses_the_proofs_for_its_cpu(self):
+        table = self.table
+        features = dict.fromkeys(["intel", "ssse3", "sse4.1", "avx", "aes", "pclmulqdq", "movbe"], 1)
+        for avx2 in [0, 1]:
+            cpu = features | dict.fromkeys(["avx2", "bmi1", "bmi2", "popcnt"], avx2) | {"sha": 0, "vaes": 0}
+            h = {"main": "HEAD", "cpu": {"arch": "x86_64"}, "os": "macOS", "rind_cpu": {"cpuid": cpu}}
+            for row in ["sha512/16KB", "p256-ecdh", "aes128-gcm-open/32B", "sha256/16KB"]:
+                with self.subTest(avx2=avx2, row=row):
+                    entry = br.proof_for(table, "rind", row, h)
+                    self.assertIsNotNone(entry)
+                    self.assertEqual(br.status_of(entry), "full")
+                    if row == "sha256/16KB":
+                        self.assertTrue(entry["link"].endswith("ShaBlocks.lean" if avx2 else "Sha2Proof.lean"))
+
+    def test_x86_sha2_without_avx2(self):
+        table = self.table
+        for features in [[], ["ssse3"], ["ssse3", "avx"], ["intel", "ssse3", "avx"]]:
+            cpu = dict.fromkeys(features, 1) | {"avx2": 0, "sha": 0}
+            h = {"main": "HEAD", "cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}}
+            for row in ["sha256/16KB", "sha512/16KB", "hmac-sha256/1350B", "hmac-sha384/1350B",
+                        "hmac-sha512/1350B", "hkdf-sha256/expand", "hkdf-sha384/expand", "hkdf-sha512/expand",
+                        "ed25519-sign", "ed25519-verify"]:
+                with self.subTest(features=features, row=row):
+                    entry = br.proof_for(table, "rind", row, h)
+                    self.assertIsNotNone(entry)
+                    self.assertEqual(br.status_of(entry), "full")
+
+    def test_aarch64_without_crypto(self):
+        table = self.table
+        host = {"main": "HEAD", "cpu": {"arch": "aarch64"}, "os": "Linux"}
+        crypto = dict.fromkeys(["aes", "pmull", "sha2"], 1)
+        for missing in ["aes", "pmull", "sha2"]:
+            cpu = crypto | {missing: 0}
+            h = host | {"rind_cpu": {"cpuid": cpu}}
+            for row in ["sha256/16KB", "sha256-updates/1B", "hmac-sha256/1350B", "hkdf-sha256/expand",
+                        "quic-header-protection/aes128", "aes128-gcm/32B", "aes192-gcm-open/16KB", "aes256-gcm/key"]:
+                with self.subTest(missing=missing, row=row):
+                    entry = br.proof_for(table, "rind", row, h)
+                    self.assertIsNotNone(entry)
+                    self.assertEqual(br.status_of(entry), "full")
+                    self.assertIsNone(br.proof_for(table, "rind", row, h | {"os": "macOS"}))
+            # The old CTR kept its remaining block count in x17 across calls.
+            # kixel-ai/rind#1810 moved it to x12, which the proof covers.
+            x12 = "35a5aec5ef4c9ee988e8ccd550a44f5fa67103c7"
+            for row in ["aes128-gcm/32B", "aes128-gcm-open/1350B", "aes192-gcm/16KB", "aes256-gcm-open/key",
+                        "aes128-gcm-sealer/16B", "aes256-gcm-sealer/1350B"]:
+                with self.subTest(missing=missing, row=row):
+                    self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": x12 + "^"}))
+                    entry = br.proof_for(table, "rind", row, h | {"main": x12})
+                    self.assertIsNotNone(entry)
+                    self.assertEqual(br.status_of(entry), "full")
+
+        # AES-192 runs AES-CTR and PMULL GHASH with or without SHA3, whose
+        # bytes Apple's build shares.
+        for sha3 in [0, 1]:
+            h = host | {"rind_cpu": {"cpuid": crypto | {"sha3": sha3}}}
+            for row in ["aes192-gcm/16KB", "aes192-gcm-open/16KB"]:
+                for system in ["Linux", "macOS"]:
+                    with self.subTest(sha3=sha3, row=row, os=system):
+                        entry = br.proof_for(table, "rind", row, h | {"os": system})
+                        self.assertIsNotNone(entry)
+                        self.assertEqual(br.status_of(entry), "full")
+
+    def test_aarch64_sha512_with_and_without_sha3_is_full(self):
+        table = self.table
+        for sha3, status in [(1, "full"), (0, "full")]:
+            h = {"main": "HEAD", "cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": {"sha3": sha3}}}
+            for row in ["sha512/16KB", "hmac-sha512/1350B", "ed25519-sign", "ed25519-verify"]:
+                with self.subTest(sha3=sha3, row=row):
+                    self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), status)
+
+    def test_avx2_ed25519_verify_uses_generic_straus_row(self):
+        avx2 = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "sse4.1"], 1) | {"avx512ifma": 0, "avxifma": 0}
+        table = self.table
+        for cpu in [
+            {"adx": 1, "zen3": 0},
+            {"adx": 1, "intel": 1},
+            {"adx": 0},
+            {"adx": 1, "zen3": 1},
+        ]:
+            h = {"main": "HEAD", "cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": avx2 | cpu}}
+            entry = br.proof_for(table, "rind", "ed25519-verify", h)
+            with self.subTest(cpu=cpu):
+                self.assertIsNotNone(entry)
+                self.assertEqual(br.status_of(entry), "full")
+
+    def test_rsa2048_proofs_follow_the_timed_loader_and_sha_route(self):
+        table = self.table
+        adx = {"bmi2": 1, "adx": 1}
+        sha = adx | {"sha": 1, "ssse3": 1, "sse4.1": 1}
+        avx2 = adx | {"sha": 0, "avx": 1, "avx2": 1, "bmi1": 1, "popcnt": 1, "ssse3": 1}
+
+        def marked(row, cpu, main="HEAD", os="Linux"):
+            host = {"cpu": {"arch": "x86_64"}, "os": os, "rind_cpu": {"cpuid": cpu}, "main": main}
+            entry = br.proof_for(table, "rind", f"rsa2048-{row}", host)
+            return entry is not None and br.status_of(entry) == "full"
+
+        self.assertTrue(marked("load-pkcs8", adx))
+        self.assertFalse(marked("load-pkcs8", {"bmi2": 1}))
+        # kixel-ai/rind#2132 replaced VG's routines, and kixel-ai/rind#2238 signing's gather.
+        for op, since, needs_bmi2_adx in [
+            ("verify", "08b202989934a8f8c32f0b8c945eaed0734b31a8", False),
+            ("sign", "4011f8c788dbc6664aee0b556b3eea42185a2940", True),
+        ]:
+            pkcs1, pss = f"pkcs1-sha256-{op}", f"pss-sha256-{op}"
+            for row, cpu in [(pkcs1, adx), (pss, adx), (pss, sha), (pss, avx2)]:
+                with self.subTest(row=row, cpu=cpu):
+                    self.assertFalse(marked(row, cpu, since + "^"))
+                    self.assertTrue(marked(row, cpu, since))
+                    self.assertEqual(marked(row, cpu | {"bmi2": 0}), not needs_bmi2_adx)
+                    self.assertEqual(marked(row, cpu | {"adx": 0}), not needs_bmi2_adx)
+            self.assertTrue(marked(pss, avx2, os="macOS"))
+
+    def test_rsa4096_sign_uses_linux_products_with_either_crt(self):
+        table = self.table
+        row = br.row_name("rsa4096-pkcs1-sha256-sign/{lib}")
+        since = "1d639fb01bbf24b258b454cdd01880e04025115e"
+        for ifma in [0, 1]:
+            cpu = {"bmi2": 1, "adx": 1, "avx512ifma": ifma}
+            host = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}, "main": since}
+            proof = br.proof_for(table, "rind", row, host)
+            self.assertIsNotNone(proof)
+            self.assertEqual(br.status_of(proof), "assumed")
+            self.assertIsNone(br.proof_for(table, "rind", row, host | {"main": since + "^"}))
+            self.assertIsNone(br.proof_for(table, "rind", row, host | {"os": "macOS"}))
+            for feature in ["bmi2", "adx"]:
+                missing = host | {"rind_cpu": {"cpuid": cpu | {feature: 0}}}
+                self.assertIsNone(br.proof_for(table, "rind", row, missing))
+
+    def test_aarch64_rsa4096_sign_is_full_on_linux(self):
+        table = self.table
+        row = "rsa4096-pkcs1-sha256-sign"
+        since = "d74c1239680c062ae041992c12d8cf9bc9579aed"
+        cpu = {"aes": 1, "pmull": 1, "sha2": 1}
+        host = {"cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}, "main": since}
+        proof = br.proof_for(table, "rind", row, host)
+        self.assertIsNotNone(proof)
+        self.assertEqual(br.status_of(proof), "full")
+        self.assertIsNone(br.proof_for(table, "rind", row, host | {"main": since + "^"}))
+        self.assertIsNone(br.proof_for(table, "rind", row, host | {"os": "macOS"}))
+        self.assertIsNone(br.proof_for(table, "rind", row, host | {"rind_cpu": {"cpuid": cpu | {"sha2": 0}}}))
+
+    def test_aarch64_rsa_oaep_is_full_on_linux(self):
+        table = self.table
+        since = "af80bcb3e23d33333fb5cbefc80b8ad8938328b5"
+        cpu = {"aes": 1, "pmull": 1, "sha2": 1}
+        host = {"cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}, "main": since}
+        for step, load in [("encrypt", "encrypting"), ("decrypt", "decrypting")]:
+            row = br.row_name(f"rsa2048-oaep-sha256-{step}/{{lib}}")
+            with self.subTest(row=row):
+                proof = br.proof_for(table, "rind", row, host)
+                self.assertIsNotNone(proof)
+                self.assertEqual(br.status_of(proof), "full")
+                # The benchmark's own loader, from PKCS#1.
+                self.assertIn(f"rind.aarch64.rsa_oaep_{load}_from_pkcs1_closed", proof["theorems"])
+                self.assertIsNone(br.proof_for(table, "rind", row, host | {"main": since + "^"}))
+                self.assertIsNone(br.proof_for(table, "rind", row, host | {"os": "macOS"}))
+                self.assertIsNone(br.proof_for(table, "rind", row, host | {"rind_cpu": {"cpuid": cpu | {"sha2": 0}}}))
+
+    def test_p521_earns_its_tick_only_when_measured_since_its_proof(self):
+        # The proven comb and twin multiplication first ran in kixel-ai/rind#1551.
+        proven = "8babc5bc7e7fd0c1f318a616d63d7fb9226870b7"
+        # x86_64 ran rind's edit of bignum_mul_p521 until kixel-ai/rind#2820, and
+        # aarch64 selected points through intrinsics until kixel-ai/rind#2339.
+        unedited, selected = "57fa979c9c2f4e3e424b482c5e4a3d641900b31a", "54c8848c301b7bc679a54a51fb5985734053786f"
+        table = self.table
+        for arch, cases in {
+            "x86_64": [(proven, "?"), (f"{unedited}^", "?"), (unedited, "✓")],
+            "aarch64": [(proven, "?"), (f"{selected}^", "?"), (selected, "✓")],
+        }.items():
+            for commit, mark in [(f"{proven}^", None), *cases, ("HEAD", "✓")]:
+                h = {"main": commit, "cpu": {"arch": arch}, "os": "Linux"}
+                for row in ["p521-ecdh", "p521-ecdsa-sign", "p521-ecdsa-verify", "p521-ecdsa-verify-der"]:
+                    with self.subTest(arch=arch, commit=commit, row=row):
+                        proof = br.proof_for(table, "rind", row, h)
+                        self.assertEqual(br.mark_of(proof) if proof else None, mark)
+
+    def test_a_statement_is_its_own_copys(self):
+        """A copy's edits show: Mcu's proof bounds what its template leaves wider."""
+        name = "aes.aes_cbc_encrypt_vec_spec"
+        template = br.lean_statement("Rind.Portable.AesModesApi", f"rind.portable.{name}")
+        copy = br.lean_statement("Rind.Mcu.AesModesApi", f"rind.mcu.{name}")
+        self.assertIn("2 ^ 30", copy)
+        self.assertNotIn("2 ^ 30", template)
+        # A postcondition's own assignments do not end the statement.
+        opened = br.lean_statement("Rind.X86_64.AesGcmApi", "rind.x86_64.aes_gcm_open")
+        self.assertTrue(opened.endswith("List.replicate m 0#u8 ++ in_out.val.drop m ⦄"), opened)
+
+    def test_every_entry_has_a_title(self):
+        for entry in self.table:
+            if entry["library"] == "rind":
+                self.assertTrue(br.entry_claims(entry))
+
+    def test_checked_in_hosts_name_their_main_commit(self):
+        for name, h in br.load_hosts(br.DATA_DIR).items():
+            with self.subTest(host=name):
+                self.assertTrue(br._git_commit(h["main"]))
+                self.assertTrue(br._is_ancestor(h["main"], "HEAD"))
+
+
+class LiveBenchConfig(unittest.TestCase):
+    """The committed gaps, README, tiers and constant-time table."""
+
+    def test_dispatched_tiers_are_the_legacy_rows(self):
+        # `yq` is not on every host's PATH, so read the job's `cpu:` lines.
+        workflow = pathlib.Path(HERE, "..", ".github", "workflows", "bench.yml").read_text(encoding="utf-8")
+        jobs = dict(re.findall(r"^  ([a-z]+):\n((?:(?:    .*)?\n)+)", workflow, re.M))
+        legacy = {(target, True, cpu) for target, cpu in re.findall(
+            r"- target: (\S+)\n(?: {12}(?!cpu:).*\n)*? {12}cpu: (\S+)", jobs["legacy"])}
+        self.assertEqual(legacy, br.DISPATCHED)
+        self.assertIn("if: github.event_name != 'schedule'", jobs["legacy"])
+        self.assertFalse({cpu for _, _, cpu in legacy} & set(re.findall(r"cpu: (\S+)", jobs["native"])))
+
+    def test_checked_in_table_matches_the_data(self):
+        tiers = os.path.join(br.DATA_DIR, "tiers.json")
+        with open(tiers) as f:
+            br.load_gaps(br.load_hosts(br.DATA_DIR), json.load(f))
+
+    def test_checked_in_readme_has_the_markers(self):
+        br.readme_with_comparison([])
+
+    def test_checked_in_table_loads_and_covers_each_primitive_once(self):
+        checks = br.load_constant_time()
+        for host in br.load_hosts(br.DATA_DIR).values():
+            for op in br.OPERATIONS:
+                br.constant_time_of(checks, br.row_name(op), host)
+
+    def test_no_proof_covers_aarch64s_scalar_sha512(self):
+        checks, host = br.load_constant_time(), br.load_hosts(br.DATA_DIR)["azure-arm"]
+
+        def shown(row, sha3):
+            cpuid = host["rind_cpu"]["cpuid"] | {"sha3": sha3}
+            return br.constant_time.text(br.constant_time_of(checks, row, host | {"rind_cpu": {"cpuid": cpuid}}))
+
+        rows = [br.row_name(op) for op in br.OPERATIONS]
+        scalar = [r for r in rows if re.match(r"(sha512|(hmac|hkdf)-sha(384|512))/|ed25519-sign$", r)]
+        others = [r for r in rows if re.match(r"(sha256|(hmac|hkdf)-sha256)/", r)]
+        self.assertTrue(scalar and others)
+        for row in rows:
+            with self.subTest(row):
+                self.assertEqual(shown(row, 0) != shown(row, 1), row.removeprefix(br.DIT_PER_CALL) in scalar)
+        self.assertEqual({(shown(r, 1), shown(r, 0)) for r in scalar}, {("proven, unaudited", "tested")})
+        self.assertEqual({shown(r, 0) for r in others}, {"proven, unaudited"})
+
+
+class LiveAppleBytes(unittest.TestCase):
+    def test_inline_blocks_proved_only_in_lean(self):
+        blocks = {path for _, kind, path, _ in ab.routines() if kind == "block"}
+        self.assertIn("rind::low::aarch64::cpu::ct_compare_16", blocks)
+
+    def test_each_family_names_a_routine_and_a_row(self):
+        names = {(arch, name) for arch, _, _, name in ab.routines()}
+        for family in ab.FAMILIES:
+            with self.subTest(family):
+                self.assertTrue(any(family in ab.families(*key) for key in names))
+                self.assertTrue(any(family.runs(row) for row in ab.all_rows()))
+
+    def test_a_row_that_runs_an_exempt_routine_unnamed_must_keep_its_mark(self):
+        """The RSA-4096 row's proof names no `bn_mulx4x_mont`, which it runs."""
+        [marked] = [r for r in ab.all_rows() if r["arch"] == "x86_64" and "rsa4096-pkcs1-sha256-sign" in r["operations"]]
+        self.assertEqual(marked["os"], "linux")
+        self.assertNotIn("bn_mulx4x_mont", marked["proof"])
+        results = {("x86_64", "bn_mulx4x_mont", "rind::low::x86_64::mont::bn_mulx4x_mont"): ("differs", "detail")}
+        unmarked = {k: v for k, v in marked.items() if k != "os"}
+        with patch.object(ab, "UNCHECKED", {("x86_64", "bn_mulx4x_mont"): "why"}):
+            for rows, want in [([marked], []), ([unmarked], [("x86_64", "bn_mulx4x_mont")])]:
+                with patch.object(ab, "rows", lambda: rows):
+                    failures, _, _ = ab.judge(results)
+                self.assertEqual(failures, want)
+
+    def test_aarch64_scalar_sha512_rows_are_not_apple_only_exceptions(self):
+        rows = [
+            row
+            for row in ab.load_verified_inventory(os.path.join(ab.ROOT, "benchmarks/verified"))
+            if row.get("arch") == "aarch64"
+            and row.get("cpu") == ["!sha3"]
+            and "sha512_block_data_order_nohw" in row["proof"]
+        ]
+        self.assertTrue(rows)
+        with patch.multiple(ab, UNCHECKED={}, rows=lambda: rows):
+            _, report, _ = ab.judge(
+                {
+                    (
+                        "aarch64",
+                        "sha512_block_data_order_nohw",
+                        "rind::low::aarch64::sha512::sha512_block_data_order_nohw",
+                    ): ("same", "")
+                }
+            )
+        self.assertFalse(any(line.startswith("liftable") for line in report))
+
+    def one_build(self, path, linux=False, flip=None, **changes):
+        """The verdict on `path`, which one build holds with its proof's
+        instructions but for a bit of instruction `flip` and `changes`."""
+        pb = ab.prove_bytes()
+        arch = "aarch64"
+        source = next(s for a, p, s, _ in pb.routines() if (a, p) == (arch, path))
+        # As rind's block holds them: no landing pad and no final return.
+        words = [bytes(i.data) for i in pb.proven(arch, source)]
+        words = words[words[0] == pb.ARM_BTI_C:-1]
+        if flip is not None:
+            words[flip] = bytes([words[flip][0] ^ 1]) + words[flip][1:]
+        app = {"insns": [[4 * i, w, ""] for i, w in enumerate(words)], "data": b"".join(words), "relocs": [], "fragile": 0, **changes}
+        here, gone = {path: [("a.o", "f")]}, {}
+        with patch.object(ab, "extract", lambda *a: app):
+            return ab.compare(arch, "block", path, *((here, gone) if linux else (gone, here)))[0]
+
+    def test_a_routine_only_apple_holds_is_compared_with_its_proof(self):
+        path = "rind::low::aarch64::sha3_keccak2_f1600::sha3_keccak2_f1600"
+        self.assertEqual(self.one_build(path), "same")
+        self.assertEqual(self.one_build(path, flip=20), "differs")
+        self.assertEqual(self.one_build(path, insns=[[0, bytes(4), ""]]), "differs")
+        self.assertEqual(self.one_build(path, relocs=[(0, "tab", 0)]), "differs")
+        self.assertEqual(self.one_build(path, fragile=16), "fragile")
+
+    def test_a_routine_only_linux_holds_is_unused_if_never_inlined(self):
+        path = "rind::low::aarch64::sha3_keccak4_f1600::sha3_keccak4_f1600"
+        self.assertEqual(self.one_build(path, linux=True), "unused")
+        self.assertEqual(ab.compare("aarch64", "naked", "rind::low::f", {"rind::low::f": [("a.o", "f")]}, {})[0], "differs")
+        self.assertEqual(ab.compare("aarch64", "naked", "rind::low::f", {}, {"rind::low::f": [("a.o", "f")]})[0], "differs")
+
+
+if __name__ == "__main__":
+    unittest.main()

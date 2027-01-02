@@ -259,18 +259,20 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   checked by ctgrind's `Public!` marks rather than BINSEC.
 - **`admin/win64-stack`**, for a change to the x86_64 assembly, disassembles
   the release build for Windows, which has no red zone, and fails on an access
-  below the stack pointer or a fixed frame that skips a guard page. It cannot
-  judge an indexed address or one through another register.
+  below the stack pointer, or on moves that add up to more than a page since the
+  last touch or whose size it cannot tell, which can skip a guard page. It cannot
+  judge an indexed address, one through another register, or a loop that grows
+  the stack.
 - **`admin/ct-vartime`**, in the nightly check, scans the release builds of every
   Linux target rind builds, and `thumbv6m-none-eabi`, for divisions and
   floating point, against an allowlist of public operands; on `thumbv6m`
   it also reads the 64-bit multiply routine, and every conditional branch in
   the ciphers, hashes, and arithmetic, against a list of those on public
-  values (see [the scan rules](../../admin/ct-vartime.toml)). On the x86_64 backend it also fails on a
+  values (see [the scan rules](../../admin/ct-vartime.toml)). On x86 it also fails on a
   multiply whose timing depends on MXCSR that an export reaches on a path
-  that has not entered `rind::low::Mcdt`, the mitigation, or has left it; on
-  32-bit x86 and the portable backend,
-  that every call enters it is unchecked. It takes the integer multiplier to
+  that has not entered `rind::low::Mcdt`, the mitigation, or has left it, but
+  for two 32-bit functions its `MCDT_CALLER` lists, whose callers must hold
+  the mitigation, which is unchecked. It takes the integer multiplier to
   run in constant time, and on x86 it refuses `vsha512*`.
 - **s2n-bignum's `_SAFE` theorems** prove the routines
   [ALGORITHMS.md](../../ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists
@@ -395,7 +397,8 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   trampoline that fails when a register its ABI preserves, the stack
   pointer, or x86_64's direction flag comes back changed, and
   `admin/prove-bytes clobbers` checks each s2n-bignum block declares what
-  its proof says it may change.
+  its proof says it may change or, where the proof allows all the ABI does,
+  the registers its code names.
 - **Miri** runs the portable backend's unit tests weekly on x86_64,
   big-endian s390x, and 32-bit i686. On x86_64 it also runs the `OnceBox`
   tests in `rind-aws-lc-rs`. Miri fails on undefined behavior, runs no
@@ -405,7 +408,12 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   failing on an out-of-bounds or freed access or a data race in Rust code.
 - **Adapter fuzz targets**, for rind-rustls, rind-dimpl, and rind-str0m,
   feed a hostile peer's bytes and whole handshakes edited in flight, against
-  upstream's aws-lc-rs provider. The other adapters have none.
+  upstream's aws-lc-rs provider. Those for rind-ring, rind-aws-lc-rs,
+  rind-rcgen, rind-object-store, and rind-jsonwebtoken load the same keys
+  through each adapter and its upstream, in the forms each takes, and compare
+  what they refuse. All but rind-aws-lc-rs's check signatures under what loads.
+  Its target instead verifies edited RSA signatures under edited keys, and compares
+  its TLS record keys, nonce sequences, and AES modes, but none of its signing.
 
 ## Where the checks are thinnest
 

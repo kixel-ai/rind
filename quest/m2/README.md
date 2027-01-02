@@ -3,11 +3,15 @@
 ## Goal
 
 Finish proving every remaining hot-tier operation on x86_64 and aarch64
-([verified](/quest/m2/verified/README.md)), finish Rust panic-freedom and
-spec-grounding TCB hardening ([tcb](/quest/m2/tcb/README.md)), and publish
-[the correctness announcement](/quest/m2/correctness-announcement.md) once
-signed `✓` audit pages, Rust panic-freedom coverage, local upstream HOL Light
-replays, and green scheduled replays are in place.
+([verified](/quest/m2/verified/README.md)), prove the single pure-Rust
+`portable` backend (64-bit limbs) in sibling epic
+([portable](/quest/m2/portable/README.md)), finish deeper TCB hardening—Rust
+panic freedom, spec grounding, Windows PE/COFF emitted-bytes verification,
+continuous BINSEC lift cosimulation, and folding constant-time proofs into
+end-to-end `✓` ([tcb](/quest/m2/tcb/README.md))—and publish
+[the correctness announcement](/quest/m2/correctness-announcement.md)
+once allowlisted verbatim-axiom & linked-footnote `✓` audit pages, Rust
+panic-freedom coverage, and green scheduled replays are in place.
 
 ## Plan
 
