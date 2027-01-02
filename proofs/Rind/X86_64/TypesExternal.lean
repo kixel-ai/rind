@@ -1,14 +1,11 @@
 module
 public import Aeneas
-public import Rind.X86_64.DigestAlgorithm
 public import Rind.X86_64.SimdTypes
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
-/-! The rind types the x86_64 translation leaves opaque.
-`Rind.X86_64.DigestDispatch` models `ZeroableRef` and `Ops`,
-`Rind.X86_64.DigestAlgorithm` `Algorithm`, and `Rind.X86_64.SimdTypes` `__m128i`. -/
+/-! The rind types the x86_64 translation leaves opaque. -/
 
 namespace rind.x86_64
 
@@ -56,11 +53,6 @@ opaque low.x86_64.cpu.HaveSsse3 : Type
 /-- A `&'static T` that a wiped value may hold: the `T`, since only the drop
 that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T
-
-/-- A hash's context functions, as `Rind.X86_64.DigestDispatch` models them:
-nothing, since `Hashing::start` builds the only one, of `C`'s own
-`HashContext` functions, which the model calls directly. -/
-@[reducible] def high.digest.Ops (_C : Type) : Type := Unit
 
 /-- The token proving the CPU has AVX-512 F and VL, with what `HaveAvx2`
 proves. -/

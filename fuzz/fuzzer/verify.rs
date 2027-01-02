@@ -21,7 +21,7 @@ use aws_lc_rs::signature::{self as theirs, UnparsedPublicKey};
 use der::{spki, spki_parameters, trailing};
 use libfuzzer_sys::fuzz_target;
 use oracle::Nist;
-use rind::digest::{SHA256, SHA384, SHA512, digest as our_digest};
+use rind::digest::{Sha256, Sha384, Sha512, digest as our_digest};
 use rind::ml_dsa::{MlDsa44, MlDsa65, MlDsa87, ParameterSet};
 use rind::rsa::{PssSaltLength, VerificationAlgorithm as RsaVerificationAlgorithm};
 use rind::{Error, ecdsa, ed25519, ml_dsa, rsa};
@@ -92,14 +92,18 @@ fuzz_target!(|data: &[u8]| {
     }
 });
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hash {
+    Sha256,
+    Sha384,
+    Sha512,
+}
+
 /// rind's algorithm, in its module.
 #[derive(Clone, Copy)]
 enum Ours {
     /// An algorithm, and its hash.
-    Ecdsa(
-        &'static ecdsa::VerificationAlgorithm,
-        &'static rind::digest::Algorithm,
-    ),
+    Ecdsa(&'static ecdsa::VerificationAlgorithm, Hash),
     Rsa(&'static RsaVerificationAlgorithm),
     Ed25519,
     MlDsa44,
@@ -118,14 +122,22 @@ impl Ours {
                 let verified = key.verify(message, signature);
                 // The digest under the algorithm's hash gives the same, and
                 // one under either of the others is refused.
-                for hash in [&SHA256, &SHA384, &SHA512] {
-                    let expected = match hash == own {
-                        true => verified,
-                        false => Err(Error::Unsupported),
-                    };
-                    let digest = our_digest(hash, message);
-                    assert_eq!(key.verify_digest(&digest, signature), expected);
-                }
+                let expected = |hash| match hash == own {
+                    true => verified,
+                    false => Err(Error::Unsupported),
+                };
+                assert_eq!(
+                    key.verify_digest(&our_digest::<Sha256>(message), signature),
+                    expected(Hash::Sha256)
+                );
+                assert_eq!(
+                    key.verify_digest(&our_digest::<Sha384>(message), signature),
+                    expected(Hash::Sha384)
+                );
+                assert_eq!(
+                    key.verify_digest(&our_digest::<Sha512>(message), signature),
+                    expected(Hash::Sha512)
+                );
                 verified
             }
             Self::Rsa(algorithm) => {
@@ -246,51 +258,51 @@ fn algorithm(selector: u8) -> Option<(Ours, Theirs)> {
     Some(match selector {
         0 => (Ours::Ed25519, Theirs::Rs(&theirs::ED25519)),
         1 => (
-            Ours::Ecdsa(&ecdsa::verify::P256_SHA256_ASN1, &SHA256),
+            Ours::Ecdsa(&ecdsa::verify::P256_SHA256_ASN1, Hash::Sha256),
             Theirs::Rs(&theirs::ECDSA_P256_SHA256_ASN1),
         ),
         2 => (
-            Ours::Ecdsa(&ecdsa::verify::P256_SHA384_ASN1, &SHA384),
+            Ours::Ecdsa(&ecdsa::verify::P256_SHA384_ASN1, Hash::Sha384),
             Theirs::Rs(&theirs::ECDSA_P256_SHA384_ASN1),
         ),
         3 => (
-            Ours::Ecdsa(&ecdsa::verify::P256_SHA512_ASN1, &SHA512),
+            Ours::Ecdsa(&ecdsa::verify::P256_SHA512_ASN1, Hash::Sha512),
             Theirs::Rs(&theirs::ECDSA_P256_SHA512_ASN1),
         ),
         4 => (
-            Ours::Ecdsa(&ecdsa::verify::P384_SHA256_ASN1, &SHA256),
+            Ours::Ecdsa(&ecdsa::verify::P384_SHA256_ASN1, Hash::Sha256),
             Theirs::Rs(&theirs::ECDSA_P384_SHA256_ASN1),
         ),
         5 => (
-            Ours::Ecdsa(&ecdsa::verify::P384_SHA384_ASN1, &SHA384),
+            Ours::Ecdsa(&ecdsa::verify::P384_SHA384_ASN1, Hash::Sha384),
             Theirs::Rs(&theirs::ECDSA_P384_SHA384_ASN1),
         ),
         6 => (
-            Ours::Ecdsa(&ecdsa::verify::P384_SHA512_ASN1, &SHA512),
+            Ours::Ecdsa(&ecdsa::verify::P384_SHA512_ASN1, Hash::Sha512),
             Theirs::Rs(&theirs::ECDSA_P384_SHA512_ASN1),
         ),
         7 => (
-            Ours::Ecdsa(&ecdsa::verify::P521_SHA256_ASN1, &SHA256),
+            Ours::Ecdsa(&ecdsa::verify::P521_SHA256_ASN1, Hash::Sha256),
             Theirs::Rs(&theirs::ECDSA_P521_SHA256_ASN1),
         ),
         8 => (
-            Ours::Ecdsa(&ecdsa::verify::P521_SHA384_ASN1, &SHA384),
+            Ours::Ecdsa(&ecdsa::verify::P521_SHA384_ASN1, Hash::Sha384),
             Theirs::Rs(&theirs::ECDSA_P521_SHA384_ASN1),
         ),
         9 => (
-            Ours::Ecdsa(&ecdsa::verify::P521_SHA512_ASN1, &SHA512),
+            Ours::Ecdsa(&ecdsa::verify::P521_SHA512_ASN1, Hash::Sha512),
             Theirs::Rs(&theirs::ECDSA_P521_SHA512_ASN1),
         ),
         10 => (
-            Ours::Ecdsa(&ecdsa::verify::P256_SHA256_FIXED, &SHA256),
+            Ours::Ecdsa(&ecdsa::verify::P256_SHA256_FIXED, Hash::Sha256),
             Theirs::Rs(&theirs::ECDSA_P256_SHA256_FIXED),
         ),
         11 => (
-            Ours::Ecdsa(&ecdsa::verify::P384_SHA384_FIXED, &SHA384),
+            Ours::Ecdsa(&ecdsa::verify::P384_SHA384_FIXED, Hash::Sha384),
             Theirs::Rs(&theirs::ECDSA_P384_SHA384_FIXED),
         ),
         12 => (
-            Ours::Ecdsa(&ecdsa::verify::P521_SHA512_FIXED, &SHA512),
+            Ours::Ecdsa(&ecdsa::verify::P521_SHA512_FIXED, Hash::Sha512),
             Theirs::Rs(&theirs::ECDSA_P521_SHA512_FIXED),
         ),
         13 => (
@@ -361,27 +373,27 @@ fn algorithm(selector: u8) -> Option<(Ours, Theirs)> {
         30 => (Ours::MlDsa65, Theirs::Rs(&theirs::ML_DSA_65)),
         31 => (Ours::MlDsa87, Theirs::Rs(&theirs::ML_DSA_87)),
         32 => (
-            Ours::Ecdsa(&ecdsa::verify::P256_SHA384_FIXED, &SHA384),
+            Ours::Ecdsa(&ecdsa::verify::P256_SHA384_FIXED, Hash::Sha384),
             Theirs::Reencoded(&theirs::ECDSA_P256_SHA384_ASN1, 32),
         ),
         33 => (
-            Ours::Ecdsa(&ecdsa::verify::P256_SHA512_FIXED, &SHA512),
+            Ours::Ecdsa(&ecdsa::verify::P256_SHA512_FIXED, Hash::Sha512),
             Theirs::Reencoded(&theirs::ECDSA_P256_SHA512_ASN1, 32),
         ),
         34 => (
-            Ours::Ecdsa(&ecdsa::verify::P384_SHA256_FIXED, &SHA256),
+            Ours::Ecdsa(&ecdsa::verify::P384_SHA256_FIXED, Hash::Sha256),
             Theirs::Reencoded(&theirs::ECDSA_P384_SHA256_ASN1, 48),
         ),
         35 => (
-            Ours::Ecdsa(&ecdsa::verify::P384_SHA512_FIXED, &SHA512),
+            Ours::Ecdsa(&ecdsa::verify::P384_SHA512_FIXED, Hash::Sha512),
             Theirs::Reencoded(&theirs::ECDSA_P384_SHA512_ASN1, 48),
         ),
         36 => (
-            Ours::Ecdsa(&ecdsa::verify::P521_SHA256_FIXED, &SHA256),
+            Ours::Ecdsa(&ecdsa::verify::P521_SHA256_FIXED, Hash::Sha256),
             Theirs::Rs(&theirs::ECDSA_P521_SHA256_FIXED),
         ),
         37 => (
-            Ours::Ecdsa(&ecdsa::verify::P521_SHA384_FIXED, &SHA384),
+            Ours::Ecdsa(&ecdsa::verify::P521_SHA384_FIXED, Hash::Sha384),
             Theirs::Rs(&theirs::ECDSA_P521_SHA384_FIXED),
         ),
         // `ml_dsa_context` takes 38 to 40.

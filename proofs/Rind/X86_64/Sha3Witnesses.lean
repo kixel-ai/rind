@@ -7,13 +7,13 @@ open Aeneas Aeneas.Std Result rind.spec
 namespace rind.x86_64.witness
 
 theorem sha3Digest (h : RunsSha3) : hypotheses_of% sha3_family_digest :=
-  ⟨h, .SHA3_256, _, rfl, (Array.repeat 0#usize 0#u8).to_slice, trivial⟩
+  ⟨h, (Array.repeat 0#usize 0#u8).to_slice, trivial⟩
 
 theorem sha3Context (h : RunsSha3) : hypotheses_of% sha3_family_context :=
-  ⟨h, .SHA3_256, _, rfl, [], trivial⟩
+  ⟨h, [], trivial⟩
 
 theorem sha3FinishReset (h : RunsSha3) : hypotheses_of% sha3_family_finish_reset :=
-  ⟨h, .SHA3_256, _, rfl, [], trivial⟩
+  ⟨h, [], trivial⟩
 
 theorem spongeNew : hypotheses_of% sponge_new_spec := ⟨136#usize, by decide, 6#u8, trivial⟩
 

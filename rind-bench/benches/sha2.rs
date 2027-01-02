@@ -33,7 +33,7 @@ macro_rules! rows {
 
         #[bench(args = HASH_SIZES, setup = rind_input)]
         fn rind(input: &Dit<Buf>) {
-            black_box(rind::digest::digest(&rind::digest::$rind, input));
+            let _ = black_box(rind::digest::digest::<rind::digest::$rind>(input));
         }
 
         /// The message, after checking verified-garbage's digest of it
@@ -42,7 +42,7 @@ macro_rules! rows {
             let input = size.zeros();
             assert_eq!(
                 verified_garbage_digest(&input).as_ref(),
-                rind::digest::digest(&rind::digest::$rind, &input).as_ref()
+                rind::digest::digest::<rind::digest::$rind>(&input).as_ref()
             );
             input
         }
@@ -66,7 +66,7 @@ mod sha256 {
     rows!(
         SHA256,
         sha2::Sha256,
-        SHA256,
+        Sha256,
         verified_garbage::hashes::sha256::Sha256
     );
 
@@ -86,7 +86,7 @@ mod sha256 {
     fn openssl_input(size: Size) -> (ossl_evp::Digest<32>, Buf) {
         let mut digest = ossl_evp::Digest::new(c"SHA256");
         let input = size.zeros();
-        let expected = rind::digest::digest(&rind::digest::SHA256, &input);
+        let expected = rind::digest::digest::<rind::digest::Sha256>(&input);
         assert_eq!(digest.hash(&input), expected.as_ref());
         assert_eq!(digest.hash(&input), expected.as_ref());
         (digest, input)
@@ -107,7 +107,7 @@ mod sha384 {
     rows!(
         SHA384,
         sha2::Sha384,
-        SHA384,
+        Sha384,
         verified_garbage::hashes::sha384::Sha384
     );
 }
@@ -120,7 +120,7 @@ mod sha512 {
     rows!(
         SHA512,
         sha2::Sha512,
-        SHA512,
+        Sha512,
         verified_garbage::hashes::sha512::Sha512
     );
 
@@ -140,7 +140,7 @@ mod sha512 {
     fn openssl_input(size: Size) -> (ossl_evp::Digest<64>, Buf) {
         let mut digest = ossl_evp::Digest::new(c"SHA512");
         let input = size.zeros();
-        let expected = rind::digest::digest(&rind::digest::SHA512, &input);
+        let expected = rind::digest::digest::<rind::digest::Sha512>(&input);
         assert_eq!(digest.hash(&input), expected.as_ref());
         assert_eq!(digest.hash(&input), expected.as_ref());
         (digest, input)
@@ -161,7 +161,7 @@ mod sha512_256 {
     rows!(
         SHA512_256,
         sha2::Sha512_256,
-        SHA512_256,
+        Sha512_256,
         verified_garbage::hashes::sha512_256::Sha512_256
     );
 }
@@ -195,11 +195,11 @@ mod sha256_updates {
     #[bench(args = CHUNKS, setup = rind_message)]
     fn rind(message: &Dit<(Buf, usize)>) {
         let (input, chunk) = &**message;
-        let mut ctx = rind::digest::Context::new(&rind::digest::SHA256);
+        let mut ctx = rind::digest::Context::<rind::digest::Sha256>::new();
         for part in input.chunks(*chunk) {
             ctx.update(part);
         }
-        black_box(ctx.finish());
+        let _ = black_box(ctx.finish());
     }
 }
 

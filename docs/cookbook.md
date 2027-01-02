@@ -106,6 +106,28 @@ fn main() -> Result<(), rind::Error> {
 }
 ```
 
+## Hash a transcript at two points
+
+Use `fork_finish` to read a running hash and keep adding bytes. The marker
+type selects the hash and fixes the size of the byte array that `as_bytes`
+returns. Use `finish` for the last digest.
+
+```rust
+use rind::digest::{self, Context, Sha256};
+
+let mut transcript = Context::<Sha256>::new();
+transcript.update(b"request");
+let request = transcript.fork_finish();
+let bytes: &[u8; 32] = request.as_bytes();
+assert_eq!(bytes, digest::digest::<Sha256>(b"request").as_bytes());
+
+transcript.update(b"response");
+assert_eq!(
+    transcript.finish().as_bytes(),
+    digest::digest::<Sha256>(b"requestresponse").as_bytes(),
+);
+```
+
 ## Verify a fixed-length truncated HMAC
 
 When a protocol specifies a truncated tag, compare the received tag with

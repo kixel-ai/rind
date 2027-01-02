@@ -577,31 +577,33 @@ pub mod ml_dsa {
 
 /// Cryptographic hash functions.
 ///
-/// ```
-/// use rind::digest;
+/// Hashes are selected by a marker type, so a context and its output carry the
+/// algorithm at compile time.
 ///
-/// let mut ctx = digest::Context::new(&digest::SHA256);
+/// ```
+/// use rind::digest::{self, Sha256};
+///
+/// let mut ctx = digest::Context::<Sha256>::new();
 /// ctx.update(b"hello, ");
 /// ctx.update(b"world");
 /// assert_eq!(
 ///     ctx.finish_reset().as_ref(),
-///     digest::digest(&digest::SHA256, b"hello, world").as_ref(),
+///     digest::digest::<Sha256>(b"hello, world").as_ref(),
 /// );
 /// ctx.update(b"next");
 /// assert_eq!(
 ///     ctx.finish().as_ref(),
-///     digest::digest(&digest::SHA256, b"next").as_ref(),
+///     digest::digest::<Sha256>(b"next").as_ref(),
 /// );
 /// ```
 pub mod digest {
     pub use super::high::digest::{
-        Algorithm, Context, Digest, SHA3_256, SHA3_384, SHA3_512, SHA256, SHA384, SHA512,
-        SHA512_256, digest,
+        Algorithm, Context, Digest, Sha3_256, Sha3_384, Sha3_512, Sha256, Sha384, Sha512,
+        Sha512_256, digest,
     };
-
     /// Hash functions only legacy protocols should use.
     pub mod legacy {
-        pub use crate::high::digest::{MD5, SHA1};
+        pub use crate::high::digest::{Md5, Sha1};
     }
 }
 

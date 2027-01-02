@@ -3,33 +3,35 @@
 
 use aws_lc_rs::digest;
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
-use sha3::digest::DynDigest;
+use sha3::Digest;
 
 pub(super) fn check(op: Operation) {
-    let (theirs, ours, mut independent): (_, _, Box<dyn DynDigest>) = match op.algorithm {
-        Algorithm::Sha3_256 => (
-            &digest::SHA3_256,
-            &rind::digest::SHA3_256,
-            Box::new(sha3::Sha3_256::default()),
-        ),
-        Algorithm::Sha3_384 => (
-            &digest::SHA3_384,
-            &rind::digest::SHA3_384,
-            Box::new(sha3::Sha3_384::default()),
-        ),
-        Algorithm::Sha3_512 => (
-            &digest::SHA3_512,
-            &rind::digest::SHA3_512,
-            Box::new(sha3::Sha3_512::default()),
-        ),
-    };
-    let mut left = digest::Context::new(theirs);
-    let mut right = rind::digest::Context::new(ours);
+    match op.algorithm {
+        Algorithm::Sha3_256 => {
+            hash::<rind::digest::Sha3_256, sha3::Sha3_256>(&digest::SHA3_256, op.steps)
+        }
+        Algorithm::Sha3_384 => {
+            hash::<rind::digest::Sha3_384, sha3::Sha3_384>(&digest::SHA3_384, op.steps)
+        }
+        Algorithm::Sha3_512 => {
+            hash::<rind::digest::Sha3_512, sha3::Sha3_512>(&digest::SHA3_512, op.steps)
+        }
+    }
+}
 
-    for s in op.steps {
+fn hash<H: rind::digest::Algorithm, D: Digest>(
+    theirs: &'static digest::Algorithm,
+    steps: Vec<Step>,
+) {
+    let mut independent = D::new();
+    let mut left = digest::Context::new(theirs);
+    let mut right = rind::digest::Context::<H>::new();
+
+    for s in steps {
         match s {
             Step::Clone => {
                 left = left.clone();
+                assert_eq!(left.clone().finish().as_ref(), right.fork_finish().as_ref());
                 right = right.clone();
             }
             Step::Input(d) => {

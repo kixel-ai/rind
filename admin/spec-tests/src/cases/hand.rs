@@ -112,31 +112,39 @@ fn mangle(run: &mut Run, mut good: Vec<u8>) -> Vec<u8> {
 
 // ## Digests
 
-const DIGESTS: [(&str, &digest::Algorithm, usize); 9] = [
-    ("md5", &digest::legacy::MD5, 64),
-    ("sha1", &digest::legacy::SHA1, 64),
-    ("sha256", &digest::SHA256, 64),
-    ("sha384", &digest::SHA384, 128),
-    ("sha512", &digest::SHA512, 128),
-    ("sha512_256", &digest::SHA512_256, 128),
-    ("sha3_256", &digest::SHA3_256, 136),
-    ("sha3_384", &digest::SHA3_384, 104),
-    ("sha3_512", &digest::SHA3_512, 72),
+type DigestCase = fn(&[u8], &[Vec<u8>]) -> [String; 3];
+
+const DIGESTS: [(&str, DigestCase, usize); 9] = [
+    ("md5", digest_answers::<digest::legacy::Md5>, 64),
+    ("sha1", digest_answers::<digest::legacy::Sha1>, 64),
+    ("sha256", digest_answers::<digest::Sha256>, 64),
+    ("sha384", digest_answers::<digest::Sha384>, 128),
+    ("sha512", digest_answers::<digest::Sha512>, 128),
+    ("sha512_256", digest_answers::<digest::Sha512_256>, 128),
+    ("sha3_256", digest_answers::<digest::Sha3_256>, 136),
+    ("sha3_384", digest_answers::<digest::Sha3_384>, 104),
+    ("sha3_512", digest_answers::<digest::Sha3_512>, 72),
 ];
+
+fn digest_answers<H: digest::Algorithm>(head: &[u8], tail: &[Vec<u8>]) -> [String; 3] {
+    let mut context = digest::Context::<H>::new();
+    context.update(head);
+    let prefix = context.fork_finish();
+    assert_eq!(prefix.as_ref(), digest::digest::<H>(head).as_ref());
+    tail.iter().for_each(|piece| context.update(piece));
+    let all = context.finish_reset();
+    tail.iter().for_each(|piece| context.update(piece));
+    [prefix, all, context.finish()].map(|d| hex(d.as_ref()))
+}
 
 fn digest_case(
     run: &mut Run,
     from: crate::From,
-    (name, algorithm, _): (&str, &'static digest::Algorithm, usize),
+    (name, algorithm, _): (&str, DigestCase, usize),
     head: &[u8],
     tail: &[Vec<u8>],
 ) {
-    let mut context = digest::Context::new(algorithm);
-    context.update(head);
-    tail.iter().for_each(|piece| context.update(piece));
-    let all = context.finish_reset();
-    tail.iter().for_each(|piece| context.update(piece));
-    let answers = [digest::digest(algorithm, head), all, context.finish()].map(|d| hex(d.as_ref()));
+    let answers = algorithm(head, tail);
     let mut words = vec!["digest-model".to_owned(), name.to_owned(), hex(head)];
     words.extend(tail.iter().map(|piece| hex(piece)));
     check(run, from, &super::r(&words), &answers);

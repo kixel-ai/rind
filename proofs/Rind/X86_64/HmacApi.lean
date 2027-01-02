@@ -160,7 +160,7 @@ theorem verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte
   rw [he, bind_ok]
   apply WP.spec_bind hs
   rintro d ⟨-, hd⟩
-  unfold high.digest.Digest.ct_equal
+  unfold high.digest.RawDigest.ct_equal
   step with digest_as_ref_spec d as ⟨s, _, hsb⟩
   apply WP.spec_bind (ct_equal_spec hh s t)
   rintro _ rfl

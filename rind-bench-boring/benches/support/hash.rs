@@ -7,7 +7,7 @@ macro_rules! hash {
 
             fn input(size: Size) -> Buf {
                 let buf = size.zeros();
-                let digest = rind::digest::digest(&$alg, &buf);
+                let digest = rind::digest::digest::<$alg>(&buf);
                 assert_eq!(&boringssl(&buf)[..digest.as_ref().len()], digest.as_ref());
                 buf
             }

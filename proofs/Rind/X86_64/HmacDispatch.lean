@@ -109,7 +109,7 @@ impl Key {
     // so memcheck reports a branch on undefined bytes. The cost is one call
     // per output block.
     #[inline(never)]
-    pub(super) fn chain(&self, t: &mut Digest, iterations: u32) {
+    pub(super) fn chain(&self, t: &mut RawDigest, iterations: u32) {
         self.0.chain(t, iterations)
     }
 
@@ -178,7 +178,7 @@ pub fn verify(key: &Key, data: &[u8], tag: &[u8]) -> Result<(), Error> {
     }
 }
 
-pub struct Tag(Digest);
+pub struct Tag(RawDigest);
 
 impl AsRef<[u8]> for Tag {
     fn as_ref(&self) -> &[u8] {
@@ -194,7 +194,7 @@ enum Keyed {
 }
 
 impl Keyed {
-    fn sign(&self, data: &[u8]) -> Digest {
+    fn sign(&self, data: &[u8]) -> RawDigest {
         match self {
             Self::Sha1(key) => key.sign(data),
             Self::Sha256(key) => key.sign(data),
@@ -203,7 +203,7 @@ impl Keyed {
         }
     }
 
-    fn chain(&self, t: &mut Digest, iterations: u32) {
+    fn chain(&self, t: &mut RawDigest, iterations: u32) {
         match self {
             Self::Sha1(key) => key.chain(t, iterations),
             Self::Sha256(key) => key.chain(t, iterations),
@@ -244,7 +244,7 @@ impl Streaming {
     }
 
     /// The tag of the message so far, for callers that have entered.
-    pub(super) fn finish(&self) -> Digest {
+    pub(super) fn finish(&self) -> RawDigest {
         match &self.0 {
             Tagged::Sha1(hmac) => hmac.finish(),
             Tagged::Sha256(hmac) => hmac.finish(),
@@ -254,7 +254,7 @@ impl Streaming {
     }
 
     /// The tag of the message, restarting under the same key, for callers that have entered.
-    fn sign(&mut self) -> Digest {
+    fn sign(&mut self) -> RawDigest {
         match &mut self.0 {
             Tagged::Sha1(hmac) => hmac.sign(),
             Tagged::Sha256(hmac) => hmac.sign(),
@@ -272,7 +272,7 @@ trait HmacHash: Hash + Sized + 'static {
     fn tagged(hmac: Tagging<Self>) -> Tagged;
 
     /// PBKDF2's rounds: [`HmacKey::chain`], or one of this hash's own.
-    const CHAIN: fn(&HmacKey<Self>, &mut Digest, u32);
+    const CHAIN: fn(&HmacKey<Self>, &mut RawDigest, u32);
 }
 
 macro_rules! hmac_hash {
@@ -288,7 +288,7 @@ macro_rules! hmac_hash {
                 Tagged::$variant(hmac)
             }
 
-            const CHAIN: fn(&HmacKey<Self>, &mut Digest, u32) = $chain;
+            const CHAIN: fn(&HmacKey<Self>, &mut RawDigest, u32) = $chain;
         }
     };
 }
@@ -308,9 +308,9 @@ struct Keying<H: HmacHash> {
 
 struct KeyOps<H: HmacHash> {
     algorithm: &'static Algorithm,
-    sign: fn(&HmacKey<H>, &[u8]) -> Digest,
+    sign: fn(&HmacKey<H>, &[u8]) -> RawDigest,
     start: fn(&HmacKey<H>) -> Tagged,
-    chain: fn(&HmacKey<H>, &mut Digest, u32),
+    chain: fn(&HmacKey<H>, &mut RawDigest, u32),
 }
 
 impl<H: HmacHash> Clone for Keying<H> {
@@ -340,7 +340,7 @@ impl<H: HmacHash> Keying<H> {
         })
     }
 
-    fn sign(&self, data: &[u8]) -> Digest {
+    fn sign(&self, data: &[u8]) -> RawDigest {
         (self.ops.get().sign)(&self.key, data)
     }
 
@@ -348,7 +348,7 @@ impl<H: HmacHash> Keying<H> {
         (self.ops.get().start)(&self.key)
     }
 
-    fn chain(&self, t: &mut Digest, iterations: u32) {
+    fn chain(&self, t: &mut RawDigest, iterations: u32) {
         (self.ops.get().chain)(&self.key, t, iterations)
     }
 }
@@ -360,8 +360,8 @@ struct Tagging<H: HmacHash> {
 
 struct TagOps<H: HmacHash> {
     update: fn(&mut Hmac<H>, &[u8]),
-    finish: fn(&Hmac<H>) -> Digest,
-    sign: fn(&mut Hmac<H>) -> Digest,
+    finish: fn(&Hmac<H>) -> RawDigest,
+    sign: fn(&mut Hmac<H>) -> RawDigest,
 }
 
 impl<H: HmacHash> Clone for Tagging<H> {
@@ -395,11 +395,11 @@ impl<H: HmacHash> Tagging<H> {
         (self.ops.get().update)(&mut self.hmac, data)
     }
 
-    fn finish(&self) -> Digest {
+    fn finish(&self) -> RawDigest {
         (self.ops.get().finish)(&self.hmac)
     }
 
-    fn sign(&mut self) -> Digest {
+    fn sign(&mut self) -> RawDigest {
         (self.ops.get().sign)(&mut self.hmac)
     }
 }
@@ -414,8 +414,7 @@ The model departs from the Rust in four ways, and adds no axiom:
   `chain` the `CHAIN` that `H`'s `hmac_hash!` line names.
   `admin/prove` checks that the quote holds every read of an `ops` in
   `high::hmac` and every `KeyOps` and `TagOps` it builds.
-- An `Algorithm` is which static it is, as `Rind.X86_64.DigestAlgorithm`
-  models the digest API's: its fields are private to `high::hmac`, which builds
+- An `Algorithm` is which static it is, since its fields are private to `high::hmac`, which builds
   no other, and `admin/prove` checks that the quote holds every
   `= Algorithm {` there. Its `key` is `Keying::<H>::with_key` for the hash it
   names.
@@ -490,7 +489,7 @@ inductive high.hmac.Tagged where
 @[reducible] def high.hmac.Context := high.hmac.Streaming
 
 /-- `Tag`. -/
-@[reducible] def high.hmac.Tag := high.digest.Digest
+@[reducible] def high.hmac.Tag := high.digest.RawDigest
 
 /-- `&[u8]`'s `AsRef<[u8]>`, through which `TagOps`'s `update` closure calls
 `Hmac::update`: the slice itself. -/
@@ -515,7 +514,7 @@ def high.hmac.Algorithm.key :
 
 /-- `Keyed::sign`, through `Keying::sign`'s `ops.sign`, `HmacKey::sign`. -/
 def high.hmac.Keyed.sign (self : high.hmac.Keyed) (data : Slice Std.U8) :
-    Result high.digest.Digest :=
+    Result high.digest.RawDigest :=
   match self with
   | .Sha1 key => high.hmac.HmacKey.sign Sha1Hash key data
   | .Sha256 key => high.hmac.HmacKey.sign Sha256Hash key data
@@ -524,8 +523,8 @@ def high.hmac.Keyed.sign (self : high.hmac.Keyed) (data : Slice Std.U8) :
 
 /-- `Keyed::chain`, through `Keying::chain`'s `ops.chain`, the hash's `CHAIN`:
 `HmacKey::chain`, or SHA-256's `HmacKey::chain_sha256`. -/
-def high.hmac.Keyed.chain (self : high.hmac.Keyed) (t : high.digest.Digest) (iterations : Std.U32) :
-    Result high.digest.Digest :=
+def high.hmac.Keyed.chain (self : high.hmac.Keyed) (t : high.digest.RawDigest) (iterations : Std.U32) :
+    Result high.digest.RawDigest :=
   match self with
   | .Sha1 key => high.hmac.HmacKey.chain Sha1Hash key t iterations
   | .Sha256 key => high.hmac.HmacKeySha256Sha256ContextSha256State.chain_sha256 key t iterations
@@ -554,8 +553,8 @@ def high.hmac.Key.new (algorithm : high.hmac.Algorithm) (key_value : Slice Std.U
   algorithm.key key_value
 
 /-- `Key::chain`. -/
-def high.hmac.Key.chain (self : high.hmac.Key) (t : high.digest.Digest) (iterations : Std.U32) :
-    Result high.digest.Digest :=
+def high.hmac.Key.chain (self : high.hmac.Key) (t : high.digest.RawDigest) (iterations : Std.U32) :
+    Result high.digest.RawDigest :=
   high.hmac.Keyed.chain self t iterations
 
 /-- `Key::start`. -/
@@ -588,14 +587,14 @@ def high.hmac.Streaming.update (self : high.hmac.Streaming) (data : Slice Std.U8
     ok (.Sha512 hmac)
 
 /-- `Streaming::finish`, through `Tagging::finish`'s `ops.finish`, `Hmac::finish`. -/
-def high.hmac.Streaming.finish : high.hmac.Streaming → Result high.digest.Digest
+def high.hmac.Streaming.finish : high.hmac.Streaming → Result high.digest.RawDigest
   | .Sha1 hmac => high.hmac.Hmac.finish Sha1Hash hmac
   | .Sha256 hmac => high.hmac.Hmac.finish Sha256Hash hmac
   | .Sha384 hmac => high.hmac.Hmac.finish Sha384Hash hmac
   | .Sha512 hmac => high.hmac.Hmac.finish Sha512Hash hmac
 
 /-- `Streaming::sign`, through `Tagging::sign`'s `ops.sign`, `Hmac::sign`. -/
-def high.hmac.Streaming.sign : high.hmac.Streaming → Result (high.digest.Digest × high.hmac.Streaming)
+def high.hmac.Streaming.sign : high.hmac.Streaming → Result (high.digest.RawDigest × high.hmac.Streaming)
   | .Sha1 hmac => do
     let r ← high.hmac.Hmac.sign Sha1Hash hmac
     ok (r.1, .Sha1 r.2)
@@ -656,12 +655,12 @@ def high.hmac.verify (key : high.hmac.Key) (data tag : Slice Std.U8) :
     Result (core.result.Result Unit error.Error) := do
   let _ ← low.entry.Entry.new_secret
   let d ← high.hmac.Keyed.sign key data
-  let b ← high.digest.Digest.ct_equal d tag
+  let b ← high.digest.RawDigest.ct_equal d tag
   if b then ok (.Ok ()) else ok (.Err .BadSignature)
 
 /-- `Tag`'s `AsRef<[u8]>`. -/
 def high.hmac.Tag.Insts.CoreConvertAsRefSliceU8.as_ref (self : high.hmac.Tag) :
     Result (Slice Std.U8) :=
-  high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref self
+  high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref self
 
 end rind.x86_64

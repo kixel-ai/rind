@@ -2,8 +2,7 @@
 
 The hand models [the hand-model quest](/quest/m4/aeneas-fn-pointers.md)
 retires stay until Aeneas translates the Rust they quote: the dispatch models,
-`DigestDispatch`, `DigestAlgorithm`, `HmacDispatch`, and `EcdsaDispatch`, on
-function pointers
+`HmacDispatch` and `EcdsaDispatch`, on function pointers
 ([AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500));
 `X86_64`'s `AesGcmModel` and `GhashModel`, and `X86_64`'s
 `FunsExternal`'s `zeroise`
@@ -28,7 +27,7 @@ microcontrollers' models `WaitOnce`, the atomic cell an RSA public key keeps its
 placeholder its constructor takes. `X86_64/DerLink`
 takes each `Curve::oid` from DER's own translation.
 
-The AEAD, QUIC, and HKDF key APIs pick their algorithm by type, so Aeneas
+The digest, AEAD, QUIC, and HKDF key APIs pick their algorithm by type, so Aeneas
 translates them whole, the `Sealer` and its key borrow included. Key agreement,
 HPKE, RSA, and OAEP `match` on enums, so Aeneas translates their dispatch too.
 `Rind/X86_64/HpkeSetup.lean` models only `agreement::PublicKey::from_spki`,
@@ -41,8 +40,8 @@ P-521 with SHA-512, each with fixed-length signatures, and verification on each
 curve with any of the three hashes and either encoding.
 
 `admin/prove` fails if a hand model's quote no longer matches the source, if
-the source names `Ops` outside the dispatch models' quotes, if it builds a
-digest `Algorithm` outside `DigestAlgorithm.lean`'s, or if `signature/ecdsa.rs` mentions `Key::` or
+the source names `Ops` outside the dispatch models' quotes, or if
+`signature/ecdsa.rs` mentions `Key::` or
 `EcdsaKey::`, clones a `Key`, builds a `VerifyOps`, `EcdsaOps`, or
 `EcdsaPair`, or reads an `ops` outside `EcdsaDispatch.lean`'s.
 
@@ -56,7 +55,7 @@ boundary and random inputs ([spec tests](spec-tests.md)).
 | Request | Hand models |
 | --- | --- |
 | each name in `core_models.rs` | `Rind/Core` |
-| `digest-model` | `DigestAlgorithm`, `DigestDispatch` |
+| `digest-model` | the translated digest API |
 | `hmac-model` | `HmacDispatch` |
 | `hkdf-model` | `Kdf`'s externals |
 | `pbkdf2-model` | PBKDF2's `Keyed.chain` |

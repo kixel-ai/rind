@@ -52,6 +52,8 @@ private theorem discharge_witness_finish (h : Sha512Checks) :
 #check_witness rind.aarch64.md5_context_spec using rind.aarch64.witness.md5Context
 #check_witness rind.aarch64.sha256_hash using rind.aarch64.witness.sha256Hash
 #check_witness rind.aarch64.sha1_hash using rind.aarch64.witness.sha1Hash
+#check_witness rind.aarch64.sha1_digest_spec using rind.aarch64.witness.sha1Digest
+#check_witness rind.aarch64.sha1_context using rind.aarch64.witness.sha1Context
 #check_witness rind.aarch64.hmac_sha256_sign using rind.aarch64.witness.sha256Sign
 #check_witness rind.aarch64.hmac_sha1_sign using rind.aarch64.witness.sha1Sign
 #bv_witness rind.aarch64.hmac_start_spec using rind.aarch64.witness.hmacStart with [rind.aarch64.aapcs64_call.sha256]

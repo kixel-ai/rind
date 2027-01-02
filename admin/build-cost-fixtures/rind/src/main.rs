@@ -6,7 +6,7 @@ use rind::{aead, agreement, digest};
 fn main() {
     let message = black_box(b"build cost".as_slice());
 
-    let hash = digest::digest(&digest::SHA256, message);
+    let hash = digest::digest::<digest::Sha256>(message);
 
     let key = aead::Key::<aead::Aes128Gcm>::new(&[0x42; 16]);
     let nonce = [0; 12];

@@ -133,7 +133,7 @@ mod tests {
         let inner = super::Dit::hold();
         guards(2);
         assert_eq!(
-            crate::digest::digest(&crate::digest::SHA256, b"")
+            crate::digest::digest::<crate::digest::Sha256>(b"")
                 .as_ref()
                 .len(),
             32

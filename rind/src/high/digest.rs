@@ -1,32 +1,239 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! Hashing through an algorithm constant.
+//! Typed cryptographic hash functions.
 
 use core::fmt;
+use core::panic::{RefUnwindSafe, UnwindSafe};
 
-use super::hash::{
-    Hash, HashContext, LegacySha1, Sha1Context, Sha256, Sha256Context, Sha384, Sha384Context,
-    Sha512, Sha512Context,
-};
 use crate::low::{Entry, ct, ct_equal};
 use crate::mid::{md5, sha1, sha2, sha3};
 
-/// A hash function, chosen by one of this module's constants.
-pub struct Algorithm {
-    id: Id,
-    // The only paths to the hash's code, so a binary links only the hashes
-    // whose algorithms it names.
-    hash: fn(&[u8]) -> Digest,
-    start: fn(&[u8]) -> Active,
+/// A hash function supported by rind. This trait is sealed.
+///
+/// Each algorithm selects its own streaming state and fixed-size output.
+/// Both [`Context`] and [`Digest`] are unwind-safe for any `H: Algorithm`.
+#[expect(
+    private_bounds,
+    reason = "only rind supplies hash states and their operations"
+)]
+pub trait Algorithm: Operations<Self::Output> + Send + Sync + 'static {
+    /// The length of the digest in bytes.
+    const OUTPUT_LEN: usize;
+    /// The byte array returned by [`Digest::as_bytes`].
+    type Output: AsRef<[u8]> + Copy + Send + Sync;
 }
 
-impl PartialEq for Algorithm {
-    fn eq(&self, other: &Self) -> bool {
-        self.id == other.id
+// Keep the mid-level state private and make the output an explicit parameter
+// so the operations never have to refer back to their own Algorithm impl.
+trait Operations<O> {
+    type State: Copy + Send + Sync;
+    const ID: Id;
+    fn initial() -> Self::State;
+    fn update(state: &mut Self::State, data: &[u8]);
+    fn finish(state: &Self::State) -> O;
+    fn hash(data: &[u8]) -> O;
+}
+
+macro_rules! algorithm {
+    ($(#[$doc:meta])* $name:ident, $state:ty, |$data:ident| $hash:expr) => {
+        $(#[$doc])*
+        #[derive(Clone, Copy, Debug)]
+        pub enum $name {}
+
+        impl Algorithm for $name {
+            const OUTPUT_LEN: usize = <$state>::OUTPUT_SZ;
+            type Output = [u8; <$state>::OUTPUT_SZ];
+        }
+
+        impl Operations<[u8; <$state>::OUTPUT_SZ]> for $name {
+            type State = $state;
+            const ID: Id = Id::$name;
+
+            fn initial() -> Self::State {
+                <$state>::new()
+            }
+
+            #[inline]
+            fn update(state: &mut Self::State, data: &[u8]) {
+                state.update(data)
+            }
+
+            fn finish(state: &Self::State) -> [u8; <$state>::OUTPUT_SZ] {
+                state.finish()
+            }
+
+            fn hash($data: &[u8]) -> [u8; <$state>::OUTPUT_SZ] {
+                $hash
+            }
+        }
+
+        // Aeneas cannot translate unwind-safety supertraits. Check the actual
+        // fields behind the generic impls below for every supported algorithm.
+        const _: () = {
+            const fn unwind_safe<T: UnwindSafe + RefUnwindSafe>() {}
+            unwind_safe::<$state>();
+            unwind_safe::<<$name as Algorithm>::Output>();
+        };
+    };
+}
+
+algorithm!(
+    /// MD5 (RFC 1321), for legacy protocols only. Its collision resistance is broken.
+    Md5, md5::Md5Context, |data| md5::Md5State::new().finish_with(data)
+);
+algorithm!(
+    /// SHA-1, for legacy protocols only. Its collision resistance is broken.
+    Sha1, sha1::Sha1Context, |data| sha1::Sha1State::new().finish_with(data)
+);
+algorithm!(
+    /// SHA-256 (FIPS 180-4).
+    Sha256, sha2::Sha256Context, |data| sha2::Sha256State::new().finish_with(data)
+);
+algorithm!(
+    /// SHA-384 (FIPS 180-4).
+    Sha384, sha2::Sha384Context, |data| sha2::Sha384Context::truncate(&sha2::Sha384Context::INITIAL.finish_with(data))
+);
+algorithm!(
+    /// SHA-512 (FIPS 180-4).
+    Sha512, sha2::Sha512Context, |data| sha2::Sha512State::new().finish_with(data)
+);
+algorithm!(
+    /// SHA-512/256 (FIPS 180-4), with its own initial value.
+    Sha512_256, sha2::Sha512_256Context, |data| sha2::Sha512_256Context::truncate(&sha2::Sha512_256Context::INITIAL.finish_with(data))
+);
+
+fn sha3_hash<const R: usize, const OUT: usize>(data: &[u8]) -> [u8; OUT] {
+    let mut context = sha3::Sha3Context::<R, OUT>::new();
+    context.update(data);
+    context.finish()
+}
+
+algorithm!(
+    /// SHA3-256 (FIPS 202).
+    Sha3_256, sha3::Sha3_256Context, |data| sha3_hash::<136, 32>(data)
+);
+algorithm!(
+    /// SHA3-384 (FIPS 202).
+    Sha3_384, sha3::Sha3_384Context, |data| sha3_hash::<104, 48>(data)
+);
+algorithm!(
+    /// SHA3-512 (FIPS 202).
+    Sha3_512, sha3::Sha3_512Context, |data| sha3_hash::<72, 64>(data)
+);
+
+/// Hashes `data` in one go.
+pub fn digest<H: Algorithm>(data: &[u8]) -> Digest<H> {
+    let _entry = Entry::new_secret();
+    Digest(H::hash(data))
+}
+
+/// An in-progress hash. Clone it to continue with two different suffixes.
+#[repr(C, align(16))]
+pub struct Context<H: Algorithm>(H::State);
+
+// Only the stored state and output need to be Copy. Requiring Copy on H as
+// well gives Aeneas two identically named fields on the Algorithm trait.
+impl<H: Algorithm> Clone for Context<H> {
+    fn clone(&self) -> Self {
+        Self(self.0)
     }
 }
 
-impl Eq for Algorithm {}
+impl<H: Algorithm> Context<H> {
+    /// Starts a new message.
+    #[inline]
+    pub fn new() -> Self {
+        Self(H::initial())
+    }
+
+    /// Adds `data` to the message.
+    #[inline]
+    pub fn update(&mut self, data: &[u8]) {
+        // The compressors enter, so buffering alone skips enabling DIT.
+        H::update(&mut self.0, data);
+    }
+
+    /// Returns the digest so far, leaving the context ready for more input.
+    #[inline]
+    pub fn fork_finish(&self) -> Digest<H> {
+        let _entry = Entry::new_secret();
+        Digest(H::finish(&self.0))
+    }
+
+    /// Consumes the context and returns the digest of the message.
+    #[inline]
+    pub fn finish(self) -> Digest<H> {
+        self.fork_finish()
+    }
+
+    /// Returns the digest and starts a new message with the same algorithm.
+    pub fn finish_reset(&mut self) -> Digest<H> {
+        let digest = self.fork_finish();
+        *self = Self::new();
+        digest
+    }
+}
+
+impl<H: Algorithm> Default for Context<H> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<H: Algorithm> fmt::Debug for Context<H> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Context")
+            .field("algorithm", &H::ID)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The output of a hash function.
+///
+/// It has no `PartialEq`, as `==` leaks where two values differ. Where a digest
+/// or its input is secret, compare `as_ref()` with
+/// [`constant_time::verify`](crate::constant_time::verify).
+#[must_use]
+pub struct Digest<H: Algorithm>(H::Output);
+
+impl<H: Algorithm> Copy for Digest<H> {}
+
+impl<H: Algorithm> Clone for Digest<H> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<H: Algorithm> Digest<H> {
+    /// Borrows the fixed-size byte array.
+    pub fn as_bytes(&self) -> &H::Output {
+        &self.0
+    }
+
+    pub(super) fn id(&self) -> Id {
+        H::ID
+    }
+}
+
+impl<H: Algorithm> AsRef<[u8]> for Digest<H> {
+    fn as_ref(&self) -> &[u8] {
+        self.0.as_ref()
+    }
+}
+
+impl<H: Algorithm> fmt::Debug for Digest<H> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Digest")
+            .field("algorithm", &H::ID)
+            .field("value", &self.as_ref())
+            .finish()
+    }
+}
+
+impl<H: Algorithm> UnwindSafe for Context<H> {}
+impl<H: Algorithm> RefUnwindSafe for Context<H> {}
+impl<H: Algorithm> UnwindSafe for Digest<H> {}
+impl<H: Algorithm> RefUnwindSafe for Digest<H> {}
 
 /// Which hash an [`Algorithm`] is, and a [`Digest`] is of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,388 +266,10 @@ impl Id {
     }
 }
 
-impl Algorithm {
-    /// The length of this algorithm's digest, in bytes.
-    pub fn output_len(&self) -> usize {
-        self.id.output_len()
-    }
-}
-
-impl fmt::Debug for Algorithm {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Algorithm")
-            .field("id", &self.id)
-            .field("output_len", &self.output_len())
-            .finish()
-    }
-}
-
-/// MD5, from [RFC 1321](https://www.rfc-editor.org/rfc/rfc1321), for legacy
-/// protocols only: its collision resistance is broken.
-///
-/// Only hashing takes it: no HMAC, key derivation, or signature does.
-pub static MD5: Algorithm = Algorithm {
-    id: Id::Md5,
-    hash: |data| Digest::new(Id::Md5, &md5::Md5State::new().finish_with(data)),
-    start: Hashing::<Md5Context>::start,
-};
-
-/// SHA-1, for legacy protocols only: its collision resistance is broken.
-///
-/// HMAC-SHA1 does not rely on collision resistance, and remains required by
-/// STUN (RFC 8489) and SRTP (RFC 3711). Nothing signs with it, and only the RSA
-/// algorithms in `rsa::verify::legacy` verify signatures over it.
-pub static SHA1: Algorithm = Algorithm {
-    id: Id::Sha1,
-    hash: LegacySha1::hash,
-    start: Hashing::<Sha1Context>::start,
-};
-
-/// SHA-256, from [FIPS 180-4](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf).
-pub static SHA256: Algorithm = Algorithm {
-    id: Id::Sha256,
-    hash: Sha256::hash,
-    start: Hashing::<Sha256Context>::start,
-};
-
-/// SHA-384, from [FIPS 180-4](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf).
-pub static SHA384: Algorithm = Algorithm {
-    id: Id::Sha384,
-    hash: Sha384::hash,
-    start: Hashing::<Sha384Context>::start,
-};
-
-/// SHA-512, from [FIPS 180-4](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf).
-pub static SHA512: Algorithm = Algorithm {
-    id: Id::Sha512,
-    hash: Sha512::hash,
-    start: Hashing::<Sha512Context>::start,
-};
-
-/// SHA-512/256: SHA-512 with its own initial value, truncated to 256 bits, from [FIPS 180-4](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf).
-pub static SHA512_256: Algorithm = Algorithm {
-    id: Id::Sha512_256,
-    hash: |data| {
-        let output = sha2::Sha512_256Context::INITIAL.finish_with(data);
-        Digest::new(Id::Sha512_256, &sha2::Sha512_256Context::truncate(&output))
-    },
-    start: Hashing::<Sha512_256Context>::start,
-};
-
-/// SHA3-256, from [FIPS 202](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.202.pdf).
-pub static SHA3_256: Algorithm = Algorithm {
-    id: Id::Sha3_256,
-    hash: one_shot::<Sha3_256Context>,
-    start: Hashing::<Sha3_256Context>::start,
-};
-
-/// SHA3-384, from [FIPS 202](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.202.pdf).
-pub static SHA3_384: Algorithm = Algorithm {
-    id: Id::Sha3_384,
-    hash: one_shot::<Sha3_384Context>,
-    start: Hashing::<Sha3_384Context>::start,
-};
-
-/// SHA3-512, from [FIPS 202](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.202.pdf).
-pub static SHA3_512: Algorithm = Algorithm {
-    id: Id::Sha3_512,
-    hash: one_shot::<Sha3_512Context>,
-    start: Hashing::<Sha3_512Context>::start,
-};
-
-/// Hashes `data` in one go.
-#[must_use]
-pub fn digest(algorithm: &'static Algorithm, data: &[u8]) -> Digest {
-    let _entry = Entry::new_secret();
-    (algorithm.hash)(data)
-}
-
-/// An in-progress hash computation.
-///
-/// A clone forks the computation, so messages sharing a prefix hash it once.
-#[derive(Clone)]
-pub struct Context(Computation);
-
-/// Copy the whole computation at once when cloning a context.
+/// Scratch output for the internal hash traits. HMAC and the KDFs need
+/// one buffer size across algorithms. RSA and ECDSA use the same traits.
 #[derive(Clone, Copy)]
-#[repr(C, align(16))]
-struct Computation {
-    algorithm: &'static Algorithm,
-    state: State,
-}
-
-// Keep the fresh tag separate from the value returned by `start`. With a
-// pointer-sized tag there is no padding before that value on 64-bit targets,
-// so LLVM can build it directly in the consuming finish's stack slot.
-#[derive(Clone, Copy)]
-#[repr(usize)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "keep streaming hashes allocation-free and the computation Copy"
-)]
-enum State {
-    Fresh,
-    Started(Active),
-}
-
-// Each variant puts its ops pointer at the same offset. On 64-bit targets
-// the hash context starts 32 bytes into the aligned computation, so its
-// 16-byte lanes never straddle cache lines (see `mid::sha2`).
-#[derive(Clone, Copy)]
-#[repr(u8)]
-enum Active {
-    Md5(Hashing<Md5Context>),
-    Sha1(Hashing<Sha1Context>),
-    Sha256(Hashing<Sha256Context>),
-    Sha384(Hashing<Sha384Context>),
-    Sha512(Hashing<Sha512Context>),
-    Sha512_256(Hashing<Sha512_256Context>),
-    Sha3_256(Hashing<Sha3_256Context>),
-    Sha3_384(Hashing<Sha3_384Context>),
-    Sha3_512(Hashing<Sha3_512Context>),
-}
-
-impl State {
-    #[inline]
-    fn update(&mut self, algorithm: &Algorithm, data: &[u8]) {
-        match self {
-            Self::Fresh => *self = Self::Started((algorithm.start)(data)),
-            Self::Started(active) => match active {
-                Active::Md5(hashing) => hashing.update(data),
-                Active::Sha1(hashing) => hashing.update(data),
-                Active::Sha256(hashing) => hashing.update(data),
-                Active::Sha384(hashing) => hashing.update(data),
-                Active::Sha512(hashing) => hashing.update(data),
-                Active::Sha512_256(hashing) => hashing.update(data),
-                Active::Sha3_256(hashing) => hashing.update(data),
-                Active::Sha3_384(hashing) => hashing.update(data),
-                Active::Sha3_512(hashing) => hashing.update(data),
-            },
-        }
-    }
-
-    #[inline]
-    fn finish(&self, algorithm: &Algorithm) -> Digest {
-        match self {
-            Self::Fresh => (algorithm.hash)(&[]),
-            Self::Started(active) => match active {
-                Active::Md5(hashing) => hashing.finish(),
-                Active::Sha1(hashing) => hashing.finish(),
-                Active::Sha256(hashing) => hashing.finish(),
-                Active::Sha384(hashing) => hashing.finish(),
-                Active::Sha512(hashing) => hashing.finish(),
-                Active::Sha512_256(hashing) => hashing.finish(),
-                Active::Sha3_256(hashing) => hashing.finish(),
-                Active::Sha3_384(hashing) => hashing.finish(),
-                Active::Sha3_512(hashing) => hashing.finish(),
-            },
-        }
-    }
-}
-
-/// A hash context with its hash's code, which it reaches only through
-/// `ops`: matching on [`Active`] then names no hash's code.
-///
-/// `ops` comes first, so every variant holds it at one offset and the match
-/// folds to a single load rather than a jump per variant.
-#[derive(Clone, Copy)]
-#[repr(C)]
-struct Hashing<C: Variant> {
-    ops: &'static Ops<C>,
-    context: C,
-}
-
-struct Ops<C> {
-    update: fn(&mut C, &[u8]),
-    finish: fn(&C) -> Digest,
-}
-
-impl<C: Variant> Hashing<C> {
-    fn start(data: &[u8]) -> Active {
-        let mut context = C::NEW;
-        context.update(data);
-        C::state(Self {
-            ops: const {
-                &Ops {
-                    update: C::update,
-                    finish: C::finish,
-                }
-            },
-            context,
-        })
-    }
-
-    fn update(&mut self, data: &[u8]) {
-        (self.ops.update)(&mut self.context, data)
-    }
-
-    fn finish(&self) -> Digest {
-        (self.ops.finish)(&self.context)
-    }
-}
-
-/// A hash's context, as an [`Active`] variant holds it.
-trait Variant: HashContext + Copy + 'static {
-    /// A context before any input.
-    // A constant rather than a function, so starting a context copies it
-    // from read-only memory instead of building it on the stack.
-    const NEW: Self;
-
-    fn state(hashing: Hashing<Self>) -> Active;
-}
-
-macro_rules! variant {
-    ($context:ty, $variant:ident, $new:expr) => {
-        impl Variant for $context {
-            const NEW: Self = $new;
-
-            fn state(hashing: Hashing<Self>) -> Active {
-                Active::$variant(hashing)
-            }
-        }
-    };
-}
-
-variant!(Sha1Context, Sha1, Sha1Context(sha1::Sha1Context::new()));
-variant!(
-    Sha256Context,
-    Sha256,
-    Sha256Context(sha2::Sha256Context::new())
-);
-variant!(
-    Sha384Context,
-    Sha384,
-    Sha384Context(sha2::Sha384Context::new())
-);
-variant!(
-    Sha512Context,
-    Sha512,
-    Sha512Context(sha2::Sha512Context::new())
-);
-variant!(
-    Sha512_256Context,
-    Sha512_256,
-    Sha512_256Context(sha2::Sha512_256Context::new())
-);
-
-/// MD5's context, which no [`Hash`] has: nothing keyed or signed takes MD5.
-#[derive(Clone, Copy)]
-struct Md5Context(md5::Md5Context);
-
-impl HashContext for Md5Context {
-    #[inline(always)]
-    fn update(&mut self, bytes: &[u8]) {
-        self.0.update(bytes)
-    }
-
-    fn finish(&self) -> Digest {
-        Digest::new(Id::Md5, &self.0.finish())
-    }
-}
-
-variant!(Md5Context, Md5, Md5Context(md5::Md5Context::new()));
-
-/// SHA-512/256's context, which no [`Hash`] has.
-#[derive(Clone, Copy)]
-struct Sha512_256Context(sha2::Sha512_256Context);
-
-impl HashContext for Sha512_256Context {
-    #[inline(always)]
-    fn update(&mut self, bytes: &[u8]) {
-        self.0.update(bytes)
-    }
-
-    fn finish(&self) -> Digest {
-        Digest::new(Id::Sha512_256, &self.0.finish())
-    }
-}
-
-/// A SHA-3 context, which no [`Hash`] has: HMAC and signatures take only
-/// SHA-1 and SHA-2.
-macro_rules! sha3_context {
-    ($name:ident, $variant:ident) => {
-        #[derive(Clone, Copy)]
-        struct $name(sha3::$name);
-
-        impl HashContext for $name {
-            fn update(&mut self, bytes: &[u8]) {
-                self.0.update(bytes)
-            }
-
-            fn finish(&self) -> Digest {
-                Digest::new(Id::$variant, &self.0.finish())
-            }
-        }
-
-        variant!($name, $variant, $name(sha3::$name::new()));
-    };
-}
-
-sha3_context!(Sha3_256Context, Sha3_256);
-sha3_context!(Sha3_384Context, Sha3_384);
-sha3_context!(Sha3_512Context, Sha3_512);
-
-/// Hashes `data` with a fresh `C`, for an algorithm with no [`Hash`].
-fn one_shot<C: Variant>(data: &[u8]) -> Digest {
-    let mut context = C::NEW;
-    context.update(data);
-    context.finish()
-}
-
-impl Context {
-    /// Starts hashing with `algorithm`.
-    // Inlined, so a context built in place, as by `Box::new`, writes just
-    // its algorithm and tag there.
-    #[inline]
-    pub fn new(algorithm: &'static Algorithm) -> Self {
-        Self(Computation {
-            algorithm,
-            state: State::Fresh,
-        })
-    }
-
-    /// Adds `data` to the message.
-    #[inline]
-    pub fn update(&mut self, data: &[u8]) {
-        // The compressors enter instead, so an update that only buffers skips
-        // the cost of enabling DIT.
-        self.0.state.update(self.0.algorithm, data);
-    }
-
-    /// Consumes the context and returns the digest of the message.
-    #[inline]
-    #[must_use]
-    pub fn finish(self) -> Digest {
-        let _entry = Entry::new_secret();
-        self.0.state.finish(self.0.algorithm)
-    }
-
-    /// Returns the digest and starts a new message with the same algorithm.
-    #[must_use]
-    pub fn finish_reset(&mut self) -> Digest {
-        let _entry = Entry::new_secret();
-        let digest = self.0.state.finish(self.0.algorithm);
-        self.0.state = State::Fresh;
-        digest
-    }
-}
-
-impl fmt::Debug for Context {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // An `Id`, not the static, so formatting links no hash's code.
-        f.debug_struct("Context")
-            .field("algorithm", &self.0.algorithm.id)
-            .finish_non_exhaustive()
-    }
-}
-
-/// The output of a hash function.
-///
-/// It has no `PartialEq`, as `==` leaks where two values differ. Where a digest
-/// or its input is secret, compare `as_ref()` with
-/// [`constant_time::verify`](crate::constant_time::verify).
-#[derive(Clone, Copy)]
-pub struct Digest {
+pub(crate) struct RawDigest {
     // An `Id`, not the algorithm, so a digest links no hash's code, and
     // Aeneas, which cannot end a borrow across a `'static` one, translates it.
     id: Id,
@@ -449,7 +278,7 @@ pub struct Digest {
 
 pub(super) const MAX_OUTPUT_LEN: usize = sha2::Sha512Context::OUTPUT_SZ;
 
-impl Digest {
+impl RawDigest {
     /// `id`'s digest `value`, which must be its output length.
     pub(crate) fn new(id: Id, value: &[u8]) -> Self {
         let mut digest = Self::zeroed(id);
@@ -473,7 +302,7 @@ impl Digest {
         &mut self.value[..self.id.output_len()]
     }
 
-    pub(super) fn id(&self) -> Id {
+    pub(crate) fn id(&self) -> Id {
         self.id
     }
 
@@ -483,7 +312,7 @@ impl Digest {
     }
 }
 
-impl AsRef<[u8]> for Digest {
+impl AsRef<[u8]> for RawDigest {
     #[expect(
         clippy::indexing_slicing,
         reason = "every output_len is at most MAX_OUTPUT_LEN = value.len()"
@@ -493,41 +322,21 @@ impl AsRef<[u8]> for Digest {
     }
 }
 
-impl fmt::Debug for Digest {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Digest")
-            .field("algorithm", &self.id)
-            .field("value", &self.as_ref())
-            .finish()
-    }
-}
-
 #[cfg(all(test, target_pointer_width = "64"))]
 mod tests {
     use super::*;
 
-    // Each context starts on a 16-byte boundary of a 16-byte-aligned
-    // `Context`, which `mid::sha2`'s layout test builds on.
     #[test]
     fn layout() {
-        assert_eq!(align_of::<Context>(), 16);
-        for algorithm in [&SHA256, &SHA384, &SHA512, &SHA512_256] {
-            let mut ctx = Context::new(algorithm);
-            ctx.update(&[]);
-            let State::Started(active) = &ctx.0.state else {
-                unreachable!()
-            };
-            let context: *const u8 = match active {
-                Active::Sha256(hashing) => core::ptr::from_ref(&hashing.context).cast(),
-                Active::Sha384(hashing) => core::ptr::from_ref(&hashing.context).cast(),
-                Active::Sha512(hashing) => core::ptr::from_ref(&hashing.context).cast(),
-                Active::Sha512_256(hashing) => core::ptr::from_ref(&hashing.context).cast(),
-                _ => unreachable!(),
-            };
-            assert_eq!(
-                (context as usize - core::ptr::from_ref(&ctx) as usize) % 16,
-                0
-            );
+        fn check<H: Algorithm>() {
+            let ctx = Context::<H>::new();
+            assert_eq!(align_of::<Context<H>>(), 16);
+            assert_eq!(core::ptr::from_ref(&ctx.0) as usize % 16, 0);
         }
+        check::<Sha256>();
+        check::<Sha384>();
+        check::<Sha512>();
+        check::<Sha512_256>();
+        assert_eq!(size_of::<Context<Sha256>>(), 112);
     }
 }

@@ -11,16 +11,16 @@ pub(super) fn check(op: Operation) {
     use rind::hmac as ours_hmac;
     match op {
         Operation::Sha256(steps) => {
-            hash::<sha2::Sha256>(&digest::SHA256, &ours::SHA256, steps);
+            hash::<sha2::Sha256, ours::Sha256>(&digest::SHA256, steps);
         }
         Operation::Sha384(steps) => {
-            hash::<sha2::Sha384>(&digest::SHA384, &ours::SHA384, steps);
+            hash::<sha2::Sha384, ours::Sha384>(&digest::SHA384, steps);
         }
         Operation::Sha512(steps) => {
-            hash::<sha2::Sha512>(&digest::SHA512, &ours::SHA512, steps);
+            hash::<sha2::Sha512, ours::Sha512>(&digest::SHA512, steps);
         }
         Operation::Sha512_256(steps) => {
-            hash::<sha2::Sha512_256>(&digest::SHA512_256, &ours::SHA512_256, steps);
+            hash::<sha2::Sha512_256, ours::Sha512_256>(&digest::SHA512_256, steps);
         }
         Operation::HmacSha256 { key, steps } => {
             mac::<sha2::Sha256>(hmac::HMAC_SHA256, &ours_hmac::HMAC_SHA256, &key, steps);
@@ -34,18 +34,18 @@ pub(super) fn check(op: Operation) {
     }
 }
 
-fn hash<D: Digest>(
+fn hash<D: Digest, H: rind::digest::Algorithm>(
     theirs: &'static digest::Algorithm,
-    ours: &'static rind::digest::Algorithm,
     steps: Vec<Step>,
 ) {
     let mut left = digest::Context::new(theirs);
-    let mut right = rind::digest::Context::new(ours);
+    let mut right = rind::digest::Context::<H>::new();
     let mut independent = D::new();
     for s in steps {
         match s {
             Step::Clone => {
                 left = left.clone();
+                assert_eq!(left.clone().finish().as_ref(), right.fork_finish().as_ref());
                 right = right.clone();
             }
             Step::Input(d) => {

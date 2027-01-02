@@ -69,7 +69,8 @@ assert models_rust("Rind.X86_64.Aes.FunsExternal", "") and models_rust("Rind.Cor
 assert models_rust("Rind.X86_64.New", "-- quote: rind/src/lib.rs|fn f(") and not models_rust("Rind.X86_64.New", "def f := 0")
 assert opaque_names("namespace a\nopaque b.c : Nat\n@[simp] opaque d : Nat\nsection\ndef e := 0\nend\nend a\nopaque f : Nat") == {"a.b.c", "a.d", "f"}
 for target in ("X86_64", "Aarch64", "Portable", "Mcu"):
-    assert models_by_hand(("Rind", target, "DigestDispatch"), ("rind", target.lower(), "high", "digest", "Algorithm", "hash")), target
+    assert models_by_hand(("Rind", target, "HmacDispatch"), ("rind", target.lower(), "high", "hmac", "Algorithm", "key")), target
+    assert not models_by_hand(("Rind", target, "DigestApi"), ("rind", target.lower(), "DigestResult")), target
     assert not models_by_hand(("Rind", target, "Entry"), ("rind", target.lower(), "x")), target
 assert not models_by_hand(("Rind", "X86_64", "FunsExternal"), tuple("rind.x86_64.low.entry.Entry.new_secret".split(".")))
 assert models_by_hand(("Rind", "ReuseCache", "TypesExternal"), tuple("rind.reuseCache.Owns".split(".")))

@@ -12,9 +12,9 @@ standard library or rind defines it. -/
 
 namespace rind.x86_64.kdf
 
-/-- `Digest`'s derived `Clone`, which copies its algorithm and bytes. -/
-def high.digest.Digest.Insts.CoreCloneClone.clone (d : high.digest.Digest) :
-    Result high.digest.Digest :=
+/-- `RawDigest`'s derived `Clone`, which copies its algorithm and bytes. -/
+def high.digest.RawDigest.Insts.CoreCloneClone.clone (d : high.digest.RawDigest) :
+    Result high.digest.RawDigest :=
   ok d
 
 /-- `ZeroableRef::get`, which panics only on a wiped value, and only a drop

@@ -2,9 +2,11 @@
 
 use core::fmt;
 
+use rind::digest as typed;
+
 /// A hash function, chosen by one of this module's statics.
 pub struct Algorithm {
-    rind: &'static rind::digest::Algorithm,
+    output_len: usize,
     id: AlgorithmId,
     block_len: usize,
     chaining_len: usize,
@@ -32,7 +34,7 @@ impl Algorithm {
 
     /// The length of a digest, in bytes.
     pub fn output_len(&self) -> usize {
-        self.rind.output_len()
+        self.output_len
     }
 }
 
@@ -52,7 +54,7 @@ impl Eq for Algorithm {}
 
 /// SHA-1, for legacy protocols only: its collision resistance is broken.
 pub static SHA1_FOR_LEGACY_USE_ONLY: Algorithm = Algorithm {
-    rind: &rind::digest::legacy::SHA1,
+    output_len: SHA1_OUTPUT_LEN,
     id: AlgorithmId::SHA1,
     block_len: 64,
     chaining_len: SHA1_OUTPUT_LEN,
@@ -60,7 +62,7 @@ pub static SHA1_FOR_LEGACY_USE_ONLY: Algorithm = Algorithm {
 
 /// SHA-256.
 pub static SHA256: Algorithm = Algorithm {
-    rind: &rind::digest::SHA256,
+    output_len: SHA256_OUTPUT_LEN,
     id: AlgorithmId::SHA256,
     block_len: 64,
     chaining_len: SHA256_OUTPUT_LEN,
@@ -68,7 +70,7 @@ pub static SHA256: Algorithm = Algorithm {
 
 /// SHA-384.
 pub static SHA384: Algorithm = Algorithm {
-    rind: &rind::digest::SHA384,
+    output_len: SHA384_OUTPUT_LEN,
     id: AlgorithmId::SHA384,
     block_len: 128,
     chaining_len: SHA512_OUTPUT_LEN,
@@ -76,7 +78,7 @@ pub static SHA384: Algorithm = Algorithm {
 
 /// SHA-512.
 pub static SHA512: Algorithm = Algorithm {
-    rind: &rind::digest::SHA512,
+    output_len: SHA512_OUTPUT_LEN,
     id: AlgorithmId::SHA512,
     block_len: 128,
     chaining_len: SHA512_OUTPUT_LEN,
@@ -84,7 +86,7 @@ pub static SHA512: Algorithm = Algorithm {
 
 /// SHA-512/256.
 pub static SHA512_256: Algorithm = Algorithm {
-    rind: &rind::digest::SHA512_256,
+    output_len: SHA512_256_OUTPUT_LEN,
     id: AlgorithmId::SHA512_256,
     block_len: 128,
     chaining_len: SHA512_OUTPUT_LEN,
@@ -121,36 +123,60 @@ pub fn digest(algorithm: &'static Algorithm, data: &[u8]) -> Digest {
     ctx.finish()
 }
 
-/// An in-progress hash computation; a clone forks it.
+/// An in-progress hash computation. A clone forks it.
 #[derive(Clone)]
 pub struct Context {
-    inner: rind::digest::Context,
+    inner: State,
     algorithm: &'static Algorithm,
 }
 
-impl Context {
-    /// Starts hashing with `algorithm`.
-    pub fn new(algorithm: &'static Algorithm) -> Self {
-        Self {
-            inner: rind::digest::Context::new(algorithm.rind),
-            algorithm,
+// The upstream API selects the hash at runtime. Keep that choice inside
+// the adapter and retain the caller's algorithm reference for accessors.
+macro_rules! hashes {
+    ($($id:ident => $hash:ident),+ $(,)?) => {
+        #[derive(Clone)]
+        enum State {
+            $($hash(typed::Context<$hash>)),+
         }
-    }
 
-    /// Adds `data` to the message.
-    pub fn update(&mut self, data: &[u8]) {
-        self.inner.update(data);
-    }
+        impl Context {
+            /// Starts hashing with `algorithm`.
+            pub fn new(algorithm: &'static Algorithm) -> Self {
+                let inner = match algorithm.id {
+                    $(AlgorithmId::$id => State::$hash(typed::Context::new())),+
+                };
+                Self { inner, algorithm }
+            }
 
-    /// Returns the digest of the message.
-    pub fn finish(self) -> Digest {
-        Digest::new(self.algorithm, self.inner.finish().as_ref())
-    }
+            /// Adds `data` to the message.
+            pub fn update(&mut self, data: &[u8]) {
+                match &mut self.inner {
+                    $(State::$hash(ctx) => ctx.update(data)),+
+                }
+            }
 
-    /// The algorithm this context hashes with.
-    pub fn algorithm(&self) -> &'static Algorithm {
-        self.algorithm
-    }
+            /// Returns the digest of the message.
+            pub fn finish(self) -> Digest {
+                match self.inner {
+                    $(State::$hash(ctx) => Digest::new(self.algorithm, ctx.finish().as_ref())),+
+                }
+            }
+
+            /// The algorithm this context hashes with.
+            pub fn algorithm(&self) -> &'static Algorithm {
+                self.algorithm
+            }
+        }
+    };
+}
+
+use typed::{Sha256, Sha384, Sha512, Sha512_256, legacy::Sha1};
+hashes! {
+    SHA1 => Sha1,
+    SHA256 => Sha256,
+    SHA384 => Sha384,
+    SHA512 => Sha512,
+    SHA512_256 => Sha512_256,
 }
 
 /// The output of a hash function.

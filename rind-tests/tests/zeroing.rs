@@ -120,7 +120,7 @@ fn check_heap_wiped(f: impl FnOnce()) {
     // harness's mutex allocates on first lock. SHA-512 does both before the
     // count, so neither is taken for the value's. Nothing under `f` may print,
     // which grows the buffer the test harness captures it in.
-    let _ = rind::digest::digest(&rind::digest::SHA512, b"");
+    let _ = rind::digest::digest::<rind::digest::Sha512>(b"");
     let live = LIVE.get();
     let heap = Set::new(&HEAP);
     f();

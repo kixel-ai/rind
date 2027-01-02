@@ -94,8 +94,8 @@ fn vg_verify_key() -> verified_garbage::ec::PublicKey<verified_garbage::ec::P384
     verified_garbage::ec::PublicKey::from_bytes(VERIFY_KEY)
 }
 
-fn rind_digest() -> rind::digest::Digest {
-    rind::digest::digest(&rind::digest::SHA384, MESSAGE)
+fn rind_digest() -> rind::digest::Digest<rind::digest::Sha384> {
+    rind::digest::digest::<rind::digest::Sha384>(MESSAGE)
 }
 
 fn vg_digest() -> [u8; 48] {
@@ -464,12 +464,20 @@ mod p384_ecdsa_verify_digest {
         public_key.verify_digest_sig(digest, SIGNATURE).unwrap();
     }
 
-    fn rind_input() -> (Dit<rind::ecdsa::PublicKey>, rind::digest::Digest) {
+    fn rind_input() -> (
+        Dit<rind::ecdsa::PublicKey>,
+        rind::digest::Digest<rind::digest::Sha384>,
+    ) {
         (p384_ecdsa_verify_parsed::rind_key(), rind_digest())
     }
 
     #[bench(setup = rind_input)]
-    fn rind((public_key, digest): &(Dit<rind::ecdsa::PublicKey>, rind::digest::Digest)) {
+    fn rind(
+        (public_key, digest): &(
+            Dit<rind::ecdsa::PublicKey>,
+            rind::digest::Digest<rind::digest::Sha384>,
+        ),
+    ) {
         public_key.verify_digest(digest, SIGNATURE).unwrap();
     }
 
@@ -657,12 +665,20 @@ mod p384_ecdsa_sign_digest {
         black_box(private_key.sign_digest(digest).unwrap());
     }
 
-    fn rind_input() -> Dit<(rind::ecdsa::KeyPair, rind::digest::Digest)> {
+    fn rind_input() -> Dit<(
+        rind::ecdsa::KeyPair,
+        rind::digest::Digest<rind::digest::Sha384>,
+    )> {
         Dit::hold((rind_ecdsa_key(), rind_digest()))
     }
 
     #[bench(setup = rind_input)]
-    fn rind(input: &Dit<(rind::ecdsa::KeyPair, rind::digest::Digest)>) {
+    fn rind(
+        input: &Dit<(
+            rind::ecdsa::KeyPair,
+            rind::digest::Digest<rind::digest::Sha384>,
+        )>,
+    ) {
         let (signing_key, digest) = &**input;
         black_box(signing_key.sign_digest(digest).unwrap().as_ref());
     }

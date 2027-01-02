@@ -4,7 +4,7 @@ use std::time::Instant;
 use rcgen::{
     CertificateParams, DistinguishedName, DnType, KeyIdMethod, PublicKeyData, SerialNumber,
 };
-use rind::digest::{SHA256, digest};
+use rind::digest::{Sha256, digest};
 use str0m::crypto::CryptoError;
 use str0m::crypto::dtls::{
     DtlsCert, DtlsImplError, DtlsInstance, DtlsOutput, DtlsProvider, DtlsVersion, ProtocolVersion,
@@ -90,7 +90,7 @@ fn generate_certificate() -> Option<DtlsCert> {
     params.serial_number = Some(SerialNumber::from_slice(&serial));
     // rcgen's `KeyIdMethod::Sha256`, which needs its `crypto` feature: the first
     // 20 bytes of the SubjectPublicKeyInfo's SHA-256 (RFC 7093 method 1).
-    let hash = digest(&SHA256, &key.subject_public_key_info());
+    let hash = digest::<Sha256>(&key.subject_public_key_info());
     params.key_identifier_method = KeyIdMethod::PreSpecified(hash.as_ref().get(..20)?.to_vec());
     params.not_before = OffsetDateTime::now_utc();
     params.not_after = params.not_before.checked_add(Duration::days(365))?;

@@ -3,6 +3,10 @@
 version = 2
 
 [[change]]
+theorems = ["rind.{t}.P256.ecdsa_verify_spec", "rind.{t}.P256.rfc6979_spec", "rind.{t}.P384.ecdsa_verify_spec", "rind.{t}.P384.rfc6979_spec", "rind.{t}.P521.ecdsa_verify_spec", "rind.{t}.P521.rfc6979_spec", "rind.{t}.kdf.hmac_chain_spec", "rind.{t}.kdf.sha256_chain_spec", "rind.{t}.kdf.write_blocks_spec"]
+reason = "The internal digest buffer used by ECDSA and the KDFs is now called RawDigest. Only that type name changes in these statements. The inputs, premises and panic-freedom claims are identical."
+
+[[change]]
 theorems = ["rind.{t}.constructors.load_x25519_panic_free", "rind.{t}.ed25519_verify_ifma_panic_free", "rind.{t}.ed25519_verify_panic_free", "rind.{t}.edwards.ed25519_verify_panic_free", "rind.{t}.edwards32.ed25519_verify_panic_free", "rind.{t}.p256_ecdsa_sha512_verify_panic_free", "rind.{t}.p256_ecdsa_verify_asn1_panic_free", "rind.{t}.p256_ecdsa_verify_panic_free", "rind.{t}.p384_ecdsa_sha256_verify_panic_free", "rind.{t}.p384_ecdsa_sha512_verify_panic_free", "rind.{t}.p384_ecdsa_verify_asn1_panic_free", "rind.{t}.p384_ecdsa_verify_panic_free", "rind.{t}.p521_ecdsa_sha256_verify_panic_free", "rind.{t}.p521_ecdsa_sha384_verify_panic_free", "rind.{t}.p521_ecdsa_verify_asn1_panic_free", "rind.{t}.p521_ecdsa_verify_panic_free", "rind.{t}.rsa_pkcs1_verify_panic_free", "rind.{t}.rsa_spki_verify_panic_free"]
 reason = "Each statement is the same. Its premises say that a call returned the key, or the KEM that load_x25519 takes, and `fixed` now names that call, so a claim about one algorithm's keys cannot stand in for one about another's. No input is lost."
 
@@ -90,14 +94,14 @@ file = "rind/src/high/digest.rs"
 item = "fn as_mut"
 lints = ["clippy::indexing_slicing"]
 reason = "\"every output_len is at most MAX_OUTPUT_LEN = value.len()\""
-functions = { "rind::high::digest::{rind::high::digest::Digest}::as_mut" = ["aarch64", "mcu", "portable", "x86_64"] }
+functions = { "rind::high::digest::{rind::high::digest::RawDigest}::as_mut" = ["aarch64", "mcu", "portable", "x86_64"] }
 
 [[site]]
 file = "rind/src/high/digest.rs"
 item = "fn as_ref"
 lints = ["clippy::indexing_slicing"]
 reason = "\"every output_len is at most MAX_OUTPUT_LEN = value.len()\""
-functions = { "rind::high::digest::{impl core::convert::AsRef<[u8]> for rind::high::digest::Digest}::as_ref" = ["aarch64", "mcu", "portable", "x86_64"] }
+functions = { "rind::high::digest::{impl core::convert::AsRef<[u8]> for rind::high::digest::RawDigest}::as_ref" = ["aarch64", "mcu", "portable", "x86_64"] }
 
 [[site]]
 file = "rind/src/high/ecdsa.rs"
@@ -1071,7 +1075,7 @@ file = "rind/src/low/generic/keccak8.rs"
 item = "fn sha3_keccak_nof8_f1600"
 lints = ["clippy::arithmetic_side_effects", "clippy::indexing_slicing"]
 reason = "\"eight states make two chunks of four, and n > 4 in that branch\""
-functions = { "rind::low::generic::keccak8::sha3_keccak_nof8_f1600" = ["aarch64", "portable", "x86_64"] }
+functions = { "rind::low::generic::keccak8::sha3_keccak_nof8_f1600" = ["aarch64", "mcu", "portable", "x86_64"] }
 
 [[site]]
 file = "rind/src/low/generic/limb32.rs"
@@ -2021,14 +2025,14 @@ file = "rind/src/low/portable/keccak.rs"
 item = "fn sha3_keccak_f1600"
 lints = ["clippy::indexing_slicing"]
 reason = "\"i < 24, the length of rc\""
-functions = { "rind::low::portable::keccak::sha3_keccak_f1600" = ["portable"] }
+functions = { "rind::low::portable::keccak::sha3_keccak_f1600" = ["mcu", "portable"] }
 
 [[site]]
 file = "rind/src/low/portable/keccak.rs"
 item = "fn sha3_keccak_nof4_f1600"
 lints = ["clippy::indexing_slicing"]
 reason = "\"callers pass N of at most 4, the number of states\""
-functions = { "rind::low::portable::keccak::sha3_keccak_nof4_f1600" = ["portable"] }
+functions = { "rind::low::portable::keccak::sha3_keccak_nof4_f1600" = ["mcu", "portable"] }
 
 [[site]]
 file = "rind/src/low/portable/mac_poly1305.rs"
@@ -4081,14 +4085,14 @@ file = "rind/src/mid/sha3.rs"
 item = "fn absorb"
 lints = ["clippy::arithmetic_side_effects"]
 reason = "\"used < R, and the first branch only adds a length under R - used\""
-functions = { "rind::mid::sha3::{rind::mid::sha3::Sponge<R, PAD>}::absorb" = ["aarch64", "portable", "x86_64"] }
+functions = { "rind::mid::sha3::{rind::mid::sha3::Sponge<R, PAD>}::absorb" = ["aarch64", "mcu", "portable", "x86_64"] }
 
 [[site]]
 file = "rind/src/mid/sha3.rs"
 item = "fn add_bytes"
 lints = ["clippy::arithmetic_side_effects", "clippy::indexing_slicing"]
 reason = "\"offset + bytes.len() is within the 200-byte state, so every lane index is under 25\""
-functions = { "rind::mid::sha3::add_bytes" = ["aarch64", "portable", "x86_64"] }
+functions = { "rind::mid::sha3::add_bytes" = ["aarch64", "mcu", "portable", "x86_64"] }
 
 [[site]]
 file = "rind/src/mid/sha3.rs"
@@ -4102,42 +4106,42 @@ file = "rind/src/mid/sha3.rs"
 item = "fn new"
 lints = ["clippy::indexing_slicing"]
 reason = "\"j < 4, inside both arrays, and byte 34 is inside each 40-byte input\""
-functions = { "rind::mid::sha3::{rind::mid::sha3::SqueezingSponge4xShake128}::new" = ["aarch64", "portable", "x86_64"] }
+functions = { "rind::mid::sha3::{rind::mid::sha3::SqueezingSponge4xShake128}::new" = ["aarch64", "mcu", "portable", "x86_64"] }
 
 [[site]]
 file = "rind/src/mid/sha3.rs"
 item = "fn new"
 lints = ["clippy::indexing_slicing"]
 reason = "\"j < lanes, which the assert bounds by 8, the length of states, and lanes = inputs.len()\""
-functions = { "rind::mid::sha3::{rind::mid::sha3::Shake8x<R>}::new" = ["aarch64", "portable", "x86_64"] }
+functions = { "rind::mid::sha3::{rind::mid::sha3::Shake8x<R>}::new" = ["aarch64", "mcu", "portable", "x86_64"] }
 
 [[site]]
 file = "rind/src/mid/sha3.rs"
 item = "fn pad"
 lints = ["clippy::arithmetic_side_effects", "clippy::indexing_slicing"]
 reason = "\"R is a rate from 8 to 200 bytes, so R / 8 - 1 is a lane of the 25\""
-functions = { "rind::mid::sha3::pad" = ["aarch64", "portable", "x86_64"] }
+functions = { "rind::mid::sha3::pad" = ["aarch64", "mcu", "portable", "x86_64"] }
 
 [[site]]
 file = "rind/src/mid/sha3.rs"
 item = "fn padded_block"
 lints = ["clippy::arithmetic_side_effects", "clippy::indexing_slicing"]
 reason = "\"R is a rate from 8 to 200 bytes, so R / 8 - 1 is a lane of the 25\""
-functions = { "rind::mid::sha3::padded_block" = ["aarch64", "portable", "x86_64"] }
+functions = { "rind::mid::sha3::padded_block" = ["aarch64", "mcu", "portable", "x86_64"] }
 
 [[site]]
 file = "rind/src/mid/sha3.rs"
 item = "fn partial_lane"
 lints = ["clippy::indexing_slicing"]
 reason = "\"callers pass under 8 bytes\""
-functions = { "rind::mid::sha3::partial_lane" = ["aarch64", "portable", "x86_64"] }
+functions = { "rind::mid::sha3::partial_lane" = ["aarch64", "mcu", "portable", "x86_64"] }
 
 [[site]]
 file = "rind/src/mid/sha3.rs"
 item = "fn read"
 lints = ["clippy::arithmetic_side_effects", "clippy::indexing_slicing"]
 reason = "\"buffer_offset <= R, held <= min(R - buffer_offset, len) and held <= whole <= len, so every difference and range is in bounds\""
-functions = { "rind::mid::sha3::{rind::mid::sha3::Shake<R>}::read" = ["aarch64", "portable", "x86_64"] }
+functions = { "rind::mid::sha3::{rind::mid::sha3::Shake<R>}::read" = ["aarch64", "mcu", "portable", "x86_64"] }
 
 [[site]]
 file = "rind/src/mid/sha3.rs"
@@ -4165,42 +4169,42 @@ file = "rind/src/mid/sha3.rs"
 item = "fn shake256_batch"
 lints = ["clippy::arithmetic_side_effects", "clippy::indexing_slicing"]
 reason = "\"j < n = min(P - done, 8) and done advances by n up to P, so done + j < P and j < 8\""
-functions = { "rind::mid::sha3::shake256_batch" = ["aarch64", "portable", "x86_64"] }
+functions = { "rind::mid::sha3::shake256_batch" = ["aarch64", "mcu", "portable", "x86_64"] }
 
 [[site]]
 file = "rind/src/mid/sha3.rs"
 item = "fn squeeze"
 lints = ["clippy::arithmetic_side_effects", "clippy::indexing_slicing"]
 reason = "\"R is a nonzero rate, block < N / R so (block + 1) * R <= N, and j < lanes <= 8\""
-functions = { "rind::mid::sha3::{rind::mid::sha3::Shake8x<R>}::squeeze" = ["aarch64", "portable", "x86_64"] }
+functions = { "rind::mid::sha3::{rind::mid::sha3::Shake8x<R>}::squeeze" = ["aarch64", "mcu", "portable", "x86_64"] }
 
 [[site]]
 file = "rind/src/mid/sha3.rs"
 item = "fn squeeze"
 lints = ["clippy::arithmetic_side_effects", "clippy::indexing_slicing"]
 reason = "\"block < 3 and j < 4, so start + SHAKE_128_R_BYTES <= 3 * SHAKE_128_R_BYTES, the row length\""
-functions = { "rind::mid::sha3::{rind::mid::sha3::SqueezingSponge4xShake128}::squeeze" = ["aarch64", "portable", "x86_64"] }
+functions = { "rind::mid::sha3::{rind::mid::sha3::SqueezingSponge4xShake128}::squeeze" = ["aarch64", "mcu", "portable", "x86_64"] }
 
 [[site]]
 file = "rind/src/mid/sha3.rs"
 item = "fn squeeze"
 lints = ["clippy::arithmetic_side_effects", "clippy::indexing_slicing"]
 reason = "\"done < output.len() and n <= output.len() - done, so done + n <= output.len()\""
-functions = { "rind::mid::sha3::{rind::mid::sha3::SqueezingSponge<R>}::squeeze" = ["aarch64", "portable", "x86_64"] }
+functions = { "rind::mid::sha3::{rind::mid::sha3::SqueezingSponge<R>}::squeeze" = ["aarch64", "mcu", "portable", "x86_64"] }
 
 [[site]]
 file = "rind/src/mid/sha3.rs"
 item = "fn store"
 lints = ["clippy::indexing_slicing"]
 reason = "\"j < lanes <= 8\""
-functions = { "rind::mid::sha3::{rind::mid::sha3::States8}::store" = ["aarch64", "portable", "x86_64"] }
+functions = { "rind::mid::sha3::{rind::mid::sha3::States8}::store" = ["aarch64", "mcu", "portable", "x86_64"] }
 
 [[site]]
 file = "rind/src/mid/sha3.rs"
 item = "fn store_bytes"
 lints = ["clippy::indexing_slicing"]
 reason = "\"output.len() is at most the rate, under 200 bytes, so lanes.len() < 25 and i < lanes.len()\""
-functions = { "rind::mid::sha3::store_bytes" = ["aarch64", "portable", "x86_64"] }
+functions = { "rind::mid::sha3::store_bytes" = ["aarch64", "mcu", "portable", "x86_64"] }
 
 [[site]]
 file = "rind/src/mid/util.rs"
@@ -7028,21 +7032,21 @@ statement = "∀ (path : Slice Usize), (∀ (a b : Usize) (rest : List Usize), �
 name = "rind.{t}.digest_as_ref_spec"
 module = "Rind.{t}.Sha"
 targets = ["aarch64", "mcu", "portable", "x86_64"]
-rust = "rind::high::digest::{impl core::convert::AsRef<[u8]> for rind::high::digest::Digest}::as_ref"
+rust = "rind::high::digest::{impl core::convert::AsRef<[u8]> for rind::high::digest::RawDigest}::as_ref"
 translation = "{t}"
-function = "rind.{t}.high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref"
+function = "rind.{t}.high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref"
 kind = "spec"
-statement = "∀ (d : rind.{t}.high.digest.Digest), rind.PanicFree (rind.{t}.high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d)"
+statement = "∀ (d : rind.{t}.high.digest.RawDigest), rind.PanicFree (rind.{t}.high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d)"
 
 [[theorem]]
 name = "rind.{t}.digest_as_mut_spec"
 module = "Rind.{t}.Sha"
 targets = ["aarch64", "mcu", "portable", "x86_64"]
-rust = "rind::high::digest::{rind::high::digest::Digest}::as_mut"
+rust = "rind::high::digest::{rind::high::digest::RawDigest}::as_mut"
 translation = "{t}"
-function = "rind.{t}.high.digest.Digest.as_mut"
+function = "rind.{t}.high.digest.RawDigest.as_mut"
 kind = "spec"
-statement = "∀ (d : rind.{t}.high.digest.Digest), rind.PanicFree d.as_mut"
+statement = "∀ (d : rind.{t}.high.digest.RawDigest), rind.PanicFree d.as_mut"
 
 [[theorem]]
 name = "rind.{t}.der_to_fixed_panic_free"
@@ -7169,7 +7173,7 @@ function = "rind.{t}.nist.high.ecdsa.SigningKey.rfc6979_sign_with_random"
 kind = "spec"
 fixed = ["rind.{t}.P256C"]
 premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsP256 → ∀ {H Ctx St : Type} (hinst : rind.{t}.high.hash.Hash H Ctx St), rind.{t}.Drbg hinst 32#usize → ∀ (key : rind.{t}.nist.high.ecdsa.SigningKey rind.{t}.nist.high.curve.P256 rind.{t}.nist.mid.p256.StaticPrivateKey rind.{t}.nist.mid.p256.VerifyingKey rind.{t}.nist.mid.p256.Scalar), rind.{t}.P256.scNat key.private_key.scalar < rind.spec.n256 → ∀ (msg random sig dg : Slice U8), random.length = 16 → ∀ (d : rind.{t}.high.digest.Digest), hinst.hash msg = Result.ok d → rind.{t}.high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = Result.ok dg → 32 ≤ dg.length → rind.PanicFree (rind.{t}.nist.high.ecdsa.SigningKey.rfc6979_sign_with_random rind.{t}.P256C hinst key msg random sig)"
+statement = "rind.{t}.Runs → rind.{t}.RunsP256 → ∀ {H Ctx St : Type} (hinst : rind.{t}.high.hash.Hash H Ctx St), rind.{t}.Drbg hinst 32#usize → ∀ (key : rind.{t}.nist.high.ecdsa.SigningKey rind.{t}.nist.high.curve.P256 rind.{t}.nist.mid.p256.StaticPrivateKey rind.{t}.nist.mid.p256.VerifyingKey rind.{t}.nist.mid.p256.Scalar), rind.{t}.P256.scNat key.private_key.scalar < rind.spec.n256 → ∀ (msg random sig dg : Slice U8), random.length = 16 → ∀ (d : rind.{t}.high.digest.RawDigest), hinst.hash msg = Result.ok d → rind.{t}.high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = Result.ok dg → 32 ≤ dg.length → rind.PanicFree (rind.{t}.nist.high.ecdsa.SigningKey.rfc6979_sign_with_random rind.{t}.P256C hinst key msg random sig)"
 
 [[theorem]]
 name = "rind.{t}.P256.rfc6979_spec"
@@ -7181,7 +7185,7 @@ function = "rind.{t}.nist.high.ecdsa.SigningKey.rfc6979_sign_with_random"
 kind = "spec"
 fixed = ["rind.{t}.P256C"]
 premises = true
-statement = "rind.{t}.Runs → ∀ {H Ctx St : Type} (hinst : rind.{t}.high.hash.Hash H Ctx St), rind.{t}.Drbg hinst 32#usize → ∀ (key : rind.{t}.nist.high.ecdsa.SigningKey rind.{t}.nist.high.curve.P256 rind.{t}.nist.mid.p256.StaticPrivateKey rind.{t}.nist.mid.p256.VerifyingKey rind.{t}.nist.mid.p256.Scalar), rind.{t}.P256.scNat key.private_key.scalar < rind.spec.n256 → ∀ (msg random sig dg : Slice U8), random.length = 16 → ∀ (d : rind.{t}.high.digest.Digest), hinst.hash msg = Result.ok d → rind.{t}.high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = Result.ok dg → 32 ≤ dg.length → rind.PanicFree (rind.{t}.nist.high.ecdsa.SigningKey.rfc6979_sign_with_random rind.{t}.P256C hinst key msg random sig)"
+statement = "rind.{t}.Runs → ∀ {H Ctx St : Type} (hinst : rind.{t}.high.hash.Hash H Ctx St), rind.{t}.Drbg hinst 32#usize → ∀ (key : rind.{t}.nist.high.ecdsa.SigningKey rind.{t}.nist.high.curve.P256 rind.{t}.nist.mid.p256.StaticPrivateKey rind.{t}.nist.mid.p256.VerifyingKey rind.{t}.nist.mid.p256.Scalar), rind.{t}.P256.scNat key.private_key.scalar < rind.spec.n256 → ∀ (msg random sig dg : Slice U8), random.length = 16 → ∀ (d : rind.{t}.high.digest.RawDigest), hinst.hash msg = Result.ok d → rind.{t}.high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = Result.ok dg → 32 ≤ dg.length → rind.PanicFree (rind.{t}.nist.high.ecdsa.SigningKey.rfc6979_sign_with_random rind.{t}.P256C hinst key msg random sig)"
 
 [[theorem]]
 name = "rind.{t}.P384.rfc6979_spec"
@@ -7193,7 +7197,7 @@ function = "rind.{t}.nist.high.ecdsa.SigningKey.rfc6979_sign_with_random"
 kind = "spec"
 fixed = ["rind.{t}.P384C"]
 premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsP384 → ∀ {H Ctx St : Type} (hinst : rind.{t}.high.hash.Hash H Ctx St), rind.{t}.Drbg hinst 48#usize → ∀ (key : rind.{t}.nist.high.ecdsa.SigningKey rind.{t}.nist.high.curve.P384 rind.{t}.nist.mid.p384.StaticPrivateKey rind.{t}.nist.mid.p384.VerifyingKey rind.{t}.nist.mid.p384.Scalar), rind.{t}.P384.scNat key.private_key.scalar < rind.spec.n384 → ∀ (msg random sig dg : Slice U8), random.length = 16 → ∀ (d : rind.{t}.high.digest.Digest), hinst.hash msg = Result.ok d → rind.{t}.high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = Result.ok dg → rind.PanicFree (rind.{t}.nist.high.ecdsa.SigningKey.rfc6979_sign_with_random rind.{t}.P384C hinst key msg random sig)"
+statement = "rind.{t}.Runs → rind.{t}.RunsP384 → ∀ {H Ctx St : Type} (hinst : rind.{t}.high.hash.Hash H Ctx St), rind.{t}.Drbg hinst 48#usize → ∀ (key : rind.{t}.nist.high.ecdsa.SigningKey rind.{t}.nist.high.curve.P384 rind.{t}.nist.mid.p384.StaticPrivateKey rind.{t}.nist.mid.p384.VerifyingKey rind.{t}.nist.mid.p384.Scalar), rind.{t}.P384.scNat key.private_key.scalar < rind.spec.n384 → ∀ (msg random sig dg : Slice U8), random.length = 16 → ∀ (d : rind.{t}.high.digest.RawDigest), hinst.hash msg = Result.ok d → rind.{t}.high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = Result.ok dg → rind.PanicFree (rind.{t}.nist.high.ecdsa.SigningKey.rfc6979_sign_with_random rind.{t}.P384C hinst key msg random sig)"
 
 [[theorem]]
 name = "rind.{t}.P521.rfc6979_spec"
@@ -7205,7 +7209,7 @@ function = "rind.{t}.nist.high.ecdsa.SigningKey.rfc6979_sign_with_random"
 kind = "spec"
 fixed = ["rind.{t}.P521C"]
 premises = true
-statement = "rind.{t}.Runs → ∀ {H Ctx St : Type} (hinst : rind.{t}.high.hash.Hash H Ctx St), rind.{t}.Drbg hinst 66#usize → ∀ (key : rind.{t}.P521SigningKey), rind.{t}.P521.scNat key.private_key.scalar < rind.spec.n521 → ∀ (msg random sig dg : Slice U8), random.length = 16 → ∀ (d : rind.{t}.high.digest.Digest), hinst.hash msg = Result.ok d → rind.{t}.high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = Result.ok dg → rind.PanicFree (rind.{t}.nist.high.ecdsa.SigningKey.rfc6979_sign_with_random rind.{t}.P521C hinst key msg random sig)"
+statement = "rind.{t}.Runs → ∀ {H Ctx St : Type} (hinst : rind.{t}.high.hash.Hash H Ctx St), rind.{t}.Drbg hinst 66#usize → ∀ (key : rind.{t}.P521SigningKey), rind.{t}.P521.scNat key.private_key.scalar < rind.spec.n521 → ∀ (msg random sig dg : Slice U8), random.length = 16 → ∀ (d : rind.{t}.high.digest.RawDigest), hinst.hash msg = Result.ok d → rind.{t}.high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = Result.ok dg → rind.PanicFree (rind.{t}.nist.high.ecdsa.SigningKey.rfc6979_sign_with_random rind.{t}.P521C hinst key msg random sig)"
 
 [[theorem]]
 name = "rind.{t}.P256.ecdsa_verify_spec"
@@ -7217,7 +7221,7 @@ function = "rind.{t}.nist.high.ecdsa.VerifyingKey.verify"
 kind = "spec"
 fixed = ["rind.{t}.P256C"]
 premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsP256 → ∀ {H Ctx St : Type} (hinst : rind.{t}.high.hash.SignatureHash H Ctx St) (key : rind.{t}.nist.high.ecdsa.VerifyingKey rind.{t}.nist.high.curve.P256 rind.{t}.nist.mid.p256.StaticPrivateKey rind.{t}.nist.mid.p256.VerifyingKey rind.{t}.nist.mid.p256.Scalar) (Q : rind.spec.P256Point), rind.{t}.P256.VKey Q key.public_key → rind.spec.P256OrderOf Q → ∀ (msg sig dg : Slice U8) (d : rind.{t}.high.digest.Digest), hinst.HashInst.hash msg = Result.ok d → rind.{t}.high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = Result.ok dg → 32 ≤ dg.length → rind.PanicFree (rind.{t}.nist.high.ecdsa.VerifyingKey.verify rind.{t}.P256C hinst key msg sig)"
+statement = "rind.{t}.Runs → rind.{t}.RunsP256 → ∀ {H Ctx St : Type} (hinst : rind.{t}.high.hash.SignatureHash H Ctx St) (key : rind.{t}.nist.high.ecdsa.VerifyingKey rind.{t}.nist.high.curve.P256 rind.{t}.nist.mid.p256.StaticPrivateKey rind.{t}.nist.mid.p256.VerifyingKey rind.{t}.nist.mid.p256.Scalar) (Q : rind.spec.P256Point), rind.{t}.P256.VKey Q key.public_key → rind.spec.P256OrderOf Q → ∀ (msg sig dg : Slice U8) (d : rind.{t}.high.digest.RawDigest), hinst.HashInst.hash msg = Result.ok d → rind.{t}.high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = Result.ok dg → 32 ≤ dg.length → rind.PanicFree (rind.{t}.nist.high.ecdsa.VerifyingKey.verify rind.{t}.P256C hinst key msg sig)"
 
 [[theorem]]
 name = "rind.{t}.P256.ecdsa_verify_spec"
@@ -7229,7 +7233,7 @@ function = "rind.{t}.nist.high.ecdsa.VerifyingKey.verify"
 kind = "spec"
 fixed = ["rind.{t}.P256C"]
 premises = true
-statement = "rind.{t}.Runs → ∀ {H Ctx St : Type} (hinst : rind.{t}.high.hash.SignatureHash H Ctx St) (key : rind.{t}.nist.high.ecdsa.VerifyingKey rind.{t}.nist.high.curve.P256 rind.{t}.nist.mid.p256.StaticPrivateKey rind.{t}.nist.mid.p256.VerifyingKey rind.{t}.nist.mid.p256.Scalar) (Q : rind.spec.P256Point), rind.{t}.P256.VKey Q key.public_key → rind.spec.P256OrderOf Q → ∀ (msg sig dg : Slice U8) (d : rind.{t}.high.digest.Digest), hinst.HashInst.hash msg = Result.ok d → rind.{t}.high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = Result.ok dg → 32 ≤ dg.length → rind.PanicFree (rind.{t}.nist.high.ecdsa.VerifyingKey.verify rind.{t}.P256C hinst key msg sig)"
+statement = "rind.{t}.Runs → ∀ {H Ctx St : Type} (hinst : rind.{t}.high.hash.SignatureHash H Ctx St) (key : rind.{t}.nist.high.ecdsa.VerifyingKey rind.{t}.nist.high.curve.P256 rind.{t}.nist.mid.p256.StaticPrivateKey rind.{t}.nist.mid.p256.VerifyingKey rind.{t}.nist.mid.p256.Scalar) (Q : rind.spec.P256Point), rind.{t}.P256.VKey Q key.public_key → rind.spec.P256OrderOf Q → ∀ (msg sig dg : Slice U8) (d : rind.{t}.high.digest.RawDigest), hinst.HashInst.hash msg = Result.ok d → rind.{t}.high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = Result.ok dg → 32 ≤ dg.length → rind.PanicFree (rind.{t}.nist.high.ecdsa.VerifyingKey.verify rind.{t}.P256C hinst key msg sig)"
 
 [[theorem]]
 name = "rind.{t}.P384.ecdsa_verify_spec"
@@ -7241,7 +7245,7 @@ function = "rind.{t}.nist.high.ecdsa.VerifyingKey.verify"
 kind = "spec"
 fixed = ["rind.{t}.P384C"]
 premises = true
-statement = "rind.{t}.Runs → rind.{t}.RunsP384 → ∀ {H Ctx St : Type} (hinst : rind.{t}.high.hash.SignatureHash H Ctx St) (key : rind.{t}.nist.high.ecdsa.VerifyingKey rind.{t}.nist.high.curve.P384 rind.{t}.nist.mid.p384.StaticPrivateKey rind.{t}.nist.mid.p384.VerifyingKey rind.{t}.nist.mid.p384.Scalar) (Q : rind.spec.nist.Point), rind.{t}.P384.VKey Q key.public_key → rind.spec.P384OrderOf Q → ∀ (msg sig dg : Slice U8) (d : rind.{t}.high.digest.Digest), hinst.HashInst.hash msg = Result.ok d → rind.{t}.high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = Result.ok dg → rind.PanicFree (rind.{t}.nist.high.ecdsa.VerifyingKey.verify rind.{t}.P384C hinst key msg sig)"
+statement = "rind.{t}.Runs → rind.{t}.RunsP384 → ∀ {H Ctx St : Type} (hinst : rind.{t}.high.hash.SignatureHash H Ctx St) (key : rind.{t}.nist.high.ecdsa.VerifyingKey rind.{t}.nist.high.curve.P384 rind.{t}.nist.mid.p384.StaticPrivateKey rind.{t}.nist.mid.p384.VerifyingKey rind.{t}.nist.mid.p384.Scalar) (Q : rind.spec.nist.Point), rind.{t}.P384.VKey Q key.public_key → rind.spec.P384OrderOf Q → ∀ (msg sig dg : Slice U8) (d : rind.{t}.high.digest.RawDigest), hinst.HashInst.hash msg = Result.ok d → rind.{t}.high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = Result.ok dg → rind.PanicFree (rind.{t}.nist.high.ecdsa.VerifyingKey.verify rind.{t}.P384C hinst key msg sig)"
 
 [[theorem]]
 name = "rind.{t}.P521.ecdsa_verify_spec"
@@ -7253,7 +7257,7 @@ function = "rind.{t}.nist.high.ecdsa.VerifyingKey.verify"
 kind = "spec"
 fixed = ["rind.{t}.P521C"]
 premises = true
-statement = "rind.{t}.Runs → ∀ {H Ctx St : Type} (hinst : rind.{t}.high.hash.SignatureHash H Ctx St) (key : rind.{t}.P521VerifyingKey) (Q : rind.spec.nist.Point), rind.{t}.P521.VKey Q key.public_key → ∀ (msg sig dg : Slice U8) (d : rind.{t}.high.digest.Digest), hinst.HashInst.hash msg = Result.ok d → rind.{t}.high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = Result.ok dg → rind.PanicFree (rind.{t}.nist.high.ecdsa.VerifyingKey.verify rind.{t}.P521C hinst key msg sig)"
+statement = "rind.{t}.Runs → ∀ {H Ctx St : Type} (hinst : rind.{t}.high.hash.SignatureHash H Ctx St) (key : rind.{t}.P521VerifyingKey) (Q : rind.spec.nist.Point), rind.{t}.P521.VKey Q key.public_key → ∀ (msg sig dg : Slice U8) (d : rind.{t}.high.digest.RawDigest), hinst.HashInst.hash msg = Result.ok d → rind.{t}.high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d = Result.ok dg → rind.PanicFree (rind.{t}.nist.high.ecdsa.VerifyingKey.verify rind.{t}.P521C hinst key msg sig)"
 
 [[theorem]]
 name = "rind.{t}.hashBlock_deref_spec"
@@ -7319,7 +7323,7 @@ translation = "{t}.kdf"
 function = "rind.{t}.kdf.high.hkdf.Prk.write_blocks"
 kind = "spec"
 premises = true
-statement = "∀ (a : rind.{t}.high.hmac.Algorithm), rind.{t}.RunsHmac a → ∀ (prk : List Byte) (info : Slice (Slice U8)), rind.{t}.hmacBlock a + rind.{t}.tagLen a + (rind.{t}.kdf.infoBytes info).length + 1 ≤ rind.{t}.maxInput → ∀ (k : rind.{t}.high.hmac.Key), rind.{t}.KeyOf a prk k → ∀ (m i : ℕ) (c : U8) (offset : Usize) (t : rind.{t}.high.digest.Digest) (out : Slice U8), out.length - ↑offset = m → ↑c = i + 1 → ↑offset = i * rind.{t}.tagLen a → ↑offset ≤ out.length → out.length ≤ 255 * rind.{t}.tagLen a → rind.{t}.kdf.BlockIs a prk info (i + 1) t → List.take (i * rind.{t}.tagLen a) (rind.{t}.bv ↑out) = List.take out.length (rind.{t}.kdf.blocksOut (rind.{t}.kdf.hkdfT (rind.{t}.hmacOf a) prk (rind.{t}.bv (rind.{t}.kdf.infoBytes info))) i) → rind.PanicFree (rind.{t}.kdf.high.hkdf.Prk.write_blocks k info out offset t c)"
+statement = "∀ (a : rind.{t}.high.hmac.Algorithm), rind.{t}.RunsHmac a → ∀ (prk : List Byte) (info : Slice (Slice U8)), rind.{t}.hmacBlock a + rind.{t}.tagLen a + (rind.{t}.kdf.infoBytes info).length + 1 ≤ rind.{t}.maxInput → ∀ (k : rind.{t}.high.hmac.Key), rind.{t}.KeyOf a prk k → ∀ (m i : ℕ) (c : U8) (offset : Usize) (t : rind.{t}.high.digest.RawDigest) (out : Slice U8), out.length - ↑offset = m → ↑c = i + 1 → ↑offset = i * rind.{t}.tagLen a → ↑offset ≤ out.length → out.length ≤ 255 * rind.{t}.tagLen a → rind.{t}.kdf.BlockIs a prk info (i + 1) t → List.take (i * rind.{t}.tagLen a) (rind.{t}.bv ↑out) = List.take out.length (rind.{t}.kdf.blocksOut (rind.{t}.kdf.hkdfT (rind.{t}.hmacOf a) prk (rind.{t}.bv (rind.{t}.kdf.infoBytes info))) i) → rind.PanicFree (rind.{t}.kdf.high.hkdf.Prk.write_blocks k info out offset t c)"
 
 [[theorem]]
 name = "rind.{t}.kdf.hmac_chain_spec"
@@ -7330,7 +7334,7 @@ translation = "{t}"
 function = "rind.{t}.high.hmac.HmacKey.chain"
 kind = "spec"
 premises = true
-statement = "∀ {Self C S : Type} {inst : rind.{t}.high.hash.Hash Self C S} {H : List Byte → List Byte} {B L max : ℕ} {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}, rind.{t}.HashSpec inst H B L max Abs CAbs → ∀ (P : List Byte) (k : rind.{t}.high.hmac.HmacKey Self C S), rind.{t}.HmacKeyed Abs H B P k → ∀ (t : rind.{t}.high.digest.Digest), rind.{t}.outLen t.id = L → ∀ (iterations : U32), rind.PanicFree (rind.{t}.high.hmac.HmacKey.chain inst k t iterations)"
+statement = "∀ {Self C S : Type} {inst : rind.{t}.high.hash.Hash Self C S} {H : List Byte → List Byte} {B L max : ℕ} {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}, rind.{t}.HashSpec inst H B L max Abs CAbs → ∀ (P : List Byte) (k : rind.{t}.high.hmac.HmacKey Self C S), rind.{t}.HmacKeyed Abs H B P k → ∀ (t : rind.{t}.high.digest.RawDigest), rind.{t}.outLen t.id = L → ∀ (iterations : U32), rind.PanicFree (rind.{t}.high.hmac.HmacKey.chain inst k t iterations)"
 
 [[theorem]]
 name = "rind.{t}.hmac_key_new_spec"
@@ -7352,7 +7356,7 @@ translation = "{t}"
 function = "rind.{t}.high.hmac.HmacKeySha256Sha256ContextSha256State.chain_sha256"
 kind = "spec"
 premises = true
-statement = "rind.{t}.Sha256Blocks → ∀ (P : List Byte) (k : rind.{t}.high.hmac.HmacKey rind.{t}.high.hash.Sha256 rind.{t}.high.hash.Sha256Context rind.{t}.high.hash.Sha256State), rind.{t}.HmacKeyed rind.{t}.Sha256Absorbed rind.spec.sha256.hash 64 P k → ∀ (t : rind.{t}.high.digest.Digest), rind.{t}.outLen t.id = 32 → ∀ (iterations : U32), rind.PanicFree (rind.{t}.high.hmac.HmacKeySha256Sha256ContextSha256State.chain_sha256 k t iterations)"
+statement = "rind.{t}.Sha256Blocks → ∀ (P : List Byte) (k : rind.{t}.high.hmac.HmacKey rind.{t}.high.hash.Sha256 rind.{t}.high.hash.Sha256Context rind.{t}.high.hash.Sha256State), rind.{t}.HmacKeyed rind.{t}.Sha256Absorbed rind.spec.sha256.hash 64 P k → ∀ (t : rind.{t}.high.digest.RawDigest), rind.{t}.outLen t.id = 32 → ∀ (iterations : U32), rind.PanicFree (rind.{t}.high.hmac.HmacKeySha256Sha256ContextSha256State.chain_sha256 k t iterations)"
 
 [[theorem]]
 name = "rind.{t}.setup.derive_nist_from_spec"
@@ -10755,7 +10759,7 @@ statement = "∀ (nafs : Array (Array I8 257#usize) 4#usize), rind.PanicFree (ri
 [[theorem]]
 name = "rind.{t}.generic_nof8_spec"
 module = "Rind.{t}.KeccakDispatch"
-targets = ["aarch64", "portable", "x86_64"]
+targets = ["aarch64", "mcu", "portable", "x86_64"]
 rust = "rind::low::generic::keccak8::sha3_keccak_nof8_f1600"
 translation = "{t}"
 function = "rind.{t}.low.generic.keccak8.sha3_keccak_nof8_f1600"
@@ -11946,7 +11950,7 @@ statement = "∀ (x : rind.{t}.edwards32.Mont), rind.PanicFree (rind.{t}.edwards
 [[theorem]]
 name = "rind.{t}.keccak_f1600_rc_spec"
 module = "Rind.{t}.Keccak"
-targets = ["portable"]
+targets = ["mcu", "portable"]
 rust = "rind::low::portable::keccak::sha3_keccak_f1600"
 translation = "{t}"
 function = "rind.{t}.low.portable.keccak.sha3_keccak_f1600"
@@ -11957,7 +11961,7 @@ statement = "∀ (a : Array U64 25#usize) (rc : Array U64 24#usize), List.map (f
 [[theorem]]
 name = "rind.{t}.keccak_nof4_f1600_rc_spec"
 module = "Rind.{t}.Keccak"
-targets = ["portable"]
+targets = ["mcu", "portable"]
 rust = "rind::low::portable::keccak::sha3_keccak_nof4_f1600"
 translation = "{t}"
 function = "rind.{t}.low.portable.keccak.sha3_keccak_nof4_f1600"
@@ -15254,7 +15258,7 @@ statement = "rind.{t}.RunsSha512 → ∀ (self : rind.{t}.mid.sha2.Sha512State) 
 [[theorem]]
 name = "rind.{t}.add_bytes_spec"
 module = "Rind.{t}.Sha3"
-targets = ["aarch64", "portable", "x86_64"]
+targets = ["aarch64", "mcu", "portable", "x86_64"]
 rust = "rind::mid::sha3::add_bytes"
 translation = "{t}"
 function = "rind.{t}.mid.sha3.add_bytes"
@@ -15276,7 +15280,7 @@ statement = "rind.{t}.RunsSha3 → ∀ (M : ℕ → List Byte) (states : Array (
 [[theorem]]
 name = "rind.{t}.sponge_pad_spec"
 module = "Rind.{t}.Sha3"
-targets = ["aarch64", "portable", "x86_64"]
+targets = ["aarch64", "mcu", "portable", "x86_64"]
 rust = "rind::mid::sha3::pad"
 translation = "{t}"
 function = "rind.{t}.mid.sha3.pad"
@@ -15287,7 +15291,7 @@ statement = "∀ (R : Usize) (PAD : U8), 8 ≤ ↑R ∧ ↑R < 200 ∧ ↑R % 8 
 [[theorem]]
 name = "rind.{t}.padded_block_spec"
 module = "Rind.{t}.Sha3"
-targets = ["aarch64", "portable", "x86_64"]
+targets = ["aarch64", "mcu", "portable", "x86_64"]
 rust = "rind::mid::sha3::padded_block"
 translation = "{t}"
 function = "rind.{t}.mid.sha3.padded_block"
@@ -15298,7 +15302,7 @@ statement = "∀ (R : Usize), 48 ≤ ↑R ∧ ↑R < 200 ∧ ↑R % 8 = 0 → �
 [[theorem]]
 name = "rind.{t}.partial_lane_spec"
 module = "Rind.{t}.Sha3"
-targets = ["aarch64", "portable", "x86_64"]
+targets = ["aarch64", "mcu", "portable", "x86_64"]
 rust = "rind::mid::sha3::partial_lane"
 translation = "{t}"
 function = "rind.{t}.mid.sha3.partial_lane"
@@ -15342,7 +15346,7 @@ statement = "rind.{t}.RunsSha3 → ∀ (M : ℕ → List Byte) (inputs : Array (
 [[theorem]]
 name = "rind.{t}.shake256_batch_spec"
 module = "Rind.{t}.Sha3"
-targets = ["aarch64", "portable", "x86_64"]
+targets = ["aarch64", "mcu", "portable", "x86_64"]
 rust = "rind::mid::sha3::shake256_batch"
 translation = "{t}"
 function = "rind.{t}.mid.sha3.shake256_batch"
@@ -15353,7 +15357,7 @@ statement = "rind.{t}.RunsSha3 → ∀ {P : Usize} (inputs : Array (Array U8 40#
 [[theorem]]
 name = "rind.{t}.store_bytes_spec"
 module = "Rind.{t}.Sha3"
-targets = ["aarch64", "portable", "x86_64"]
+targets = ["aarch64", "mcu", "portable", "x86_64"]
 rust = "rind::mid::sha3::store_bytes"
 translation = "{t}"
 function = "rind.{t}.mid.sha3.store_bytes"
@@ -15364,7 +15368,7 @@ statement = "∀ (s : Array U64 25#usize) (output : Slice U8), output.length ≤
 [[theorem]]
 name = "rind.{t}.shake8x_new_spec"
 module = "Rind.{t}.Sha3"
-targets = ["aarch64", "portable", "x86_64"]
+targets = ["aarch64", "mcu", "portable", "x86_64"]
 rust = "rind::mid::sha3::{rind::mid::sha3::Shake8x<R>}::new"
 translation = "{t}"
 function = "rind.{t}.mid.sha3.Shake8x.new"
@@ -15375,7 +15379,7 @@ statement = "rind.{t}.RunsSha3 → ∀ (R : Usize), 8 ≤ ↑R ∧ ↑R < 200 �
 [[theorem]]
 name = "rind.{t}.shake8x_squeeze_spec"
 module = "Rind.{t}.Sha3"
-targets = ["aarch64", "portable", "x86_64"]
+targets = ["aarch64", "mcu", "portable", "x86_64"]
 rust = "rind::mid::sha3::{rind::mid::sha3::Shake8x<R>}::squeeze"
 translation = "{t}"
 function = "rind.{t}.mid.sha3.Shake8x.squeeze"
@@ -15386,7 +15390,7 @@ statement = "rind.{t}.RunsSha3 → ∀ {R N : Usize}, 8 ≤ ↑R ∧ ↑R < 200 
 [[theorem]]
 name = "rind.{t}.shake_read_spec"
 module = "Rind.{t}.Sha3"
-targets = ["aarch64", "portable", "x86_64"]
+targets = ["aarch64", "mcu", "portable", "x86_64"]
 rust = "rind::mid::sha3::{rind::mid::sha3::Shake<R>}::read"
 translation = "{t}"
 function = "rind.{t}.mid.sha3.Shake.read"
@@ -15397,7 +15401,7 @@ statement = "rind.{t}.RunsSha3 → ∀ {R : Usize}, 8 ≤ ↑R ∧ ↑R < 200 �
 [[theorem]]
 name = "rind.{t}.sponge_absorb_spec"
 module = "Rind.{t}.Sha3"
-targets = ["aarch64", "portable", "x86_64"]
+targets = ["aarch64", "mcu", "portable", "x86_64"]
 rust = "rind::mid::sha3::{rind::mid::sha3::Sponge<R, PAD>}::absorb"
 translation = "{t}"
 function = "rind.{t}.mid.sha3.Sponge.absorb"
@@ -15408,7 +15412,7 @@ statement = "rind.{t}.RunsSha3 → ∀ {R : Usize} {PAD : U8}, 0 < ↑R ∧ ↑R
 [[theorem]]
 name = "rind.{t}.shake128x4_new_spec"
 module = "Rind.{t}.Sha3"
-targets = ["aarch64", "portable", "x86_64"]
+targets = ["aarch64", "mcu", "portable", "x86_64"]
 rust = "rind::mid::sha3::{rind::mid::sha3::SqueezingSponge4xShake128}::new"
 translation = "{t}"
 function = "rind.{t}.mid.sha3.SqueezingSponge4xShake128.new"
@@ -15419,7 +15423,7 @@ statement = "rind.{t}.RunsSha3 → ∀ (M : ℕ → List Byte) (inputs : Array (
 [[theorem]]
 name = "rind.{t}.shake128x4_squeeze_spec"
 module = "Rind.{t}.Sha3"
-targets = ["aarch64", "portable", "x86_64"]
+targets = ["aarch64", "mcu", "portable", "x86_64"]
 rust = "rind::mid::sha3::{rind::mid::sha3::SqueezingSponge4xShake128}::squeeze"
 translation = "{t}"
 function = "rind.{t}.mid.sha3.SqueezingSponge4xShake128.squeeze"
@@ -15430,7 +15434,7 @@ statement = "rind.{t}.RunsSha3 → ∀ (x : rind.{t}.mid.sha3.SqueezingSponge4xS
 [[theorem]]
 name = "rind.{t}.squeeze_spec"
 module = "Rind.{t}.Sha3"
-targets = ["aarch64", "portable", "x86_64"]
+targets = ["aarch64", "mcu", "portable", "x86_64"]
 rust = "rind::mid::sha3::{rind::mid::sha3::SqueezingSponge<R>}::squeeze"
 translation = "{t}"
 function = "rind.{t}.mid.sha3.SqueezingSponge.squeeze"
@@ -15441,7 +15445,7 @@ statement = "rind.{t}.RunsSha3 → ∀ {R : Usize}, 0 < ↑R ∧ ↑R ≤ 200 �
 [[theorem]]
 name = "rind.{t}.states8_store_spec"
 module = "Rind.{t}.Sha3"
-targets = ["aarch64", "portable", "x86_64"]
+targets = ["aarch64", "mcu", "portable", "x86_64"]
 rust = "rind::mid::sha3::{rind::mid::sha3::States8}::store"
 translation = "{t}"
 function = "rind.{t}.mid.sha3.States8.store"

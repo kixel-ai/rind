@@ -412,11 +412,11 @@ theorem pss_db_iff (db : List U8) (p : Nat) (P : Prop) :
 theorem mask_toNat (t : Nat) (ht : t ≤ 7) : (BitVec.ofNat 8 (2 ^ (8 - t) - 1)).toNat = 255 >>> t := by
   interval_cases t <;> rfl
 
-/-- `Digest::ct_equal` compares the digest's bytes with `other`'s. -/
-theorem digest_ct_equal_spec (h : low.entry.Entry.assert_held = ok ()) (d : high.digest.Digest)
+/-- `RawDigest::ct_equal` compares the digest's bytes with `other`'s. -/
+theorem digest_ct_equal_spec (h : low.entry.Entry.assert_held = ok ()) (d : high.digest.RawDigest)
     (other : Slice U8) :
-    high.digest.Digest.ct_equal d other ⦃ b => b = decide (digestBytes d = bv other.val) ⦄ := by
-  unfold high.digest.Digest.ct_equal
+    high.digest.RawDigest.ct_equal d other ⦃ b => b = decide (digestBytes d = bv other.val) ⦄ := by
+  unfold high.digest.RawDigest.ct_equal
   step with digest_as_ref_spec d as ⟨s, _, hsb⟩
   apply WP.spec_bind (ct_equal_spec h s other)
   rintro _ rfl

@@ -147,8 +147,8 @@ COVERED = {
     "ml_dsa::(PublicKey|Verifier)": ("ML-DSA verification",),
     "ml_dsa::(Context|ParameterSet|Signature)": (NO_SECRET,),
     # One harness, ct_binsec_digest, runs every hash, MD5 and SHA-1 among them.
-    "digest::SHA3_(256|384|512)": ("SHA-3",),
-    "digest::(SHA(256|384|512|512_256)|legacy::(MD5|SHA1))": ("SHA-2",),
+    "digest::Sha3_(256|384|512)": ("SHA-3",),
+    "digest::(Sha(256|384|512|512_256)|legacy::(Md5|Sha1))": ("SHA-2",),
     "digest::(Context|digest)": ("SHA-2", "SHA-3"),
     "digest::(Algorithm|Digest)": (NO_SECRET,),
     "hmac::(Context|Key|Tag|sign|verify|HMAC_SHA(256|384|512)|legacy::HMAC_SHA1)": ("HMAC",),

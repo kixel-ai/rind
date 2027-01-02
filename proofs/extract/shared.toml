@@ -42,14 +42,9 @@ triple = "x86_64-unknown-linux-gnu"
 # separate-pass glue and Graviola's scalar Poly1305 are translated.
 # HChaCha20 runs over HACL*'s rounds.
 #
-# Aeneas cannot translate function pointers, through which `digest::Context`
-# reaches each hash's impl, and the ECDSA signature module's keys each
-# algorithm's, so the translation starts below that dispatch, and
-# `proofs/Rind/X86_64/DigestDispatch.lean` and `EcdsaDispatch.lean` model it by
-# hand. The AEAD API picks its cipher by type, and RSA's and OAEP's keys match
-# on their algorithm's enums, so theirs is translated.
-# `digest::Algorithm` holds the digest API's, so it is opaque, and
-# `DigestAlgorithm.lean` models it.
+# Aeneas cannot translate ECDSA's function pointers, which
+# `EcdsaDispatch.lean` models. The digest and AEAD APIs select their algorithms
+# by type, and RSA and OAEP match on enums, so they translate directly.
 # SHA-1's and SHA-256's
 # padding is translated down to their block functions, which are opaque.
 # SHA-3's sponge is translated down to its Keccak-f routines, which are
@@ -92,7 +87,7 @@ triple = "x86_64-unknown-linux-gnu"
 # decoding is `Rind.Der`'s. Loading and using `signature::rsa`'s and OAEP's
 # keys above it is translated too, which `RsaApi.lean`, `RsaLoad.lean`,
 # `OaepApi.lean`, and `OaepLoad.lean` prove.
-# x86_64's RSA reaches `Digest::ct_equal`, so every target starts from it,
+# x86_64's RSA reaches `RawDigest::ct_equal`, so every target starts from it,
 # for the HMAC model all share.
 # ML-KEM is translated, in a family of its own on each target (`mlkem`
 # below), from `high::kem`'s API, generic over the algorithm, and
@@ -108,8 +103,8 @@ triple = "x86_64-unknown-linux-gnu"
 # (`xwing` below), over ML-KEM's; its combiner, ciphertext split, and the X25519
 # key wrappers it calls are in the target's own translation.
 
-# The SHA-3 sponge, which x86_64, aarch64, and the portable backend
-# translate; the MCU pass leaves it opaque.
+# The SHA-3 sponge is translated for every target, down to the Keccak-f
+# routines.
 [groups.sha3]
 args = [
     "--start-from crate::mid::sha3::shake256_batch",
@@ -151,20 +146,27 @@ args = [
 
 # The hash and HMAC paths, which every target translates, and the curves' and
 # signatures', which only the assembly targets do.
+[groups.digest]
+args = [
+    "--start-from {impl crate::high::digest::Algorithm for _}",
+    "--start-from {impl crate::high::digest::Operations for _}",
+    "--start-from crate::high::digest::digest",
+    "--start-from crate::high::digest::Context::_",
+    "--start-from crate::high::digest::Digest::as_bytes",
+    "--start-from {impl core::convert::AsRef for crate::high::digest::Digest<_>}",
+    "--start-from {impl core::convert::AsRef for crate::high::digest::RawDigest}",
+    "--start-from crate::high::digest::RawDigest::ct_equal",
+]
+
 [groups.hashes]
 args = [
-    "--start-from {impl crate::high::digest::Variant for _}",
+    "digest",
     "--start-from {impl crate::high::hash::Hash for _}",
-    "--start-from {impl core::convert::AsRef for crate::high::digest::Digest}",
-    "--start-from crate::high::digest::Context",
     "--start-from crate::mid::sha2::Sha512_256Context::truncate",
     "--start-from crate::high::hmac::HmacKey::_",
     "--start-from crate::high::hmac::Hmac::_",
     "--start-from crate::low::generic::ct_equal::ct_equal",
     "--start-from {impl core::clone::Clone for crate::high::hmac::Hmac<_>}",
-    "--start-from crate::high::digest::Digest::ct_equal",
-    "--opaque crate::high::digest::Ops",
-    "--opaque crate::high::digest::Algorithm",
     "--opaque crate::low",
     "--include crate::low::generic::md5",
     "--include crate::low::ct",

@@ -143,12 +143,20 @@ pub(crate) fn ct_qemu_digest() {
     let s = bytes::<600>();
 
     traced(|| {
-        for algorithm in [&legacy::MD5, &legacy::SHA1, &SHA256, &SHA384, &SHA512]
-            .into_iter()
-            .chain([&SHA512_256, &SHA3_256, &SHA3_384, &SHA3_512])
-        {
-            black_box(digest(algorithm, &s[..150]));
+        macro_rules! run {
+            ($hash:ty) => {
+                let _digest = black_box(digest::<$hash>(&s[..150]));
+            };
         }
+        run!(legacy::Md5);
+        run!(legacy::Sha1);
+        run!(Sha256);
+        run!(Sha384);
+        run!(Sha512);
+        run!(Sha512_256);
+        run!(Sha3_256);
+        run!(Sha3_384);
+        run!(Sha3_512);
     });
 }
 
@@ -500,25 +508,26 @@ pub(crate) fn ct_qemu_streaming() {
     let s = bytes::<600>();
 
     traced(|| {
-        for algorithm in [
-            &digest::legacy::MD5,
-            &digest::legacy::SHA1,
-            &digest::SHA256,
-            &digest::SHA384,
-            &digest::SHA512,
-            &digest::SHA512_256,
-            &digest::SHA3_256,
-            &digest::SHA3_384,
-            &digest::SHA3_512,
-        ] {
-            let mut context = digest::Context::new(algorithm);
-            for piece in s.chunks(31) {
-                context.update(piece);
-            }
-            black_box(context.finish_reset());
-            context.update(&s[..40]);
-            black_box(context.clone().finish());
+        macro_rules! stream {
+            ($hash:ty) => {{
+                let mut context = digest::Context::<$hash>::new();
+                for piece in s.chunks(31) {
+                    context.update(piece);
+                }
+                let _digest = black_box(context.finish_reset());
+                context.update(&s[..40]);
+                let _forked = black_box(context.fork_finish());
+            }};
         }
+        stream!(digest::legacy::Md5);
+        stream!(digest::legacy::Sha1);
+        stream!(digest::Sha256);
+        stream!(digest::Sha384);
+        stream!(digest::Sha512);
+        stream!(digest::Sha512_256);
+        stream!(digest::Sha3_256);
+        stream!(digest::Sha3_384);
+        stream!(digest::Sha3_512);
         for algorithm in [
             &hmac::legacy::HMAC_SHA1,
             &hmac::HMAC_SHA256,
@@ -611,7 +620,7 @@ pub(crate) fn ct_qemu_agreement_keys() {
 #[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
 pub(crate) fn ct_qemu_ecdsa_keys() {
     use crate::agreement::{ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey};
-    use crate::digest::{SHA256, SHA384, SHA512, digest};
+    use crate::digest::{Sha256, Sha384, Sha512, digest};
     use crate::ecdsa::{KeyPair, sign::*};
 
     let curves = [
@@ -633,13 +642,19 @@ pub(crate) fn ct_qemu_ecdsa_keys() {
         let scalar = nist_scalar(len, top);
         let public = PrivateKey::from_scalar(ecdh, &scalar).unwrap();
         let public = public.public_key().as_ref().to_vec();
-        for (algorithm, hash) in algorithms.into_iter().zip([&SHA256, &SHA384, &SHA512]) {
-            traced(|| {
-                let key = KeyPair::from_scalar_and_public_key(algorithm, &scalar, &public).unwrap();
-                let digest = digest(hash, &message);
-                black_box(key.sign_digest(&digest).unwrap().as_ref());
-            });
+        macro_rules! sign {
+            ($algorithm:expr, $hash:ty) => {
+                traced(|| {
+                    let key =
+                        KeyPair::from_scalar_and_public_key($algorithm, &scalar, &public).unwrap();
+                    let digest = digest::<$hash>(&message);
+                    black_box(key.sign_digest(&digest).unwrap().as_ref());
+                });
+            };
         }
+        sign!(algorithms[0], Sha256);
+        sign!(algorithms[1], Sha384);
+        sign!(algorithms[2], Sha512);
         traced(|| {
             let [algorithm, ..] = algorithms;
             let key = KeyPair::from_scalar_and_public_key(algorithm, &scalar, &public).unwrap();

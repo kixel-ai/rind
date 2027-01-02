@@ -7,7 +7,7 @@
 use core::fmt;
 use core::marker::PhantomData;
 
-use super::digest::{Digest, MAX_OUTPUT_LEN};
+use super::digest::{MAX_OUTPUT_LEN, RawDigest};
 use super::hmac;
 use crate::low::Entry;
 use crate::{Error, aead};
@@ -131,7 +131,7 @@ impl Prk {
         info: &[&[u8]],
         out: &mut [u8],
         offset: usize,
-        block: &mut Digest,
+        block: &mut RawDigest,
         counter: u8,
     ) {
         let tag = (*block).as_ref();
@@ -149,7 +149,7 @@ impl Prk {
     /// Out of line, since `write_blocks` compiles to a loop only while no
     /// buffer is in its frame.
     #[inline(never)]
-    fn next_block(&self, info: &[&[u8]], block: &mut Digest, counter: u8) {
+    fn next_block(&self, info: &[&[u8]], block: &mut RawDigest, counter: u8) {
         let mut ctx = self.0.start();
         ctx.update((*block).as_ref());
         *block = finish_block(&mut ctx, info, counter);
@@ -161,7 +161,7 @@ impl Prk {
 // a loop.
 
 /// HKDF-Expand's block `counter`, from `ctx`, which holds the block before it.
-fn finish_block(ctx: &mut hmac::Streaming, info: &[&[u8]], counter: u8) -> Digest {
+fn finish_block(ctx: &mut hmac::Streaming, info: &[&[u8]], counter: u8) -> RawDigest {
     update_parts(ctx, info, 0);
     ctx.update(&[counter]);
     ctx.finish()

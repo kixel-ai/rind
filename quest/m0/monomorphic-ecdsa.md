@@ -42,11 +42,6 @@ Amended 2026-12-31 (maintainer, `/quest-plan` release-readiness audit): ✅ prom
 
 - linux - Lean proof checking and Aeneas extraction run on Linux (`azure-x64` or `azure-arm`)
 
-## Waiting
-
-- kixel-ai/rind: [PR #3152](https://github.com/kixel-ai/rind/pull/3152) ([monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md)) lands on `main`, introducing typed `digest::Digest<H>` and `digest::Algorithm` markers that `ecdsa::Scheme::Hash` binds to. Check with `gh pr view 3152 --repo kixel-ai/rind --json state`.
-
 ## Related
 
-- [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - introduces typed `digest::Digest<H>` and `digest::Algorithm` markers
 - [Verify rind's pre-1.0 public API surface end-to-end](/quest/m0/verify-pre-1-0-api.md) - closing `0.6.0` API verification sweep waiting on this quest

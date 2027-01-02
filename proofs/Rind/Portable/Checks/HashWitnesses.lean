@@ -18,6 +18,8 @@ import all Rind.Portable.FunsExternal
 #check_witness rind.portable.md5_context_spec using rind.portable.witness.md5Context
 #check_witness rind.portable.sha256_hash using rind.portable.witness.sha256Hash
 #check_witness rind.portable.sha1_hash using rind.portable.witness.sha1Hash
+#check_witness rind.portable.sha1_digest_spec using rind.portable.witness.sha1Digest
+#check_witness rind.portable.sha1_context using rind.portable.witness.sha1Context
 #check_witness rind.portable.hmac_sha256_sign using rind.portable.witness.sha256Sign
 #check_witness rind.portable.hmac_sha1_sign using rind.portable.witness.sha1Sign
 #check_witness rind.portable.hmac_start_spec using rind.portable.witness.hmacStart

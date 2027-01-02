@@ -10,4 +10,4 @@ fn main() {
 #[path = "support/hash.rs"]
 mod hash;
 #[cfg(unix)]
-hash!(sha1, EVP_sha1, rind::digest::legacy::SHA1);
+hash!(sha1, EVP_sha1, rind::digest::legacy::Sha1);

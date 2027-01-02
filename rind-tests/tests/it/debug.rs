@@ -92,7 +92,7 @@ fn hmac() {
 
     // The message a digest context holds may be secret.
     assert_redacted(|byte| {
-        let mut context = digest::Context::new(&digest::SHA512_256);
+        let mut context = digest::Context::<digest::Sha512_256>::new();
         context.update(&[byte; 3]);
         context
     });
@@ -180,7 +180,7 @@ fn signature() {
     let pair = ed25519::KeyPair::from_seed(&seed);
     assert_hides(&pair, &seed);
     // The scalar and prefix the seed expands to.
-    assert_hides(&pair, digest::digest(&digest::SHA512, &seed).as_ref());
+    assert_hides(&pair, digest::digest::<digest::Sha512>(&seed).as_ref());
     assert_redacted(|_| ed25519::KeyPair::generate().unwrap().to_seed());
 
     assert_redacted(|_| {

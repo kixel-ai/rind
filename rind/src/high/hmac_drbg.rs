@@ -3,7 +3,7 @@
 
 use core::marker::PhantomData;
 
-use super::digest::Digest;
+use super::digest::RawDigest;
 use super::hash::Hash;
 use super::hmac::HmacKey;
 use crate::Error;
@@ -64,8 +64,8 @@ impl<H: Hash> HmacDrbg<H> {
 /// Its update takes the provided data in three pieces rather than a slice of
 /// them, which Aeneas cannot translate a loop over.
 pub(crate) struct State<H: Hash> {
-    k: Digest,
-    v: Digest,
+    k: RawDigest,
+    v: RawDigest,
     _h: PhantomData<H>,
 }
 

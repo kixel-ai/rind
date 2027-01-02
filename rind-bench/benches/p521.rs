@@ -118,8 +118,8 @@ fn vg_signed() -> (
     (public_key, signature()[..].try_into().unwrap())
 }
 
-fn rind_digest() -> rind::digest::Digest {
-    rind::digest::digest(&rind::digest::SHA512, MESSAGE)
+fn rind_digest() -> rind::digest::Digest<rind::digest::Sha512> {
+    rind::digest::digest::<rind::digest::Sha512>(MESSAGE)
 }
 
 fn vg_digest() -> [u8; 64] {
@@ -427,12 +427,22 @@ mod p521_ecdsa_verify_digest {
         public_key.verify_digest_sig(digest, signature).unwrap();
     }
 
-    fn rind_input() -> Dit<(rind::ecdsa::PublicKey, rind::digest::Digest, Vec<u8>)> {
+    fn rind_input() -> Dit<(
+        rind::ecdsa::PublicKey,
+        rind::digest::Digest<rind::digest::Sha512>,
+        Vec<u8>,
+    )> {
         Dit::hold((rind_verify_key(), rind_digest(), signature()))
     }
 
     #[bench(setup = rind_input)]
-    fn rind(input: &Dit<(rind::ecdsa::PublicKey, rind::digest::Digest, Vec<u8>)>) {
+    fn rind(
+        input: &Dit<(
+            rind::ecdsa::PublicKey,
+            rind::digest::Digest<rind::digest::Sha512>,
+            Vec<u8>,
+        )>,
+    ) {
         let (public_key, digest, signature) = &**input;
         public_key.verify_digest(digest, signature).unwrap();
     }
@@ -556,12 +566,20 @@ mod p521_ecdsa_sign_digest {
         black_box(private_key.sign_digest(digest).unwrap());
     }
 
-    fn rind_input() -> Dit<(rind::ecdsa::KeyPair, rind::digest::Digest)> {
+    fn rind_input() -> Dit<(
+        rind::ecdsa::KeyPair,
+        rind::digest::Digest<rind::digest::Sha512>,
+    )> {
         Dit::hold((rind_ecdsa_key(), rind_digest()))
     }
 
     #[bench(setup = rind_input)]
-    fn rind(input: &Dit<(rind::ecdsa::KeyPair, rind::digest::Digest)>) {
+    fn rind(
+        input: &Dit<(
+            rind::ecdsa::KeyPair,
+            rind::digest::Digest<rind::digest::Sha512>,
+        )>,
+    ) {
         let (signing_key, digest) = &**input;
         black_box(signing_key.sign_digest(digest).unwrap().as_ref());
     }

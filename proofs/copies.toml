@@ -216,7 +216,7 @@ modules = [
   "AeadApi", "AeadVec", "AesCipher", "AesGcmApi", "AesKw", "AesModesApi", "AesQuic", "AgreementApi",
   "Blockwise", "Buffer", "ChaCha20", "ChaCha20Poly1305Api", "ChaCha20Poly1305Core", "ChaChaParts", "ChaChaQuic", "ChaChaWitnesses", "CipherBytes", "CipherConstants", "CtEqual",
   "Curve25519.FunsExternal", "Curve25519.TypesExternal", "Curves.FunsExternal", "Curves.TypesExternal", "DerDecode",
-  "DerLink", "DigestAlgorithm", "DigestApi", "DigestDispatch", "EcdsaDispatch",
+  "DerLink", "DigestApi", "EcdsaDispatch",
   "GcmKey", "GcmParts", "GcmSealer", "GcmState", "HalfSize", "HashWitnesses", "Hkdf", "HkdfAead", "HkdfAes", "Hmac",
   "HmacApi", "HmacDispatch", "Hpke", "Kdf.FunsExternal", "Kdf.TypesExternal", "KdfWitnesses",
   "KwWitnesses", "Md5", "MlDsa.FunsExternal", "MlDsa.TypesExternal", "MlKem.FunsExternal", "MlKemCbd", "MlKemCoding",
@@ -348,7 +348,7 @@ edits = [
 from = "X86_64"
 to = "Portable"
 modules = [
-  "Blockwise", "ChaCha20", "ChaChaQuic", "ChaChaWitnesses", "DigestAlgorithm", "DigestApi", "DigestDispatch",
+  "Blockwise", "ChaCha20", "ChaChaQuic", "ChaChaWitnesses", "DigestApi",
   "HashWitnesses", "Hkdf", "Hmac", "HmacApi", "Kdf.FunsExternal", "Kdf.TypesExternal", "KdfWitnesses", "Md5", "Pbkdf2",
   "Sha", "Sha3", "Sha3Witnesses", "Sha512", "Sha512Context",
 ]
@@ -552,9 +552,9 @@ from = "Portable"
 to = "Mcu"
 modules = [
   "AesKey", "AesModesLow", "AesModesWitnesses", "Blockwise", "ChaCha20", "ChaChaQuic", "ChaChaWitnesses", "CtEqual",
-  "CtEqualBindings", "DigestAlgorithm", "DigestApi", "DigestDispatch", "Entry", "GcmPanicFree", "GcmWitnesses",
-  "HashWitnesses", "Hmac", "HmacApi", "HmacDispatch", "Md5", "Sha", "Sha1Compress", "Sha256Compress",
-  "Sha256Witnesses", "Sha512", "Sha512Context", "VgHmac",
+  "CtEqualBindings", "DigestApi", "Entry", "GcmPanicFree", "GcmWitnesses",
+  "HashWitnesses", "Hmac", "HmacApi", "HmacDispatch", "Keccak", "KeccakDispatch", "Md5", "Sha", "Sha1Compress", "Sha256Compress",
+  "Sha256Witnesses", "Sha3", "Sha3Witnesses", "Sha512", "Sha512Context", "VgHmac",
 ]
 
 [[copy]]

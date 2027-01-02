@@ -13,7 +13,7 @@ fn upper_vector_state_left_clean() {
 
     use rind::aead::{Aes128Gcm, Aes256Gcm, ChaCha20Poly1305, Key, Nonce};
     use rind::agreement::{self, X25519};
-    use rind::digest::{SHA256, SHA512, digest, legacy::SHA1};
+    use rind::digest::{Sha256, Sha512, digest, legacy::Sha1};
     use rind::kem::{self, Ciphertext, DecapsulationKey, EncapsulationKey};
     use rind::{ecdsa, rsa};
 
@@ -98,9 +98,9 @@ fn upper_vector_state_left_clean() {
     mlkem::<kem::MlKem1024>("ML-KEM-1024");
     mlkem::<kem::XWing>("X-Wing");
 
-    for algorithm in [&SHA1, &SHA256, &SHA512] {
-        check(&format!("{algorithm:?}"), || digest(algorithm, &[3; 4096]));
-    }
+    let _ = check("SHA-1", || digest::<Sha1>(&[3; 4096]));
+    let _ = check("SHA-256", || digest::<Sha256>(&[3; 4096]));
+    let _ = check("SHA-512", || digest::<Sha512>(&[3; 4096]));
     for algorithm in [
         &ecdsa::sign::P256_SHA256_ASN1,
         &ecdsa::sign::P384_SHA384_ASN1,

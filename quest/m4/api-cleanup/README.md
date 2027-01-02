@@ -2,7 +2,7 @@
 
 ## Goal
 
-Coordinate the two remaining claimed `m4` pre-1.0 public API cleanup quests (`monomorphic-agreement`, PR `#3238`, and `rsa-key-floors-and-oid-separation`, PR `#3171`) alongside [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md) (PR `#3152` in `m1/foundations/`) and the four unclaimed `0.6.0` breaking-wave quests promoted to `m0` ([monomorphic-hmac-hkdf-pbkdf2](/quest/m0/monomorphic-hmac-hkdf-pbkdf2.md), [monomorphic-ecdsa](/quest/m0/monomorphic-ecdsa.md), [rsa-public-key-floor-and-pss-any-salt](/quest/m0/rsa-public-key-floor-and-pss-any-salt.md), and [verify-pre-1-0-api](/quest/m0/verify-pre-1-0-api.md)).
+Coordinate the two remaining claimed `m4` pre-1.0 public API cleanup quests (`monomorphic-agreement`, PR `#3238`, and `rsa-key-floors-and-oid-separation`, PR `#3171`) alongside the four unclaimed `0.6.0` breaking-wave quests promoted to `m0` ([monomorphic-hmac-hkdf-pbkdf2](/quest/m0/monomorphic-hmac-hkdf-pbkdf2.md), [monomorphic-ecdsa](/quest/m0/monomorphic-ecdsa.md), [rsa-public-key-floor-and-pss-any-salt](/quest/m0/rsa-public-key-floor-and-pss-any-salt.md), and [verify-pre-1-0-api](/quest/m0/verify-pre-1-0-api.md)).
 
 Non-goals: gating these independent child quests on the other `m0`/`m1` quests (the end-to-end closing verification sweep that waits on the full wave lives in [verify-pre-1-0-api](/quest/m0/verify-pre-1-0-api.md)), changing adapter upstream APIs, or keeping both `&'static Algorithm` and typed symmetric APIs side by side.
 
@@ -19,7 +19,6 @@ Amended 2026-12-31 (maintainer, `/quest-plan` release-readiness audit): ✅ prom
 ## Related
 
 - [Verify rind's pre-1.0 public API surface end-to-end](/quest/m0/verify-pre-1-0-api.md) - closing `0.6.0` verification sweep promoted to `m0`
-- [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - claimed PR `#3152` remaining in `m1/foundations/`
 - [Monomorphic typed HMAC, HKDF, and PBKDF2 APIs](/quest/m0/monomorphic-hmac-hkdf-pbkdf2.md) - promoted to `m0` as a `0.6.0` blocker (retires `HmacDispatch` and closes `#3157`)
 - [Monomorphic typed ECDSA API with compile-time digest hash matching](/quest/m0/monomorphic-ecdsa.md) - promoted to `m0` as a `0.6.0` blocker (retires `EcdsaDispatch` and `AnyKey`)
 - [Enforce 2048-bit floor on rsa::PublicKey and move PSS_*_ANY_SALT to verify::legacy](/quest/m0/rsa-public-key-floor-and-pss-any-salt.md) - promoted to `m0` as a `0.6.0` blocker

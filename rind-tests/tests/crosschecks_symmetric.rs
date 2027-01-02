@@ -6,6 +6,8 @@
 use aws_lc_rs::{digest, hmac};
 use proptest::collection::vec;
 use proptest::prelude::*;
+use proptest::test_runner::TestCaseResult;
+use rind::digest::{Algorithm, Context};
 
 /// aws-lc's hash of a message: through aws-lc-rs, or aws-lc-sys's EVP
 /// interface for MD5, which aws-lc-rs does not export.
@@ -47,59 +49,20 @@ fn rustcrypto<D: sha2::Digest>(message: &[u8]) -> Vec<u8> {
 }
 
 /// Each hash rind offers, with aws-lc's, RustCrypto's, and its block size.
-fn hashes() -> [(&'static rind::digest::Algorithm, Theirs, Independent, usize); 9] {
-    use Theirs::*;
-    [
-        (&rind::digest::legacy::MD5, Md5, rustcrypto::<md5::Md5>, 64),
-        (
-            &rind::digest::legacy::SHA1,
-            AwsLcRs(&digest::SHA1_FOR_LEGACY_USE_ONLY),
-            rustcrypto::<sha1::Sha1>,
-            64,
-        ),
-        (
-            &rind::digest::SHA256,
-            AwsLcRs(&digest::SHA256),
-            rustcrypto::<sha2::Sha256>,
-            64,
-        ),
-        (
-            &rind::digest::SHA384,
-            AwsLcRs(&digest::SHA384),
-            rustcrypto::<sha2::Sha384>,
-            128,
-        ),
-        (
-            &rind::digest::SHA512,
-            AwsLcRs(&digest::SHA512),
-            rustcrypto::<sha2::Sha512>,
-            128,
-        ),
-        (
-            &rind::digest::SHA512_256,
-            AwsLcRs(&digest::SHA512_256),
-            rustcrypto::<sha2::Sha512_256>,
-            128,
-        ),
-        (
-            &rind::digest::SHA3_256,
-            AwsLcRs(&digest::SHA3_256),
-            rustcrypto::<sha3::Sha3_256>,
-            136,
-        ),
-        (
-            &rind::digest::SHA3_384,
-            AwsLcRs(&digest::SHA3_384),
-            rustcrypto::<sha3::Sha3_384>,
-            104,
-        ),
-        (
-            &rind::digest::SHA3_512,
-            AwsLcRs(&digest::SHA3_512),
-            rustcrypto::<sha3::Sha3_512>,
-            72,
-        ),
-    ]
+macro_rules! hashes {
+    ($check:ident, $($arg:expr),+) => {{
+        use rind::digest as ours;
+        use Theirs::{AwsLcRs, Md5};
+        $check::<ours::legacy::Md5>(Md5, rustcrypto::<md5::Md5>, 64, $($arg),+)?;
+        $check::<ours::legacy::Sha1>(AwsLcRs(&digest::SHA1_FOR_LEGACY_USE_ONLY), rustcrypto::<sha1::Sha1>, 64, $($arg),+)?;
+        $check::<ours::Sha256>(AwsLcRs(&digest::SHA256), rustcrypto::<sha2::Sha256>, 64, $($arg),+)?;
+        $check::<ours::Sha384>(AwsLcRs(&digest::SHA384), rustcrypto::<sha2::Sha384>, 128, $($arg),+)?;
+        $check::<ours::Sha512>(AwsLcRs(&digest::SHA512), rustcrypto::<sha2::Sha512>, 128, $($arg),+)?;
+        $check::<ours::Sha512_256>(AwsLcRs(&digest::SHA512_256), rustcrypto::<sha2::Sha512_256>, 128, $($arg),+)?;
+        $check::<ours::Sha3_256>(AwsLcRs(&digest::SHA3_256), rustcrypto::<sha3::Sha3_256>, 136, $($arg),+)?;
+        $check::<ours::Sha3_384>(AwsLcRs(&digest::SHA3_384), rustcrypto::<sha3::Sha3_384>, 104, $($arg),+)?;
+        $check::<ours::Sha3_512>(AwsLcRs(&digest::SHA3_512), rustcrypto::<sha3::Sha3_512>, 72, $($arg),+)?;
+    }};
 }
 
 // Every length to three of SHA-2's larger blocks, so each tail lands on both
@@ -107,23 +70,32 @@ fn hashes() -> [(&'static rind::digest::Algorithm, Theirs, Independent, usize); 
 // in one byte, two, or a block of its own. One-shot, and in updates that end
 // on each block boundary, which leave SHA-2 a whole block buffered.
 #[test]
-fn hashes_every_length() {
+fn hashes_every_length() -> TestCaseResult {
     let message: Vec<u8> = (0..3 * 128 + 1).map(|i| (i * 7 + 3) as u8).collect();
-    for (ours, theirs, independent, block) in hashes() {
+    fn check<H: Algorithm>(
+        theirs: Theirs,
+        independent: Independent,
+        block: usize,
+        message: &[u8],
+    ) -> TestCaseResult {
+        let ours = core::any::type_name::<H>();
         for len in 0..=message.len() {
             let message = &message[..len];
             let wanted = theirs.digest(message);
             assert_eq!(independent(message), wanted, "{ours:?} RustCrypto {len}");
-            let got = rind::digest::digest(ours, message);
+            let got = rind::digest::digest::<H>(message);
             assert_eq!(got.as_ref(), wanted, "{ours:?} one-shot {len}");
 
-            let mut ctx = rind::digest::Context::new(ours);
+            let mut ctx = Context::<H>::new();
             for part in message.chunks(block) {
                 ctx.update(part);
             }
             assert_eq!(ctx.finish().as_ref(), wanted, "{ours:?} blockwise {len}");
         }
+        Ok(())
     }
+    hashes!(check, &message);
+    Ok(())
 }
 
 /// RustCrypto's HMAC of a message under a key.
@@ -146,13 +118,15 @@ proptest! {
         // that fills a block exactly, or spans several, after a partial one.
         let mut splits: Vec<_> = splits.iter().map(|s| s.index(message.len() + 1)).collect();
         splits.sort();
-        for (ours, theirs, independent, _) in hashes() {
-            let expected = independent(&message);
-            prop_assert_eq!(theirs.digest(&message), &expected[..]);
-            let mut ctx = rind::digest::Context::new(ours);
+        fn check<H: Algorithm>(theirs: Theirs, independent: Independent, _: usize, message: &[u8], splits: &[usize]) -> TestCaseResult {
+            let expected = independent(message);
+            prop_assert_eq!(theirs.digest(message), &expected[..]);
+            let mut ctx = Context::<H>::new();
             let mut start = 0;
             for &end in splits.iter().chain([&message.len()]) {
                 ctx.update(&message[start..end]);
+                let prefix = ctx.fork_finish();
+                prop_assert_eq!(prefix.as_ref(), independent(&message[..end]));
                 start = end;
             }
             // A clone forks the computation; `finish_reset` then starts the
@@ -163,10 +137,12 @@ proptest! {
             prop_assert_eq!(reset.as_ref(), &expected[..]);
             let forked = fork.finish();
             prop_assert_eq!(forked.as_ref(), &expected[..]);
-            ctx.update(&message);
+            ctx.update(message);
             let again = ctx.finish();
             prop_assert_eq!(again.as_ref(), &expected[..]);
+            Ok(())
         }
+        hashes!(check, &message, &splits);
     }
 
     #[test]

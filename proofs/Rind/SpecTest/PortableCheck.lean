@@ -1,7 +1,6 @@
 module
 public import Rind.SpecTest.Framing
 public import Rind.Portable.HmacDispatch
-public import Rind.Portable.DigestDispatch
 public import Rind.Portable.Kdf.Funs
 @[expose] public section
 
@@ -26,18 +25,6 @@ deriving instance Repr for high.asn1.Error
 deriving instance Repr for error.KeyFormatError
 deriving instance Repr for error.Error
 
-def digestOf : String → Except String high.digest.Algorithm
-  | "md5" => pure .MD5
-  | "sha1" => pure .SHA1
-  | "sha256" => pure .SHA256
-  | "sha384" => pure .SHA384
-  | "sha512" => pure .SHA512
-  | "sha512_256" => pure .SHA512_256
-  | "sha3_256" => pure .SHA3_256
-  | "sha3_384" => pure .SHA3_384
-  | "sha3_512" => pure .SHA3_512
-  | s => throw s!"no digest {s}"
-
 def hmacOf : String → Except String high.hmac.Algorithm
   | "sha1" => pure .HMAC_SHA1
   | "sha256" => pure .HMAC_SHA256
@@ -45,22 +32,36 @@ def hmacOf : String → Except String high.hmac.Algorithm
   | "sha512" => pure .HMAC_SHA512
   | s => throw s!"no HMAC-{s}"
 
-def digestHex (d : high.digest.Digest) : Result String := do
-  let s ← high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d
+def digestHex {H O S : Type} (a : high.digest.Algorithm H O S) (d : O) : Result String := do
+  let s ← high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref a d
   ok (hexOf s)
 
-/-- `head` hashed at once, `head` and `tail` streamed, then `tail` streamed in
-the context the last finish reset. -/
-def digest (a : high.digest.Algorithm) (head : Slice U8) (tail : List (Slice U8)) :
-    Result String := do
+def rawDigestHex (d : high.digest.RawDigest) : Result String := do
+  let s ← high.digest.RawDigest.Insts.CoreConvertAsRefSliceU8.as_ref d
+  ok (hexOf s)
+
+def digestTyped {H O S : Type} (a : high.digest.Algorithm H O S) (head : Slice U8)
+    (tail : List (Slice U8)) : Result String := do
   let once ← high.digest.digest a head
   let c ← high.digest.Context.new a
-  let c ← (head :: tail).foldlM high.digest.Context.update c
-  let (all, c) ← high.digest.Context.finish_reset c
-  let c ← tail.foldlM high.digest.Context.update c
-  let rest ← high.digest.Context.finish c
-  let answers ← [once, all, rest].mapM digestHex
+  let c ← (head :: tail).foldlM (high.digest.Context.update a) c
+  let (all, c) ← high.digest.Context.finish_reset a c
+  let c ← tail.foldlM (high.digest.Context.update a) c
+  let rest ← high.digest.Context.finish a c
+  let answers ← [once, all, rest].mapM (digestHex a)
   ok (String.intercalate " " answers)
+
+def digestOf : String → Except String (Slice U8 → List (Slice U8) → Result String)
+  | "md5" => pure (digestTyped high.digest.Md5.Insts.RindHighDigestAlgorithmArrayU816Md5Context)
+  | "sha1" => pure (digestTyped high.digest.Sha1.Insts.RindHighDigestAlgorithmArrayU820Sha1Context)
+  | "sha256" => pure (digestTyped high.digest.Sha256.Insts.RindHighDigestAlgorithmArrayU832Sha256Context)
+  | "sha384" => pure (digestTyped high.digest.Sha384.Insts.RindHighDigestAlgorithmArrayU848Sha384Context)
+  | "sha512" => pure (digestTyped high.digest.Sha512.Insts.RindHighDigestAlgorithmArrayU864Sha512Context)
+  | "sha512_256" => pure (digestTyped high.digest.Sha512_256.Insts.RindHighDigestAlgorithmArrayU832Sha512_256Context)
+  | "sha3_256" => pure (digestTyped high.digest.Sha3_256.Insts.RindHighDigestAlgorithmArrayU832Sha3Context13632)
+  | "sha3_384" => pure (digestTyped high.digest.Sha3_384.Insts.RindHighDigestAlgorithmArrayU848Sha3Context10448)
+  | "sha3_512" => pure (digestTyped high.digest.Sha3_512.Insts.RindHighDigestAlgorithmArrayU864Sha3Context7264)
+  | s => throw s!"no digest {s}"
 
 /-- `head` signed and `tag` verified against it at once, `head` and `tail`
 streamed, then `tail` streamed on after the reset and in an earlier clone. -/
@@ -77,7 +78,7 @@ def hmac (a : high.hmac.Algorithm) (key tag head : Slice U8) (tail : List (Slice
   let rest ← high.hmac.Context.sign c
   let copy ← tail.foldlM high.hmac.Context.update copy
   let on ← high.hmac.Context.sign copy
-  let answers ← [once, all, rest, on].mapM digestHex
+  let answers ← [once, all, rest, on].mapM rawDigestHex
   ok s!"{verdict checked} {String.intercalate " " answers}"
 
 end
@@ -123,7 +124,7 @@ def buffer (arg : Arg) : Except String (Slice U8) := do
 def answer (args : List Arg) (_ : Bool) : Except String String := do
   match args with
   | .text "digest-model" :: a :: head :: tail =>
-    modelOutput id (digest (← digestOf a.asText) (← slice head) (← tail.mapM slice))
+    modelOutput id ((← digestOf a.asText) (← slice head) (← tail.mapM slice))
   | .text "hmac-model" :: a :: key :: tag :: head :: tail =>
     modelOutput id (hmac (← hmacOf a.asText) (← slice key) (← slice tag) (← slice head)
       (← tail.mapM slice))

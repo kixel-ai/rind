@@ -8,7 +8,7 @@ Every ✓ carries footnote ⁶, since each proof reaches some Lean written by ha
 2. `Rind.*.DerLink`, which only converts between two translations of the same Rust types.
 3. Translating AArch64 `mlkem_rej_uniform_vartime`'s `assert!(input.len().is_multiple_of(24))` wrapper ([PR #3277](https://github.com/kixel-ai/rind/pull/3277)) through Aeneas by leaving only `mlkem_rej_uniform_vartime_unchecked` and `MLKEM_REJ_UNIFORM_TABLE` opaque (`--opaque ...::MLKEM_REJ_UNIFORM_TABLE`, matching `proofs/extract/x86_64.toml:165`), updating the hard-coded outer wrapper rewrite at `admin/hol-axioms:2518`, and restating the generated axiom as `_unchecked_generated` (noting that any new entry in `proofs/allowed-axioms.jsonl` requires maintainer approval per `AGENTS.md`).
 
-Non-goals: duplicating [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md)'s deletion of `*DigestDispatch`, or changing the DER compiler barrier model.
+Non-goals: duplicating [PR #3152](https://github.com/kixel-ai/rind/pull/3152)'s deletion of `*DigestDispatch`, or changing the DER compiler barrier model.
 
 ## Plan
 
@@ -26,5 +26,4 @@ Amended 2027-01-02 (Orchestrator, `/quest-plan` 23-PR audit): ✅ fold AArch64 `
 
 ## Related
 
-- [Monomorphic typed digest API and non-consuming fork_finish](/quest/m1/foundations/monomorphic-digest.md) - separately deletes the 17 `*DigestDispatch`/`DigestAlgorithm` shims
 - [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m4/prune-admin-tooling.md) - sibling `admin/` and `site/` pruning quest

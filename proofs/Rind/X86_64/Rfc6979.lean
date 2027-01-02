@@ -56,7 +56,7 @@ private theorem round_length (st : State H C S) (sep : U8) (a b c : Slice U8)
   exact hd1
 
 include hs in
-private theorem fill_loop_length (hL : 0 < L) (out : Slice U8) (d : high.digest.Digest)
+private theorem fill_loop_length (hL : 0 < L) (out : Slice U8) (d : high.digest.RawDigest)
     (hd : outLen d.id = L) (key : high.hmac.HmacKey H C S) (K : List Byte)
     (hk : HmacKeyed Abs hash B K key) (hashlen : Usize) (hh : hashlen.val = L) :
     fill_loop inst out d key hashlen 0#usize ⦃ r =>
@@ -134,26 +134,26 @@ theorem drbg_sha256 (h : Sha256Blocks) : Drbg Sha256Hash 32#usize :=
     (by decide)
     ⟨⟨.Sha256, Array.repeat 64#usize 0#u8⟩, by
       simp [high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.ID,
-        high.digest.Digest.zeroed]⟩ _ (by decide)
+        high.digest.RawDigest.zeroed]⟩ _ (by decide)
 
-/-- `Digest::zeroed` for SHA-384. -/
+/-- `RawDigest::zeroed` for SHA-384. -/
 private theorem sha384_zeroed :
     ∃ d, high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.zeroed_output = ok d :=
   ⟨⟨.Sha384, Array.repeat 64#usize 0#u8⟩, by
     simp [high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.ID,
-      high.digest.Digest.zeroed]⟩
+      high.digest.RawDigest.zeroed]⟩
 
 /-- P-384's nonce generator, over SHA-384. -/
 theorem drbg_sha384 (h : RunsHmac512) :
     Drbg high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State 48#usize :=
   drbg_spec (sha384_hashSpec h.sha512) (key_sha384_spec h) (by decide) sha384_zeroed _ (by decide)
 
-/-- `Digest::zeroed` for SHA-512. -/
+/-- `RawDigest::zeroed` for SHA-512. -/
 private theorem sha512_zeroed :
     ∃ d, high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.zeroed_output = ok d :=
   ⟨⟨.Sha512, Array.repeat 64#usize 0#u8⟩, by
     simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.ID,
-      high.digest.Digest.zeroed]⟩
+      high.digest.RawDigest.zeroed]⟩
 
 /-- P-521's nonce generator, over SHA-512. -/
 theorem drbg_sha512 (h : RunsHmac512) :

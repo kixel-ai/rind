@@ -318,12 +318,25 @@ fn ct_binsec_digest() {
     use crate::digest::*;
 
     checked(|| {
-        for algorithm in [&legacy::MD5, &legacy::SHA1, &SHA256, &SHA384, &SHA512]
-            .into_iter()
-            .chain([&SHA512_256, &SHA3_256, &SHA3_384, &SHA3_512])
-        {
-            black_box(digest(algorithm, &secret::<150>(1)));
+        fn run<H: Algorithm>() {
+            let message = secret::<150>(1);
+            let _one_shot = black_box(digest::<H>(&message));
+            let mut ctx = Context::<H>::new();
+            ctx.update(&message[..75]);
+            let _prefix = black_box(ctx.fork_finish());
+            ctx.update(&message[75..]);
+            let _full = black_box(ctx.finish_reset());
+            let _empty = black_box(ctx.finish());
         }
+        run::<legacy::Md5>();
+        run::<legacy::Sha1>();
+        run::<Sha256>();
+        run::<Sha384>();
+        run::<Sha512>();
+        run::<Sha512_256>();
+        run::<Sha3_256>();
+        run::<Sha3_384>();
+        run::<Sha3_512>();
     });
 }
 

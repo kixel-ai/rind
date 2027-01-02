@@ -26,7 +26,7 @@ impl<const N: usize> Blockwise<N> {
     /// holding the rest: what is short of a whole block, or the last whole
     /// block until more follows, so a hash can compress it with its padding
     /// in one call.
-    // Inlined for the reason `high::hash::HashContext::update` gives.
+    // Inline the short-update path so the caller can reuse a known buffer count.
     #[inline(always)]
     #[expect(
         clippy::arithmetic_side_effects,

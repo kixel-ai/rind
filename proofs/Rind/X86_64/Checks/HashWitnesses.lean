@@ -33,9 +33,6 @@ private theorem discharge_witness_finish (h : RunsSha512) :
 #check_witness rind.x86_64.runsHmac512 using rind.x86_64.witness.hmacChecks
 #check_witness rind.x86_64.key_sha384_closed using rind.x86_64.witness.hmacSha384Key
 #check_witness rind.x86_64.key_sha512_closed using rind.x86_64.witness.hmacSha512Key
-#check_witness rind.x86_64.sha2.digest_spec using rind.x86_64.witness.sha2.digest
-#check_witness rind.x86_64.sha2.digest_ctx_update_spec using rind.x86_64.witness.sha2.digestUpdate
-#check_witness rind.x86_64.sha2.digest_ctx_finish_spec using rind.x86_64.witness.sha2.digestFinish
 #check_witness rind.x86_64.sha2.key_new_spec using rind.x86_64.witness.sha2.newKey
 #check_witness rind.x86_64.sha2.sign_spec using rind.x86_64.witness.sha2.sign
 #check_witness rind.x86_64.sha2.verify_spec using rind.x86_64.witness.sha2.verify
