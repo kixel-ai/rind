@@ -47,7 +47,6 @@
 # that admin/lean_dependencies.py records in benchmarks/lean-proofs/.
 
 import bisect, collections, functools, json, pathlib, re, runpy, shutil, subprocess, sys
-from unittest.mock import patch
 
 import lean_copies
 import lean_registry
@@ -104,19 +103,21 @@ GROUPS = [
         "mixed",
         "s2n-bignum's and mlkem-native's HOL Light theorems of AArch64 assembly, generated from their statements",
         "`admin/prove bytes` checks upstream objects and regenerates each axiom from the published statements with `admin/hol-axioms`. Trust the vocabulary, dropped premises, register checks, AAPCS64 call frame and translations of P-256 tabulation, mulcache zetas, GCM and rejection sampling. `admin/prove lean` checks the lattice tables",
+        "hol",
     ),
     (
         r"X86_64/Generated/S2n[A-Za-z0-9]*\.lean",
         "mixed",
         "s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements",
         "published proofs, which upstream's CI checks, and rind's own and forked ones, which `admin/prove hol-light` replays along with their committed statements. `admin/prove bytes` checks the objects and regenerates each axiom with `admin/hol-axioms`, trusting its typed vocabulary, the Rust operand and memory bindings, dropped conjuncts and register checks",
+        "hol",
     ),
 ]
 QUOTED = {
-    "fiat-crypto": "fiat-crypto's Coq synthesis lemmas for 32- and 64-bit Montgomery and Solinas arithmetic",
-    "vale": "Vale's procedures for HACL\\*'s AES-GCM",
-    "saw": "aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX)",
-    "nsym": "aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar)",
+    "fiat-crypto": ("fiat-crypto", "fiat-crypto's Coq synthesis lemmas for 32- and 64-bit Montgomery and Solinas arithmetic"),
+    "vale": ("vale", "Vale's procedures for HACL\\*'s AES-GCM"),
+    "saw": ("aws-saw", "aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX)"),
+    "nsym": ("aws-nsym", "aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar)"),
 }
 
 # `native_decide` and its spellings, which trust Lean's compiled code to decide
@@ -162,26 +163,27 @@ def lean_files(root=None, *, masked=True):
 INLINE_QUOTE = re.compile(r"^-- quote:\s*([^|\n]+?)(?:\|([^\n]*?))?\s*$", re.M)
 
 
-def hand_models():
+def hand_models(root=None):
+    root = ROOT if root is None else pathlib.Path(root)
     """The Lean files with verified inline Rust quote declarations."""
-    files = sorted((ROOT / "proofs/Rind").rglob("*.lean"))
+    files = sorted((root / "proofs/Rind").rglob("*.lean"))
     quoted = [path for path in files if INLINE_QUOTE.search(path.read_text())]
     missing = []
     for path in files:
         if path.name.endswith("Binding.lean") and not INLINE_QUOTE.search(path.read_text()):
-            missing.append(path.relative_to(ROOT).as_posix())
+            missing.append(path.relative_to(root).as_posix())
     for key in COMPUTING_HAND_MODELS:
         module = key.partition(":")[0]
-        path = ROOT / "proofs" / (module.replace(".", "/") + ".lean")
+        path = root / "proofs" / (module.replace(".", "/") + ".lean")
         if path.is_file() and not INLINE_QUOTE.search(path.read_text()):
-            missing.append(path.relative_to(ROOT).as_posix())
+            missing.append(path.relative_to(root).as_posix())
     if missing:
         sys.exit("error: Rust-backed hand models lack -- quote: directives: " + ", ".join(sorted(missing)))
     if not quoted:
         sys.exit("error: no hand-model Lean file declares a -- quote: directive")
     by_dir = {}
     for path in quoted:
-        relative = path.relative_to(ROOT / "proofs/Rind").with_suffix("")
+        relative = path.relative_to(root / "proofs/Rind").with_suffix("")
         directory = "/".join(relative.parts[:-1]) or "Rind"
         by_dir.setdefault(directory, []).append(relative.name)
     return by_dir
@@ -346,9 +348,10 @@ def tcb_findings(file, masked):
     return found
 
 
-def tcb_allowlist(path=None):
+def tcb_allowlist(path=None, root=None):
+    root = ROOT if root is None else pathlib.Path(root)
     """TCB_ALLOW's entries: (kind, file, declaration, theorem or None)."""
-    path = path or TCB_ALLOW
+    path = path or root / "admin/tcb-allowlist"
     entries = []
     for n, line in enumerate(path.read_text().splitlines(), 1):
         words = line.split("#", 1)[0].split()
@@ -436,7 +439,7 @@ def page_of(path):
 
 
 def axiom_rows(files, root=None):
-    root = ROOT if root is None else root
+    root = ROOT if root is None else pathlib.Path(root)
     """The axioms in `files` by page, as `(foundation, what, axioms, checked)` rows.
 
     `axioms` holds `(file, name, count)`, with the path under `proofs/Rind/`. The
@@ -466,13 +469,13 @@ def axiom_rows(files, root=None):
         return axioms.pop((file, name), 0) == 1
     rows = collections.defaultdict(list)
 
-    def row(foundation, what, listed, checked):
+    def row(foundation, key, what, listed, checked):
         """Give each page the row with the axioms it holds."""
         by_page = collections.defaultdict(list)
         for item in listed:
             by_page[page_of(item[0])].append(item)
         for page, items in by_page.items():
-            rows[page].append((foundation, what, items, checked))
+            rows[page].append((foundation, key, what, items, checked))
 
     quoted = subprocess.check_output([sys.executable, root / "admin/proof-quotes", "list"], text=True)
     by_source = {key: [] for key in QUOTED}
@@ -483,7 +486,7 @@ def axiom_rows(files, root=None):
         if not named(file, name):
             sys.exit(f"error: the ledger expects a quoted axiom `{file}:{name}`")
         by_source[source].append((file, name, 1))
-    for source, what in QUOTED.items():
+    for source, (key, what) in QUOTED.items():
         if not by_source[source]:
             sys.exit(f"error: the ledger expects quoted axioms for {what}")
         if source == "fiat-crypto":
@@ -492,7 +495,7 @@ def axiom_rows(files, root=None):
                        "Trust the Rust printer, the edits' semantics and the Lean restatements.")
         else:
             checked = "`admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code."
-        row("audited", what, by_source[source], checked)
+        row("audited", key, what, by_source[source], checked)
     # The replay allowlist pins each family separately. Require the same rule
     # in its architecture's source and in the Lean spec-boundary checks.
     allowed = load_allowed(root / "proofs/allowed-axioms.jsonl") if ABI else set()
@@ -517,7 +520,7 @@ def axiom_rows(files, root=None):
             if f"rind.{arch.lower()}.{name}" not in checks:
                 sys.exit(f"error: missing #check_spec_boundary for {arch}.{name}")
             listed.append((file, name, 1))
-        row("unaudited", "Rust calls to Lean-verified assembly", listed,
+        row("unaudited", "abi", "Rust calls to Lean-verified assembly", listed,
                     "Audit each closed family separately on this architecture, including entry layouts, "
                     "permitted changes and readback"
                     + (", which `CallDesc` and `X86_64/SysV` or `X86_64/Kraken/Call` state for each described call" if arch == "X86_64" else
@@ -532,13 +535,13 @@ def axiom_rows(files, root=None):
     unplaced = collections.Counter()
     for (file, _), count in axioms.items():
         unplaced[file] += count
-    for pattern, foundation, what, status in GROUPS:
+    for pattern, foundation, what, status, key in GROUPS:
         if foundation not in ("audited", "mixed", "unaudited"):
             sys.exit(f"error: admin/ledger's group for {what!r} has unknown foundation {foundation!r}")
         mine = sorted(f for f in unplaced if re.fullmatch(pattern, f))
         if not mine:
             sys.exit(f"error: admin/ledger's group for {what!r} matches no file with an axiom; remove it")
-        row(foundation, what, [(f, None, unplaced.pop(f)) for f in mine], status)
+        row(foundation, key, what, [(f, None, unplaced.pop(f)) for f in mine], status)
     if unplaced:
         sys.exit(
             "error: axioms in a file no group of admin/ledger describes: "
@@ -548,29 +551,13 @@ def axiom_rows(files, root=None):
     return rows
 
 
-# Stable identifiers consumed by site/report tooling. Human descriptions remain
-# presentation data and are never used to choose a trust group.
-_GROUP_KEYS = {
-    "Rust calls to Lean-verified assembly": "abi",
-    "s2n-bignum's and mlkem-native's HOL Light theorems of AArch64 assembly": "hol",
-    "s2n-bignum's and mlkem-native's HOL Light theorems of AArch64 assembly, generated from their statements": "hol",
-    "s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly": "hol",
-    "s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements": "hol",
-    "fiat-crypto's Coq synthesis lemmas for 32- and 64-bit Montgomery and Solinas arithmetic": "fiat-crypto",
-    "Vale's procedures for HACL\\*'s AES-GCM": "vale",
-    "aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX)": "aws-saw",
-    "aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar)": "aws-nsym",
-}
+# Stable identifiers are carried beside each source description above.
 
 def axiom_groups(files, root=None):
     """Return ledger rows keyed by stable trust-group identifiers."""
     groups = collections.defaultdict(list)
     for page, rows in axiom_rows(files, root).items():
-        for foundation, restates, axioms, checked in rows:
-            try:
-                key = _GROUP_KEYS[restates]
-            except KeyError:
-                sys.exit(f"error: no structured ledger group for {restates!r}")
+        for foundation, key, restates, axioms, checked in rows:
             groups[key].append({"page": page, "foundation": foundation, "restates": restates,
                                 "axioms": axioms, "checked": checked})
     return dict(groups)
@@ -578,17 +565,17 @@ def axiom_groups(files, root=None):
 
 def render(root=None):
     """The ledger pages as Markdown, by name."""
-    root = ROOT if root is None else root
+    root = ROOT if root is None else pathlib.Path(root)
     files = lean_files() if root == ROOT else lean_files(root)
     rows = axiom_rows(files, root)
-    allow = tcb_allowlist()
+    allow = tcb_allowlist(root / "admin/tcb-allowlist") if root != ROOT else tcb_allowlist()
     tcb_check(files, allow)
 
     def label(file, name, _count):
         return f"`{file.removesuffix('.lean')}{f'::{name}' if name else ''}`"
 
     models = collections.defaultdict(list)
-    for d, names in sorted(hand_models().items()):
+    for d, names in sorted((hand_models(root) if root != ROOT else hand_models()).items()):
         models[page_of(d)].append(f"- `{d}`: " + ", ".join(f"`{m}`" for m in names))
     notes = {
         "x86_64": f"The [x86_64 leakage observer]({link(X86_OBSERVER)}) models x86-64 leakage for constant-time assembly checks. "
@@ -605,7 +592,7 @@ def render(root=None):
                 "| Foundation | Restates | Under `proofs/Rind/` unless linked | Checked |",
                 "|---|---|---|---|",
                 *(f"| {foundation} | {what} | {', '.join(label(*a) for a in axioms)} | {checked} |"
-                  for foundation, what, axioms, checked in rows[page]),
+                  for foundation, _key, what, axioms, checked in rows[page]),
             ]
         if page in notes:
             lines += ["", notes[page]]
@@ -638,7 +625,7 @@ def render(root=None):
         "",
         "Whole files:",
         "",
-        *(f"- [`{path.removeprefix('proofs/')}`]({link(path)})" for path in hand_model_files()),
+        *(f"- [`{path.removeprefix('proofs/')}`]({link(path)})" for path in (hand_model_files(root) if root != ROOT else hand_model_files())),
     ]
     pages["compiled-code.md"] = tcb_inventory(allow)
     return {name: "\n".join(lines) + "\n" for name, lines in pages.items()}
@@ -822,29 +809,12 @@ def check_translation_boundaries(root=None):
     """Check the real import graph and the scope of a single AES edit."""
     manifest = lean_copies.manifest(root)
 
-    def reached(modules, leaves=False):
-        found, seen, stack = set(), set(), [(module, "") for module in modules]
-        while stack:
-            module, importer = stack.pop()
-            if not module.startswith("Rind.") or module in seen:
-                continue
-            seen.add(module)
-            if not manifest.exists(module):
-                detail = f", which {importer} imports" if importer else ""
-                raise lean_copies.CopyError(f"{module} is neither in proofs/ nor made by proofs/copies.toml{detail}")
-            if module in manifest.generated:
-                found.add(module)
-                if leaves:
-                    continue
-            stack.extend((other, module) for other in manifest.imports(module))
-        return found
-
     def translations(*modules):
-        found = reached(modules)
+        found = lean_copies.reached(manifest, list(modules))
         return sorted(manifest.closure(manifest.translations[module] for module in found if module in manifest.translations))
 
     def leaves(*modules):
-        return reached([f"Rind.X86_64.{module}" for module in modules], leaves=True)
+        return lean_copies.reached(manifest, [f"Rind.X86_64.{module}" for module in modules], leaves=True)
 
     # Only the link module joins a target's types to DER's decoders.
     for module, expected in (
@@ -898,8 +868,9 @@ def check_translation_boundaries(root=None):
     # Simulate one edit against identical copies, regardless of what is in
     # the current branch or working tree.
     same = (manifest, {copy: manifest.render(copy) for copy in manifest.rules})
-    with patch.dict(affected.__globals__, paths=one_edit, merged_snapshot=lambda _: False, copies_at=lambda _: same):
-        modules, checks, builds, policy, _, _ = affected("HEAD")
+    modules, checks, builds, policy, _, _ = affected(
+        "HEAD", path_reader=one_edit, merged_snapshot_reader=lambda _: False, copies_at_reader=lambda _: same
+    )
     if policy or "verdicts-delta" not in checks:
         sys.exit(f"error: aes_gcm.rs edit gave unexpected policy={policy!r} checks={checks!r}")
     if not ({"Rind.X86_64.Aes.Funs", "Rind.X86_64.AesGcm", "Rind.X86_64.Aes.Types"} <= set(modules)):

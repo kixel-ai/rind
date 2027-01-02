@@ -107,7 +107,7 @@ class LiveVerified(unittest.TestCase):
                 self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": proof["since"] + "^"}))
             self.assertIsNone(br.proof_for(table, "rind", row, host | {"cpu": {"arch": "portable"}}))
         # admin/apple-bytes finds the proven SSSE3 routine in Apple's build.
-        for features in [[], ["ssse3"], ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"]]:
+        for features in [[], ["ssse3"], list(AVX2_KERNELS)]:
             with self.subTest(features=features):
                 cpu = dict.fromkeys(["avx2", "ssse3"], 0) | dict.fromkeys(features, 1)
                 apple = host | {"os": "macOS", "rind_cpu": {"cpuid": cpu}}
@@ -267,7 +267,7 @@ class LiveVerified(unittest.TestCase):
         table = self.table
         adx = {"bmi2": 1, "adx": 1}
         sha = adx | {"sha": 1, "ssse3": 1, "sse4.1": 1}
-        avx2 = adx | {"sha": 0, "avx": 1, "avx2": 1, "bmi1": 1, "popcnt": 1, "ssse3": 1}
+        avx2 = adx | {"sha": 0} | dict.fromkeys(AVX2_KERNELS, 1)
 
         def marked(row, cpu, main="HEAD", os="Linux"):
             host = {"cpu": {"arch": "x86_64"}, "os": os, "rind_cpu": {"cpuid": cpu}, "main": main}
@@ -438,7 +438,7 @@ class LiveAppleBytes(unittest.TestCase):
         cls.prove_bytes_routines = list(cls.prove_bytes_module.routines())
 
     def test_inline_blocks_proved_only_in_lean(self):
-        blocks = {path for _, kind, path, _ in self.routine_list}
+        blocks = {path for _, kind, path, _ in self.routine_list if kind == "block"}
         self.assertIn("rind::low::aarch64::cpu::ct_compare_16", blocks)
 
     def test_each_family_names_a_routine_and_a_row(self):

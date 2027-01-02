@@ -18,23 +18,7 @@ sys.dont_write_bytecode = True
 import lean_copies
 
 
-def reached(made: lean_copies.Manifest, modules: list[str], leaves: bool = False) -> set[str]:
-    """Every generated module these import, or only the first on each path."""
-    found, seen, stack = set(), set(), [(module, "") for module in modules]
-    while stack:
-        module, importer = stack.pop()
-        if not module.startswith("Rind.") or module in seen:
-            continue
-        seen.add(module)
-        if not made.exists(module):
-            by = f", which {importer} imports" if importer else ""
-            lean_copies.fail(module, f"is neither in proofs/ nor made by {lean_copies.MANIFEST}{by}")
-        if module in made.generated:
-            found.add(module)
-            if leaves:
-                continue
-        stack += [(other, module) for other in made.imports(module)]
-    return found
+reached = lean_copies.reached
 
 
 def main(args: list[str]) -> int:

@@ -80,7 +80,7 @@ class Selection(unittest.TestCase):
         # Every hand-model quote input, but not ordinary documentation.
         self.check("ledger", [
             "rind/src/high/digest.rs", "proofs/Rind/X86_64/Digest.lean", "benchmarks/lean-proofs/x86_64/aes.json",
-            "proofs/docs/ledger.md", "admin/lean_registry.py", "admin/proof-quotes-hand-models", "admin/check-quote.sh",
+            "proofs/docs/ledger.md", "admin/lean_registry.py", "admin/proof-quotes-hand-models", "admin/check-quote.sh", "admin/lean_ledger.py",
         ], ["docs/architecture.md", "rind-tests/tests/api.rs"])
 
     def test_self_tests(self):
@@ -93,8 +93,8 @@ class Selection(unittest.TestCase):
         self.check("bench", [
             *shared, "quest/README.md", "admin/apple-bytes", ".github/workflows/bench.yml",
         ], ["admin/bench-live-test"])
-        self.check("bench-live", ["admin/bench-live-test", "admin/bench-report"], [])
-        self.check("bench-static", ["admin/bench-live-test", "admin/bench-report"], [])
+        self.check("bench-live", ["admin/bench-live-test", "admin/bench-report", "proofs/Rind/X86_64/Aes.lean", "admin/lean_ledger.py"], [])
+        self.check("bench-static", ["admin/bench-live-test", "admin/bench-report", "proofs/verified-garbage/RindIsa/Proven/Foo.lean", "rind/src/low/x86_64/cpu.rs", "README.md", "benchmarks/gaps.toml"], [])
         self.check("bench-test", [
             "admin/bench-report", "admin/apple-bytes", "admin/prove-bytes",
             "admin/verified.py", "admin/verified-test", "admin/bench-report-test",
@@ -105,7 +105,7 @@ class Selection(unittest.TestCase):
             "admin/audit", "admin/audit-test", "admin/bench-report", "ALGORITHMS.md", "Cargo.lock", "rind-ring/Cargo.toml",
             "rind/src/lib.rs", "admin/loom/src/lib.rs", "sh/tasks/audit-test.sh", *sail,
         ], ["quest/README.md", proof, rust, "rind-ring/src/aead.rs"])
-        self.check("ledger", [*shared, "admin/lean_source.py", "admin/lean-translations", "admin/test-scope.toml"], [])
+        self.check("ledger", [*shared, "admin/lean_source.py", "admin/lean-translations", "admin/lean_ledger.py", "admin/test-scope.toml"], [])
         self.check("ledger-test", [
             "admin/ledger", "admin/lean_source.py", "admin/proof-quotes", "admin/lean-translations", "admin/verified.py",
             "admin/ledger-test", "admin/lean-translations-test", "admin/proof-quotes-test",

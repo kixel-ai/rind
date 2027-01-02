@@ -56,8 +56,11 @@ def reference(src):
     n = len(src)
     while i < n:
         if src[i] not in SPECIAL:
-            out.append(src[i])
-            i += 1
+            j = i + 1
+            while j < n and src[j] not in SPECIAL:
+                j += 1
+            out.append(src[i:j])
+            i = j
         elif src.startswith("--", i):
             j = src.find("\n", i)
             i = n if j < 0 else j
@@ -335,11 +338,11 @@ class RenderTests(unittest.TestCase):
         source = "axiom one : True\ntheorem axiom_of_choice : True := trivial\naxiom two : True"
         files = [("proofs/Rind/X86_64/Generated/S2nA.lean", source), ("proofs/Rind/Aarch64/Abi/MlDsa.lean", "axiom aapcs64_call.mldsa : True"),
                  ("proofs/Rind/Aarch64/Boundary/MlDsa.lean", "#check_spec_boundary rind.aarch64.aapcs64_call.mldsa")]
-        render = self.rendering(lean_files=lambda: files, GROUPS=[(r"X86_64/Generated/\w+\.lean", "mixed", "theorems", "a check")],
+        render = self.rendering(lean_files=lambda: files, GROUPS=[(r"X86_64/Generated/\w+\.lean", "mixed", "theorems", "a check", "hol")],
                                 ABI={"Aarch64": "aapcs64_call"}, load_allowed=lambda _: {("rind", "aarch64", "aapcs64_call", "mldsa")})
         rows = LEDGER["axiom_rows"](files)
-        self.assertEqual(rows["x86_64"], [("mixed", "theorems", [("X86_64/Generated/S2nA.lean", None, 2)], "a check")])
-        self.assertEqual([row[2] for row in rows["aarch64"]], [[("Aarch64/Abi/MlDsa.lean", "aapcs64_call.mldsa", 1)]])
+        self.assertEqual(rows["x86_64"], [("mixed", "hol", "theorems", [("X86_64/Generated/S2nA.lean", None, 2)], "a check")])
+        self.assertEqual([row[3] for row in rows["aarch64"]], [[("Aarch64/Abi/MlDsa.lean", "aapcs64_call.mldsa", 1)]])
         self.assertIn("| mixed | theorems | `X86_64/Generated/S2nA` | a check |", render()["x86_64.md"])
 
     def test_render_checks_overrides(self):
@@ -916,8 +919,8 @@ find = '^rind\.(portable|mcu)\.(?!edwards\.)(?:(?:edwards32|curve25519|rsa)\.)?'
 with = 'rind.\1.edwards.'
 """)
     manifest = lean_copies.manifest(root)
-    patch.object(lean_copies, "manifest", lambda: manifest).start()
-    patch.object(lean_foundations, "committed", frozenset).start()
+    unittest.enterModuleContext(patch.object(lean_copies, "manifest", lambda: manifest))
+    unittest.enterModuleContext(patch.object(lean_foundations, "committed", frozenset))
 
 
 if __name__ == "__main__":

@@ -110,6 +110,7 @@ if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
 import lean_copies
 import lean_ledger
+import lean_registry
 from lean_dependencies import committed_line, declaration_line, load_summary, open_assumptions, read_summary, save_summary, shard, theorem_roots
 from lean_foundations import (
     AUDITED_FOUNDATIONS,
@@ -3662,16 +3663,21 @@ def _describe_ledger_group(foundation, group_key, arch_slug, arch_label, restate
 
 
 @functools.cache
-def ledger_axiom_sections(root=None):
+def ledger_axiom_sections(root):
     """Group importable ledger rows for the foundations catalog.
 
     The ledger module owns source validation. The root is part of the cache key
     so a fixture or a second checkout can never reuse another tree's inventory.
     """
-    root = pathlib.Path(ROOT) if root is None else pathlib.Path(root)
+    root = pathlib.Path(root)
     base = f"https://github.com/{REPO}/blob/main/proofs/Rind/"
-    lean_ledger.check_listed_definitions(root)
-    lean_ledger.check_vendored_and_translated(root)
+    try:
+        lean_ledger.check_listed_definitions(root)
+        lean_ledger.check_stated_modules()
+        lean_registry.check()
+        lean_ledger.check_vendored_and_translated(root)
+    except ValueError as error:
+        fail(str(error))
     rows = lean_ledger.axiom_groups(lean_ledger.lean_files(root), root)
     buckets = {"unaudited": [], "mixed": [], "audited": []}
     labels = {"x86_64": "x86_64", "aarch64": "AArch64", "mcu": "32-bit MCU", "portable": "portable", "shared": "shared"}
@@ -3741,7 +3747,7 @@ def foundation_catalog(audits):
         "checkmark_axiom_loc": sum(a["lines"] for a in checkmark_axioms),
         "custom_axiom_count": sum(1 for a in checkmark_axioms if not a["upstream_cat"]),
         "upstream_axiom_count": sum(1 for a in checkmark_axioms if a["upstream_cat"]),
-        "axiom_sections": ledger_axiom_sections(),
+        "axiom_sections": ledger_axiom_sections(pathlib.Path(ROOT)),
         "rind_specs": [
             {
                 "module": module,

@@ -109,10 +109,7 @@ class FixtureLedger:
         rows = FixtureLedger.axiom_rows(files, root)
         groups = {}
         for page, entries in rows.items():
-            for foundation, restates, axioms, checked in entries:
-                key = {"Rust calls to Lean-verified assembly": "abi",
-                       "Vale's procedures for HACL*'s AES-GCM": "vale",
-                       "s2n-bignum's HOL Light theorems of x86_64 assembly": "hol"}[restates]
+            for foundation, key, restates, axioms, checked in entries:
                 groups.setdefault(key, []).append({"page": page, "foundation": foundation,
                     "restates": restates, "axioms": axioms, "checked": checked})
         return groups
@@ -121,33 +118,35 @@ class FixtureLedger:
     def axiom_rows(files, root):
         return {
             "x86_64": [
-                ("audited", "Vale's procedures for HACL*'s AES-GCM",
+                ("audited", "vale", "Vale's procedures for HACL*'s AES-GCM",
                  [("X86_64/ValeAesGcm.lean", "a_spec", 1), ("X86_64/ValeAesGcm.lean", "b_spec", 1)], "quoted"),
-                ("unaudited", "Rust calls to Lean-verified assembly",
+                ("unaudited", "abi", "Rust calls to Lean-verified assembly",
                  [("X86_64/Abi/Affine.lean", "sysv_x86_64_call.affine", 1)], "derived"),
-                ("mixed", "s2n-bignum's HOL Light theorems of x86_64 assembly",
+                ("mixed", "hol", "s2n-bignum's HOL Light theorems of x86_64 assembly",
                  [("X86_64/Generated/S2nSha3.lean", None, 2)], "generated"),
             ],
         }
 
 br.lean_ledger = FixtureLedger
-FIXTURE_ROOT = make_fixture()
-br.ROOT = FIXTURE_ROOT
-br.README = os.path.join(FIXTURE_ROOT, "README.md")
-br.REPORT = os.path.join(FIXTURE_ROOT, "docs/benchmarks.md")
-br.REPORT_DIR = os.path.join(FIXTURE_ROOT, "benchmarks")
-br.DATA_DIR = os.path.join(br.REPORT_DIR, "data")
-br.VERIFIED = os.path.join(br.REPORT_DIR, "verified")
-br.GAPS = os.path.join(br.REPORT_DIR, "gaps.toml")
-br.SITE_DATA = os.path.join(br.REPORT_DIR, "report.json")
-lean_dependencies.SUMMARY = pathlib.Path(br.REPORT_DIR, "lean-proofs")
-lean_foundations.ROOT = pathlib.Path(FIXTURE_ROOT)
+FIXTURE_ROOT = None
 
 
 def setUpModule():
-    # Resolve links and copies against the fixture's own provenance.
+    global FIXTURE_ROOT
+    FIXTURE_ROOT = make_fixture()
+    br.ROOT = FIXTURE_ROOT
+    br.README = os.path.join(FIXTURE_ROOT, "README.md")
+    br.REPORT = os.path.join(FIXTURE_ROOT, "docs/benchmarks.md")
+    br.REPORT_DIR = os.path.join(FIXTURE_ROOT, "benchmarks")
+    br.DATA_DIR = os.path.join(FIXTURE_ROOT, "benchmarks/data")
+    br.VERIFIED = os.path.join(FIXTURE_ROOT, "benchmarks/verified")
+    br.GAPS = os.path.join(FIXTURE_ROOT, "benchmarks/gaps.toml")
+    br.SITE_DATA = os.path.join(FIXTURE_ROOT, "benchmarks/report.json")
+    lean_dependencies.SUMMARY = pathlib.Path(br.REPORT_DIR, "lean-proofs")
+    lean_foundations.ROOT = pathlib.Path(FIXTURE_ROOT)
     manifest = lean_copies.manifest(pathlib.Path(FIXTURE_ROOT))
     unittest.enterModuleContext(mock.patch.object(lean_copies, "manifest", return_value=manifest))
+    unittest.enterModuleContext(mock.patch.object(br.lean_registry, "check", lambda: None))
 
 
 ZEN3 = {"intel": 0, "adx": 1, "aes": 1, "vaes": 1, "avx2": 1, "sha": 1}

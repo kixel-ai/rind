@@ -541,13 +541,15 @@ def copies_at(commit):
             return None
 
 
-def affected(base):
+def affected(base, *, path_reader=paths, merged_snapshot_reader=None, copies_at_reader=None):
+    merged_snapshot_reader = merged_snapshot if merged_snapshot_reader is None else merged_snapshot_reader
+    copies_at_reader = copies_at if copies_at_reader is None else copies_at_reader
     # Include both ends of renames so a dangling import of the old name fails.
     diff = ("diff", "--name-only", "--no-renames", "-z")
 
     def changed(*specs):
-        found = paths(*diff, f"{base}...HEAD", "--", *specs) | paths(*diff, "HEAD", "--", *specs)
-        return found | paths("ls-files", "-z", "--others", "--exclude-standard", "--", *specs)
+        found = path_reader(*diff, f"{base}...HEAD", "--", *specs) | path_reader(*diff, "HEAD", "--", *specs)
+        return found | path_reader("ls-files", "-z", "--others", "--exclude-standard", "--", *specs)
 
     revision = subprocess.run(["git", "rev-parse", "--verify", f"{base}^{{commit}}"], cwd=ROOT,
                               capture_output=True, text=True)
@@ -591,7 +593,7 @@ def affected(base):
     except lean_copies.CopyError as error:
         sys.exit(f"admin/lean-modules: {error}")
     # A copy changes with its source, its rule, or what applies them.
-    past, was = copies_at(merge_base) or (None, {})
+    past, was = copies_at_reader(merge_base) or (None, {})
     if changes & COPIERS:
         was = {}
     for copy in copies.keys() | was.keys():
@@ -617,7 +619,7 @@ def affected(base):
                 policy.add(SNAPSHOT)
                 break
             refresh.update(names)
-    if SNAPSHOT in policy or merged_snapshot(merge_base):
+    if SNAPSHOT in policy or merged_snapshot_reader(merge_base):
         policy.add(SNAPSHOT)
         refresh = set()
     # A name can vanish even with the same short name in the new source.

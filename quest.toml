@@ -213,6 +213,7 @@ inputs = [
   "**/.gitignore",
   "admin/audit",
   "admin/bench-report",
+  "admin/lean_ledger.py",
   "admin/lean_axioms.py",
   "admin/lean_copies.py",
   "admin/lean_dependencies.py",
@@ -245,7 +246,7 @@ run = "sh/dispatch.sh task audit"
 [tests.audit-test]
 tier = "pr"
 paths = [
-  "admin/audit", "admin/audit-test", "admin/git_env.py", "admin/verified.py", "admin/bench-report", "admin/constant_time.py",
+  "admin/audit", "admin/audit-test", "admin/git_env.py", "admin/verified.py", "admin/bench-report", "admin/lean_ledger.py", "admin/constant_time.py",
   "admin/lean_axioms.py", "admin/lean_copies.py", "admin/lean_dependencies.py", "admin/lean_foundations.py",
   "admin/lean_source.py", "admin/s2n_fork.py", "admin/prove_lib/", "admin/prove-bytes", "admin/import-*", "admin/sail-snapshot", "admin/sail/",
   "admin/sources.toml", "admin/upstream-licenses.toml",
@@ -443,16 +444,16 @@ run = "sh/dispatch.sh task bench"
 [tests.bench-live]
 tier = "pr"
 cache = false
-paths = ["admin/bench-report", "admin/bench-live-test", "benchmarks/verified/", "benchmarks/data/", "benchmarks/constant-time.toml", "admin/apple-bytes", "admin/git_env.py", "admin/s2n_fork.py"]
-inputs = ["admin/bench-report", "admin/bench-live-test", "admin/apple-bytes", "admin/git_env.py", "admin/s2n_fork.py", "admin/verified.py", "benchmarks/verified/", "benchmarks/data/", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/bench.sh", "sh/tasks/bench-live.sh"]
+paths = ["admin/bench-report", "admin/bench-live-test", "benchmarks/verified/", "benchmarks/data/", "benchmarks/constant-time.toml", "admin/apple-bytes", "admin/git_env.py", "admin/s2n_fork.py", "proofs/", "admin/lean*", "admin/tcb-allowlist", "rind/src/low/"]
+inputs = ["admin/bench-report", "admin/bench-live-test", "admin/apple-bytes", "admin/lean*", "admin/tcb-allowlist", "proofs/", "rind/src/low/", "admin/git_env.py", "admin/s2n_fork.py", "admin/verified.py", "benchmarks/verified/", "benchmarks/data/", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/bench.sh", "sh/tasks/bench-live.sh"]
 run = "sh/dispatch.sh task bench-live"
 
 # These checks never read Git history and can be reused by file contents.
 [tests.bench-static]
 tier = "pr"
 cache = true
-paths = ["admin/bench-live-test", "admin/bench-report", "admin/apple-bytes", "admin/verified.py", "benchmarks/verified/", "benchmarks/data/", "benchmarks/constant-time.toml", "docs/benchmarks.md", ".github/workflows/bench.yml"]
-inputs = ["admin/bench-report", "admin/bench-live-test", "admin/apple-bytes", "admin/prove-bytes", "admin/prove_lib/", "admin/git_env.py", "admin/s2n_fork.py", "admin/verified.py", "benchmarks/verified/", "benchmarks/data/", "benchmarks/constant-time.toml", "docs/benchmarks.md", ".github/workflows/bench.yml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/bench.sh", "sh/tasks/bench-static.sh"]
+paths = ["admin/bench-live-test", "admin/bench-report", "admin/apple-bytes", "admin/verified.py", "admin/constant_time.py", "admin/lean*", "admin/tcb-allowlist", "proofs/", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven/", "rind/src/low/", "README.md", "benchmarks/gaps.toml", "benchmarks/verified/", "benchmarks/data/", "benchmarks/constant-time.toml", "docs/benchmarks.md", ".github/workflows/bench.yml"]
+inputs = ["admin/bench-report", "admin/bench-live-test", "admin/apple-bytes", "admin/lean_ledger.py", "admin/constant_time.py", "admin/lean*", "admin/tcb-allowlist", "proofs/", "rind/src/low/", "README.md", "benchmarks/gaps.toml", "admin/prove-bytes", "admin/prove_lib/", "admin/git_env.py", "admin/s2n_fork.py", "admin/verified.py", "benchmarks/verified/", "benchmarks/data/", "benchmarks/constant-time.toml", "docs/benchmarks.md", ".github/workflows/bench.yml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/bench.sh", "sh/tasks/bench-static.sh"]
 run = "sh/dispatch.sh task bench-static"
 
 # The self-tests use synthetic fixtures. The bench task checks the real
@@ -551,6 +552,7 @@ inputs = [
   "admin/lean-heartbeats-allowlist",
   "admin/lean_dependencies.py",
   "admin/ledger",
+  "admin/lean_ledger.py",
   "admin/ledger-test",
   "admin/olean-audit.lean",
   "admin/olean-audit-fixtures/",
@@ -740,6 +742,7 @@ paths = [
   "benchmarks/tiers-intro.md",
   "CONTRIBUTING.md",
   "admin/ledger",
+  "admin/lean_ledger.py",
   "admin/lean_dependencies.py",
   "admin/lean_source.py",
   "admin/lean_registry.py",
