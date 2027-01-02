@@ -360,8 +360,27 @@ class LeanSchedulingTests(unittest.TestCase):
                 self.assertEqual((drops.called, slot.called, rest.called), (bool(modules), bool(modules), not modules))
 
     def test_vg_holds_lake_only_while_it_builds(self):
-        with patch.object(vg, "run"), patch.object(vg, "DIR", self.work / "vg"), patch("platform.machine", return_value="x86_64"), \
-                patch.object(vg.lake, "build", side_effect=self.lake_held) as build, \
+        binaries = self.work / "bin"
+        binaries.mkdir()
+        programs = ("vg-cosim", "vg-print", "rind-asm")
+
+        def build_tools(*args, **kwargs):
+            self.lake_held()
+            for name in programs:
+                (binaries / name).write_text(name)
+
+        def after_release(args):
+            if "--hol-flags" in args:
+                self.other_command()
+                # A new proof invocation now clears Lake's checkout builds.
+                for name in programs:
+                    (binaries / name).unlink()
+                    self.assertEqual((vg.DIR / name).read_text(), name)
+                self.assertEqual(args[0], vg.DIR / "vg-cosim")
+
+        with patch.object(vg, "run", side_effect=after_release), patch.object(vg, "DIR", self.work / "vg"), \
+                patch.object(vg.isa, "BIN", binaries), patch("platform.machine", return_value="x86_64"), \
+                patch.object(vg.lake, "build", side_effect=build_tools) as build, \
                 patch.object(vg.lake, "olean_audit", side_effect=self.lake_held) as audit, \
                 patch.object(host, "status_of", side_effect=lambda *_: self.other_command()), \
                 patch.object(vg, "check_bytes", side_effect=InterruptedError), self.assertRaises(InterruptedError):

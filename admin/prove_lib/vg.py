@@ -5,18 +5,17 @@ from __future__ import annotations
 
 import os
 import platform
+import shutil
 import subprocess
 from pathlib import Path
 
 from prove_lib import asm, host, isa, lake
 from prove_lib.host import OUT, Failed, capture, python, run
-from prove_lib.isa import BIN
 from prove_lib.lake import VG
 from prove_lib.replay import Certificates, arm_pilot
 
 DIR = OUT / "vg"
 UPSTREAM = Path(".tmp/upstream/verified-garbage")
-COSIM = BIN / "vg-cosim"
 FLAG_CASES = Path("proofs/hol-light/x86_flag_cases.tsv")
 # A fixed number, each seeded from its index, so a seed gives the same cases on
 # every machine.
@@ -62,6 +61,10 @@ def main(options):
     host.hold("lake")
     lake.build(["vg-cosim", "vg-print", "rind-asm", "AvxIfma"], cwd=VG)
     lake.olean_audit(["AvxIfma:modules", "Cosim.Main", "Cosim.PrintMain"], cwd=VG)
+    # A subsequent proof invocation refreshes the Lake build tree. Retain
+    # the audited executables under the VG lock through the last cosim.
+    for name in ("vg-cosim", "vg-print", "rind-asm"):
+        shutil.copy(isa.BIN / name, DIR / name)
     host.release("lake")
     failed = False
     if arch == "x86_64":
@@ -69,7 +72,7 @@ def main(options):
         # before it. Copy this file to `proofs/hol-light/` once the models' change
         # is meant.
         cases = DIR / "x86_flag_cases.tsv"
-        run([COSIM, "--hol-flags", cases])
+        run([DIR / "vg-cosim", "--hol-flags", cases])
         failed |= bool(host.status_of(["diff", "-u", FLAG_CASES, cases]))
     host.hold("scratch")
     build = check_bytes(arch)
@@ -82,21 +85,21 @@ def main(options):
         host.release("lake")
         host.release_lean_host()
         inventory = DIR / "inventory.txt"
-        write(inventory, [COSIM, "aarch64", "--inventory", DIR / "imported.tsv"])
+        write(inventory, [DIR / "vg-cosim", "aarch64", "--inventory", DIR / "imported.tsv"])
         host.compare(VG / "Cosim/aarch64-inventory.txt", inventory)
     runner = DIR / "runner"
     run(["rustc", "--edition", "2024", "-O", "-o", runner, "admin/vg-cosim-runner.rs"])
     under = {"CPU": [runner], "emulator": [*EMULATORS[arch], runner]}
     check_fault(arch, under)
     if arch == "x86_64":
-        run(["admin/test-vg-cosim", COSIM])
+        run(["admin/test-vg-cosim", DIR / "vg-cosim"])
     features = [capture([*command, "--features"]) for command in under.values()]
     failed |= cosimulate(arch, features, list(under.values()))
     # Cosimulate all of VG, but record only the forms rind runs. Only an explicit
     # update after successful cosimulation records CPU or SDE.
     if arch == "x86_64" and not failed:
         forms = DIR / "x86_64-forms.tsv"
-        write(forms, [COSIM, "x86_64", "--inventory", DIR / "imported.tsv"])
+        write(forms, [DIR / "vg-cosim", "x86_64", "--inventory", DIR / "imported.tsv"])
         python("admin/x86-inventory", "update" if options.update_inventory else "check", forms, *features)
     if failed:
         raise Failed()
@@ -107,7 +110,7 @@ def write(path, command):
 
 
 def check_bytes(arch):
-    printer = BIN / "vg-print"
+    printer = DIR / "vg-print"
     # The text of each root Rind.VgAudit binds to its proof, which
     # `admin/vg-bytes` checks is VG's assembly (so VG's printer is trusted to
     # print that `Prog` as it does, which it does not check).
@@ -130,7 +133,7 @@ def check_drops(build):
     effects to a path of its certificate."""
     arch, runner = build.arch, DIR / "drop-runner"
     isa.drop_glue_object(build, DIR / "drop-glue.o")
-    write(DIR / "drops.txt", [BIN / "rind-asm", "drops", arch])
+    write(DIR / "drops.txt", [DIR / "rind-asm", "drops", arch])
     run(["rustc", "--edition", "2024", "-O", "--target", asm.triple(arch), "--extern", f"rind={build.rlib}",
          "-L", f"dependency={build.deps}", "-C", f"link-arg={DIR / 'drop-glue.o'}", "admin/drop-cosim.rs", "-o", runner])
     write(DIR / "drops-cpu.txt", [runner])
@@ -163,7 +166,7 @@ def cosimulate(arch, features, runners):
         fds = [reader.stdin.fileno() for reader in readers]
         streams = [value for feature, fd in zip(features, fds, strict=True) for value in (feature, f"/dev/fd/{fd}")]
         # Only the generator may hold the readers' ends, or they never close.
-        status = host.status_of([COSIM, arch, part, cases, seed * PARTS + number, *streams],
+        status = host.status_of([DIR / "vg-cosim", arch, part, cases, seed * PARTS + number, *streams],
                                 isolated=True, pass_fds=[*fds, *host.locks()])
         for reader in readers:
             reader.stdin.close()

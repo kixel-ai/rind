@@ -27,7 +27,8 @@ name: prove
 #   stale or planted entry never hides a failure there.
 #
 # A dispatch runs in `full` mode on main. Off main it must name non-Lean jobs,
-# or pass `all=true` to require an exact cached Lean pass; PRs use
+# or pass `all=true` to require an exact cached Lean pass. The release suite
+# sets `release_check` to verify even on a miss. PRs use
 # `just prove lean --changed` locally. A push to main that lands a release PR
 # runs in `push` mode. Any other push runs only `select`: checking each one
 # queued the async runners for hours, so the nightly batch checks main instead,
@@ -62,6 +63,10 @@ on:
         default: ""
       all:
         description: Run everything on a ref other than main, where a dispatch otherwise has to name jobs
+        type: boolean
+        default: false
+      release_check:
+        description: Run Lean from cold on a verdict miss for the complete release suite
         type: boolean
         default: false
   push:
@@ -629,6 +634,7 @@ jobs:
         id: prove
         with:
           check: lean
+          require-hit: ${{ !inputs.mode && github.ref != 'refs/heads/main' && !inputs.release_check }}
           key: ${{ steps.key.outputs.key }}
           restore: ${{ (inputs.mode || github.event_name) == 'push' || (!inputs.mode && github.ref != 'refs/heads/main') }}
           partial: ${{ (inputs.mode || github.event_name) == 'push' }}

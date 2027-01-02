@@ -149,6 +149,10 @@ for workflow in $workflows; do
     if [[ $(workflow "$workflow" | yq '.on.workflow_dispatch.inputs | has("all")') == true ]]; then
         args=(-f all=true)
     fi
+    # Verify the release head even when main has no matching Lean pass.
+    if [[ "$workflow" == prove.yml ]] && [[ $(workflow "$workflow" | yq '.on.workflow_dispatch.inputs | has("release_check")') == true ]]; then
+        args+=(-f release_check=true)
+    fi
     created=$(gh workflow run "$workflow" --ref "$branch" "${args[@]}" 2>&1) || {
         echo "error: dispatching $workflow failed: $created" >&2
         exit 1

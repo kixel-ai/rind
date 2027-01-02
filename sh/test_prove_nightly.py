@@ -247,12 +247,13 @@ class Jobs(unittest.TestCase):
     def test_branch_lean_needs_a_complete_verdict(self):
         refusal = step(ACTION, "Refuse a cold branch Lean build")
         inputs = next(s["with"] for s in JOBS["lean"]["steps"] if s.get("id") == "prove")
-        for ctx in (self.branch_all, *self.every):
-            ctx_inputs = {f"inputs.{k}": str(bool(evaluate(inputs[k], ctx))).lower() for k in ("restore", "partial")}
+        release_check = {**self.branch_all, "inputs.release_check": True}
+        for ctx in (self.branch_all, release_check, *self.every):
+            required = str(bool(evaluate(inputs["require-hit"], ctx))).lower()
             for hit in ("true", ""):
                 for check in ("lean", "cosim"):
-                    self.assertEqual(bool(evaluate(refusal["if"], {**ctx, **ctx_inputs, "inputs.check": check,
-                        "steps.cache.outputs.cache-hit": hit})), ctx is self.branch_all and not hit and check == "lean")
+                    args = {"inputs.require-hit": required, "inputs.check": check, "steps.cache.outputs.cache-hit": hit}
+                    self.assertEqual(bool(evaluate(refusal["if"], args)), ctx is self.branch_all and not hit and check == "lean")
 
     def test_partial_verdicts(self):
         """Only `push` mode restores what an unfinished run verified, only main
