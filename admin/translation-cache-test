@@ -16,6 +16,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import threading
+import time
 import unittest
 from dataclasses import replace
 from unittest import mock
@@ -197,6 +198,69 @@ class Extractions(Scratch):
         lock.write_text(lock.read_text().replace('checksum="changed"', ''))
         with self.assertRaisesRegex(Failed, "no checksum for child"):
             extract.translate({"X86_64"})
+
+    def test_a_backends_own_file_misses_only_its_translations(self):
+        """Any other file counts for every backend, one in a new directory included."""
+        files = {f"rind/src/low/{backend}/mod.rs": {backend} for backend in extract.BACKENDS}
+        files |= dict.fromkeys(("rind/src/low/mod.rs", "rind/src/low/generic/hide.rs", "rind/src/low/x86_64.rs", "rind/src/low/riscv/mod.rs",
+                                "rind/src/mid/aes.rs", "rind/src/high/x86_64/mod.rs", "rind/build.rs"), set(extract.BACKENDS))
+        for file in files:
+            Path(file).parent.mkdir(parents=True, exist_ok=True)
+            Path(file).touch()
+
+        def inputs():
+            return {backend: extract.charon_inputs("toolchain", backend) for backend in extract.BACKENDS}
+
+        for file, affected in files.items():
+            with self.subTest(file=file):
+                before = inputs()
+                with Path(file).open("a") as source:
+                    source.write("# edit\n")
+                after = inputs()
+                self.assertEqual({backend for backend in after if after[backend] != before[backend]}, affected)
+        self.translate(1)
+        Path("rind/src/low/aarch64/mod.rs").write_text("another edit")
+        self.translate(1)
+        Path("rind/src/low/x86_64/mod.rs").write_text("another edit")
+        self.translate(2)
+
+    def test_the_backend_is_the_one_the_build_script_picks(self):
+        def backend(triple, **changes):
+            return extract.backend_of(replace(self.translation, triple=triple, **changes))
+
+        self.assertEqual([backend(f"{arch}-unknown-linux-gnu") for arch in ("x86_64", "aarch64", "armv7", "aarch64_be")],
+                         ["x86_64", "aarch64", "portable", "portable"])
+        self.assertEqual(backend("x86_64-unknown-linux-gnu", rustflags="--cfg rind_portable"), "portable")
+        os.environ["RUSTFLAGS"] = "--cfg rind_portable"
+        self.assertEqual(backend("x86_64-unknown-linux-gnu"), "portable")
+        for name in extract.BACKENDS:
+            self.assertTrue((host.ROOT / "rind/src/low" / name).is_dir())
+
+    def test_a_build_that_read_what_its_key_leaves_out_fails(self):
+        builds = Path("a build/x86_64-unknown-linux-gnu/debug/build/rind/1/out")
+        builds.mkdir(parents=True)
+        listing = builds / "rind-1.d"
+        for file in ("x86_64/mod.rs", "generic/hide.rs", "aarch64/mod.rs", "portable/aes.rs"):
+            path = Path("rind/src/low", file)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        Path("rind/src/low/generic/link.rs").symlink_to("../portable/aes.rs")
+
+        def check(*files, started=0):
+            listing.write_text(f"{str(listing).replace(' ', chr(92) + ' ')}: {' '.join(files)}\n\n{files[0]}:\n")
+            extract.check_read(self.translation, Path("a build"), started)
+
+        root = "rind/src/lib.rs"
+        check(root, "rind/src/low/x86_64/mod.rs", "rind/src/low/x86_64/../generic/hide.rs", "rind/README.md", "/elsewhere/core.rs")
+        for file in ("rind/src/low/aarch64/mod.rs", "rind/src/low/x86_64/../portable/aes.rs", "rind/src/low/generic/link.rs",
+                     f"{self.work}/rind/src/low/aarch64/mod.rs", "rind/src/low/missing.rs"):
+            with self.subTest(file=file), self.assertRaisesRegex(Failed, "which its cache key leaves out"):
+                check(root, file)
+        with self.assertRaisesRegex(Failed, "does not list rind/src/lib.rs"):
+            check("rind/src/low/mod.rs")
+        # An earlier build's list says nothing of this one.
+        with self.assertRaisesRegex(Failed, "listed no files"):
+            check(root, started=time.time_ns() + 10**12)
 
     def test_only_resolved_manifest_arguments_invalidate_the_translation(self):
         self.translate(1)
@@ -550,6 +614,7 @@ mkdir managed
 """)
         cargo.chmod(0o755)
         os.environ["PATH"] = f"{self.work}:{os.environ['PATH']}"
+        self.check_read = self.enterContext(mock.patch.object(extract, "check_read"))
 
     def test_fresh_and_evicted_targets_are_linked_before_writing(self):
         builds, _ = extract.prepare_target("first")
@@ -605,6 +670,7 @@ mkdir managed
                 env = run.call_args.kwargs["env"]
                 self.assertEqual(env["RUSTFLAGS"], translation.rustflags)
                 self.assertTrue(set(inherited).isdisjoint(env))
+                self.assertEqual(self.check_read.call_args.args[:2], (translation, targets[0] / translation.target_dir))
 
     def test_seed_keeps_dependencies_and_each_checkout_runs_charon(self):
         targets = builds, seeds = extract.prepare_target("toolchain")
