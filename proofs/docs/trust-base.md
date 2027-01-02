@@ -20,6 +20,11 @@ that use a checker definition import the same stock file that the checker
 executes. Replay sees only the selected modules from each build. The witness
 and calling-rule commands leave no proof term, so stock Lean also elaborates
 their source files against that view, with executable IR from stock alone.
+Each required witness mark must occur in both the replayed file and a
+fresh stock elaboration outside the import path. Neither Lake build restores
+mappings from the shared-token cache. Before accepting even a cached module,
+replay compares the public and server declarations with the private declarations
+it checks, allowing Lean to hide a body behind its unchanged signature.
 Source files containing `example` or `#guard` commands follow the same stock
 re-elaboration path because those checks leave no declaration for kernel replay
 to inspect.

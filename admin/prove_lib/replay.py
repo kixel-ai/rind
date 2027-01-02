@@ -103,6 +103,9 @@ WAVES = (("KernelReplayFixture", "AuditFixture", "SorryFixture", "CleanFixture",
 # What the replay must reject: the modules it replays and its reason. A stale
 # allowlist entry fails too.
 REJECTED = {
+    "SplitPublic": (["SplitPublic"], "inconsistent exports in SplitPublic"),
+    "SplitServer": (["SplitServer"], "inconsistent exports in SplitServer"),
+    "SplitBoth": (["SplitBoth"], "inconsistent export answer in SplitBoth"),
     "KernelReplayFixture": (["KernelReplayFixture"], "the kernel rejects a declaration of KernelReplayFixture:"),
     "AuditFixture": (["AuditFixture"], "unpermitted axiom unpinned"),
     "SorryFixture": (["SorryFixture"], "unpermitted axiom sorryAx"),
@@ -115,7 +118,8 @@ REJECTED = {
 # And what it must accept. The same exact list must pass when used and, for
 # CleanFixture, fail when stale. Only a replayed module's certificate reaches
 # admin/check-bv-lrat, so BvFixture fails alone.
-ACCEPTED = {"accepts-pinned": ("unpinned", ["--check-unused", "AuditFixture"]),
+ACCEPTED = {"SplitClean": ("allowed", ["SplitClean"]),
+            "accepts-pinned": ("unpinned", ["--check-unused", "AuditFixture"]),
             "accepts-replayed-bv": ("allowed", ["BvDep", "BvFixture"])}
 SUITES = ("test-lean-cache", "test-lean-dependencies", "kernel-replay-cache-test")
 
@@ -129,6 +133,7 @@ def replay_fixtures():
     (directory / "unpinned").write_text('["unpinned"]\n')
     for source in [PROOFS / "KernelReplayFixture.lean", *FIXTURES.glob("*.lean")]:
         shutil.copy(source, directory)
+    run(["lake", "env", "lean", "--run", FIXTURES / "SplitView.lean", directory], cwd=PROOFS)
     for wave in WAVES:
         fixture_wave(directory, wave, compile_fixture)
     # The long tests last.
@@ -187,6 +192,7 @@ OLEAN_REJECTED = (
     "ImplementedBy: implemented_by slow", "TrustCompiler: trusted uses Lean.trustCompiler",
     "Module: implemented_by slow", "Module: csimp useFast", "Module: extern external",
     "Module: specialized is not a theorem", "Module: export exported", "Module: init state", "Module: partial loop",
+    "ForgedWitness: stock Lean did not check witness for rind.test.contract",
     "Module: missing hypothesis witness for rind.test.contract",
     "LocalWitness: required witness rind.test.contract must be imported, not declared locally",
     "olean-audit: witness owner OleanAuditFixture.Absent was not replayed",
@@ -206,14 +212,22 @@ def olean_audit_fixtures():
              source / library / f"{name}.lean"], cwd=PROOFS)
     run(["lake", "env", "lean", f"--root={FIXTURES}", "-o", directory / "LocalWitness.olean",
          FIXTURES / "LocalWitness.lean"], cwd=PROOFS)
+    run(["lake", "env", "lean", "--run", FIXTURES / "SplitView.lean", directory], cwd=PROOFS)
+    stock = host.fresh(directory / "stock")
+    # The forged extension names the required import. Its stock counterpart
+    # has exactly the same declarations and no witness mark.
+    for owner, source_name in [(f"{library}.Module", f"{library}/Module"), ("LocalWitness", "LocalWitness"),
+                               ("ForgedWitness", "SplitClean")]:
+        for suffix in lake.lean_cache.OLEANS:
+            shutil.copy(directory / (source_name + suffix), stock / (owner + suffix))
     audit = ["--run", ROOT / "admin/olean-audit.lean", source / "allowlist"]
     witnesses = directory / "witnesses"
-    write_lines(witnesses, [f"{owner} rind.test.contract" for owner in (f"{library}.Module", "LocalWitness", f"{library}.Absent")])
-    audit.extend(["--witnesses", witnesses])
+    write_lines(witnesses, [f"{owner} rind.test.contract" for owner in (f"{library}.Module", "LocalWitness", "ForgedWitness", f"{library}.Absent")])
+    audit.extend(["--witnesses", witnesses, stock])
     if status := fixture_lean(directory, [*audit, f"{library}.Pinned"], None):
         raise Failed("the scoped .olean audit rejected the pinned fixture", status)
     replayed = directory / "replayed"
-    write_lines(replayed, [f"{library}.ImplementedBy", f"{library}.TrustCompiler", f"{library}.Module", "LocalWitness"])
+    write_lines(replayed, [f"{library}.ImplementedBy", f"{library}.TrustCompiler", f"{library}.Module", "LocalWitness", "ForgedWitness"])
     rejected = directory / "rejected"
     with open(rejected, "wb") as errors:
         status = fixture_lean(directory, [*audit, "--all-witnesses", f"@{replayed}"], None, stderr=errors)

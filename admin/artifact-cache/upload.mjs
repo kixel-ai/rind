@@ -18,6 +18,15 @@ function authorized(request, token) {
     return expected.length >= 32 && supplied.length === expected.length && timingSafeEqual(supplied, expected);
 }
 
+// An artifact URL only carries a hash. The map assigns the file type and
+// role. Never grant writers a module, IR, native code or archive mapping.
+// Untyped protocol values remain readable, but proof clients take no maps.
+export function allowedOutput(data) {
+    return data === null || typeof data === 'boolean' || typeof data === 'bigint'
+        || (typeof data === 'string' && /^[0-9a-f]{16}\.ilean$/.test(data))
+        || (Array.isArray(data) && data.every(allowedOutput));
+}
+
 // Validate before reading a body or minting a URL. The router supplies the
 // validated Lake artifact key for presigning, never an arbitrary bucket path.
 export function upload(request, env, kind, key) {

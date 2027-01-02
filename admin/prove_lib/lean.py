@@ -87,6 +87,7 @@ class Lean:
         self.vectors = False
         self.certificates = None
         self.inputs = ""
+        self.witnesses = b""
         # The whole check's key, which `finish` writes once everything passed.
         self.passing = ""
 
@@ -263,7 +264,8 @@ class Lean:
             # What the panic guard's fixture imports and, where the guard or its
             # manifest changed, every module whose theorems it must read again.
             roots += ["Rind.PanicFree", *(self.builds if self.due("panic") else [])]
-        closure = lake.build_proofs(roots, drivers)
+        owners = {line.split()[0] for line in self.witnesses.decode().splitlines()}
+        closure = lake.build_proofs(roots, drivers, owners)
         for routine in sha1:
             words = ROOT / OUT / f"sha1-{routine}.bin"
             read = [words, f"{words}.relocs", f"{words}.data"] if routine == "hw" else [words]
@@ -339,7 +341,7 @@ class Lean:
         witnesses = ROOT / OUT / "witnesses"
         witnesses.write_bytes(self.witnesses)
         lake.lean(["-j", host.jobs_fitting(1, 2, 8), "--run", ROOT / "admin/olean-audit.lean", ROOT / "admin/tcb-allowlist",
-                   "--witnesses", witnesses, *([] if self.changed else ["--all-witnesses"]), f"@{replayed}"], proofs=True)
+                   "--witnesses", witnesses, lake.WITNESS_OUTPUT, *([] if self.changed else ["--all-witnesses"]), f"@{replayed}"], proofs=True)
         if self.check_verdicts(directory / "affected" if self.changed else replayed) == "rerun":
             # Another target owns a dependent theorem. Rebuild once with all
             # statements, retaining the original diff for verdict attribution.

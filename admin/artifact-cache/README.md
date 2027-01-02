@@ -5,6 +5,13 @@ R2. Anyone can read them. Only publish data suitable for public distribution.
 Run `sh/dispatch.sh task artifact-cache` from the repository root in the Nix
 dev shell to test the Worker, sync client and packaged executable locally.
 
+Lake output mappings from a shared writer are unsuitable for executable
+builds. The sync client exchanges only `.ilean` indexes, individually or
+in lists. It removes old service mappings for other outputs. The Worker
+refuses new module records and executable filenames, including in lists.
+`admin/prove` uses separate local caches for both Lean toolchains and never
+installs these mappings, even if the Worker has yet to update.
+
 ## Protocol
 
 Use `GET` or `HEAD` to read an object. Its ETag works with `If-None-Match`
@@ -51,8 +58,7 @@ Keep the URL private and omit the Worker authorization header from this PUT.
 ## Sync client
 
 `nix run .#lake-cache-sync` runs one sync for the toolchains installed under
-`ELAN_HOME`, and for each `vjeux--slean---<tag>` cache that `admin/prove` built
-the proof libraries in beside theirs. Each is a scope of its own under one local
+`ELAN_HOME`, and for each `vjeux--slean---<tag>` cache beside theirs. Each is a scope of its own under one local
 budget. slean versions unused for 14 days are deleted.
 
 Lake keys a module by the native plugins it loads, so stock modules that load

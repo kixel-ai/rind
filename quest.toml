@@ -609,7 +609,7 @@ run = "sh/dispatch.sh task prove-test"
 
 [tests.artifact-cache]
 tier = "pr"
-paths = ["admin/artifact-cache/", "admin/lake-cache-sync", "admin/lake-cache-sync-test"]
+paths = ["admin/artifact-cache/", "admin/lake-cache-sync", "admin/lake-cache-sync-test", "admin/lean_cache.py"]
 inputs = ["flake.nix", "flake.lock", "sh/subshell.sh", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/artifact-cache.sh"]
 run = "sh/dispatch.sh task artifact-cache"
 

@@ -237,19 +237,13 @@ class Jobs(unittest.TestCase):
         lookup = step(ACTION, "Look up")["with"]
         self.assertEqual((lookup["key"], lookup.get("restore-keys")), ("${{ inputs.key }}", None))
 
-    def test_branch_lake_restore_is_bounded_before_key(self):
-        steps = JOBS["lean"]["steps"]
-        prepare = next(s for s in steps if s.get("name") == "Prepare the Lake cache tooling")
-        lake = next(s for s in steps if s.get("name") == "Restore the Lake artifact cache")
-        key = next(s for s in steps if s.get("name") == "Key")
-        self.assertLess(steps.index(prepare), steps.index(lake))
-        self.assertIn("timeout --foreground 10m", prepare["run"])
-        self.assertIn("ELAN_TOOLCHAIN=$(<proofs/lean-toolchain)", prepare["run"])
-        self.assertLess(steps.index(lake), steps.index(key))
-        self.assertEqual(lake["timeout-minutes"], 90)
-        self.assertIn("--mappings-only", lake["run"])
-        self.assertIn("timeout --foreground 60m", lake["run"])
-        self.assertIn("exit 1", lake["run"])
+    def test_no_job_installs_shared_lake_mappings(self):
+        for job in JOBS.values():
+            for entry in job.get("steps", []):
+                command = entry.get("run", "")
+                self.assertNotIn("artifacts.kixel.quest/lake", command)
+                self.assertNotIn("--mappings-only", command)
+                self.assertNotRegex(command, r"\blake\b.*\bcache\s+(?:get|add)\b")
 
     def test_partial_verdicts(self):
         """Only `push` mode restores what an unfinished run verified, only main

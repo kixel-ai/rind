@@ -317,7 +317,8 @@ if __name__ == "__main__":
 
     exempt(affine=2, keccak=3)
     def manifest(**revisions):
-        write(root / "proofs/lake-manifest.json", json.dumps({"packages": [{"name": n, "rev": r} for n, r in revisions.items()]}))
+        packages = [{"name": n, "type": "git", "subDir": None, "rev": r} for n, r in revisions.items()]
+        write(root / "proofs/lake-manifest.json", json.dumps({"name": "rind", "packagesDir": ".lake/packages", "packages": packages}))
 
     # The lock holds every crate admin/prove translates.
     sys.path.insert(0, str(ROOT / "admin"))

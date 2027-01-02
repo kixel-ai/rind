@@ -41,8 +41,8 @@ ARM, X86 = 'slean-' + 'a' * 16, 'slean-' + 'b' * 16
 DAY = 86400
 
 
-def module_output(olean, ilean):
-    return {'o': [f'{olean}.olean'], 'm': False, 'i': f'{ilean}.ilean'}
+def indexes(left, right):
+    return [f'{left}.ilean', f'{right}.ilean']
 
 
 def lake(content):
@@ -52,7 +52,7 @@ def lake(content):
     return hasher.hexdigest()
 
 
-def art(content, ext='olean'):
+def art(content, ext='ilean'):
     """The file name Lake gives an artifact with these bytes."""
     return f'{lake(content)}.{ext}'
 
@@ -252,6 +252,20 @@ class SyncTests(unittest.TestCase):
         slean.cache = (home / 'scratch' if scratch else toolchain / 'lake') / SLEAN
         slean.cache.mkdir(parents=True)
         return home, stock, slean
+
+    def test_writer_cannot_supply_executable_builds(self):
+        body = b'writer'
+        key = 'a' * 16
+        for scope in (TOOLCHAIN, SLEAN):
+            for ext in ('ir', 'ir.sig', 'olean', 'so', 'ltar'):
+                with self.subTest(scope=scope, ext=ext):
+                    b = Host(self.root, scope + ext, scope=scope)
+                    name = art(body, ext)
+                    self.server.maps[scope, 'rind'] = {key: {'r': name, 'o': [name]}}
+                    self.server.artifacts[f'/a/{scope}/rind/{lake(body)}.art'] = body
+                    b.sync(self.base)
+                    self.assertIsNone(b.output('rind', key))
+                    self.assertFalse((b.cache / 'artifacts' / name).exists())
 
     def test_syncs_slean_beside_stock_in_its_own_scope(self):
         # Both layouts admin/lean_cache.py finds: beside a linked cache and a real one.
@@ -472,7 +486,7 @@ class SyncTests(unittest.TestCase):
 
     def test_refuses_bytes_whose_sha256_differs_under_a_matching_lake_hash(self):
         # Every artifact collides, as an attacker can arrange for a 64-bit hash.
-        name = '1' * 16 + '.olean'
+        name = '1' * 16 + '.ilean'
         a, b, c = (Host(self.root, host) for host in 'abc')
         with mock.patch.object(sync.LakeHash, 'hexdigest', return_value='1' * 16):
             a.build('rind', 'a' * 16, name, {name: b'ours'})
@@ -506,14 +520,14 @@ class SyncTests(unittest.TestCase):
     def test_hosts_share_outputs_and_converge_on_the_first(self):
         a, b = Host(self.root, 'a'), Host(self.root, 'b')
         key = 'a' * 16
-        a.build('rind', key, module_output(lake(b'A'), lake(b'I')), {art(b'A'): b'A', art(b'I', 'ilean'): b'I'})
-        # b built the same input itself, into a different .olean.
-        b.build('rind', key, module_output(lake(b'B'), lake(b'I')), {art(b'B'): b'B', art(b'I', 'ilean'): b'I'})
+        a.build('rind', key, indexes(lake(b'A'), lake(b'I')), {art(b'A'): b'A', art(b'I', 'ilean'): b'I'})
+        # b built the same input itself, into a different .ilean.
+        b.build('rind', key, indexes(lake(b'B'), lake(b'I')), {art(b'B'): b'B', art(b'I', 'ilean'): b'I'})
         self.assertEqual(a.sync(self.base)['pushed'], 1)
         stats = b.sync(self.base)
         self.assertEqual((stats['replaced'], stats['pushed']), (1, 0))
         self.assertEqual(b.output('rind', key), {'schemaVersion': '2026-02-25', 'service': 'kixel',
-                                                 'scope': f'{TOOLCHAIN}/rind', 'data': module_output(lake(b'A'), lake(b'I'))})
+                                                 'scope': f'{TOOLCHAIN}/rind', 'data': indexes(lake(b'A'), lake(b'I'))})
         # Fetched with the mapping, so Lake never downloads it on demand.
         self.assertEqual((b.cache / 'artifacts' / art(b'A')).read_bytes(), b'A')
         self.assertEqual(stats['downloaded'], 1)
@@ -651,7 +665,7 @@ class SyncTests(unittest.TestCase):
             # So is a build Lake wrote since.
             b.build('rind', 'c' * 16, art(b'C'), {art(b'C'): b'C'})
             self.assertEqual(b.sync(self.base)['pushed'], 1)
-        self.assertEqual(json.loads((b.state / TOOLCHAIN / 'local.json').read_text())['rind'].keys(),
+        self.assertEqual(json.loads((b.state / TOOLCHAIN / 'index-local.json').read_text())['rind'].keys(),
                          {'a' * 16, 'b' * 16, 'c' * 16})
 
     def test_readers_never_see_a_partial_cold_or_recovered_artifact(self):
@@ -690,7 +704,7 @@ class SyncTests(unittest.TestCase):
         # The even mappings share one artifact.
         ileans = [f'I{n}'.encode() if n % 2 else b'I' for n in range(20)]
         for n, key in enumerate(keys):
-            a.build('rind', key, module_output(lake(b'O' * n), lake(ileans[n])),
+            a.build('rind', key, indexes(lake(b'O' * n), lake(ileans[n])),
                     {art(b'O' * n): b'O' * n, art(ileans[n], 'ilean'): ileans[n]})
         self.assertEqual(a.sync(self.base)['pushed'], 20)
         download = sync.Toolchain.download
@@ -739,7 +753,7 @@ class SyncTests(unittest.TestCase):
 
     def test_a_pulled_mapping_it_cannot_restore_is_deleted(self):
         a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        a.build('rind', 'a' * 16, module_output(lake(b'A'), lake(b'I')), {art(b'A'): b'A', art(b'I', 'ilean'): b'I'})
+        a.build('rind', 'a' * 16, indexes(lake(b'A'), lake(b'I')), {art(b'A'): b'A', art(b'I', 'ilean'): b'I'})
         a.sync(self.base)
         b.sync(self.base)
         (b.cache / 'artifacts' / art(b'A')).unlink()
@@ -815,7 +829,7 @@ class SyncTests(unittest.TestCase):
 
     def test_pulls_a_mapping_only_once_its_artifacts_are_here(self):
         a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        a.build('rind', 'a' * 16, module_output(lake(b'A'), lake(b'I')), {art(b'A'): b'A', art(b'I', 'ilean'): b'I'})
+        a.build('rind', 'a' * 16, indexes(lake(b'A'), lake(b'I')), {art(b'A'): b'A', art(b'I', 'ilean'): b'I'})
         a.sync(self.base)
         del self.server.artifacts[f'/a/{TOOLCHAIN}/rind/{lake(b"I")}.art']
         download = sync.Toolchain.download
@@ -855,7 +869,7 @@ class SyncTests(unittest.TestCase):
         a, b = Host(self.root, 'a'), Host(self.root, 'b')
         a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
         a.sync(self.base)
-        b.build('rind', 'a' * 16, own, {own: b'B'} if own.endswith('.olean') else {})
+        b.build('rind', 'a' * 16, own, {own: b'B'} if own.endswith('.ilean') else {})
         return a, b
 
     def test_a_replaced_mapping_frees_the_artifacts_only_it_named(self):
@@ -867,10 +881,10 @@ class SyncTests(unittest.TestCase):
     def test_a_replaced_mapping_keeps_artifacts_the_replacement_or_another_mapping_names(self):
         a, b = Host(self.root, 'a'), Host(self.root, 'b')
         key = 'a' * 16
-        a.build('rind', key, module_output(lake(b'A'), lake(b'I')), {art(b'A'): b'A', art(b'I', 'ilean'): b'I'})
+        a.build('rind', key, indexes(lake(b'A'), lake(b'I')), {art(b'A'): b'A', art(b'I', 'ilean'): b'I'})
         a.sync(self.base)
-        # b's own build shares its .ilean with the replacement and its .olean with another input.
-        b.build('rind', key, module_output(lake(b'B'), lake(b'I')), {art(b'B'): b'B', art(b'I', 'ilean'): b'I'})
+        # b's own build shares its .ilean with the replacement and its .ilean with another input.
+        b.build('rind', key, indexes(lake(b'B'), lake(b'I')), {art(b'B'): b'B', art(b'I', 'ilean'): b'I'})
         b.build('rind', 'b' * 16, art(b'B'), {})
         stats = b.sync(self.base)
         self.assertEqual((stats['replaced'], stats['deleted']), (1, 0))
@@ -947,8 +961,9 @@ class SyncTests(unittest.TestCase):
         run = subprocess.Popen(
             # As FREE_FLOOR in setUp, for a process of its own.
             [sys.executable, '-c', 'import importlib.machinery as m, sys; '
+             'sys.path.insert(0, sys.argv.pop(1)); '
              'sync = m.SourceFileLoader("sync", sys.argv.pop(1)).load_module(); '
-             'sync.FREE_FLOOR = 0; sys.exit(sync.main())', str(ADMIN / 'lake-cache-sync')],
+             'sync.FREE_FLOOR = 0; sys.exit(sync.main())', str(ADMIN), str(ADMIN / 'lake-cache-sync')],
             env={'PYTHONDONTWRITEBYTECODE': '1', 'HOME': str(home), 'PATH': os.environ['PATH']}, stderr=subprocess.PIPE, text=True)
         self.addCleanup(run.stderr.close)
         self.addCleanup(run.kill)
@@ -975,12 +990,12 @@ class SyncTests(unittest.TestCase):
         self.assertEqual((stats['replaced'], stats['deleted']), (1, 0))
         self.assertTrue((b.cache / 'artifacts' / (art(b'B'))).exists())
 
-    def test_replaces_a_mapping_that_names_no_artifacts_it_can_share(self):
+    def test_never_replaces_a_local_mapping_of_unknown_type(self):
         a, b = self.replace_own_build('unsupported')
         with contextlib.redirect_stderr(io.StringIO()):
             stats = b.sync(self.base)
-        self.assertEqual((stats['replaced'], stats['deleted']), (1, 0))
-        self.assertEqual(b.output('rind', 'a' * 16)['data'], art(b'A'))
+        self.assertEqual((stats['replaced'], stats['deleted']), (0, 0))
+        self.assertEqual(b.output('rind', 'a' * 16)['data'], 'unsupported')
 
     def test_trims_the_least_recently_used_over_budget(self):
         a = Host(self.root, 'a')
@@ -990,7 +1005,7 @@ class SyncTests(unittest.TestCase):
         a.build('rind', 'b' * 16, names['2'], {names['2']: b'2' * 65536})
         # Older still, but a checkout links it, so dropping it frees nothing.
         a.build('rind', 'c' * 16, names['3'], {names['3']: b'3' * 65536}, mtime=old - 1)
-        os.link(a.cache / 'artifacts' / names['3'], self.root / 'checkout.olean')
+        os.link(a.cache / 'artifacts' / names['3'], self.root / 'checkout.ilean')
         a.sync(self.base)
         # The second run sees them in the origin's map, so they are no longer owed.
         a.sync(self.base)
@@ -1136,8 +1151,8 @@ class SyncTests(unittest.TestCase):
             content = os.urandom(size)
             a.build('rind', '4' * 16, art(content), {art(content): content})
             a.sync(self.base)
-            # Run 1 sees the updated sync.jsonl (updating maps.json); Run 2 sees
-            # maps.json changed, evicts oldest ('1') down to BUDGET - PULL_ROOM,
+            # Run 1 sees the updated sync.jsonl (updating index-maps.json); Run 2 sees
+            # index-maps.json changed, evicts oldest ('1') down to BUDGET - PULL_ROOM,
             # and pulls '4'.
             saw_map = b.toolchain()
             self.assertEqual(sync.run([saw_map], b.state, remote, t0 + sync.TRIM_REUSE), [])
@@ -1231,7 +1246,7 @@ class SyncTests(unittest.TestCase):
             contents['5'] = os.urandom(size)
             a.build('rind', '5' * 16, art(contents['5']), {art(contents['5']): contents['5']})
             a.sync(self.base)
-            # Run 1 refreshes maps.json; Run 2 evicts oldest sync.jsonl entries
+            # Run 1 refreshes index-maps.json; Run 2 evicts oldest sync.jsonl entries
             # ('1', '2', even though locally read) while keeping unread '4', and pulls '5'.
             self.assertEqual(sync.run([b.toolchain()], b.state, remote, t0 + sync.TRIM_REUSE), [])
             recovered = b.toolchain()
@@ -1331,7 +1346,7 @@ class SyncTests(unittest.TestCase):
             newer = os.urandom(size)
             self.server.maps[other, 'rind'] = {'a' * 16: art(newer)}
             self.server.artifacts[f'/a/{other}/rind/{lake(newer)}.art'] = newer
-            # Run 1 refreshes maps.json; Run 2 evicts v4.35's oldest ('2', '3') down to
+            # Run 1 refreshes index-maps.json; Run 2 evicts v4.35's oldest ('2', '3') down to
             # BUDGET - PULL_ROOM = size and pulls v4.36's 'a' without spending the freed
             # room on v4.35's old '1'.
             self.assertEqual(sync.run(caches(), state, remote, t0 + sync.TRIM_REUSE), [])
@@ -1515,7 +1530,7 @@ class SyncTests(unittest.TestCase):
         self.assertIsNotNone(b.output('rind', 'b' * 16))
         self.assertIn(f'GET {path}: 500', errors.getvalue())
         self.assertEqual(list((b.cache / 'artifacts').iterdir()), [b.cache / 'artifacts' / good])
-        self.assertEqual(set(json.loads((b.state / TOOLCHAIN / 'local.json').read_text())['rind']), {'b' * 16})
+        self.assertEqual(set(json.loads((b.state / TOOLCHAIN / 'index-local.json').read_text())['rind']), {'b' * 16})
         self.assertEqual(b.sync(self.base)['pulled'], 1)
 
     def test_fails_loudly_on_persistent_500s_for_multiple_artifacts(self):
@@ -1556,7 +1571,7 @@ class SyncTests(unittest.TestCase):
             Host(self.root, 'a').sync('https://artifacts.example/lake')
 
     def test_a_truncated_artifact_is_not_kept(self):
-        map_body = f'{sync.MAP_SCHEMA}\n{json.dumps(["a" * 16, "1" * 16 + ".olean"])}\n'.encode()
+        map_body = f'{sync.MAP_SCHEMA}\n{json.dumps(["a" * 16, "1" * 16 + ".ilean"])}\n'.encode()
 
         class Short(Quiet):
             def do_GET(self):
@@ -1599,7 +1614,7 @@ class SyncTests(unittest.TestCase):
         a.sync(self.base)
         good, bad = art(b'good'), art(b'bad')
         a.build('rind', 'a' * 16, good, {good: b'good'})
-        a.build('rind', 'b' * 16, module_output(lake(b'bad'), lake(b'ilean')), {bad: b'changed', art(b'ilean', 'ilean'): b'ilean'})
+        a.build('rind', 'b' * 16, indexes(lake(b'bad'), lake(b'ilean')), {bad: b'changed', art(b'ilean', 'ilean'): b'ilean'})
         # Another build naming the same corrupt artifact, which the first deletes.
         a.build('rind', 'c' * 16, bad, {})
         stats = a.sync(self.base)
@@ -1656,7 +1671,7 @@ class SyncTests(unittest.TestCase):
         (b.cache / 'artifacts' / art(b'A')).chmod(0o644)
         (b.cache / 'artifacts' / art(b'A')).write_bytes(b'')
         b.build('rind', 'b' * 16, art(b'B'), {art(b'B'): b'', art(b'shared', 'ilean'): b'shared'})
-        b.build('rind', 'c' * 16, module_output(lake(b'C'), lake(b'shared')), {art(b'C'): b'C'})
+        b.build('rind', 'c' * 16, indexes(lake(b'C'), lake(b'shared')), {art(b'C'): b'C'})
         old = time.time_ns() - sync.WRITE_GRACE - 10**9
         stale, writing, empty = art(b'stale'), art(b'writing'), f'{sync.EMPTY}.c'
         for name in (stale, writing, empty):

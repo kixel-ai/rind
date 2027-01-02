@@ -594,12 +594,6 @@ jobs:
 
       - uses: ./.github/actions/nix
 
-      # Keep Nix, elan and Lake's dependency checkout outside the per-package
-      # cache pull budget. This setup is bounded separately and reused below.
-      - name: Prepare the Lake cache tooling
-        if: ${{ (inputs.mode || github.event_name) == 'push' || (!inputs.mode && github.ref != 'refs/heads/main') }}
-        run: ELAN_TOOLCHAIN=$(<proofs/lean-toolchain) timeout --foreground 10m nix develop .#prove --command lake -d proofs env lean --version
-
       # Five async runners share 128 GiB, so 25.6 each. Peaks on azure-x64 in
       # anonymous memory and swap, since the kernel can drop the .olean pages
       # mapped beside it: the replay took 17.7 GiB with six workers, and six
@@ -617,49 +611,8 @@ jobs:
             echo "RIND_PROVE_TRANSLATIONS=12"
           } >>"$GITHUB_ENV"
 
-      - name: Restore the Lake artifact cache
-        if: ${{ (inputs.mode || github.event_name) == 'push' || (!inputs.mode && github.ref != 'refs/heads/main') }}
-        timeout-minutes: 90
-        run: |
-          set -euo pipefail
-          mkdir -p "$HOME/.lake"
-          cat >"$HOME/.lake/config.toml" <<'EOF'
-          [[cache.service]]
-          name = "kixel"
-          kind = "s3"
-          artifactEndpoint = "https://artifacts.kixel.quest/lake/a"
-          revisionEndpoint = "https://artifacts.kixel.quest/lake/r"
-          EOF
-          toolchain=$(<proofs/lean-toolchain)
-          toolchain=${toolchain//\//--}
-          toolchain=${toolchain//:/---}
-          ELAN_TOOLCHAIN=$(<proofs/lean-toolchain)
-          export ELAN_TOOLCHAIN
-          # Push mode deliberately rebuilds verified-garbage from source. The
-          # maintainer-approved plan override keeps its source trust boundary,
-          # while the other unchanged packages use their read-only mappings.
-          mode="${{ inputs.mode || github.event_name }}"
-          packages=(rind Kraken aeneas)
-          if [[ $mode != push ]]; then
-            packages+=(verified-garbage)
-          fi
-          for package in "${packages[@]}"; do
-            if ! timeout --foreground 60m nix develop .#prove --command lake -d proofs cache get \
-              --mappings-only --service=kixel --scope="$toolchain/$package" --package="$package"; then
-              echo "::error::Lake cache unavailable for $package; refusing an unbounded cold hosted Lean replay"
-              exit 1
-            fi
-          done
-          # slean built the rest of rind's proofs, in a cache and scope of its
-          # own. Stock Lake only copies the mappings there; slean's fetches
-          # the artifacts.
-          slean=$(nix develop .#prove --command env -C proofs python3 ../admin/lean_cache.py proof-cache)
-          if ! timeout --foreground 60m nix develop .#prove --command env LAKE_CACHE_DIR="$slean" lake -d proofs cache get \
-            --mappings-only --service=kixel --scope="${slean##*/}/rind" --package=rind; then
-            echo "::error::Lake cache unavailable for slean's rind; refusing an unbounded cold hosted Lean build"
-            exit 1
-          fi
-
+      # Both Lake builds use local caches. Shared-token mappings can select
+      # executable checker imports, including within a proof module's outputs.
       # No key means no lookup, so `full` checks everything.
       - name: Key
         id: key

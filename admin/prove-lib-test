@@ -262,6 +262,11 @@ class LeanSchedulingTests(unittest.TestCase):
     def setUp(self):
         self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(host, "OUT", self.work))
+        self.enterContext(patch.object(host, "ROOT", self.work))
+        proofs = self.work / "proofs"
+        proofs.mkdir()
+        (proofs / "lean-toolchain").write_text("leanprover/lean4:v4.36.0\n")
+        (proofs / "lake-manifest.json").write_text('{"name":"rind","packages":[]}')
         self.enterContext(patch.object(host, "held", {}))
         self.enterContext(patch.object(lean, "say"))
         self.enterContext(patch.dict(os.environ))
@@ -306,6 +311,25 @@ class LeanSchedulingTests(unittest.TestCase):
                 patch.object(lean.lake, "run", side_effect=step("fetch")), patch.object(lean.lake, "build_proofs", side_effect=step("build")):
             lean.Lean(cli.parse(["lean", "Rind"])).prove_modules([])
         return steps
+
+    def test_switching_to_local_cache_retires_previously_restored_builds(self):
+        proofs = self.work / "proofs"
+        (proofs / "lake-manifest.json").write_text(
+            '{"name":"rind","packages":[{"name":"dep","type":"path","dir":"dep"}]}')
+        for workspace in (proofs, proofs / "dep", proofs / "spec", proofs / ".lake/slean"):
+            path = workspace / ".lake/build/lib/lean/Check.ir"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"previously restored")
+        os.environ["LAKE_CACHE_DIR"] = str(self.work / "synced")
+        with patch.object(host, "CACHE", self.work / "private"):
+            host.hold("lake")
+            self.assertFalse(list(proofs.rglob("Check.ir")))
+            self.assertTrue(Path(os.environ["LAKE_CACHE_DIR"]).is_relative_to(self.work / "private"))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"local")
+            host.release("lake")
+            host.hold("lake")
+            self.assertEqual(path.read_bytes(), b"local")
 
     def test_only_cold_dependencies_wait_for_the_slot(self):
         self.assertEqual(self.steps(warm=True), ["restore", "check", "save", "slot", "build"])
@@ -476,6 +500,11 @@ class LeanSchedulingTests(unittest.TestCase):
                 proof.build([])
             self.assertEqual("LocalWitness.lean" in [Path(driver).name for driver in build.call_args.args[1]], wanted)
         self.assertIn("Rind.HypothesisWitness", list(lean.lake.checker_imports([lean.replay.FIXTURES / "LocalWitness.lean"])))
+
+    def test_example_modifiers_cannot_skip_stock_lean(self):
+        for prefix in ("private ", "noncomputable ", "@[attr] ", "/-- doc -/ ", "private /- why -/ "):
+            with self.subTest(prefix=prefix):
+                self.assertRegex((prefix + "example : True := trivial").encode(), lean.lake.PIN_CHECK)
 
     def test_every_stock_recheck_runs_and_a_rejection_fails_the_build(self):
         names = ["Rind.A", "Rind.B", "Rind.C"]

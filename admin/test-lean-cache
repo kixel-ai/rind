@@ -170,6 +170,19 @@ public axiom unchecked : False
     result = run(*replay)
     assert result.returncode and "unpermitted axiom unchecked" in result.stderr, result
 
+    # Restore a zero-byte proof, even when the normal slean cache itself
+    # holds that empty file. A stock rebuild cannot repair this workspace.
+    # The previous attempts used temporary caches. Populate the regular one.
+    run(sys.executable, wrapper, "proofs", "Dep", "--", "Rind.Warm", check=True)
+    empty = proof / "Rind/Warm.olean"
+    empty.chmod(0o600)
+    empty.write_bytes(b"")
+    result = run(sys.executable, wrapper, "proofs", "Dep", "--", "Rind.Warm")
+    assert result.returncode == 0 and result.stderr.count("retrying") == 1, result
+    assert empty.stat().st_size and warm.samefile(lib / "Warm.olean")
+    result = run(*replay)
+    assert result.returncode and "unpermitted axiom unchecked" in result.stderr, result
+
     # A dependency missing from stock must fail closed even if a valid copy
     # appears next to slean's proofs.
     for part in dep_lib.glob("Dep.olean*"):
@@ -210,6 +223,19 @@ example : warm = 42 := by
     assert marker.read_text() == "stock"
     assert not (proof / "Rind/Guard.olean").exists()
     run(*replay[:-1], *closure, check=True)
+
+    # The inventory, independent of the token scan, must force a fresh
+    # stock output even for an owner with no visible pin commands.
+    owner = root / "Rind/Owner.lean"
+    owner.write_text("module\npublic abbrev claim := 42\n")
+    checked = root / lake.WITNESS_OUTPUT / "Rind.Owner.olean"
+    checked.parent.mkdir(parents=True, exist_ok=True)
+    checked.write_bytes(b"stale")
+    with contextlib.chdir(directory), patch.dict(os.environ, env):
+        lake.build_proofs(["Rind.Owner"], witnesses={"Rind.Owner"})
+    assert checked.stat().st_size > len(b"stale")
+    assert not checked.samefile(view / "Owner.olean")
+    assert (view / "Owner.olean").samefile(proof / "Rind/Owner.olean")
 
     # Model a boundary check that slean accepts but stock refuses. The
     # command leaves no declaration for kernel replay to reject.

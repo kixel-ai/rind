@@ -17,7 +17,8 @@ kernel never checks, against `admin/tcb-allowlist` (the first argument), which
 - any reference to `Lean.trustCompiler`, and any `native_decide` axiom, which
   are never allowed.
 
-With `--witnesses <file>`, each audited module must also have recorded
+With `--witnesses <file> <stock-dir>`, both the audited module and a fresh
+stock elaboration of its source outside the import path must have recorded
 its listed theorems in the extension written by `#check_witness` after
 checking the witness and the contract's specification boundary. The module
 must import each contract. With `--all-witnesses`, every listed module
@@ -77,8 +78,7 @@ def parsePins (text : String) : Except String (Std.HashMap String (Array Pin)) :
   return pins
 
 /-- Read the serialized data directly, without running initializers or loading extensions. -/
-unsafe def readModule (module : Name) : IO (Array ModuleData) := do
-  let mFile ← findOLean module
+unsafe def readModule (module : Name) (mFile : System.FilePath) : IO (Array ModuleData) := do
   unless (← mFile.pathExists) do
     throw <| IO.userError s!"olean-audit: {module} has no .olean at {mFile}"
   let mut fnames := #[mFile]
@@ -207,21 +207,28 @@ def moduleArgs (args : List String) : IO (Array Name) := do
     else mods := mods.push a.toName
   return mods
 
-/-- One module's unpinned or unproven constructs, and how many it pins. -/
-unsafe def auditModule (pins : Std.HashMap String (Array Pin)) (executable : Bool) (m : Name)
-    (required : NameSet) :
-    IO (Array String × Nat) := do
-  let mut errors := #[]
-  let mut count := 0
-  let parts ← readModule m
+unsafe def missingMarks (parts : Array ModuleData) (required : NameSet) : NameSet := Id.run do
   let mut missing := required
   for part in parts do
     for (ext, entries) in part.entries do
       if ext == `rind.witness.checked then
         for thm in (unsafeCast entries : Array Name) do
           missing := missing.erase thm
-  for thm in missing do
-    errors := errors.push s!"{m}: missing hypothesis witness for {thm}"
+  return missing
+
+/-- One module's unpinned or unproven constructs, and how many it pins. -/
+unsafe def auditModule (pins : Std.HashMap String (Array Pin)) (executable : Bool) (m : Name)
+    (required : NameSet) (stock : System.FilePath) :
+    IO (Array String × Nat) := do
+  let mut errors := #[]
+  let mut count := 0
+  let parts ← readModule m (← findOLean m)
+  unless required.isEmpty do
+    for thm in missingMarks parts required do
+      errors := errors.push s!"{m}: missing hypothesis witness for {thm}"
+    let checked ← readModule m (stock / s!"{m}.olean")
+    for thm in missingMarks checked required do
+      errors := errors.push s!"{m}: stock Lean did not check witness for {thm}"
   let cs : Constants := parts.foldl (fun acc d =>
     d.constants.foldl (fun s ci => s.insert ci.name ci) acc) {}
   for thm in required do
@@ -265,13 +272,14 @@ unsafe def main (args : List String) : IO UInt32 := do
   let mut errors := #[]
   let mut count := 0
   let mut required : Std.HashMap Name NameSet := {}
-  let rest ← match rest with
-    | "--witnesses" :: file :: args => do
+  let (stock, rest) ← match rest with
+    | "--witnesses" :: file :: dir :: args => do
       for line in ← IO.FS.lines file do
         let [owner, thm] := line.splitOn " " | throw <| IO.userError s!"bad witness entry: {line}"
         required := required.alter owner.toName (fun s => some ((s.getD {}).insert thm.toName))
-      pure args
-    | args => pure args
+      pure (System.FilePath.mk dir, args)
+    | "--witnesses" :: _ => throw <| IO.userError "expected --witnesses <file> <stock-dir>"
+    | args => pure (System.FilePath.mk "", args)
   let allWitnesses := rest.head? == some "--all-witnesses"
   let rest := if allWitnesses then rest.drop 1 else rest
   let executable := rest.head? == some "--executable"
@@ -283,7 +291,7 @@ unsafe def main (args : List String) : IO UInt32 := do
       unless replayed.contains owner do
         errors := errors.push s!"olean-audit: witness owner {owner} was not replayed"
   -- `lean -j` bounds how many run at once. Waiting in order keeps the report's.
-  let tasks ← modules.mapM fun m => IO.asTask (auditModule pins executable m (required.getD m {}))
+  let tasks ← modules.mapM fun m => IO.asTask (auditModule pins executable m (required.getD m {}) stock)
   for t in tasks do
     let (found, pinned) ← IO.ofExcept (← IO.wait t)
     errors := errors ++ found

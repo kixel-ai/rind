@@ -37,24 +37,50 @@ def libraries(workspace=Path(".")):
             yield name, tree
 
 
+def local_cache(workspace, cache):
+    """Under the checkout's Lake lock, retire pre-isolation build traces.
+    Lake can promote an up-to-date build to a completely empty cache."""
+    toolchain = (workspace / "lean-toolchain").read_text().strip().replace("/", "--").replace(":", "---")
+    marker = workspace / ".lake/local-build-v1"
+    if not marker.exists():
+        builds = [lib.parents[1] for _, lib in build_libraries(workspace)]
+        builds += [workspace / "spec/.lake/build", workspace / ".lake/replay"]
+        for build in builds:
+            if build.exists():
+                if not build.resolve().is_relative_to(workspace.resolve()):
+                    sys.exit(f"admin/prove: build outside checkout: {build}")
+                shutil.rmtree(build)
+        marker.parent.mkdir(exist_ok=True)
+        marker.touch()
+    return cache / "lake-local" / toolchain
+
+
 def empty_outputs(lib):
     for path in lib.rglob("*"):
         if path.name.endswith((*STOCK_PARTS, ".ilean")) and not path.stat().st_size:
             yield path
 
 
-def unlink_empty():
-    modules = set()
+def build_libraries(workspace=Path(".")):
+    yield from libraries(workspace)
+    yield None, workspace / SLEAN / LIB
+
+
+def unlink_empty(*, include_proofs):
+    stock, proofs = set(), set()
     cache = None
-    for package, lib in libraries():
+    for package, lib in build_libraries() if include_proofs else libraries():
         for path in empty_outputs(lib):
             stem = path.name.split(".", 1)[0]
             module = path.with_name(stem)
+            modules = stock if package else proofs
             modules.add("+" + ".".join(module.relative_to(lib).parts))
             path.unlink()
             # Read Lake's own mapping even if the shared object has since been
             # replaced. Never search (or modify) a cache other writers are filling.
             print(f"admin/prove: empty {path}", file=sys.stderr)
+            if not package:
+                continue  # slean has its own cache and mapping format.
             trace = module.with_suffix(".trace")
             try:
                 data = json.loads(trace.read_text(encoding="utf-8"))
@@ -67,7 +93,7 @@ def unlink_empty():
                 print(f"admin/prove: {cache / 'artifacts' / name} from {record}", file=sys.stderr)
             except (OSError, ValueError, KeyError, TypeError, StopIteration, subprocess.CalledProcessError) as error:
                 print(f"admin/prove: cannot identify cache entry from {trace}: {error}", file=sys.stderr)
-    return sorted(modules)
+    return sorted(stock), sorted(proofs)
 
 
 # See "slean refuses external modules with Lake traces" in UPSTREAM.md.
@@ -86,6 +112,30 @@ def slean():
     return Path(os.environ["RIND_SLEAN_BIN"])
 
 
+SLEAN_RELEASE = re.compile(r"vjeux--slean---v[0-9.]+-slean\.[0-9.]+\Z")
+SLEAN_DAYS = 14
+
+
+def active_slean_caches(parents, now):
+    """Discover real release directories and retire versions no build uses."""
+    found = {}
+    for parent in sorted(parents):
+        for path in sorted(parent.glob("vjeux--slean---*")):
+            if not SLEAN_RELEASE.fullmatch(path.name) or path.is_symlink() or not path.is_dir():
+                continue
+            if path.name in found:
+                sys.exit(f"{found[path.name]} and {path} are both the cache of one slean version")
+            try:
+                if path.stat().st_mtime_ns < now - SLEAN_DAYS * 86400 * 10**9:
+                    shutil.rmtree(path)
+                    print(f"{path.name}: deleted, unused for {SLEAN_DAYS} days", file=sys.stderr)
+                    continue
+            except FileNotFoundError:
+                continue  # Another checkout evicted it.
+            found[path.name] = path
+    return found
+
+
 def proof_cache(binary):
     tag = json.loads((binary.parent / "slean-release.json").read_text())["tag"]
     # elan's cache can be a symlink into /scratch/lake-cache.
@@ -96,16 +146,7 @@ def proof_cache(binary):
         sys.exit("slean and stock Lean need separate LAKE_CACHE_DIRs")
     cache.mkdir(parents=True, exist_ok=True)
     os.utime(cache)
-    # As for the replay verdicts, retire versions unused for two weeks.
-    oldest = time.time() - 14 * 86400
-    for old in stock.parent.glob("vjeux--slean---*"):
-        if old in (cache, stock) or old.is_symlink() or not re.fullmatch(r"vjeux--slean---v[0-9.]+-slean\.[0-9.]+", old.name):
-            continue
-        try:
-            if old.is_dir() and old.stat().st_mtime < oldest:
-                shutil.rmtree(old)
-        except FileNotFoundError:
-            pass  # Another checkout evicted it.
+    active_slean_caches({stock.parent}, time.time_ns())
     return cache
 
 
@@ -149,15 +190,22 @@ def proof_config(config, targets):
     return header
 
 
-def proofs(modules):
+def build_proofs(targets, env, cache):
+    env = dict(env, SLEAN_PACK="0", SLEAN_CDN="0", LAKE_CACHE_DIR=str(cache))
+    # One slean process shares the imported environments across all threads.
+    env["RIND_PROVE_BUILD_THREADS"] = env.get("RIND_PROVE_SLEAN_THREADS") or str(fitting(env, *SLEAN_THREADS))
+    return lake(["build", *targets], env, stdout=sys.stderr, binary=slean() / "lake", cwd=SLEAN).returncode
+
+
+def proofs(modules, env, isolated):
     """Stock and slean elaborate disjoint sets. Replay reads both."""
-    binary = slean()
     split = modules.index("--")
     dependencies, targets = modules[:split], modules[split + 1:]
     if any(not m.startswith("Rind.") for m in targets):
         sys.exit("only Rind proof modules may be built by slean")
     config = Path("lakefile.toml").read_text()
     if targets:
+        cache = Path(env["LAKE_CACHE_DIR"]) / "slean" if isolated else proof_cache(slean())
         # Lake hashes these installed files, including transitive imports,
         # into the importing modules' traces.
         stock = SLEAN / "stock"
@@ -172,13 +220,8 @@ def proofs(modules):
             link = SLEAN / name
             link.unlink(missing_ok=True)
             link.symlink_to(Path("../..") / name)
-        env = dict(os.environ, SLEAN_PACK="0", SLEAN_CDN="0", LAKE_CACHE_DIR=str(proof_cache(binary)))
-        # One slean process elaborates every module and shares the environments
-        # they load, so a thread costs it far less than a stock `lean` process.
-        env["RIND_PROVE_BUILD_THREADS"] = env.get("RIND_PROVE_SLEAN_THREADS") or str(fitting(env, *SLEAN_THREADS))
-        result = lake(["build", *(f"+{m}" for m in targets)], env, binary=binary / "lake", cwd=SLEAN)
-        if result.returncode:
-            return result.returncode
+        if status := build_proofs([f"+{m}" for m in targets], env, cache):
+            return status
 
     # Neither toolchain's stale outputs from a different scope are visible.
     replay = Path(".lake/replay/lib/lean")
@@ -216,32 +259,34 @@ def lake(args, env, stdout=None, *, binary="lake", cwd=None):
 
 
 def run(args):
-    if args[0] == "proof-cache":
-        # For CI to restore the shared mappings of slean's own scope into.
-        print(proof_cache(slean()))
-        return 0
+    include_proofs = args[0] in ("proofs", "proof-env")
     if args[0] == "proof-env":
         args = ["-f", ".lake/replay.toml", "env", *args[1:]]
     # Lean's stdout can be JSON or an inventory. Discard the failed attempt's
     # partial output on recovery and keep rebuild progress off that stream.
     build = args[0] == "build"
 
-    def attempt(env, stdout=None):
+    def attempt(env, stdout=None, isolated=False):
         if args[0] == "proofs":
-            return proofs(args[1:])
+            return proofs(args[1:], env, isolated)
         return lake(args, env, stdout=stdout).returncode
 
     with tempfile.TemporaryFile() as output:
         status = attempt(os.environ, stdout=None if build else output)
-        if status and (modules := unlink_empty()):
+        if status:
+            stock, targets = unlink_empty(include_proofs=include_proofs)
+        if status and (stock or targets):
             print("admin/prove: retrying once with an isolated Lake cache", file=sys.stderr)
             with tempfile.TemporaryDirectory(dir=".lake") as directory:
                 env = dict(os.environ, LAKE_CACHE_DIR=str(Path(directory).resolve()))
-                if not build:
-                    rebuild = lake(["build", *modules], env, stdout=sys.stderr)
+                if stock and not build:
+                    rebuild = lake(["build", *stock], env, stdout=sys.stderr)
                     if rebuild.returncode:
                         return rebuild.returncode
-                return attempt(env)
+                if targets and args[0] != "proofs":
+                    if failed := build_proofs(targets, env, Path(directory).resolve() / "slean"):
+                        return failed
+                return attempt(env, isolated=True)
         if not build:
             output.seek(0)
             shutil.copyfileobj(output, sys.stdout.buffer)
