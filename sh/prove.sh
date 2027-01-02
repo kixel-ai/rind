@@ -21,7 +21,11 @@ mode=$(subcommand "$@")
 # The base of `lean --changed`, or nothing for another run. `admin/prove` reads the
 # arguments itself, so one this does not know only costs the early stop.
 changed_base() {
-    while [[ $# -gt 0 && $1 != lean ]]; do shift; done
+    while [[ $# -gt 0 && $1 != lean ]]; do
+        # Only `hol-light` takes it, so let `admin/prove` refuse it.
+        [[ $1 != --fast ]] || return 0
+        shift
+    done
     case $#:${2:-} in
         2:--changed) echo origin/main ;;
         3:--changed) printf '%s\n' "$3" ;;

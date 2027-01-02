@@ -2,6 +2,12 @@
 # Check which dev shell sh/prove.sh picks, with a stub `quest`.
 set -euo pipefail
 
+# In a Git hook these name the repository that runs it, which `git init` would
+# then change, whatever directory it is given.
+locals=$(git rev-parse --local-env-vars)
+# shellcheck disable=SC2086 # One name a line.
+unset $locals
+
 stubs=$(mktemp -d)
 trap 'rm -rf "$stubs"' EXIT
 # shellcheck disable=SC2016 # The stub expands these when it runs.
@@ -71,7 +77,7 @@ changed() {
 }
 changed stop origin/main "" 0 lean --changed
 changed stop HEAD "left a step\n" 0 lean --changed HEAD
-changed stop HEAD "" 0 --verdict-dir dir --fast lean --changed=HEAD
+changed stop HEAD "" 0 --verdict-dir dir lean --changed=HEAD
 for line in "module Rind.Der.Spec" "check apple" "build Rind.Der.Spec" "policy admin/ledger" "refresh a.b" "unknown" "left"; do
     changed gate HEAD "left a step\n$line\n" 0 lean --changed HEAD
 done
@@ -79,7 +85,7 @@ done
 changed fail HEAD "" 2 lean --changed HEAD
 changed fail HEAD "left a step\n" 1 lean --changed HEAD
 # These compare nothing, or admin/prove refuses them.
-for arguments in "lean" "lean Rind.Der.Spec" "lean --reuse-key" "lean --changed=" "lean --changed -x" "lean --changed HEAD more" "vg --changed" ""; do
+for arguments in "lean" "lean Rind.Der.Spec" "lean --reuse-key" "lean --changed=" "lean --changed -x" "lean --changed HEAD more" "vg --changed" "--fast lean --changed" ""; do
     # shellcheck disable=SC2086 # Split each case into its arguments.
     changed gate "" "" 0 $arguments
 done

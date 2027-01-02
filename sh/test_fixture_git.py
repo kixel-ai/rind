@@ -70,6 +70,9 @@ class Outer(unittest.TestCase):
             with self.subTest(script):
                 self.run_apart([sys.executable, script, test])
 
+    def test_prove(self):
+        self.run_apart(["bash", "sh/test-prove.sh"])
+
     def test_upstream(self):
         source = self.scratch / "source"
         source.mkdir()
