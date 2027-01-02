@@ -384,6 +384,7 @@ id = "xwing-keygen-x86-64"
 theorems = [
     "rind.x86_64.XWingApi.keygen",
     "rind.x86_64.XWingApi.from_seed",
+    "rind.x86_64.MlKemLayout.keyPairProbe_of_check",
 ]
 operations = ["xwing-keygen"]
 arch = "x86_64"
@@ -400,6 +401,9 @@ id = "xwing-encaps-x86-64"
 theorems = [
     "rind.x86_64.XWingApi.parse_encapsulation_key",
     "rind.x86_64.XWingApi.encapsulate",
+    "rind.x86_64.XWingApi.from_seed",
+    "rind.x86_64.XWingApi.keygen",
+    "rind.x86_64.MlKemLayout.encapsProbe_of_checks",
 ]
 operations = ["xwing-encaps"]
 arch = "x86_64"
@@ -414,6 +418,9 @@ library = "rind"
 id = "xwing-decaps-x86-64"
 theorems = [
     "rind.x86_64.XWingApi.decapsulate",
+    "rind.x86_64.XWingApi.from_seed",
+    "rind.x86_64.XWingApi.keygen",
+    "rind.x86_64.MlKemLayout.keyPairProbe_of_check",
 ]
 operations = ["xwing-decaps"]
 arch = "x86_64"
@@ -444,6 +451,8 @@ id = "xwing-encaps-aarch64"
 theorems = [
     "rind.aarch64.XWingApi.parse_encapsulation_key",
     "rind.aarch64.XWingApi.encapsulate",
+    "rind.aarch64.XWingApi.from_seed",
+    "rind.aarch64.XWingApi.keygen",
 ]
 operations = ["xwing-encaps"]
 arch = "aarch64"
@@ -459,6 +468,8 @@ library = "rind"
 id = "xwing-decaps-aarch64"
 theorems = [
     "rind.aarch64.XWingApi.decapsulate",
+    "rind.aarch64.XWingApi.from_seed",
+    "rind.aarch64.XWingApi.keygen",
 ]
 operations = ["xwing-decaps"]
 arch = "aarch64"
@@ -507,6 +518,8 @@ id = "xwing-encaps-portable"
 theorems = [
     "rind.portable.XWingApi.parse_encapsulation_key",
     "rind.portable.XWingApi.encapsulate",
+    "rind.portable.XWingApi.from_seed",
+    "rind.portable.XWingApi.keygen",
 ]
 operations = ["xwing-encaps"]
 arch = "portable"
@@ -522,6 +535,8 @@ library = "rind"
 id = "xwing-decaps-portable"
 theorems = [
     "rind.portable.XWingApi.decapsulate",
+    "rind.portable.XWingApi.from_seed",
+    "rind.portable.XWingApi.keygen",
 ]
 operations = ["xwing-decaps"]
 arch = "portable"

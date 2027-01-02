@@ -405,6 +405,17 @@ private theorem valid44 :
      (by decide) (by decide) (by decide) (by decide) seed hg
   exact ⟨kp, pk, sk, hv⟩
 
+noncomputable def validKp44 : Pair44 := Classical.choose valid44
+private theorem validKp44_spec : ∃ pk sk,
+    MlDsaStream.Valid p44 validKp44 mlDsa44 minBounds (some (bv seed.val)) pk sk :=
+  Classical.choose_spec valid44
+noncomputable def validSk44 : List Byte := Classical.choose (Classical.choose_spec validKp44_spec)
+private theorem valid44_chosen :
+    MlDsaStream.Valid p44 validKp44 mlDsa44 minBounds (some (bv seed.val))
+      (Classical.choose (Classical.choose_spec validKp44_spec)) validSk44 :=
+  Classical.choose_spec (Classical.choose_spec validKp44_spec)
+theorem signs44 : Signs validKp44 mlDsa44 minBounds validSk44 := valid44_chosen.signs
+
 theorem generateExact44 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry)
     (hf : getrandom.Returns 32#usize) : hypotheses_of% MlDsaKeyPair.generate_44 := by
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
@@ -435,16 +446,16 @@ theorem signMuExact44 (h : RunsSha3) (hm : Mcdt) :
 
 theorem signReturns44 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry)
     (hf : getrandom.Returns 32#usize) : hypotheses_of% MlDsaSignApi.sign_44_returns := by
-  obtain ⟨kp, _, sk, hv⟩ := valid44
+  have hv := valid44_chosen
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  exact ⟨h, hm, he, kp, minBounds, sk, hv.signs, hv.matrix,
+  exact ⟨h, hm, he, validKp44, minBounds, validSk44, signs44, hv.matrix,
     r, out, getrandom.fill_length hr, hr, empty, empty, trivial⟩
 
 theorem signContext44 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry)
     (hf : getrandom.Returns 32#usize) : hypotheses_of% MlDsaSignApi.sign_44 := by
-  obtain ⟨kp, _, sk, hv⟩ := valid44
+  have hv := valid44_chosen
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  refine ⟨h, hm, he, kp, minBounds, by decide, sk, hv.signs,
+  refine ⟨h, hm, he, validKp44, minBounds, by decide, validSk44, signs44,
     r, out, getrandom.fill_length hr, hr, longCtx, empty, none, ?_, trivial⟩
   simp only [invalidContext, reduceCtorEq, false_implies, implies_true]
 
@@ -471,6 +482,17 @@ private theorem valid65 :
   obtain ⟨kp, hv⟩ := valid p65 (.inr rfl)
      (by decide) (by decide) (by decide) (by decide) seed hg
   exact ⟨kp, pk, sk, hv⟩
+
+noncomputable def validKp65 : Pair65 := Classical.choose valid65
+private theorem validKp65_spec : ∃ pk sk,
+    MlDsaStream.Valid p65 validKp65 mlDsa65 minBounds (some (bv seed.val)) pk sk :=
+  Classical.choose_spec valid65
+noncomputable def validSk65 : List Byte := Classical.choose (Classical.choose_spec validKp65_spec)
+private theorem valid65_chosen :
+    MlDsaStream.Valid p65 validKp65 mlDsa65 minBounds (some (bv seed.val))
+      (Classical.choose (Classical.choose_spec validKp65_spec)) validSk65 :=
+  Classical.choose_spec (Classical.choose_spec validKp65_spec)
+theorem signs65 : Signs validKp65 mlDsa65 minBounds validSk65 := valid65_chosen.signs
 
 theorem generateExact65 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry)
     (hf : getrandom.Returns 32#usize) : hypotheses_of% MlDsaKeyPair.generate_65 := by
@@ -502,16 +524,16 @@ theorem signMuExact65 (h : RunsSha3) (hm : Mcdt) :
 
 theorem signReturns65 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry)
     (hf : getrandom.Returns 32#usize) : hypotheses_of% MlDsaSignApi.sign_65_returns := by
-  obtain ⟨kp, _, sk, hv⟩ := valid65
+  have hv := valid65_chosen
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  exact ⟨h, hm, he, kp, minBounds, sk, hv.signs, hv.matrix,
+  exact ⟨h, hm, he, validKp65, minBounds, validSk65, signs65, hv.matrix,
     r, out, getrandom.fill_length hr, hr, empty, empty, trivial⟩
 
 theorem signContext65 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry)
     (hf : getrandom.Returns 32#usize) : hypotheses_of% MlDsaSignApi.sign_65 := by
-  obtain ⟨kp, _, sk, hv⟩ := valid65
+  have hv := valid65_chosen
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  refine ⟨h, hm, he, kp, minBounds, by decide, sk, hv.signs,
+  refine ⟨h, hm, he, validKp65, minBounds, by decide, validSk65, signs65,
     r, out, getrandom.fill_length hr, hr, longCtx, empty, none, ?_, trivial⟩
   simp only [invalidContext, reduceCtorEq, false_implies, implies_true]
 
@@ -538,6 +560,17 @@ private theorem valid87 :
   obtain ⟨kp, hv⟩ := valid p87 (.inl rfl)
      (by decide) (by decide) (by decide) (by decide) seed hg
   exact ⟨kp, pk, sk, hv⟩
+
+noncomputable def validKp87 : Pair87 := Classical.choose valid87
+private theorem validKp87_spec : ∃ pk sk,
+    MlDsaStream.Valid p87 validKp87 mlDsa87 minBounds (some (bv seed.val)) pk sk :=
+  Classical.choose_spec valid87
+noncomputable def validSk87 : List Byte := Classical.choose (Classical.choose_spec validKp87_spec)
+private theorem valid87_chosen :
+    MlDsaStream.Valid p87 validKp87 mlDsa87 minBounds (some (bv seed.val))
+      (Classical.choose (Classical.choose_spec validKp87_spec)) validSk87 :=
+  Classical.choose_spec (Classical.choose_spec validKp87_spec)
+theorem signs87 : Signs validKp87 mlDsa87 minBounds validSk87 := valid87_chosen.signs
 
 theorem generateExact87 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry)
     (hf : getrandom.Returns 32#usize) : hypotheses_of% MlDsaKeyPair.generate_87 := by
@@ -569,16 +602,16 @@ theorem signMuExact87 (h : RunsSha3) (hm : Mcdt) :
 
 theorem signReturns87 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry)
     (hf : getrandom.Returns 32#usize) : hypotheses_of% MlDsaSignApi.sign_87_returns := by
-  obtain ⟨kp, _, sk, hv⟩ := valid87
+  have hv := valid87_chosen
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  exact ⟨h, hm, he, kp, minBounds, sk, hv.signs, hv.matrix,
+  exact ⟨h, hm, he, validKp87, minBounds, validSk87, signs87, hv.matrix,
     r, out, getrandom.fill_length hr, hr, empty, empty, trivial⟩
 
 theorem signContext87 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry)
     (hf : getrandom.Returns 32#usize) : hypotheses_of% MlDsaSignApi.sign_87 := by
-  obtain ⟨kp, _, sk, hv⟩ := valid87
+  have hv := valid87_chosen
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  refine ⟨h, hm, he, kp, minBounds, by decide, sk, hv.signs,
+  refine ⟨h, hm, he, validKp87, minBounds, by decide, validSk87, signs87,
     r, out, getrandom.fill_length hr, hr, longCtx, empty, none, ?_, trivial⟩
   simp only [invalidContext, reduceCtorEq, false_implies, implies_true]
 

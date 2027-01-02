@@ -4,6 +4,16 @@ import Rind.Portable.WitnessMarks
 import all Rind.FunsExternal
 import all Rind.Portable.FunsExternal
 
+theorem rind.portable.witness.dsa.signs44Root :
+    hypotheses_of% rind.portable.witness.dsa.signs44 := by trivial
+#check_witness rind.portable.witness.dsa.signs44 using rind.portable.witness.dsa.signs44Root
+theorem rind.portable.witness.dsa.signs65Root :
+    hypotheses_of% rind.portable.witness.dsa.signs65 := by trivial
+#check_witness rind.portable.witness.dsa.signs65 using rind.portable.witness.dsa.signs65Root
+theorem rind.portable.witness.dsa.signs87Root :
+    hypotheses_of% rind.portable.witness.dsa.signs87 := by trivial
+#check_witness rind.portable.witness.dsa.signs87 using rind.portable.witness.dsa.signs87Root
+
 #check_witness rind.portable.MlDsaKeygen.keygen_44 using rind.portable.witness.dsa.keygen44
 #check_witness rind.portable.MlDsaKeygen.keygen_65 using rind.portable.witness.dsa.keygen65
 #check_witness rind.portable.MlDsaKeygen.keygen_87 using rind.portable.witness.dsa.keygen87
