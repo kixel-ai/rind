@@ -14,7 +14,7 @@ Cut local `just ci` CPU burn (**34.0h CPU / 30.2h wall** across 631 runs + **9.0
    - Remove `site` (`bun install --frozen-lockfile && bun test && bun run build` + crates.io fetches) from `just ci`'s `owed` list unless `site/` itself changed or a tracked file was deleted (nightly `check.yml` and `site-deploy.yml` remain the full site backstop, and `bench-report check` + `ledger check` already validate data on PRs).
    - Split `rs-extended` (`sh/tasks/rs-extended.sh`) so PR-level `just ci` skips the heaviest non-PR substeps—`--cfg=rind_ctgrind` across all adapters and untouched `fuzz/`/`rind-bench/` `--all-targets` builds—leaving full `rs-extended` (`rs-extended-full` or nightly `--all`) to nightly `check.yml` and pre-release. Keep `sh/semver.sh` running on all `rind` source edits so re-exported public types in `mid/`/`low/` (`Aes`, `AesCtr`, `ChaCha20`, `AesKek`, `KeySize`, `Dit`, ML-DSA param sets) are never skipped.
 
-Non-goals: dropping any of the 19 `vartime` targets from `tier = "pr"`, adding broad `inputs` to `drop-listings`/`abi-check`/`win64-stack` (which would widen task selection under `sh/affected.py`), splitting `[tests.bench]` in a way that fails nightly `check.yml --all`, skipping `cargo-semver-checks` on `mid/`/`low/`, or duplicating fixture-only `ledger-test`/`bench-test` ([right-size-pr-tasks-and-test-scope](/quest/m0/ci-speed/right-size-pr-tasks-and-test-scope.md), PR `#3275`).
+Non-goals: dropping any of the 19 `vartime` targets from `tier = "pr"`, adding broad `inputs` to `drop-listings`/`abi-check`/`win64-stack` (which would widen task selection under `sh/affected.py`), splitting `[tests.bench]` in a way that fails nightly `check.yml --all`, skipping `cargo-semver-checks` on `mid/`/`low/`, or duplicating fixture-only `ledger-test`/`bench-test` (right-size-pr-tasks-and-test-scope, PR `#3275`).
 
 ## Plan
 
@@ -41,5 +41,4 @@ Implementation steps:
 ## Related
 
 - [Fix prove-bytes merge-queue HOL Light rebuilds and scope PR triggers](/quest/m0/ci-speed/fix-prove-bytes-queue-cache-and-scope.md) - companion PR/queue CPU fix
-- [Run the ledger and bench self-tests on fixtures alone](/quest/m0/ci-speed/right-size-pr-tasks-and-test-scope.md) - complementary PR task scoping (PR `#3275`)
 - [Cache subshell dev environments, add measured light Lean slots, and deduplicate just check](/quest/m0/ci-speed/cache-subshell-env-and-dedup-local-check.md) - companion local dev-loop CPU reduction

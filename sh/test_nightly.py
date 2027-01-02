@@ -419,7 +419,8 @@ esac
             })
 
     def test_portable_replay_and_mutation(self):
-        targets = ["keys", "verify", "sign", "hpke", "oaep", "kem", "kx", "rustls", "dimpl", "str0m", "symmetric_kdf"]
+        targets = ["keys", "verify", "sign", "hpke", "oaep", "kem", "kx", "rustls", "dimpl", "str0m",
+                   "aws_lc_rs", "jsonwebtoken", "object_store", "rcgen", "ring", "symmetric_kdf"]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             binaries = root / "inputs/fuzz-targets-portable"

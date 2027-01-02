@@ -41,6 +41,16 @@ async function get(url: string): Promise<{ status: number; body: Uint8Array }> {
 }
 
 const cache = new Map<string, Promise<Release | null>>();
+type Features = Record<string, string[]>;
+type Entry = { vers: string; cksum: string; yanked: boolean; features?: Features; features2?: Features; rust_version?: string };
+
+export interface Published {
+	version: string;
+	// Its Cargo features, `default` among them, and what each enables.
+	features: Features;
+	msrv?: string;
+}
+const indexCache = new Map<string, Promise<Entry | null>>();
 
 // The newest version of `name` that is neither yanked nor a pre-release, with
 // its README, or null when crates.io has none.
@@ -53,17 +63,38 @@ export function newest(name: string): Promise<Release | null> {
 	return found;
 }
 
-async function fetchNewest(name: string): Promise<Release | null> {
+function latestEntry(name: string): Promise<Entry | null> {
+	let found = indexCache.get(name);
+	if (!found) {
+		found = fetchLatestEntry(name);
+		indexCache.set(name, found);
+	}
+	return found;
+}
+
+// What the index says of the latest published stable version, without downloading its archive.
+export async function published(name: string): Promise<Published | null> {
+	const entry = await latestEntry(name);
+	// The index keeps features with newer syntax, as `dep:`, apart.
+	return entry && { version: entry.vers, features: { ...entry.features, ...entry.features2 }, msrv: entry.rust_version };
+}
+
+async function fetchLatestEntry(name: string): Promise<Entry | null> {
 	const index = await get(`https://index.crates.io/${indexPath(name)}`);
 	if (index.status === 404) return null;
-	const entries: { vers: string; cksum: string; yanked: boolean }[] = new TextDecoder()
+	const entries: Entry[] = new TextDecoder()
 		.decode(index.body)
 		.trim()
 		.split("\n")
 		.map((line) => JSON.parse(line));
 	const live = entries.filter((e) => !e.yanked && !e.vers.includes("-"));
 	if (live.length === 0) return null;
-	const top = live.reduce((a, b) => (Bun.semver.order(a.vers, b.vers) >= 0 ? a : b));
+	return live.reduce((a, b) => (Bun.semver.order(a.vers, b.vers) >= 0 ? a : b));
+}
+
+async function fetchNewest(name: string): Promise<Release | null> {
+	const top = await latestEntry(name);
+	if (!top) return null;
 
 	const url = `https://static.crates.io/crates/${name}/${name}-${top.vers}.crate`;
 	const res = await get(url);
