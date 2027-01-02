@@ -572,6 +572,21 @@ fn twice() {}
 
 
 class LeanTextTests(unittest.TestCase):
+    def test_shared_types_require_identical_declarations(self):
+        shared = "/-- original -/\n@[discriminant isize]\ninductive error.Error where\n| Fault : error.Error"
+        local = shared.replace("original", "copy")
+        self.assertEqual(normalize.share_types(local + "\n\ndef kept := 0", shared, "Der"), "def kept := 0")
+        for changed in (local.replace("Fault", "Other"), local.replace("isize", "u8")):
+            with self.assertRaisesRegex(Failed, "Der translates error.Error otherwise"):
+                normalize.share_types(changed, shared, "Der")
+
+    def test_aes_imports_only_the_types_it_uses(self):
+        header = "public import Aeneas\npublic import Rind.X86_64.Aes.TypesExternal\n"
+        self.assertEqual(normalize.import_types(header, "X86_64.Aes", ["X86_64.AesOps.Types"]),
+                         "public import Aeneas\npublic import Rind.X86_64.AesOps.Types\n")
+        with self.assertRaisesRegex(Failed, "unexpected type imports"):
+            normalize.import_types(header, "Mcu.Aes", ["Mcu.Types"])
+
     def test_byte_arrays(self):
         types = "  utilByteArrayInst : mid.util.ByteArray Self_Sig\n  utilByteArrayInst : mid.util.ByteArray Self_Pk"
         impl = "  utilByteArrayInst := bytes 3\n  utilByteArrayInst := bytes 4\n}\n"

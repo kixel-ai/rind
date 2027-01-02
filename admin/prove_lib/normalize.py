@@ -18,11 +18,17 @@ from prove_lib.host import GENERATED, OUT, Failed
 def install(translation):
     """Install what Aeneas wrote for `translation`, once what it reads is."""
     wrote = OUT / f"lean-{translation.stem}" / translation.subdir
-    types, funs = (Path(wrote, f"{file}.lean").read_text() for file in ("Types", "Funs"))
     dest = GENERATED / translation.subdir
-    if translation.name == "Der":
-        files = der(types, funs)
-    elif translation.part:
+    types = (wrote / "Types.lean").read_text()
+    if translation.name == "Shared":
+        host.write(dest / "Types.lean", types)
+        return
+    funs = (wrote / "Funs.lean").read_text()
+    if translation.name != "ReuseCache":
+        types = share_types(types, (GENERATED / "Rind/Shared/Types.lean").read_text(), translation.name)
+    if translation.type_imports:
+        types = import_types(types, translation.name, translation.type_imports)
+    if translation.part:
         files = family(translation, types, funs, dest.parent)
     else:
         files = target(types, funs, dest)
@@ -66,14 +72,28 @@ def split_agreement(funs):
     return module(header, base), module(header.replace("Rind.Portable.FunsExternal", "Rind.Portable.Curves.FunsExternal"), agreement)
 
 
-# ---------------------------------------------------- DER and the key schedule
+def import_types(types, name, imports):
+    """Replace the generated external import, keeping each actual dependency."""
+    header = "public import Aeneas\n"
+    if name != "Der":
+        header += f"public import Rind.{name}.TypesExternal\n"
+    if types.count(header) != 1:
+        raise Failed(f"unexpected type imports for {name}")
+    return types.replace(header, "public import Aeneas\n" + "".join(f"public import Rind.{m}\n" for m in imports))
 
-def der(types, funs):
-    # Aeneas's anonymous Discriminant instances collide at import with each
-    # target's copies of these four enums. DER never reads their tags.
-    types = re.sub(r"^@\[discriminant isize\]\n(inductive (?:high\.(?:asn1\.Error|signature\.ml_dsa\.PrivateKey)"
-                   r"|error\.(?:KeyFormatError|Error)) where)$", r"\1", types, flags=re.M)
-    return {"Types": types, "Funs": funs}
+
+def share_types(types, shared, name):
+    """Use the parent namespace's translation only for identical declarations.
+    Compare before family deduplication so no sibling can mask a mismatch."""
+    common = {declared(b): without_doc(b) for b in split(shared) if declared(b)}
+    kept = []
+    for block in split(types):
+        declaration = declared(block)
+        if declaration not in common:
+            kept.append(block)
+        elif without_doc(block) != common[declaration]:
+            raise Failed(f"{name} translates {declaration} otherwise than Shared")
+    return "\n\n".join(kept)
 
 
 def kdf(types, funs):

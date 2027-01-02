@@ -168,16 +168,13 @@ theorem to_pkcs1_der_spec (h : Runs) (key : high.rsa.VerifyingKey) {N E : Nat}
     simp [hb', hexp]
   have hbl : b.length = 8 := by simp [Slice.length, hb', hexp]
   have hn : beNat bytes.val = N := hv.trans hk.2.1
-  unfold high.asn1.der.write_uint_pair
   step with rind.der.write_uint_pair_spec out bytes b (by omega) (by omega) as ⟨x, hwr⟩
   obtain ⟨r, o⟩ := x
-  dsimp only at hwr
   rw [hn, hbv] at hwr
   have hol := hwr.1
   have hw := hwr.zero
   rw [ite_eq_left (by rw [hl]; exact encRsaPub_length hN he)] at hw
   obtain ⟨used, rfl, hu, hfit, ho⟩ := hw
-  simp only [asn1ResultOfDer, bind_ok]
   step as ⟨s, hsl, hsv⟩
   refine ⟨s, rfl, ?_, hol.trans hl, ?_⟩
   · simpa [hsl, List.slice] using ho

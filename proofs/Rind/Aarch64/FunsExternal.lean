@@ -23,17 +23,6 @@ The family witness checks cover assumptions passed as hypotheses. `Rind.Aarch64.
 
 namespace rind.aarch64
 
-/-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
-inline assembly block that hands the compiler back its operand unseen, so the
-value itself. -/
-def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
-  ok x
-
-/-- `low::ct::opaque_u32`, `opaque_u64`'s barrier on a 32-bit word: the
-identity. -/
-def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
-  ok x
-
 /-! The wipe a drop runs, which no theorem calls. -/
 
 opaque low.generic.zeroise.zeroise
@@ -79,10 +68,6 @@ opaque low.aarch64.cpu.HaveSha3.Insts.CoreCloneClone.clone
   : low.aarch64.cpu.HaveSha3 → Result low.aarch64.cpu.HaveSha3
 
 opaque low.aarch64.cpu.HaveCryptoExt.check : Result (Option low.aarch64.cpu.HaveCryptoExt)
-
-/-- `low::generic::hide::hide`, the barrier MD5's steps run, which
-`Rind.Hide` models. -/
-abbrev low.generic.hide.hide := rind.hide
 
 /-! The 16-byte constant-time compare behind `low::generic::ct_equal`, whose
 inline assembly `Rind.Aarch64.CompareAsm` proves and `CtEqualBindings` uses. -/

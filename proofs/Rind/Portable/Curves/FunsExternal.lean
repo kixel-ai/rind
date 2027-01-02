@@ -1,6 +1,6 @@
 module
 public import Rind.Portable.Funs
-public import Rind.Portable.DerLink
+public import Rind.Der.Exports
 public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

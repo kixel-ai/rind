@@ -34,7 +34,7 @@ def Holds (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)
 /-- `from_spki`'s result for `der`: malformed DER, another algorithm, or
 present parameters are refused, and so is a key of the wrong length. -/
 def Loads (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
-    (oid : rind.der.high.asn1.ObjectId) (der : List U8)
+    (oid : rind.high.asn1.ObjectId) (der : List U8)
     (r : core.result.Result (Key X n m s) error.Error) : Prop :=
   match rind.der.decodeSpki [oid] none der with
   | none => ∃ e, r = .Err e
@@ -45,11 +45,11 @@ def Loads (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)
 theorem from_spki_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
     (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
     (hB : IsBytes P.midmldsaOperationsInst.ParamsInst.utilByteArrayPublicKeyInst)
-    (oid : rind.der.high.asn1.ObjectId) (ho : HasOid P oid) (der : Slice U8) :
+    (oid : rind.high.asn1.ObjectId) (ho : HasOid P oid) (der : Slice U8) :
     PublicKey.from_spki P der ⦃ r => Loads P oid der.val r ⦄ := by
   obtain ⟨alg, halg, rfl⟩ := ho
-  obtain ⟨r, hr, hd⟩ := eq_ok_of_spec (rind.der.ml_dsa_decode_spki_spec der (oidToDer alg.oid))
-  unfold PublicKey.from_spki decode_spki
+  obtain ⟨r, hr, hd⟩ := eq_ok_of_spec (rind.der.ml_dsa_decode_spki_spec der alg.oid)
+  unfold PublicKey.from_spki
   simp only [halg, hr, bind_ok]
   rcases r with k | err
   · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at hd ⊢
@@ -67,7 +67,7 @@ theorem from_spki_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public 
 /-- A returned key is the DER of a `SubjectPublicKeyInfo` naming `oid` with
 absent parameters around exactly its bytes, of the parameter set's length. -/
 theorem loads_der {P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)}
-    {oid : rind.der.high.asn1.ObjectId} {der : List U8} {key : Key X n m s}
+    {oid : rind.high.asn1.ObjectId} {der : List U8} {key : Key X n m s}
     (h : Loads P oid der (.Ok key)) :
     der = rind.der.encSpki ((oid, none), key.bytes.val) ∧ key.bytes.val.length = n.val ∧
       Holds P key.bytes.val key := by

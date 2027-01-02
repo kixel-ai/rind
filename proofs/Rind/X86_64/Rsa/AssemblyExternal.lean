@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.DerLink
+public import Rind.Der.Exports
 public import Rind.X86_64.Funs
 public import Rind.X86_64.Rsa.Types
 @[expose] public section
@@ -137,45 +137,5 @@ opaque sqr_call : low.x86_64.cpu.HaveAvx2 → Red → Red → Red → Std.U64 �
 opaque sqr_by_call : low.x86_64.cpu.HaveAvx2 → Red → Red → Std.U64 → Std.I32 → Result Red
 
 end rsa.low.x86_64.rsaz
-
-/-- An RSA modulus and exponent `Rind.Der` decoded, as this translation's
-result: the same slices. -/
-def componentsOfDer :
-    core.result.Result (Slice Std.U8 × Slice Std.U8) rind.der.error.Error →
-    core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error
-  | .Ok p => .Ok p
-  | .Err e => .Err (errOfDer e)
-
-/-- `rsa::pkcs1_components`, `Rind.Der`'s. -/
-def high.rsa.pkcs1_components (der : Slice Std.U8) :
-    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
-  let r ← rind.der.high.rsa.pkcs1_components der
-  ok (componentsOfDer r)
-
-/-- `rsa::spki_components`, `Rind.Der`'s. -/
-def high.rsa.spki_components (der : Slice Std.U8) :
-    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
-  let r ← rind.der.high.rsa.spki_components der
-  ok (componentsOfDer r)
-
-/-- An RSA private key's components `Rind.Der` decoded, as this translation's
-result: the same slices. -/
-def privateComponentsOfDer :
-    core.result.Result rind.der.high.rsa.Components rind.der.error.Error →
-    core.result.Result high.rsa.Components error.Error
-  | .Ok c => .Ok ⟨c.n, c.e, c.d, c.p, c.q, c.dp, c.dq, c.qi⟩
-  | .Err e => .Err (errOfDer e)
-
-/-- `rsa::private_components`, `Rind.Der`'s. -/
-def high.rsa.private_components (der : Slice Std.U8) :
-    Result (core.result.Result high.rsa.Components error.Error) := do
-  let r ← rind.der.high.rsa.private_components der
-  ok (privateComponentsOfDer r)
-
-/-- `rsa::pkcs8_private_components`, `Rind.Der`'s. -/
-def high.rsa.pkcs8_private_components (der : Slice Std.U8) :
-    Result (core.result.Result high.rsa.Components error.Error) := do
-  let r ← rind.der.high.rsa.pkcs8_private_components der
-  ok (privateComponentsOfDer r)
 
 end rind.x86_64

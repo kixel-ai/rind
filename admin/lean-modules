@@ -358,9 +358,11 @@ def rust_scope_groups(relative):
 def extraction_owners(relative):
     """Match exact extraction labels, including roots shared across groups."""
     groups = rust_scope_groups(relative)
-    if groups - OWNERS.keys():
+    if not groups or groups - OWNERS.keys():
         return set()
     owners = set().union(*(OWNERS[group] for group in groups))
+    if relative.as_posix() in {"high/asn1.rs", "error.rs", "high/sec1.rs", "high/rsa.rs", "high/signature/ml_dsa.rs"}:
+        owners.add("Shared")
     if relative.as_posix() == "high/signature/ml_dsa.rs":
         owners.add("Der")
     if "aes" in groups:
@@ -672,6 +674,7 @@ def affected(base):
     selected = set()
     handled |= {lean_copies.MANIFEST, *COPIERS}
     selected |= {f for f in families if past is None or past.families.get(f) != made.families[f]}
+    selected |= {f for f in families if past is None or past.type_imports.get(f) != made.type_imports.get(f)}
     if cargo := changes & {"Cargo.toml", "Cargo.lock", "rind/Cargo.toml"}:
         handled |= cargo
         from lean_dependencies import cargo_inputs

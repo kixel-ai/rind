@@ -14,7 +14,7 @@ as `Rind.Der.Keys`'s `decodeSec1Pkcs8` and `decodeSec1` state, which accept
 only DER's encoding of the key, and otherwise loaded from the private key it
 holds, read big-endian at any length by `from_bytes_spec`, checked against
 the public key it may hold. This translation's `sec1::decode` and
-`decode_pkcs8` are `Rind.Der`'s, through `DerLink.lean`'s conversions.
+`decode_pkcs8` use `Rind.Der` directly.
 `admin/prove` writes the aarch64 proof from this file by renaming the target.
 -/
 

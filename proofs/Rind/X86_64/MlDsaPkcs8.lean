@@ -44,7 +44,7 @@ open Classical in
 /-- Without a seed, check the coefficient bounds, t₀ and tr against the
 recomputed public key. Malformed DER or an unexpected algorithm is refused. -/
 def Loads (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
-    (p : Params) (oid : rind.der.high.asn1.ObjectId) (bytes : List U8) (r : Reply X n m s) : Prop :=
+    (p : Params) (oid : rind.high.asn1.ObjectId) (bytes : List U8) (r : Reply X n m s) : Prop :=
   match rind.der.decodeMlDsa oid bytes with
   | none => ∃ e, r = .Err e
   | some (.seed ξ, pub) => Seeded P p ξ none pub r
@@ -103,7 +103,7 @@ private theorem check_public {P : ParameterSet X (Std.Array U8 n) (Std.Array U8 
     · simp [Checked, he, hv]
 
 /-- Only correctly sized key material reaches rejection sampling. -/
-def Halts (p : Params) (m : Usize) (oid : rind.der.high.asn1.ObjectId) (bytes : List U8) : Prop :=
+def Halts (p : Params) (m : Usize) (oid : rind.high.asn1.ObjectId) (bytes : List U8) : Prop :=
   match rind.der.decodeMlDsa oid bytes with
   | none => True
   | some (.seed ξ, _) | some (.both ξ _, _) =>
@@ -115,7 +115,7 @@ def Halts (p : Params) (m : Usize) (oid : rind.der.high.asn1.ObjectId) (bytes : 
 required sampling finishes. In particular, it returns on malformed encodings
 and invalid seed or standalone expanded-key lengths without sampling. -/
 def Spec (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
-    (p : Params) (oid : rind.der.high.asn1.ObjectId) (bytes : List U8)
+    (p : Params) (oid : rind.high.asn1.ObjectId) (bytes : List U8)
     (x : Result (Reply X n m s)) : Prop :=
   (x ⦃ r => Loads P p oid bytes r ⦄div) ∧ (Halts p m oid bytes → x ⦃ r => Loads P p oid bytes r ⦄)
 
@@ -182,7 +182,7 @@ set_option maxHeartbeats 1000000 in
 theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
     (hpk : IsBytes P.midmldsaOperationsInst.ParamsInst.utilByteArrayPublicKeyInst) (hI : IsKeygen P.midmldsaOperationsInst)
-    (p : Params) (oid : rind.der.high.asn1.ObjectId) (ho : HasOid P oid)
+    (p : Params) (oid : rind.high.asn1.ObjectId) (ho : HasOid P oid)
     (hM : mid.mldsa.secret_key_len P.midmldsaOperationsInst.ParamsInst = ok m)
     (hgen : ∀ (ξ : Slice U8) b pk sk, keyGenInternal p b (bv ξ.val) = some (pk, sk) →
       ∃ r, KeyPair.from_pkcs8_seed P ξ = ok r)
@@ -200,8 +200,8 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
     Spec P p oid der.val (KeyPair.from_pkcs8 P der) := by
   obtain ⟨e, he⟩ := hent
   obtain ⟨alg, halg, rfl⟩ := ho
-  obtain ⟨r, hr, hd⟩ := eq_ok_of_spec (rind.der.ml_dsa_decode_pkcs8_spec der (oidToDer alg.oid))
-  unfold Spec Halts KeyPair.from_pkcs8 decode_pkcs8
+  obtain ⟨r, hr, hd⟩ := eq_ok_of_spec (rind.der.ml_dsa_decode_pkcs8_spec der alg.oid)
+  unfold Spec Halts KeyPair.from_pkcs8
   simp only [he, halg, hr, bind_ok, Loads,
     PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref, mid.mldsa.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref,
     utilByteArrayInst_publicKey, hpk.as_ref, Array.Insts.CoreConvertAsRefSlice,
@@ -215,7 +215,7 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
   rw [hd]
   rcases k with ξ | sk | ⟨seed, expanded⟩
   all_goals
-    simp only [mlDsaOfDer, rind.der.mlDsaV, core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+    simp only [rind.der.mlDsaV, core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
       uncurry_apply_pair]
   · refine compose (hseed ξ) (seed_total P p hgen ξ) fun r hξ => ?_
     unfold Seeded

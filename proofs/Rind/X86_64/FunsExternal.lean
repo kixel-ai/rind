@@ -75,17 +75,6 @@ def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :
     Result (low.generic.zeroise.ZeroableRef T) :=
   ok value
 
-/-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
-inline assembly block that hands the compiler back its operand unseen, so the
-value itself. -/
-def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
-  ok x
-
-/-- `low::ct::opaque_u32`, `opaque_u64`'s barrier on a 32-bit word: the
-identity. -/
-def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
-  ok x
-
 /-! The entry guard, the data-independent timing guard, and CPU dispatch,
 which read no input. -/
 
@@ -124,9 +113,5 @@ opaque low.x86_64.cpu.HaveAvx2.check_edwards25519 : Result (Option low.x86_64.cp
 opaque low.x86_64.cpu.HaveAvx2.check_ed25519_verify : Result (Option low.x86_64.cpu.HaveAvx2)
 
 opaque low.x86_64.cpu.HaveSsse3.check : Result (Option low.x86_64.cpu.HaveSsse3)
-
-/-- `low::generic::hide::hide`, the barrier MD5's steps run, which
-`Rind.Hide` models. -/
-abbrev low.generic.hide.hide := rind.hide
 
 end rind.x86_64

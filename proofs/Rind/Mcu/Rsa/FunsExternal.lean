@@ -1,5 +1,5 @@
 module
-public import Rind.Mcu.DerLink
+public import Rind.Der.Exports
 public import Rind.Mcu.Funs
 public import Rind.Mcu.Rsa.Types
 @[expose] public section
@@ -11,26 +11,6 @@ hashes, compares, entry guard, and value barrier from `Rind.Mcu.Funs`: RSA's
 DER key decoding from `Rind.Der`. -/
 
 namespace rind.mcu
-
-/-- An RSA modulus and exponent `Rind.Der` decoded, as this translation's
-result: the same slices. -/
-def componentsOfDer :
-    core.result.Result (Slice Std.U8 × Slice Std.U8) rind.der.error.Error →
-    core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error
-  | .Ok p => .Ok p
-  | .Err e => .Err (errOfDer e)
-
-/-- `rsa::pkcs1_components`, `Rind.Der`'s. -/
-def high.rsa.pkcs1_components (der : Slice Std.U8) :
-    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
-  let r ← rind.der.high.rsa.pkcs1_components der
-  ok (componentsOfDer r)
-
-/-- `rsa::spki_components`, `Rind.Der`'s. -/
-def high.rsa.spki_components (der : Slice Std.U8) :
-    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
-  let r ← rind.der.high.rsa.spki_components der
-  ok (componentsOfDer r)
 
 /-- `Debug` for `asn1::Error`, reached only through `KeyFormatError`'s derived
 `Debug`, which no proof calls. -/

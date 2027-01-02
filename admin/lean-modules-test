@@ -21,6 +21,7 @@ import git_env
 # A few of the real families, and a copy for each way a diff can reach one.
 FAMILIES = """
 [families]
+"Shared" = { modules = ["Types"] }
 "Der" = {}
 "X86_64" = {}
 "X86_64.MlKem" = {}
@@ -275,6 +276,9 @@ if __name__ == "__main__":
     write(root / "proofs/copies.toml", (FAMILIES + COPIES).replace('"Aarch64.Rsa" = {}', '"Aarch64.Rsa" = { imports = ["Aarch64"] }'))
     assert (found := affected("--changed=HEAD")) == ["Rind.Aarch64.Rsa.Funs", "Rind.Aarch64.Rsa.Types"], found
     restore("proofs/copies.toml")
+    write(root / "proofs/copies.toml", (FAMILIES + COPIES).replace('"Aarch64.Rsa" = {}', '"Aarch64.Rsa" = { type_imports = ["Aarch64.Types"] }'))
+    assert (found := affected("--changed=HEAD")) == ["Rind.Aarch64.Rsa.Funs", "Rind.Aarch64.Rsa.Types"], found
+    restore("proofs/copies.toml")
     # A marker that says nothing definite stops the run before anything is selected.
     write(root / "proofs/Rind/X86_64/AeadApi.lean", "module\n-- COPY-BEGIN x86_64\n")
     broken = subprocess.run([*command, "--changed=HEAD"], cwd=root, env=env, capture_output=True, text=True)
@@ -403,9 +407,9 @@ if __name__ == "__main__":
         ("mid/chacha20.rs", {"X86_64.ChaCha20", "Aarch64.ChaCha20",
                              "X86_64.Symmetric", "Portable"}),
         ("mid/sha3.rs", {"X86_64", "Portable", "Aarch64", *mlkem, "X86_64.XWing", *mldsa}),
-        ("high/rsa.rs", {"X86_64", "Portable", "Aarch64", "X86_64.Rsa", "Aarch64.Rsa", "Portable.Rsa", "Mcu.Rsa", "Der"}),
+        ("high/rsa.rs", {"Shared", "X86_64", "Portable", "Aarch64", "X86_64.Rsa", "Aarch64.Rsa", "Portable.Rsa", "Mcu.Rsa", "Der"}),
         ("mid/mldsa.rs", mldsa),
-        ("high/signature/ml_dsa.rs", {*mldsa, "Der"}),
+        ("high/signature/ml_dsa.rs", {*mldsa, "Der", "Shared"}),
     ):
         write(root / "rind/src" / path, "")
         found = select()
@@ -413,7 +417,7 @@ if __name__ == "__main__":
         assert suffixes <= owned, (path, found)
         assert not owned - suffixes, (path, found)
         (root / "rind/src" / path).unlink()
-    for path in ("low/macros.rs", "low/mod.rs", "low/generic/helper.rs"):
+    for path in ("low/macros.rs", "low/mod.rs", "low/generic/helper.rs", "error.rs", "high/asn1.rs"):
         write(root / "rind/src" / path, "")
         found = select()
         assert len(found["module"]) > 10 and "Rind.Portable.Kdf.Funs" in found["module"], (path, found)

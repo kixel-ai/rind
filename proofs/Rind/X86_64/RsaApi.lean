@@ -81,15 +81,14 @@ theorem rsa_verifying_key_from_spki_der_spec (h : Runs) (hheld : low.entry.Entry
     high.rsa.VerifyingKey.from_spki_der der ⦃ r => rsaKeyLoad rind.der.spkiComponents der.val r ⦄ := by
   unfold high.rsa.VerifyingKey.from_spki_der
   step with new_public_spec h
-  unfold high.rsa.spki_components
   step with rind.der.spki_components_spec der as ⟨x, hx⟩
   rcases x with ⟨n, e⟩ | err
-  · simp only [componentsOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+  · simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
     step with from_unsigned_spec h hheld n e as ⟨r, hr⟩
     unfold rsaKeyLoad
     rw [hx]
     rcases r <;> exact hr
-  · simp [componentsOfDer, core.result.Result.Insts.CoreOpsTry.branch,
+  · simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, rsaKeyLoad, hx]
 
@@ -99,15 +98,14 @@ theorem rsa_verifying_key_from_pkcs1_der_spec (h : Runs) (hheld : low.entry.Entr
     high.rsa.VerifyingKey.from_pkcs1_der der ⦃ r => rsaKeyLoad rind.der.pkcs1Components der.val r ⦄ := by
   unfold high.rsa.VerifyingKey.from_pkcs1_der
   step with new_public_spec h
-  unfold high.rsa.pkcs1_components
   step with rind.der.pkcs1_components_spec der as ⟨x, hx⟩
   rcases x with ⟨n, e⟩ | err
-  · simp only [componentsOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+  · simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
     step with from_unsigned_spec h hheld n e as ⟨r, hr⟩
     unfold rsaKeyLoad
     rw [hx]
     rcases r <;> exact hr
-  · simp [componentsOfDer, core.result.Result.Insts.CoreOpsTry.branch,
+  · simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, rsaKeyLoad, hx]
 
