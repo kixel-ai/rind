@@ -19,12 +19,15 @@ export const repoUrl = "https://github.com/kixel-ai/rind";
 // watches so an edit to one reloads the page.
 export const sources = [
 	"README.md",
+	"docs/cookbook.md",
 	"benchmarks/tiers-intro.md",
 	"benchmarks/lean-proofs/",
 	"admin/ledger",
 	"admin/tcb-allowlist",
 	"proofs/Rind/",
 	"docs/migrating/guide.md",
+	"docs/platforms.md",
+	"docs/randomness.md",
 	// What benchmarks.ts's report is rendered from.
 	"admin/bench-report",
 	"admin/lean_foundations.py",

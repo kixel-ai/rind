@@ -2,6 +2,7 @@
 // README as src/lib/readme.ts chooses it, and /from, which lists them with
 // docs/migrating/guide.md's survey of the crates that pick a crypto backend for you.
 import { type Token, type Tokens, walkTokens } from "marked";
+import { apiMap, guidePath, guideUrl, survey } from "./consumer-docs";
 import * as landing from "./landing";
 import { blocks, definitions, lex, link, rebase, section, slugger } from "./markdown";
 import type { Page } from "./pages";
@@ -82,9 +83,6 @@ async function page(route: Route): Promise<Page> {
 // the survey has that heading, sent to the site's page where the heading is an
 // adapter's, such as `#rind-ring`, and to GitHub otherwise, as are its
 // relative paths.
-const survey = "Crates with their own crypto backend";
-const guidePath = "docs/migrating/guide.md";
-const guideUrl = `${repoUrl}/blob/main/${guidePath}`;
 function guide(): string {
 	const text = read(guidePath);
 	const doc = lex(text);
@@ -117,10 +115,11 @@ const index: Page = {
 			"# Move to rind from the library you use",
 			"Each page gives the change for one library: the `Cargo.toml` lines, the code that changes, and what rind cannot back.",
 			routes.map((r) => `- ${pageLink(r)}`).join("\n"),
+			`${link("API mapping tables", apiMap.path)} · ${link("Platforms and setup", "/platforms")}`,
 			`This survey is ${link("the migration guide", guideUrl)}'s, as \`main\` has it.`,
 			guide(),
 			agent,
 		].join("\n\n")}\n`,
 };
 
-export const fromPages: Page[] = [index, ...(await Promise.all(routes.map(page)))];
+export const fromPages: Page[] = [index, apiMap, ...(await Promise.all(routes.map(page)))];

@@ -93,4 +93,3 @@ Implementation steps:
 
 - [Minimize and quarantine Rind's proof foundations](/quest/m1/foundations/README.md) - parent foundation epic
 - [The correctness post and rind.kixel.me are announced](/quest/m2/correctness-announcement.md) - relies on transparent non-audited proof links on `rind.kixel.me`
-- [Tighten README positioning, fix broken proof links, and remove stale benchmark bullets](/quest/m0/readme-positioning-and-checked-claims.md) - aligns README proof claims and links

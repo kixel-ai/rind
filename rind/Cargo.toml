@@ -39,7 +39,9 @@ wasm_js = ["getrandom/wasm_js"]
 zeroize = ["dep:zeroize"]
 
 [dependencies]
-getrandom = "0.4"
+# Earlier 0.4 releases fail to build for `wasm32-unknown-unknown` with both
+# `wasm_js` and a custom backend.
+getrandom = "0.4.4"
 zeroize = { version = "1.9", default-features = false, optional = true }
 
 [dev-dependencies]

@@ -8,13 +8,14 @@ task() {
             run python3 admin/lean-modules
             run python3 admin/vg-bridges --imports
             run python3 admin/ledger check
+            run python3 admin/ledger-test --live
             if [[ -n "$all" ]] || grep -qE '^(rind/src/|proofs/.*\.lean$|admin/check-quote\.sh$|admin/proof-quotes(|-hand-models)$)' "$changed"; then
                 run python3 admin/proof-quotes hand-models
             fi
             # Also holds the committed bindings to the Rust calls they describe.
             run python3 admin/prove-bytes-test
             # Its routine walk asserts each kernel's source lines, which
-            # otherwise only proof-quotes-test and prove.yml reach.
+            # otherwise only the quote checks and prove.yml reach.
             run python3 admin/prove-bytes list >/dev/null
             ;;
         fix:ledger)

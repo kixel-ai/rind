@@ -12,7 +12,7 @@ chmod +x "$stubs/quest"
 expect() {
     local shell=$1 actual expected
     shift
-    actual=$(QUEST_GATE_ADMITTED='' RIND_PROVE_NO_PREFLIGHT=1 PATH="$stubs:$PATH" bash sh/prove.sh "$@")
+    actual=$(QUEST_GATE_ADMITTED='' QUEST_GATE_LEASE='' RIND_PROVE_NO_PREFLIGHT=1 PATH="$stubs:$PATH" bash sh/prove.sh "$@")
     expected=$(printf '%s\n' gate --timeout 12h sh/subshell.sh "$shell" -- admin/prove "$@")
     [[ $actual == "$expected" ]] || {
         printf 'sh/prove.sh %s ran:\n%s\nexpected:\n%s\n' "$*" "$actual" "$expected" >&2
