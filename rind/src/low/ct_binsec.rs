@@ -119,4 +119,55 @@ mod tests {
             core::hint::black_box(&table)[usize::from(a[47] ^ b[47])]
         });
     }
+
+    // `free` reads and writes beside the block it is given.
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_planted_free() {
+        unsafe extern "C" {
+            fn free(block: *mut u8);
+        }
+        checked(|| {
+            let secret = usize::from(ct::into_secret(core::hint::black_box(0u8)));
+            // SAFETY: run, the secret is 0, and `free` ignores a null block.
+            unsafe { free(core::ptr::without_provenance_mut(secret * 16)) };
+        });
+    }
+
+    #[cfg(rind_backend = "x86_64")]
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_planted_ldmxcsr() {
+        // MXCSR's default.
+        let words = core::hint::black_box([0x1f80u32; 256]);
+        checked(|| {
+            let secret = usize::from(ct::into_secret(core::hint::black_box(0u8)));
+            // SAFETY: the address is within `words`, each of which is MXCSR's
+            // default.
+            unsafe {
+                core::arch::asm!("ldmxcsr [{}]", in(reg) &words[0] as *const u32 as usize + 4 * secret, options(nostack, readonly));
+            }
+        });
+    }
+
+    // Marks of no bytes write none.
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_empty_marks() {
+        let table = core::hint::black_box([0u8; 64]);
+        checked(|| {
+            let mut index = core::hint::black_box([3usize; 1]);
+            ct::secret_slice(&mut index[..0]);
+            ct::public_slice(&mut index[..0]);
+            core::hint::black_box(&table)[index[0] % 64]
+        });
+    }
+
+    // Run, the length is its maximum. BINSEC takes the others too, and must
+    // not pass the paths they cut short.
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_planted_panic() {
+        checked(|| assert!(length(4) == 4, "a path only BINSEC takes"));
+    }
 }

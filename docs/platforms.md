@@ -107,29 +107,6 @@ simulator are untested.
   instructions with `admin/ct-vartime`; the `cross` task does not build them.
   It scans `s390x` and 32-bit and 64-bit PowerPC too. None of these scans
   checks for secret-dependent branches.
-  The nightly check also compiles the
-  library for `wasm32-wasip2` and `wasm32-unknown-unknown` (its `cross`
-  task), and every published adapter for both, with rind-rustls's and
-  rind-ring's tests for each (`wasm`); `CHECK_MODULES='cross wasm' just ci`
-  does so over a branch's diff. `wasm32-unknown-unknown` takes JavaScript randomness from
-  rind's `wasm_js` feature, which turns on `getrandom/wasm_js`, as rind-ring's `wasm32_unknown_unknown_js` does
-  for a ring caller. A caller of another adapter turns it on with a direct
-  `rind = { version = "0.6", default-features = false, features = ["wasm_js"] }`,
-  of the rind version the adapter depends on; the WASI target uses its system random source. There the
-  adapters' upstreams need what they need with any backend, which
-  [admin/wasm-fixture](../admin/wasm-fixture/Cargo.toml) adds: rustls's clock
-  (`rustls-pki-types/web`), the random sources of jsonwebtoken and str0m, and
-  `time/wasm-bindgen` for str0m's browser certificate clock. The nightly
-  `build.yml` runs rind's vector tests, rind-aws-lc-rs's own API and vector
-  tests, and each adapter's selected non-differential tests on `wasm32-wasip2`
-  under wasmtime (`just wasm`), excluding the slow RSA-8192 generation cases.
-  Differential tests stay native, since aws-lc does not build for wasm. Node
-  runs each adapter's file-free `tests/wasm.rs` smoke test on
-  `wasm32-unknown-unknown`, along with str0m's SRTP vectors and DTLS
-  certificate clock test, under wasm-bindgen's test runner. Rind's and
-  aws-lc-rs's file-backed vector tests stay on WASI. Constant time is unchecked on wasm:
-  ctgrind and the trace checks inspect native code, and a wasm engine compiles
-  rind again, so its JIT may turn a select into a branch.
   RSA and the NIST curves run on 64-bit limbs on 64-bit targets and on
   `wasm32` built with `-C target-feature=+wide-arithmetic` (stable from Rust
   1.101), whose 128-bit products take one or two multiply instructions, and
@@ -158,6 +135,43 @@ simulator are untested.
   and the other importers should keep landing-pad markers once either flag
   stabilizes.
 
+## WebAssembly
+
+The nightly `cross` task checks rind for `wasm32-wasip2` and
+`wasm32-unknown-unknown`. The `wasm` task checks every published adapter for
+both, with rind-rustls's and rind-ring's tests for each. Run both checks over
+a branch's diff with `CHECK_MODULES='cross wasm' just ci`.
+
+`wasm32-unknown-unknown` takes JavaScript randomness from rind's `wasm_js`
+feature, which turns on `getrandom/wasm_js`, as rind-ring's
+`wasm32_unknown_unknown_js` does for a ring caller. A caller of another
+adapter turns it on with a direct dependency on the rind version the adapter
+depends on:
+
+```toml
+rind = { version = "0.6", default-features = false, features = ["wasm_js"] }
+```
+
+The WASI target uses its system random source.
+
+On `wasm32-unknown-unknown`, the adapters' upstreams need the same setup they do
+with any backend, which [admin/wasm-fixture](../admin/wasm-fixture/Cargo.toml) adds: rustls's clock
+(`rustls-pki-types/web`), the random sources of jsonwebtoken and str0m, and
+`time/wasm-bindgen` for str0m's browser certificate clock.
+
+The nightly `build.yml` runs rind's vector tests, rind-aws-lc-rs's own API and
+vector tests, and each adapter's selected non-differential tests on
+`wasm32-wasip2` under wasmtime (`just wasm`), excluding the slow RSA-8192
+generation cases. Differential tests stay native, since aws-lc does not build
+for wasm. Node runs each adapter's file-free `tests/wasm.rs` smoke test on
+`wasm32-unknown-unknown`, along with str0m's SRTP vectors and DTLS certificate
+clock test, under wasm-bindgen's test runner. Rind's and aws-lc-rs's
+file-backed vector tests stay on WASI.
+
+Constant time is unchecked on wasm: ctgrind and the trace checks inspect
+native code, and a wasm engine compiles rind again, so its JIT may turn a
+select into a branch.
+
 ## Bare-metal and `no_std` targets
 
 rind is `no_std`, so a target without `std` builds it. Its `alloc` feature,
@@ -166,17 +180,23 @@ on by default, needs a global allocator, for RSA, ML-DSA, the KEMs, HPKE,
 `default-features = false`, rind needs none for its AEADs, ciphers, key
 wrapping, hashes, MACs, and KDFs, or for X25519, ECDH, ECDSA, and Ed25519,
 which still load PKCS#8 and SPKI keys; nor does rind-ring without its own
-`alloc`, as ring does not. CI builds it for `x86_64-unknown-none`,
+`alloc`, as ring does not. rind refuses to build for Xtensa or for
+32-bit RISC-V without the M extension.
+
+CI builds rind for `x86_64-unknown-none`,
 `aarch64-unknown-none`, `armv7a-none-eabi`, `thumbv6m-none-eabi` (the
-Cortex-M0, M0+, and M1), and `riscv32imc-unknown-none-elf`, and runs only
-`thumbv6m`'s, under qemu-arm for the check below. Where the target has
-compare-and-swap, rind-ring builds there as ring does, rind-rustls with its `std` feature off as rustls does, and
+Cortex-M0, M0+, and M1), and `riscv32imc-unknown-none-elf`. Of these targets,
+CI runs tests only for `thumbv6m`, under qemu-arm for the
+[weekly ctgrind check](platforms.md#constant-time-hardware-assumptions).
+
+Where the target has compare-and-swap, rind-ring builds there as ring does,
+rind-rustls with its `std` feature off as rustls does, and
 rind-aws-lc-rs as it is, though aws-lc-rs needs `std`; CI builds all three
 for `x86_64-unknown-none`. Without an OS:
 
 - rind draws random bytes from [getrandom], which has no source there until
-  the caller supplies one through its custom backend, as the README's
-  [Supplying randomness](../README.md#supplying-randomness) shows. Pass the cfg
+  the caller supplies one through its custom backend, as
+  [Supplying randomness](randomness.md) shows. Pass the cfg
   through `RUSTFLAGS` or the target's `rustflags` in `.cargo/config.toml`
   rather than `cargo rustc`, so it reaches every crate.
 - A target with no 32-bit compare-and-swap, such as `thumbv6m` and 32-bit
@@ -365,7 +385,7 @@ Intel guarantees the timing of the instructions it lists as data-independent
   guests, and rind knows of no other kernel that does. Intel's list leaves out
   the `VSHA512` instructions (`VSHA512RNDS2`, `VSHA512MSG1`, and
   `VSHA512MSG2`). SHA-384 and SHA-512 do not run them, including on Arrow Lake
-  and Lunar Lake: they take OpenSSL's AVX2 routine on every CPU with AVX2, BMI1, BMI2, POPCNT, and SSSE3,
+  and Lunar Lake: they take OpenSSL's AVX2 routine on every CPU with AVX2, BMI1, BMI2, POPCNT, SSSE3, and SSE4.1,
   and `admin/ct-vartime` refuses `vsha512*`. Should Intel add them to its
   list, the SHA512-extension routine is worth importing again.
 - On Intel processors that do not report `MCDT_NO`, such as its Core processors
@@ -378,13 +398,13 @@ Intel guarantees the timing of the instructions it lists as data-independent
   verification,
   and around every call on 32-bit `x86`, whose compiled arithmetic may use
   them anywhere, then
-  restores the caller's MXCSR. On the x86_64 backend, `admin/ct-vartime`
+  restores the caller's MXCSR. `admin/ct-vartime`
   checks that nothing rind exports reaches one unless the mitigation is held
   on every path to it: in a function that enters it, it follows the control
   flow from the function's start, so a multiply before the mitigation is
-  entered or after it ends still fails. On
-  32-bit `x86` and the portable backend, coverage rests on every call's
-  `Entry`, which the scan does not check. aws-lc and BoringSSL do not
+  entered or after it ends still fails. On 32-bit `x86`, the two
+  functions that `MCDT_CALLER` there lists hold one and rely on their
+  callers to hold the mitigation, which the scan does not check. aws-lc and BoringSSL do not
   mitigate this.
 
 [docs/compatibility.md](compatibility.md) lists the features of each Intel CPU

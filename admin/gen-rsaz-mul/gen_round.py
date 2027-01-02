@@ -250,10 +250,6 @@ def bname(key):
     return f"bf_{key[1]}"
 
 
-def key_leaf(key):
-    return leafname(key)
-
-
 def find_nodes(e, pred, acc):
     if not isinstance(e, tuple):
         return acc

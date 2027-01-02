@@ -154,7 +154,8 @@ fn counter_block(
 ) {
     let iv = iv.as_mut_ptr();
     // SAFETY: `nonce` is 12 bytes, `iv` 16 writable ones, and `hkeys` the
-    // GHASH key powers. The token proves the CPU has PCLMULQDQ and AVX.
+    // GHASH key powers. The length is the 12 the routine requires. The token
+    // proves the CPU has PCLMULQDQ and AVX.
     unsafe {
         asm_call!(unsafe extern "sysv64" compute_iv_stdcall(nonce.as_ptr(), 12, 0, iv, iv, hkeys.as_ptr().cast()))
     };
@@ -236,7 +237,8 @@ fn aead<const ENC: bool>(
 /// Declares a routine as a naked function over Vale's text. Each takes the
 /// System V ABI on every OS, since its text is Vale's ELF and Mach-O flavors.
 macro_rules! routine {
-    ($name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)? $(, $suffix:literal)?) => {
+    ($(#[$doc:meta])* $name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)? $(, $suffix:literal)?) => {
+        $(#[$doc])*
         #[unsafe(naked)]
         $(#[cfg_attr(target_vendor = "apple", unsafe(link_section = concat!("__TEXT,__text_", $suffix)))])?
         unsafe extern "sysv64" fn $name($($arg: $ty),*) $(-> $ret)? {
@@ -263,7 +265,14 @@ routine!(aes256_key_expansion(key: *const u8, round_keys: *mut u8));
 routine!(aes128_keyhash_init(round_keys: *const u8, hkeys: *mut u8));
 #[cfg(test)]
 routine!(aes256_keyhash_init(round_keys: *const u8, hkeys: *mut u8));
-routine!(compute_iv_stdcall(
+routine!(
+    /// # Safety
+    ///
+    /// `iv_len` must be 12, `iv` and `extra` readable for 12 and 16 bytes,
+    /// and `j0` writable for 16. Rind never uses the code for other lengths. Its
+    /// first copy writes over the callee-saved `rbx` without restoring it, and
+    /// only a repeated length check makes it unreachable. The second saves it.
+    compute_iv_stdcall(
     iv: *const u8,
     iv_len: u64,
     iv_blocks: u64,

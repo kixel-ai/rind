@@ -120,9 +120,11 @@
     clippy::allow_attributes_without_reason,
     clippy::indexing_slicing,
     clippy::panic,
+    clippy::todo,
+    clippy::unimplemented,
     clippy::unwrap_used
 )]
-#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
+#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects, clippy::string_slice))]
 
 #[cfg(feature = "alloc")]
 extern crate alloc;
@@ -198,6 +200,11 @@ pub use high::signature::any::{Boxed, KeyPair};
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
+
+// The cookbook uses the default ml-dsa feature for its signing recipe.
+#[cfg(all(doctest, feature = "ml-dsa", rind_cookbook_doctests))]
+#[doc = include_str!("../../docs/cookbook.md")]
+mod cookbook_doctests {}
 
 /// Non-API documentation
 #[cfg(doc)]

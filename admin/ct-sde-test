@@ -3,9 +3,12 @@
 
 import contextlib
 import io
+import os
 from pathlib import Path
 import runpy
+import tempfile
 import unittest
+import unittest.mock
 
 sde = runpy.run_path(str(Path(__file__).with_name("ct-sde")))
 
@@ -33,6 +36,49 @@ class TraceTest(unittest.TestCase):
 
     def test_planted_equal(self):
         self.check("A", "A", "FAIL ct_sde_planted: a planted leak traced the same", "ct_sde_planted")
+
+
+class CompareTest(unittest.TestCase):
+    """`compare` against a stand-in for SDE, which writes a trace and exits."""
+
+    def compare(self, name, script):
+        with tempfile.TemporaryDirectory() as tmp:
+            launcher = Path(tmp, "sde")
+            # The trace goes to the file `-dt_out` names.
+            launcher.write_text(f"""#!/bin/sh
+while [ "$1" != -dt_out ]; do shift; done
+{script}
+""")
+            launcher.chmod(0o755)
+            with unittest.mock.patch.dict(os.environ, RIND_CT_SDE=str(launcher)):
+                return sde["compare"]("/bin/true", name, tmp)
+
+    LEFT = f"[ $RIND_CT_SDE_SEED = {sde['SEEDS'][0]} ]"
+    # Enough to fill a pipe.
+    LONG = "yes 'INS 0x1 AVX' | head -n 100000"
+
+    def test_equal(self):
+        diff, lines, _ = self.compare("ct_sde_test", "echo 'INS 0x1 A' > $2")
+        self.assertEqual((diff, lines), (None, 1))
+
+    def test_planted_leak(self):
+        diff, _, _ = self.compare("ct_sde_planted", f"{{ echo INS $RIND_CT_SDE_SEED A; {self.LONG}; }} > $2")
+        self.assertIsNotNone(diff)
+
+    def test_crash(self):
+        # On one seed, with traces that are equal, differ, or end early.
+        for name, trace in [
+            ("ct_sde_test", "echo INS 0x1 A"),
+            ("ct_sde_planted", "echo INS 0x1 A"),
+            ("ct_sde_planted", "echo INS $RIND_CT_SDE_SEED A"),
+            ("ct_sde_planted", f"{self.LEFT} && echo INS 0x1 A"),
+        ]:
+            with self.subTest(name=name, trace=trace), self.assertRaisesRegex(SystemExit, "failed under SDE:\nexit 3\nboom"):
+                self.compare(name, f"{{ {trace}; {self.LONG}; }} > $2; {self.LEFT} || {{ echo boom; exit 3; }}")
+
+    def test_stops_a_failed_test(self):
+        diff, _, _ = self.compare("ct_sde_test", "{ echo INS $RIND_CT_SDE_SEED A; yes 'INS 0x1 AVX'; } > $2")
+        self.assertIsNotNone(diff)
 
 
 class ShardTest(unittest.TestCase):
