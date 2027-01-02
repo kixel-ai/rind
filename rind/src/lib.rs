@@ -130,13 +130,21 @@
 #![warn(
     clippy::allow_attributes,
     clippy::allow_attributes_without_reason,
+    clippy::expect_used,
     clippy::indexing_slicing,
     clippy::panic,
     clippy::todo,
     clippy::unimplemented,
     clippy::unwrap_used
 )]
-#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects, clippy::string_slice))]
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::arithmetic_side_effects,
+        clippy::string_slice,
+        clippy::unreachable
+    )
+)]
 
 #[cfg(feature = "alloc")]
 extern crate alloc;
