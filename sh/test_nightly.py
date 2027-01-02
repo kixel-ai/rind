@@ -290,7 +290,7 @@ class Verdicts(unittest.TestCase):
         # The `run:` steps that test nothing. Any other failing turns its suite red.
         commands = {"Boot a simulator", "Dev shell", "Install bubblewrap", "Install musl-gcc",
                     "Install the armhf linker and runtime",
-                    "Install the armhf toolchain", "Let i686 run natively", "Out of time", "Restore the Lake artifact cache"}
+                    "Install the armhf toolchain", "Install the dev shell's toolchain", "Let i686 run natively", "Out of time", "Restore the Lake artifact cache"}
         found = set()
         for name in GATING:
             for job in suite(name)["jobs"].values():
