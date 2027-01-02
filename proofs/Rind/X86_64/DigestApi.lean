@@ -100,7 +100,7 @@ end
 abbrev Sha256Algorithm := high.digest.Sha256.Insts.RindHighDigestAlgorithmArrayU832Sha256Context
 abbrev Sha256Context := high.digest.Context high.digest.Sha256 (Array U8 32#usize) mid.sha2.Sha256Context
 
-theorem digest_spec (hb : Sha256Blocks) (data : Slice U8) (hl : data.length ≤ maxInput):
+theorem digest_spec (hb : Sha256Blocks) (data : Slice U8) (hl : data.length ≤ maxInput) :
     high.digest.digest Sha256Algorithm data ⦃ d => bv d.val = sha256.hash (bv data.val) ⦄ := by
   obtain ⟨e, he⟩ := hb.entry
   unfold high.digest.digest
@@ -120,7 +120,7 @@ theorem digest_ctx_new_spec :
   exact hc
 
 theorem digest_ctx_update_spec (hb : Sha256Blocks) (p : List U8) (c : Sha256Context)
-    (hc : Sha256Ctx p c) (data : Slice U8) (hl : p.length + data.length ≤ maxInput):
+    (hc : Sha256Ctx p c) (data : Slice U8) (hl : p.length + data.length ≤ maxInput) :
     high.digest.Context.update Sha256Algorithm c data ⦃ c' => Sha256Ctx (p ++ data.val) c' ⦄ := by
   simp only [high.digest.Context.update, high.digest.Sha256.Insts.RindHighDigestOperationsArrayU832Sha256Context.update]
   step with sha256_ctx_update_spec hb p c data hc hl as ⟨c', hc'⟩
@@ -141,7 +141,7 @@ theorem digest_ctx_finish_spec (hb : Sha256Blocks) (p : List U8) (c : Sha256Cont
   digest_ctx_fork_finish_spec hb p c hc hl
 
 theorem sha256_context (hb : Sha256Blocks) (chunks : List (Slice U8))
-    (hl : (chunks.flatMap (·.val)).length ≤ maxInput):
+    (hl : (chunks.flatMap (·.val)).length ≤ maxInput) :
     (do
       let c ← high.digest.Context.new Sha256Algorithm
       let c ← chunks.foldlM (high.digest.Context.update Sha256Algorithm) c
@@ -160,7 +160,7 @@ theorem sha256_context (hb : Sha256Blocks) (chunks : List (Slice U8))
 abbrev Sha1Algorithm := high.digest.Sha1.Insts.RindHighDigestAlgorithmArrayU820Sha1Context
 abbrev Sha1Context := high.digest.Context high.digest.Sha1 (Array U8 20#usize) mid.sha1.Sha1Context
 
-theorem sha1_digest_spec (hb : Sha1Blocks) (data : Slice U8) (hl : data.length ≤ maxInput):
+theorem sha1_digest_spec (hb : Sha1Blocks) (data : Slice U8) (hl : data.length ≤ maxInput) :
     high.digest.digest Sha1Algorithm data ⦃ d => bv d.val = sha1.hash (bv data.val) ⦄ := by
   obtain ⟨e, he⟩ := hb.entry
   unfold high.digest.digest
@@ -180,7 +180,7 @@ theorem sha1_context_new :
   exact hc
 
 theorem sha1_context_update (hb : Sha1Blocks) (p : List U8) (c : Sha1Context)
-    (hc : Sha1Ctx p c) (data : Slice U8) (hl : p.length + data.length ≤ maxInput):
+    (hc : Sha1Ctx p c) (data : Slice U8) (hl : p.length + data.length ≤ maxInput) :
     high.digest.Context.update Sha1Algorithm c data ⦃ c' => Sha1Ctx (p ++ data.val) c' ⦄ := by
   simp only [high.digest.Context.update, high.digest.Sha1.Insts.RindHighDigestOperationsArrayU820Sha1Context.update]
   step with sha1_ctx_update_spec hb p c data hc hl as ⟨c', hc'⟩
@@ -201,7 +201,7 @@ theorem sha1_context_finish (hb : Sha1Blocks) (p : List U8) (c : Sha1Context)
   sha1_context_fork_finish hb p c hc hl
 
 theorem sha1_context (hb : Sha1Blocks) (chunks : List (Slice U8))
-    (hl : (chunks.flatMap (·.val)).length ≤ maxInput):
+    (hl : (chunks.flatMap (·.val)).length ≤ maxInput) :
     (do
       let c ← high.digest.Context.new Sha1Algorithm
       let c ← chunks.foldlM (high.digest.Context.update Sha1Algorithm) c
