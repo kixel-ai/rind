@@ -6,8 +6,6 @@ and assembles the next pass's `Ready`, whose column bounds `colBound`
 tabulates from the emulator's.
 """
 
-import re
-
 from gen_sqr import FTR, HDR
 from gen_val import bounds, pass_terms
 from sqrsym import ub
@@ -60,7 +58,6 @@ def step(i, tab):
     P = f"A + {8 * i}#64"
     D = "F + 576#64"
     o8 = 8 * i
-    gl = [8 * k for k in range(68)]
     bgs = " ".join(f"(bg {k} (by decide))" for k in range(68))
     hx = " ".join(f"b{r}_{j}" for r in range(9) for j in range(4))
     hz = " ".join(f"e{k}" for k in range(68))

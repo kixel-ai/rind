@@ -497,6 +497,36 @@ proptest! {
     }
 }
 
+#[test]
+fn ctr_wraps_the_counter_like_aws_lc_rs() {
+    let key = [0u8; 16];
+    let iv = [0xffu8; 16];
+    let mut ours = vec![0u8; 17];
+    let ours_key = ours::cipher::EncryptingKey::ctr(
+        ours::cipher::UnboundCipherKey::new(&ours::cipher::AES_128, &key).unwrap(),
+    )
+    .unwrap();
+    ours_key
+        .less_safe_encrypt(
+            &mut ours,
+            ours::cipher::EncryptionContext::Iv128(ours::iv::FixedLength::from(iv)),
+        )
+        .unwrap();
+
+    let mut theirs = vec![0u8; 17];
+    let theirs_key = theirs::cipher::EncryptingKey::ctr(
+        theirs::cipher::UnboundCipherKey::new(&theirs::cipher::AES_128, &key).unwrap(),
+    )
+    .unwrap();
+    theirs_key
+        .less_safe_encrypt(
+            &mut theirs,
+            theirs::cipher::EncryptionContext::Iv128(theirs::iv::FixedLength::from(iv)),
+        )
+        .unwrap();
+    assert_eq!(ours, theirs);
+}
+
 /// Compare every byte after a refused open, including the prefix and tag
 /// outside the output and buffers rejected before the AEAD runs.
 #[test]
@@ -534,6 +564,38 @@ fn aead_open_failures() {
             outputs.push(prefixed);
         }
         outputs
+    });
+    assert_eq!(ours, theirs);
+}
+
+/// A forged tag leaves the buffer as aws-lc-rs leaves it, wherever the
+/// ciphertext starts.
+#[test]
+fn aead_open_within_failure_leaves_the_same_bytes() {
+    let (ours, theirs) = both!(|c| {
+        use c::aead::{Aad, LessSafeKey, Nonce, UnboundKey};
+        let mut results = Vec::new();
+        for alg in [
+            &c::aead::AES_128_GCM,
+            &c::aead::AES_256_GCM,
+            &c::aead::CHACHA20_POLY1305,
+        ] {
+            let raw = vec![0x42u8; alg.key_len()];
+            let key = LessSafeKey::new(UnboundKey::new(alg, &raw).unwrap());
+            let nonce = || Nonce::assume_unique_for_key([0x11; 12]);
+            for (len, start) in [(0usize, 5usize), (1, 1), (9, 0), (9, 3), (9, 40), (70, 16)] {
+                let mut sealed = vec![0x5a; len];
+                key.seal_in_place_append_tag(nonce(), Aad::empty(), &mut sealed)
+                    .unwrap();
+                *sealed.last_mut().unwrap() ^= 1;
+                let mut buffer = vec![0xcc; start];
+                buffer.extend_from_slice(&sealed);
+                key.open_within(nonce(), Aad::empty(), &mut buffer, start..)
+                    .unwrap_err();
+                results.push((alg.key_len(), len, start, buffer));
+            }
+        }
+        results
     });
     assert_eq!(ours, theirs);
 }
@@ -584,11 +646,11 @@ fn rsa_range_at_verify() {
         Some(std::fs::read(&path).unwrap_or_else(|err| panic!("{path}: {err}")))
     };
     let signers = [
-        &include_bytes!("../aws-lc-rs/data/rsa_test_private_key_2048.p8")[..],
-        include_bytes!("../aws-lc-rs/data/rsa_test_private_key_8192.p8"),
+        &include_bytes!("../data/aws-lc-rs/rsa_test_private_key_2048.p8")[..],
+        include_bytes!("../data/aws-lc-rs/rsa_test_private_key_8192.p8"),
     ]
     .map(|der| RsaKeyPair::from_pkcs8(der).unwrap());
-    let small = include_bytes!("../aws-lc-rs/data/rsa_test_public_key_1024.x509");
+    let small = include_bytes!("../data/aws-lc-rs/rsa_test_public_key_1024.x509");
     let keys = [
         (theirs::rsa::PublicKey::from_der(small).unwrap(), None),
         (signers[0].public_key().clone(), Some(&signers[0])),

@@ -1,8 +1,7 @@
 module
 public import Rind.X86_64.AesOps.Types
 
--- quote: rind/src/low/x86_64/cpu.rs|impl HaveVaesForVgAesCtr {
--- quote: rind/src/low/x86_64/cpu.rs|impl HaveVaesForAesCbc {
+-- quote: rind/src/low/x86_64/cpu.rs|impl HaveVaesForAes {
 
 @[expose] public section
 
@@ -12,34 +11,23 @@ set_option linter.dupNamespace false
 namespace rind.x86_64
 
 /-!
-The VAES dispatch checks return one of two options based on the CPU
-features. The options are opaque. Each proof handles both results.
+The VAES dispatch check returns one of two options based on the CPU
+features. The option is opaque. Each proof handles both results.
 
 ```rust
-impl HaveVaesForVgAesCtr {
+impl HaveVaesForAes {
     pub(crate) fn check() -> Option<Self> {
         has(AVX | SSSE3 | AES | AVX2 | VAES).then_some(Self(()))
-    }
-}
-
-impl HaveVaesForAesCbc {
-    pub(crate) fn check() -> Option<Self> {
-        has(AVX | AES | AVX2 | VAES).then_some(Self(()))
     }
 }
 
 ```
 -/
 
-opaque aesCtrVaesCpu : Option low.x86_64.cpu.HaveVaesForVgAesCtr
-opaque aesCbcVaesCpu : Option low.x86_64.cpu.HaveVaesForAesCbc
+opaque aesVaesCpu : Option low.x86_64.cpu.HaveVaesForAes
 
-/-- The CTR feature check gives a token exactly when its features are available. -/
-def low.x86_64.cpu.HaveVaesForVgAesCtr.check : Result (Option low.x86_64.cpu.HaveVaesForVgAesCtr) :=
-  ok aesCtrVaesCpu
-
-/-- The CBC feature check gives a token exactly when its features are available. -/
-def low.x86_64.cpu.HaveVaesForAesCbc.check : Result (Option low.x86_64.cpu.HaveVaesForAesCbc) :=
-  ok aesCbcVaesCpu
+/-- The feature check gives a token exactly when its features are available. -/
+def low.x86_64.cpu.HaveVaesForAes.check : Result (Option low.x86_64.cpu.HaveVaesForAes) :=
+  ok aesVaesCpu
 
 end rind.x86_64

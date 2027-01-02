@@ -134,9 +134,9 @@ private theorem compose {α β : Type} {x : Result α} {k : α → Result β}
 private theorem seed_total
     (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
     (p : Params) (hgen : ∀ (ξ : Slice U8) b pk sk, keyGenInternal p b (bv ξ.val) = some (pk, sk) →
-      ∃ r, KeyPair.from_seed P ξ = ok r) (ξ : Slice U8)
+      ∃ r, KeyPair.from_pkcs8_seed P ξ = ok r) (ξ : Slice U8)
     (ht : ξ.val.length = 32 → ∃ b pk sk, keyGenInternal p b (bv ξ.val) = some (pk, sk)) :
-    ∃ r, KeyPair.from_seed P ξ = ok r := by
+    ∃ r, KeyPair.from_pkcs8_seed P ξ = ok r := by
   by_cases hl : ξ.length = 32
   · obtain ⟨b, pk, sk, hg⟩ := ht hl
     exact hgen ξ b pk sk hg
@@ -183,13 +183,12 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
     (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
     (hpk : IsBytes P.midmldsaOperationsInst.ParamsInst.utilByteArrayPublicKeyInst) (hI : IsKeygen P.midmldsaOperationsInst)
     (p : Params) (oid : rind.der.high.asn1.ObjectId) (ho : HasOid P oid)
-    /- armv7: (hm : m.val < 2 ^ 32) -/
     (hM : mid.mldsa.secret_key_len P.midmldsaOperationsInst.ParamsInst = ok m)
     (hgen : ∀ (ξ : Slice U8) b pk sk, keyGenInternal p b (bv ξ.val) = some (pk, sk) →
-      ∃ r, KeyPair.from_seed P ξ = ok r)
+      ∃ r, KeyPair.from_pkcs8_seed P ξ = ok r)
     (hexp : ∀ (sk : Slice U8) b Ahat, expandA p b ((bv sk.val).take 32) = some Ahat →
       ∃ r, mid.mldsa.KeyPair.from_secret_key P.midmldsaOperationsInst sk = ok r)
-    (hseed : ∀ ξ : Slice U8, KeyPair.from_seed P ξ ⦃ r =>
+    (hseed : ∀ ξ : Slice U8, KeyPair.from_pkcs8_seed P ξ ⦃ r =>
       (ξ.length = 32 → ∃ kp, r = .Ok kp ∧ ∃ b pk sk, keyGenInternal p b (bv ξ.val) = some (pk, sk) ∧
         Expanded P kp (bv ξ.val) pk sk (Holds p b sk)) ∧
       (ξ.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄div)
@@ -214,13 +213,13 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   simp only at hd
   rw [hd]
-  rcases k with ξ | sk | both
+  rcases k with ξ | sk | ⟨seed, expanded⟩
   all_goals
     simp only [mlDsaOfDer, rind.der.mlDsaV, core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      high.asn1.OctetString.as_octets, uncurry_apply_pair]
-  · refine compose (hseed ξ.octets) (seed_total P p hgen ξ.octets) fun r hξ => ?_
+      uncurry_apply_pair]
+  · refine compose (hseed ξ) (seed_total P p hgen ξ) fun r hξ => ?_
     unfold Seeded
-    by_cases hl : ξ.octets.val.length = 32
+    by_cases hl : ξ.val.length = 32
     · simp only [hl, ↓reduceIte]
       obtain ⟨kp, rfl, b, pk, sk, hg, hx⟩ := hξ.1 hl
       simp only [bind_ok, Option.map_none, Option.getD_none,
@@ -228,12 +227,12 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
       exact WP.spec_mono (check_public (valid_of_expanded hg hx) pub) fun r hc => ⟨b, pk, sk, hg, hc⟩
     · simp [hl, hξ.2 hl,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  · refine compose (hload sk.octets)
-      (expanded_total _ ⟨e, he⟩ hM p hexp sk.octets) fun r hr => ?_
-    by_cases hl : sk.octets.val.length = m.val
+  · refine compose (hload sk)
+      (expanded_total _ ⟨e, he⟩ hM p hexp sk) fun r hr => ?_
+    by_cases hl : sk.val.length = m.val
     · simp only [hl, ↓reduceIte]
       obtain ⟨b, Ahat, hA, hld⟩ := hr.1 hl
-      by_cases hv : SkValid p Ahat (bv sk.octets.val)
+      by_cases hv : SkValid p Ahat (bv sk.val)
       · obtain ⟨kp, pk, rfl, hk⟩ := (hld.1 hl).1 hv
         simp only [bind_ok, KeyPair.from_parts, uncurry_apply_pair]
         refine WP.spec_mono (check_public (valid_of_loaded hA hv P kp pk hk) pub) fun r hc =>
@@ -244,16 +243,15 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
         exact ⟨b, Ahat, hA, by rw [ite_eq_right hv, core.convert.FromSame.from]⟩
     · simp [hl, hr.2 hl,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  · refine compose (hseed both.seed.octets) (seed_total P p hgen both.seed.octets) fun r hξ => ?_
+  · refine compose (hseed seed) (seed_total P p hgen seed) fun r hξ => ?_
     unfold Seeded
-    by_cases hl : both.seed.octets.val.length = 32
+    by_cases hl : seed.val.length = 32
     · simp only [hl, ↓reduceIte]
       obtain ⟨kp, rfl, b, pk, sk, hg, hx⟩ := hξ.1 hl
       have hk := valid_of_expanded hg hx
       obtain ⟨v, hv, hv'⟩ := eq_ok_of_spec
-        (ct_equal_spec h.2.1 kp.pair.secret_key.to_slice both.expandedKey.octets
-          /- armv7: (by simpa [Std.Array.to_slice, Slice.length] using hm) -/)
-      have heq : v = true ↔ sk = bv both.expandedKey.octets.val := by
+        (ct_equal_spec h.2.1 kp.pair.secret_key.to_slice expanded)
+      have heq : v = true ↔ sk = bv expanded.val := by
         rw [hv', decide_eq_true_eq, Std.Array.val_to_slice, ← bv_eq_iff, hk.signs.1]
       have href : P.midmldsaOperationsInst.ParamsInst.utilByteArraySecretKeyInst.coreconvertAsRefSelfSliceU8Inst.as_ref
           kp.pair.secret_key = ok kp.pair.secret_key.to_slice := by
@@ -261,7 +259,7 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
         rfl
       simp only [bind_ok, mid.mldsa.KeyPair.impl.secret_key, utilByteArrayInst_secretKey,
         href, hv, low.ct.into_public, heq, Option.map_some, Option.getD_some]
-      by_cases hsk : sk = bv both.expandedKey.octets.val
+      by_cases hsk : sk = bv expanded.val
       · rw [ite_eq_left hsk]
         refine WP.spec_mono (check_public hk pub) fun r hc => ⟨b, pk, sk, hg, ?_⟩
         rwa [ite_eq_left hsk.symm]
@@ -274,7 +272,7 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
 theorem from_pkcs8_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) (der : Slice U8) :
     Spec p44 mlDsa44 rind.der.mlDsa44Oid der.val (KeyPair.from_pkcs8 p44 der) := by
-  refine from_pkcs8_spec h hent p44 impl44.pk gen44 mlDsa44 _ oid44 /- armv7: (by decide) -/ ?_ ?_ ?_
+  refine from_pkcs8_spec h hent p44 impl44.pk gen44 mlDsa44 _ oid44 ?_ ?_ ?_
     (from_seed_44_returns h hmcdt hent)
     (from_secret_key_44_returns h hmcdt hent) der
   · exact secret_len set44 (by decide) (by decide) (by decide) (by decide)
@@ -289,7 +287,7 @@ theorem from_pkcs8_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
 theorem from_pkcs8_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) (der : Slice U8) :
     Spec p65 mlDsa65 rind.der.mlDsa65Oid der.val (KeyPair.from_pkcs8 p65 der) := by
-  refine from_pkcs8_spec h hent p65 impl65.pk gen65 mlDsa65 _ oid65 /- armv7: (by decide) -/ ?_ ?_ ?_
+  refine from_pkcs8_spec h hent p65 impl65.pk gen65 mlDsa65 _ oid65 ?_ ?_ ?_
     (from_seed_65_returns h hmcdt hent)
     (from_secret_key_65_returns h hmcdt hent) der
   · exact secret_len set65 (by decide) (by decide) (by decide) (by decide)
@@ -304,7 +302,7 @@ theorem from_pkcs8_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
 theorem from_pkcs8_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) (der : Slice U8) :
     Spec p87 mlDsa87 rind.der.mlDsa87Oid der.val (KeyPair.from_pkcs8 p87 der) := by
-  refine from_pkcs8_spec h hent p87 impl87.pk gen87 mlDsa87 _ oid87 /- armv7: (by decide) -/ ?_ ?_ ?_
+  refine from_pkcs8_spec h hent p87 impl87.pk gen87 mlDsa87 _ oid87 ?_ ?_ ?_
     (from_seed_87_returns h hmcdt hent)
     (from_secret_key_87_returns h hmcdt hent) der
   · exact secret_len set87 (by decide) (by decide) (by decide) (by decide)

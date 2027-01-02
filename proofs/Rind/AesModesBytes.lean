@@ -15,6 +15,16 @@ theorem states it, and `as_chunks_mut`'s chunks. Nothing here is a target's.
 
 namespace rind.modes
 
+/-- A bind whose result destructures as `((a, b), c)`: its matcher needs
+reducing at default transparency, which `simp` does not do. -/
+theorem spec_bind3 {α β γ δ : Type} {m : Result ((α × β) × γ)} {k : α → β → γ → Result δ}
+    {P : α × β → γ → Prop} {Q : δ → Prop}
+    (h1 : m ⦃ p c => P p c ⦄) (h2 : ∀ a b c, P (a, b) c → k a b c ⦃ Q ⦄) :
+    (do let ((a, b), c) ← m; k a b c) ⦃ Q ⦄ := by
+  apply WP.spec_bind h1
+  rintro ⟨⟨a, b⟩, c⟩ hp
+  exact h2 a b c hp
+
 /-! ## Big-endian counters -/
 
 theorem be32_eq (c : Nat) : be32 c =

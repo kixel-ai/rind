@@ -244,29 +244,57 @@ jobs:
         shell: bash
         run: env SLOW_TESTS=1 sh/crates.sh -- cargo nextest run -p rind-tests --locked --release
 
-  # 32-bit ARM runs libcrux, or aws-lc's assembly for ChaCha20, NEON, and the
-  # crypto extension. The recipe builds and lints Android and Linux gnueabihf,
-  # then runs the gnueabihf tests on each of rind's armv7 tiers, as a local
-  # run does: a hosted arm64 runner runs the crypto extension's tier and the
-  # NEON-denied one natively where its CPU has AArch32, and qemu the rest.
-  # public-async-arm64's CPU has none, so on main qemu runs all three.
-  armv7:
+  # 32-bit ARM runs the portable backend, which `portable`, `i686-windows`, and
+  # `wasm` run and ctgrind.yml's `armv6` job checks on ARM, so here it only has
+  # to compile, tests included.
+  arm32:
     if: inputs.tier != 'weekly'
-    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: armv7-unknown-linux-gnueabihf
+            cargo: cargo
+          - target: armv7-linux-androideabi
+            cargo: cross
+          - target: arm-linux-androideabi
+            cargo: cross
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
 
-      - uses: ./.github/actions/nix
-      - uses: ./.github/actions/slot-mbx
+      - name: Install stable toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
 
-      - name: Build, lint, and test
-        run: nix develop .#armv7 --command sh/armv7.sh
-      - name: Check assembly ABI under QEMU
-        run: nix develop .#armv7 --command sh/abi-check.sh armv7-unknown-linux-gnueabihf
+      # As in `android`, at the same revision.
+      - name: Install cross
+        if: matrix.cargo == 'cross'
+        uses: ./.github/actions/cargo-tool
+        with:
+          crate: cross
+          source: --git https://github.com/cross-rs/cross --rev a9301e91f72bba3850460512685f6b16062015ff
+
+      # The tests' aws-lc-rs dev-dependency builds C for the target.
+      - name: Install the armhf toolchain
+        if: matrix.cargo == 'cargo'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf
+
+      - name: Build
+        env:
+          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+          CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
+          CXX_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
+        run: sh/crates.sh -- ${{ matrix.cargo }} build --tests -p rind-tests --locked --target ${{ matrix.target }}
 
   # wasm32-wasip2 on the portable backend, under wasmtime: rind's vector tests
   # and rind-rustls's and rind-ring's tests, without the differential ones,
@@ -353,33 +381,22 @@ jobs:
           cargo test --tests --profile test-fast "${packages[@]}" --target aarch64-apple-ios-sim
           SLOW_TESTS=1 cargo test --tests "${packages[@]}" --target aarch64-apple-ios-sim --release
 
-  # cross's images (see Cross.toml) hold an Android system for the tests, and
-  # run aarch64 and armv7 under qemu-user, whose CPUs have the crypto
-  # extension. armv7 Linux covers the paths without it. ARMv5TE and i686 run
-  # the portable backend, i686 natively, as x86_64 runs.
+  # cross's images (see Cross.toml) hold an Android system for the tests.
+  # aarch64 is built in its image and runs natively on ubuntu-24.04-arm below.
+  # i686 runs the portable backend natively, as x86_64 runs. `arm32` builds
+  # 32-bit ARM's.
   android:
     if: inputs.tier != 'nightly'
     strategy:
       matrix:
         include:
-          - target: aarch64-linux-android
-            expect: RIND_TEST_ARM_CRYPTO_EXT=1
-            minutes: 40
-          - target: armv7-linux-androideabi
-            expect: RIND_TEST_ARM_NEON=1 RIND_TEST_ARM_CRYPTO_EXT=1
-            minutes: 105
           - target: x86_64-linux-android
-            expect: ""
             minutes: 25
           - target: i686-linux-android
-            expect: ""
             minutes: 45
-          - target: arm-linux-androideabi
-            expect: ""
-            minutes: 140
 
     runs-on: ubuntu-latest
-    timeout-minutes: 160
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -406,19 +423,136 @@ jobs:
         if: matrix.target == 'i686-linux-android'
         run: sh/cross-i686-seccomp.sh
 
-      # The CPU test reruns itself in a child process, which the kernel hands
-      # to qemu-user only through binfmt_misc.
-      - name: Install qemu-user's binfmt handlers
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes qemu-user-binfmt
-
-      # Optimised for qemu, but keeping the checks a debug build has. cross
-      # runs the tests inside its image, which has no nextest, so the hang
+      # Keeping the checks a debug build has. cross runs the tests inside its
+      # image, which has no nextest, so the hang
       # bound is the step's: about twice its slowest healthy run.
       - name: Run tests
         timeout-minutes: ${{ matrix.minutes }}
         env:
           CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: true
           CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: true
-        run: env ${{ matrix.expect }} sh/crates.sh -- cross test -p rind-tests --locked --release --target ${{ matrix.target }}
+        run: sh/crates.sh -- cross test -p rind-tests --locked --release --target ${{ matrix.target }}
+
+  # cross's aarch64 image is amd64, so build the tests there and carry the
+  # Android system out to an ARM runner. The runner below executes every test
+  # binary directly, with no qemu or binfmt handler involved.
+  android-aarch64-build:
+    if: inputs.tier != 'nightly'
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Install stable toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android
+
+      # As in `android`, at the same revision.
+      - name: Install cross
+        uses: ./.github/actions/cargo-tool
+        with:
+          crate: cross
+          source: --git https://github.com/cross-rs/cross --rev a9301e91f72bba3850460512685f6b16062015ff
+
+      - name: Build tests
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: true
+          CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: true
+        run: |
+          set -o pipefail
+          # Build the integration targets explicitly, then ask Cargo for all
+          # test executables without running them. The second command keeps
+          # the unit-test binaries that `cross test` ran before this split.
+          sh/crates.sh -- cross build --tests -p rind-tests --locked --release --target aarch64-linux-android
+          sh/crates.sh -- cross test --no-run -p rind-tests --locked --release --target aarch64-linux-android --message-format=json \
+            | tee android-aarch64-build.json
+          mkdir android-aarch64-tests
+          jq -r 'select(.reason == "compiler-artifact" and .profile.test == true and .executable != null) | .executable' \
+            android-aarch64-build.json | sed 's#^/##' | sort -u | tee android-aarch64-tests.txt
+          test -s android-aarch64-tests.txt
+          while IFS= read -r executable; do
+            cp "$executable" "android-aarch64-tests/${executable##*/}"
+          done < android-aarch64-tests.txt
+
+      - name: Extract Android system
+        run: |
+          image=$(awk '
+            $0 == "[target.aarch64-linux-android]" { found = 1; next }
+            found && /^\[target\./ { exit }
+            found && /^image = / { gsub(/"/, "", $3); print $3; exit }
+          ' Cross.toml)
+          test -n "$image"
+          container=$(docker create "$image")
+          trap 'docker rm "$container" >/dev/null' EXIT
+          mkdir android-system
+          docker cp "$container:/system/." android-system/
+
+      - name: Archive native test run
+        run: tar --create --file android-aarch64.tar android-system android-aarch64-tests android-aarch64-tests.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-aarch64
+          path: android-aarch64.tar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  android-aarch64:
+    if: inputs.tier != 'nightly'
+    needs: android-aarch64-build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-aarch64
+
+      - name: Unpack native test run
+        run: tar --extract --file android-aarch64.tar
+
+      - uses: ./.github/actions/userns
+
+      - name: Install bubblewrap
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes bubblewrap
+
+      - name: Run tests natively
+        timeout-minutes: 40
+        env:
+          RIND_TEST_ARM_CRYPTO_EXT: 1
+        run: |
+          set -euo pipefail
+          workspace_parent=$(dirname "$GITHUB_WORKSPACE")
+          while IFS= read -r executable; do
+            test=${executable##*/}
+            # cross records the host workspace in CARGO_MANIFEST_DIR. Bind
+            # the checkout at that path inside the sandbox so the
+            # CARGO_MANIFEST_DIR embedded in each binary finds thirdparty/.
+            bwrap \
+              --die-with-parent \
+              --unshare-user \
+              --ro-bind android-system /system \
+              --ro-bind /proc /proc \
+              --dev-bind /dev /dev \
+              --tmpfs /tmp \
+              --dir "$workspace_parent" \
+              --ro-bind "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE" \
+              --chdir "$GITHUB_WORKSPACE" \
+              --setenv ANDROID_ROOT /system \
+              --setenv ANDROID_DATA / \
+              --setenv RIND_TEST_ARM_CRYPTO_EXT "$RIND_TEST_ARM_CRYPTO_EXT" \
+              --setenv RUST_TEST_THREADS 1 \
+              "$GITHUB_WORKSPACE/android-aarch64-tests/$test" --test-threads=1
+          done < android-aarch64-tests.txt

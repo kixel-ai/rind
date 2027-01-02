@@ -1,48 +1,46 @@
 use alloc::boxed::Box;
+use core::marker::PhantomData;
 
 use rind::aead::{self, quic::SAMPLE_LEN};
 use rustls::Error;
 use rustls::crypto::cipher::{AeadKey, Iv, Nonce};
 use rustls::quic;
 
+use crate::aead::Suite;
+
 /// QUIC packet and header protection for one cipher suite.
-pub(crate) struct Algorithm {
-    packet: &'static aead::Algorithm,
-    header: &'static aead::quic::Algorithm,
+pub(crate) struct Algorithm<A> {
+    aead: PhantomData<A>,
     // RFC 9001 section 6.6
     confidentiality_limit: u64,
     integrity_limit: u64,
 }
 
 /// QUIC protection with AES-128-GCM.
-pub(crate) static AES_128_GCM: Algorithm = Algorithm {
-    packet: &aead::AES_128_GCM,
-    header: &aead::quic::AES_128,
+pub(crate) static AES_128_GCM: Algorithm<aead::Aes128Gcm> = Algorithm {
+    aead: PhantomData,
     confidentiality_limit: 1 << 23,
     integrity_limit: 1 << 52,
 };
 
 /// QUIC protection with AES-256-GCM.
-pub(crate) static AES_256_GCM: Algorithm = Algorithm {
-    packet: &aead::AES_256_GCM,
-    header: &aead::quic::AES_256,
+pub(crate) static AES_256_GCM: Algorithm<aead::Aes256Gcm> = Algorithm {
+    aead: PhantomData,
     confidentiality_limit: 1 << 23,
     integrity_limit: 1 << 52,
 };
 
 /// QUIC protection with ChaCha20-Poly1305.
-pub(crate) static CHACHA20_POLY1305: Algorithm = Algorithm {
-    packet: &aead::CHACHA20_POLY1305,
-    header: &aead::quic::CHACHA20,
+pub(crate) static CHACHA20_POLY1305: Algorithm<aead::ChaCha20Poly1305> = Algorithm {
+    aead: PhantomData,
     confidentiality_limit: u64::MAX,
     integrity_limit: 1 << 36,
 };
 
-impl quic::Algorithm for Algorithm {
+impl<A: Suite> quic::Algorithm for Algorithm<A> {
     fn packet_key(&self, key: AeadKey, iv: Iv) -> Box<dyn quic::PacketKey> {
         Box::new(PacketKey {
-            key: aead::Key::new(self.packet, key.as_ref())
-                .expect("rustls derives the key at aead_key_len"),
+            key: aead::Key::<A>::new(A::key_bytes(&key)),
             iv,
             confidentiality_limit: self.confidentiality_limit,
             integrity_limit: self.integrity_limit,
@@ -50,31 +48,31 @@ impl quic::Algorithm for Algorithm {
     }
 
     fn header_protection_key(&self, key: AeadKey) -> Box<dyn quic::HeaderProtectionKey> {
+        // rustls derives the header key at `aead_key_len` too.
         Box::new(HeaderProtectionKey(
-            aead::quic::HeaderProtectionKey::new(self.header, key.as_ref())
-                .expect("rustls derives the key at aead_key_len, the header key's too"),
+            aead::quic::HeaderProtectionKey::<A>::new(A::key_bytes(&key)),
         ))
     }
 
     fn aead_key_len(&self) -> usize {
-        self.packet.key_len()
+        A::KEY_LEN
     }
 }
 
-struct PacketKey {
-    key: aead::Key,
+struct PacketKey<A: Suite> {
+    key: aead::Key<A>,
     iv: Iv,
     confidentiality_limit: u64,
     integrity_limit: u64,
 }
 
-impl PacketKey {
+impl<A: Suite> PacketKey<A> {
     fn seal(&self, nonce: Nonce, header: &[u8], payload: &mut [u8]) -> Result<quic::Tag, Error> {
         let tag = self
             .key
             .seal_in_place_separate_tag(
                 aead::Nonce::assume_unique_for_key(nonce.0),
-                header,
+                &[header],
                 payload,
             )
             .map_err(|_| Error::EncryptError)?;
@@ -88,13 +86,13 @@ impl PacketKey {
         payload: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
         self.key
-            .open_in_place(aead::Nonce::assume_unique_for_key(nonce.0), header, payload)
+            .open_in_place(&nonce.0, &[header], payload)
             .map(|plain| &*plain)
             .map_err(|_| Error::DecryptError)
     }
 }
 
-impl quic::PacketKey for PacketKey {
+impl<A: Suite> quic::PacketKey for PacketKey<A> {
     fn encrypt_in_place(
         &self,
         packet_number: u64,
@@ -150,9 +148,9 @@ impl quic::PacketKey for PacketKey {
     }
 }
 
-struct HeaderProtectionKey(aead::quic::HeaderProtectionKey);
+struct HeaderProtectionKey<A: Suite>(aead::quic::HeaderProtectionKey<A>);
 
-impl HeaderProtectionKey {
+impl<A: Suite> HeaderProtectionKey<A> {
     /// RFC 9001 section 5.4.1, leaving `first` and `packet_number` unchanged on error.
     fn xor_in_place(
         &self,
@@ -189,7 +187,7 @@ impl HeaderProtectionKey {
     }
 }
 
-impl quic::HeaderProtectionKey for HeaderProtectionKey {
+impl<A: Suite> quic::HeaderProtectionKey for HeaderProtectionKey<A> {
     fn encrypt_in_place(
         &self,
         sample: &[u8],
@@ -349,13 +347,16 @@ mod tests {
         // checks. The key and IV are HKDF-Expand-Label("quic key") and ("quic
         // iv") of its secret, since rustls builds a 16-byte `AeadKey` only by
         // deriving it.
-        let key = hex::decode("1a2503df288ed5bede6a178443e5105d").unwrap();
+        let key: [u8; 16] = hex::decode("1a2503df288ed5bede6a178443e5105d")
+            .unwrap()
+            .try_into()
+            .unwrap();
         let iv: [u8; 12] = hex::decode("9ec42e41d1624b96299ac09d")
             .unwrap()
             .try_into()
             .unwrap();
         let key = PacketKey {
-            key: aead::Key::new(&aead::AES_128_GCM, &key).unwrap(),
+            key: aead::Key::<aead::Aes128Gcm>::new(&key),
             iv: Iv::new(iv),
             confidentiality_limit: AES_128_GCM.confidentiality_limit,
             integrity_limit: AES_128_GCM.integrity_limit,

@@ -1,101 +1,18 @@
 module
-public import Rind.X86_64.ChaCha20Poly1305Core
-public import Rind.X86_64.Poly1305Unbounded
-public import Rind.ChaChaCursor
-public import Rind.Loop
--- COPY-BEGIN x86_64
-public import Rind.X86_64.ChaCha20Cipher
--- COPY-END x86_64
--- aarch64: public import Rind.Aarch64.VgChaCha20
+public import Rind.X86_64.ChaChaState
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.cursor
 
 /-!
 # ChaCha20-Poly1305 sealed in pieces
 
-Aeneas translates `ChaCha20Poly1305Sealer`'s `State` and the steps over it,
-which take the key as an argument. `Sealing` says what the state holds after
-any pieces: `Rind.ChaChaCursor`'s cursor, whose unused keystream is the rest of
-`block`, and Poly1305 over the ciphertext so far. Each translated step keeps it,
-so any partition seals as RFC 8439 does in one call.
+Each translated step of `ChaCha20Poly1305Sealer` keeps `ChaChaState`'s
+`Sealing`, so any partition seals as RFC 8439 does in one call.
 -/
 
 namespace rind.x86_64
 open rind.x86_64.chacha20
 open poly_simd (Unbounded)
-
-/-! ## The cipher under way -/
-
-/-- `cc` encrypts under `k` and `n` from block counter `c` on. -/
-structure Keyed (k n : Bytes) (c : BitVec 32) (cc : low.x86_64.chacha20.ChaCha20) : Prop where
-  key : vg.wordBytes cc.key.val = k
-  counter : cc.counter_nonce.val[0]!.bv = c
-  nonce : vg.wordBytes (cc.counter_nonce.val.drop 1) = n
-
-/-- The blocks `len` bytes touch. -/
-abbrev blocks (len : Nat) : BitVec 32 := BitVec.ofNat 32 ((len + 63) / 64)
-
-theorem Keyed.cipher (streams : StreamRuns) (runs : RunsCipher) {k n : Bytes} {c : BitVec 32}
-    {cc : low.x86_64.chacha20.ChaCha20} (h : Keyed k n c cc) (buffer : Slice U8)
-    (hl : c.toNat + (buffer.length + 63) / 64 ≤ 2 ^ 32) :
-    low.x86_64.chacha20.ChaCha20.cipher cc buffer ⦃ r =>
-      bvs r.2.val = chacha20.encrypt k c n (bvs buffer.val) ∧ r.2.length = buffer.length ∧
-      Keyed k n (c + blocks buffer.length) r.1 ⦄ := by
-  have hl' : cc.counter_nonce.val[0]!.val + (buffer.length + 63) / 64 ≤ 2 ^ 32 := by
-    have := congrArg BitVec.toNat h.counter
-    rw [UScalar.bv_toNat] at this; omega
-  have hk : k.length = 32 := by rw [← h.key]; simp [vg.length_wordBytes]
-  have hn : n.length = 12 := by rw [← h.nonce]; simp [vg.length_wordBytes]
-  have hcn : cc.counter_nonce.val.length = 4 := cc.counter_nonce.property
-  -- COPY-BEGIN x86_64
-  apply WP.spec_mono (cipher_all_spec streams cc buffer hl')
-  rintro ⟨cc', r⟩ ⟨he, hkey, -, -, hc⟩
-  -- COPY-END x86_64
--- aarch64:   apply WP.spec_mono (cipher_spec streams cc buffer hl')
--- aarch64:   rintro ⟨cc', r⟩ ⟨he, hkey, -, hc⟩
-  rw [h.key, h.counter, h.nonce] at he
-  refine ⟨he, ?_, ?_⟩
-  · have e := congrArg List.length he
-    rw [vg.length_encrypt _ _ _ _ hk hn] at e
-    exact (List.length_map _).symm.trans (e.trans (List.length_map _))
-  · constructor
-    · rw [hkey, h.key]
-    · rw [hc, Array.set_val_eq, ← h.counter]
-      exact congrArg _ (rind.Loop.getElem!_set_self _ 0 _ (by simp [hcn]))
-    · rw [hc, Array.set_val_eq, ← h.nonce, List.drop_set_of_lt (by simp)]
-
-theorem chacha20_spec (runs : RunsCipher) (g : mid.chacha20poly1305.ChaCha20Poly1305)
-    (nonce : Std.Array U8 12#usize) (counter : U32) :
-    mid.chacha20poly1305.chacha20 g nonce counter ⦃ cc =>
-      Keyed (bvs g.key.val) (bvs nonce.val) counter.bv cc ⦄ := by
-  -- COPY-BEGIN x86_64
-  obtain ⟨-, ⟨a, ha⟩, ⟨b, hb⟩, s, hs⟩ := runs
-  -- COPY-END x86_64
--- aarch64:   obtain ⟨-, s, hs⟩ := runs
-  have hT : counter.bv.toLEBytes.length = 4 := by simp [BitVec.toLEBytes_length]
-  have hnl : nonce.val.length = 12 := nonce.property
-  unfold mid.chacha20poly1305.chacha20
-  step as ⟨s0, back, hs0, hs0l, hback⟩
-  step as ⟨a0, ha0⟩
-  step as ⟨s1, hs1⟩
-  step as ⟨s2, hs2⟩
-  step as ⟨s3, back1, hs3, hs3l, hback1⟩
-  step as ⟨s4, hs4⟩
-  step as ⟨s5, hs5⟩
-  -- COPY-BEGIN x86_64
-  step with new_spec _ _ a b s ha hb hs as ⟨cc, hkey, hcn, _, _⟩
-  -- COPY-END x86_64
--- aarch64:   step with new_spec _ _ s hs as ⟨cc, hkey, hcn, _⟩
-  have hB : vg.wordBytes cc.counter_nonce.val = counter.bv.toLEBytes ++ bvs nonce.val := by
-    rw [hcn, hback1, hs5, hs4, hback, hs2, hs1]
-    change List.map (fun x : U8 => x.bv) _ = _ ++ List.map (fun x : U8 => x.bv) _
-    simp [List.setSlice!, ha0, hT, Function.comp_def]
-    rw [List.take_of_length_le (by rw [hT]), List.take_of_length_le (by simp [hnl])]
-  obtain ⟨h0, h1⟩ := vg.counter_nonce_words _ _ _ (by simp) hB
-  constructor
-  · exact hkey
-  · exact h0
-  · exact h1
 
 /-! ## The XORs and the padded last blocks -/
 
@@ -410,88 +327,6 @@ theorem cipher_rest_spec (streams : StreamRuns) (runs : RunsCipher)
   apply BitVec.eq_of_toNat_eq
   simp [hol]
 
-/-! ## The state between pieces -/
-
-/-- The cursor `st` holds: the keystream left of the block it is inside. -/
-def sealCursor (st : mid.chacha20poly1305.State) : Cursor :=
-  ⟨st.counter.bv, if st.len.val % 64 = 0 then [] else (bvs st.block.val).drop (st.len.val % 64)⟩
-
-/-- A seal under `k`, `n` and `aad` that has encrypted `plain` to `ct`. -/
-structure Sealing (k n aad plain ct : Bytes) (st : mid.chacha20poly1305.State) : Prop where
-  nonce : bvs st.nonce.val = n
-  aad_len : st.aad_len.val = aad.length
-  len : st.len.val = plain.length
-  limit : plain.length ≤ limit
-  valid : Valid k n plain ct (sealCursor st)
-  poly : Unbounded.Tracks (chacha20poly1305.otk k n) (aad ++ chacha20poly1305.pad16 aad ++ ct) st.poly
-
-private theorem add_padding_spec (polys : poly_simd.RunsPoly) {key m : Bytes} {p : Unbounded}
-    (hp : Unbounded.Tracks key m p) (len : U64) :
-    mid.chacha20poly1305.add_padding p len ⦃ q =>
-      Unbounded.Tracks key (m ++ List.replicate ((16 - len.val % 16) % 16) 0) q ⦄ := by
-  unfold mid.chacha20poly1305.add_padding
-  step as ⟨i, hi⟩
-  step as ⟨i1, hi1⟩
-  step as ⟨i2, hi2⟩
-  have h2 : i2.val = (16 - len.val % 16) % 16 := by rw [hi2, hi1, hi]
-  simp only [lift, bind_ok]
-  have h3 : (UScalar.cast .Usize i2).val = i2.val :=
-    UScalar.cast_val_mod_pow_of_inBounds_eq _ _ (by scalar_tac)
-  step as ⟨s, hs, _⟩
-  apply WP.spec_mono (Unbounded.update_spec polys hp s)
-  intro q hq
-  have hsv : bvs s.val = List.replicate ((16 - len.val % 16) % 16) 0 := by
-    rw [hs]
-    simp only [List.slice, Std.Array.to_slice, Slice.from_val, Std.Array.repeat_val, List.drop_zero,
-      Nat.sub_zero, List.take_replicate, h3, h2, bvs, List.map_replicate]
-    exact congrArg (List.replicate · _) (Nat.min_eq_left (by simp; omega))
-  rw [← hsv]
-  exact hq
-
-private theorem usize_lt (x : Usize) : x.val < 2 ^ 64 := by
-  have := x.hmax
-  rcases System.Platform.numBits_eq with h | h <;> simp_all [UScalarTy.Usize_numBits_eq]
-  omega
-
-private theorem cast_len (x : Slice U8) : (UScalar.cast .U64 (Slice.len x)).val = x.length := by
-  rw [UScalar.cast_val_eq, UScalarTy.U64_numBits_eq, Nat.mod_eq_of_lt (usize_lt _), Slice.len_val]
-
-theorem state_new_spec (streams : StreamRuns) (polys : poly_simd.RunsPoly) (runs : RunsCipher)
-    (g : mid.chacha20poly1305.ChaCha20Poly1305) (nonce : Std.Array U8 12#usize) (aad : Slice U8) :
-    mid.chacha20poly1305.State.new g nonce aad ⦃ st =>
-      Sealing (bvs g.key.val) (bvs nonce.val) (bvs aad.val) [] [] st ⦄ := by
-  have hk : (bvs g.key.val).length = 32 := by rw [bvs, List.length_map]; exact g.key.property
-  have hn : (bvs nonce.val).length = 12 := by rw [bvs, List.length_map]; exact nonce.property
-  obtain ⟨e, he⟩ := runs.1
-  unfold mid.chacha20poly1305.State.new
-  simp only [he, bind_ok]
-  apply WP.spec_bind (chacha20_spec runs g nonce 0#u32)
-  intro cc hcc
-  simp only [lift, Std.Array.to_slice_mut, bind_ok]
-  have hz : (Std.Array.repeat 32#usize 0#u8).to_slice.length = 32 := by simp [Std.Array.to_slice, Slice.length]
-  apply WP.spec_bind (hcc.cipher streams runs _ (by rw [hz]; decide))
-  rintro ⟨_, s1⟩ ⟨h1, h1l, -⟩
-  dsimp only at h1 h1l ⊢
-  have hv : (Std.Array.from_slice (Std.Array.repeat 32#usize 0#u8) s1).val = s1.val :=
-    Std.Array.from_slice_val _ _ (h1l.trans hz)
-  have hkey : bvs s1.val = chacha20poly1305.otk (bvs g.key.val) (bvs nonce.val) := by
-    have z : bvs (Std.Array.repeat 32#usize 0#u8).to_slice.val = List.replicate 32 0 := by
-      simp only [Std.Array.to_slice, Slice.from_val, Std.Array.repeat_val, bvs, List.map_replicate]; rfl
-    rw [h1, z, short _ _ _ _ (by simp), zeros]
-    rfl
-  apply WP.spec_bind (Unbounded.new_spec _)
-  intro p hp
-  rw [show spec.bvs _ = _ from (congrArg bvs hv).trans hkey] at hp
-  apply WP.spec_bind (Unbounded.update_spec polys hp aad)
-  intro q hq
-  apply WP.spec_bind (add_padding_spec polys hq _)
-  intro q1 hq1
-  rw [cast_len] at hq1
-  refine (WP.spec_ok _).2 ⟨rfl, ?_, rfl, by simp [limit], start _ _, ?_⟩
-  · rw [cast_len]; simp [bvs, Slice.length]
-  · have hq1 : Unbounded.Tracks _ (([] ++ bvs aad.val) ++ _) q1 := hq1
-    simpa only [List.append_nil, List.nil_append, chacha20poly1305.pad16, bvs, List.length_map] using hq1
-
 theorem max_len_spec : mid.chacha20poly1305.MAX_LEN ⦃ m => m.val = limit ⦄ := by
   unfold mid.chacha20poly1305.MAX_LEN
   step*
@@ -662,7 +497,7 @@ theorem state_update_spec (streams : StreamRuns) (polys : poly_simd.RunsPoly) (r
   · have hq : Unbounded.Tracks _ ((aad ++ chacha20poly1305.pad16 aad ++ ct) ++ bvs (back1 out).val) q := hq
     simpa only [List.append_assoc] using hq
 
-/-- Finishing pads and hashes the lengths: the one-shot ciphertext and tag. -/
+/-- Finishing gives the one-shot ciphertext and tag. -/
 theorem state_finish_spec (polys : poly_simd.RunsPoly) (he : ∃ e, low.entry.Entry.new_secret = ok e)
     {k n aad plain ct : Bytes} {st : mid.chacha20poly1305.State} (hk : k.length = 32)
     (hs : Sealing k n aad plain ct st) :
@@ -670,30 +505,9 @@ theorem state_finish_spec (polys : poly_simd.RunsPoly) (he : ∃ e, low.entry.En
       (ct, bvs r.1.val) = chacha20poly1305.seal k n aad plain ⦄ := by
   have hn : n.length = 12 := by rw [← hs.nonce, bvs, List.length_map]; exact st.nonce.property
   have hl : ct.length = plain.length := by rw [← output hs.valid, vg.length_encrypt _ _ _ _ hk hn]
-  have le (x : U64) : spec.bvs (core.num.U64.to_le_bytes x).to_slice.val = (BitVec.ofNat 64 x.val).toLEBytes := by
-    rw [show BitVec.ofNat 64 x.val = x.bv by rw [← UScalar.bv_toNat]; simp]
-    simp [Std.Array.to_slice, spec.bvs, core.num.U64.to_le_bytes, Function.comp_def]
-  obtain ⟨e, he⟩ := he
-  unfold mid.chacha20poly1305.State.finish
-  simp only [he, bind_ok, lift]
-  apply WP.spec_bind (add_padding_spec polys hs.poly _)
-  intro p1 h1
-  apply WP.spec_bind (Unbounded.update_spec polys h1 _)
-  intro p2 h2
-  apply WP.spec_bind (Unbounded.update_spec polys h2 _)
-  intro p3 h3
-  apply WP.spec_bind (Unbounded.new_spec _)
-  intro p4 _
-  simp only [core.mem.replace]
-  apply WP.spec_bind (Unbounded.finish_spec h3)
-  intro tag ht
-  simp only [Std.Array.to_slice_mut, low.ct.public_slice, bind_ok]
-  refine (WP.spec_ok _).2 ?_
-  dsimp only
-  rw [Std.Array.from_slice_val _ _ (by simp [Std.Array.to_slice])]
-  simp only [Std.Array.to_slice, Slice.from_val]
-  rw [show bvs tag.val = _ from ht, le, le, hs.len, hs.aad_len]
-  simp only [chacha20poly1305.seal, output hs.valid, chacha20poly1305.macData, rind.exec.bytesLE_eq,
-    chacha20poly1305.pad16, hl]
+  apply WP.spec_mono (state_finish_tag_spec polys he hs.poly hs.aad_len (by rw [hs.len, hl]))
+  intro r ht
+  rw [ht]
+  simp only [chacha20poly1305.seal, output hs.valid]
 
 end rind.x86_64

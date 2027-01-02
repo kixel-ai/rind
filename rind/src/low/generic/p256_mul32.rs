@@ -4,7 +4,7 @@
 //! mod n, for `p256`.
 //!
 //! fiat-crypto's multiplication runs interleaved carry chains, which LLVM
-//! keeps in the one carry flag on armv7, saving and restoring it 171 times
+//! keeps in the one carry flag on 32-bit ARM, saving and restoring it 171 times
 //! a call, so rind multiplies with 64-bit accumulators instead (`umaal`), as
 //! Montgomery's method in the textbook form, with no secret-dependent branch
 //! or index either.  It is not proven: the tests check it against
@@ -173,6 +173,10 @@ fn reduce_p(t: &[u32; 16]) -> [u32; 8] {
     clippy::indexing_slicing,
     reason = "i < 8, so i + 8 < 16 = t.len()"
 )]
+#[expect(
+    clippy::expect_used,
+    reason = "t has 16 words, so those from word 8 up are 8"
+)]
 fn reduce_n(t: &[u32; 16]) -> [u32; 8] {
     let n = split(&N);
     let mut t = *t;
@@ -224,7 +228,7 @@ fn add(a: u32, b: u32, c: u32) -> (u32, u32) {
 const N_INV_NEG: u32 = 0xee00_bc4f;
 
 /// Checks rind's Montgomery multiplication and squaring against
-/// fiat-crypto's, on every target with 32-bit limbs, since armv7 compiles
+/// fiat-crypto's, on every target with 32-bit limbs, since 32-bit ARM compiles
 /// them to different instructions.
 #[cfg(test)]
 mod fiat_tests {

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 //! The s2n-bignum routines `low::PosInt` uses that need no multiplication,
-//! with their contracts, in portable Rust for armv7 and the portable
-//! backend; `mont` has those that multiply, and `safegcd` inversion and
+//! with their contracts, in portable Rust for the portable backend;
+//! `mont` has those that multiply, and `safegcd` inversion and
 //! coprimality.
 //!
 //! Each runs in time that depends only on its lengths, never on its values:

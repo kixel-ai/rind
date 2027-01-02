@@ -3,6 +3,8 @@ public import Rind.Exec.ChaCha
 public import Rind.Slice
 public import Rind.X86_64.ChaCha20
 public import Rind.X86_64.CipherBytes
+public import Rind.X86_64.ChaChaParts
+-- mcu: public import Rind.Mcu.HChaCha20
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -38,33 +40,6 @@ def Opens (aad : Slice U8) (len : Nat) : Prop :=
       let o := chacha20poly1305.open (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val)
         (bvs tag.val)
       r.2.length = inout.length ∧ r.1 = o.2 ∧ (o.2 → bvs r.2.val = o.1) ⦄)
-
-/-! ## The length check, `mid::chacha20` -/
-
-/-- From block 1, the 32-bit block counter covers 2^38 - 64 bytes. -/
-theorem chacha20_check_counter_spec (len : Usize) :
-    mid.chacha20.check_counter 1#u32 len ⦃ r =>
-      r = if len.val ≤ 2 ^ 38 - 64 then .Ok () else .Err .WrongLength ⦄ := by
-  unfold mid.chacha20.check_counter
-  simp only [div_ceil_eq]
-  simp only [lift, bind_ok, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte]
-  have h1 : (core.convert.num.FromU64U32.from 1#u32 : U64).val = 1 := rfl
-  have hb : len.val < 2 ^ 64 := by
-    have := len.hmax
-    rcases System.Platform.numBits_eq with h | h
-    · simp_all [UScalarTy.Usize_numBits_eq]; omega
-    · simp_all [UScalarTy.Usize_numBits_eq]
-  have hm : (len.val + 64 - 1) / 64 % 2 ^ UScalarTy.U64.numBits = (len.val + 63) / 64 := by
-    rw [UScalarTy.U64_numBits_eq]; apply Nat.mod_eq_of_lt; omega
-  step*
-  all_goals simp only [h1, UScalar.cast_val_eq, UScalar.ofNatCore_val_eq] at *
-  all_goals simp only [hm] at *
-  all_goals first
-    | scalar_tac
-    | (have h4 : i4.val = 2 ^ 32 := by rw [i4_post]; simp [Nat.shiftLeft_eq, U64.size, U64.numBits]
-       first
-        | (rw [ite_eq_right (by intro; scalar_tac)])
-        | (rw [ite_eq_left (by scalar_tac)]))
 
 /-! ## `mid::chacha20poly1305` and `mid::xchacha20poly1305`, above the routine -/
 
@@ -184,6 +159,7 @@ theorem chacha20_poly1305_decrypt_spec (k : mid.chacha20poly1305.ChaCha20Poly130
       core.convert.FromSame.from, bind_tc_ok]
     exact (WP.spec_ok _).2 ⟨rfl, rfl⟩
 
+-- COPY-BEGIN not-mcu
 /-! ## HChaCha20 over HACL*'s rounds, `low::generic::chacha20` -/
 
 /-- HChaCha20's output words: 0 to 3, then 12 to 15. -/
@@ -269,6 +245,7 @@ theorem hchacha20_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 16#us
   simp only [bvs, chacha20.hchacha20, chacha20.rounds, chacha20.init, rind.exec.iterate_eq,
     rind.exec.bytesLE_eq, List.append_assoc]
 
+-- COPY-END not-mcu
 /-! ## XChaCha20-Poly1305, `mid::xchacha20poly1305` -/
 
 /-- The subkey and nonce are draft-irtf-cfrg-xchacha-03's. -/
@@ -286,6 +263,7 @@ theorem subkey_spec (k : mid.xchacha20poly1305.XChaCha20Poly1305) (nonce : Std.A
   have ht : tail.val.length = 8 := by
     have : tail.length = 8 := by rw [head_post1]; simp [s_post]
     exact this
+-- mcu:   change bvs a1.val = chacha20.hchacha20 (bvs k.key.val) (bvs (Std.Array.from _ _).val) at a1_post
   refine ⟨?_, ?_⟩
   · rw [a1_post, Std.Array.from_val, head_post2, hs]
     simp [bvs, List.map_take]

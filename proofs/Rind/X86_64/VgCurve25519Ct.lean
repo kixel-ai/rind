@@ -3,6 +3,7 @@ public import Rind.HypothesisWitness
 public import Cosim.ProgsX86_64Roots
 public import Rind.Leakage
 import Rind.Program
+public import AvxIfma.Exchange
 public import Rind.VgEd25519
 public import VerifiedGarbage.Spec.Ed25519.Contract
 public import VerifiedGarbage.Spec.Ed25519.KeyPair
@@ -10,6 +11,7 @@ public import VerifiedGarbage.Spec.Ed25519.ExpandedSign
 public import VerifiedGarbage.TCB.X86_64.Target
 import all Rind.VgAudit.Artifacts.X25519.X86_64
 import all Rind.VgAudit.Artifacts.Ed25519.X86_64
+import all Rind.VgAvxIfma
 import all VgOwned.Artifacts.X25519.X86_64
 import all VgOwned.Artifacts.Ed25519.X86_64
 public section
@@ -78,8 +80,8 @@ private theorem sign_eq :
     (leak := some fun pk msg len sig _ m =>
       (bytes m pk 32 ++ bytes m msg len.toNat ++ bytes m sig 64).map (·.toNat))
 
-@[expose] def xExchangeInputs : Inputs X86_64.isa :=
-  inputs X86_64.abi 24 { params := [("out", .array true .u8 32), ("scalar", .array false .u8 32),
+@[expose] def xExchangeInputs (stack := 24) : Inputs X86_64.isa :=
+  inputs X86_64.abi stack { params := [("out", .array true .u8 32), ("scalar", .array false .u8 32),
     ("point", .array false .u8 32), ("scratch", .array true .u64 512)], ret := some .u32 }
     (writeArgs := false)
 
@@ -92,12 +94,14 @@ theorem vg_x25519_exchange_ifma_ct.witness : hypotheses_of% vg_x25519_exchange_i
   rind.vg.paired rind.vg.x86_64.vg_x25519_exchange_ifma.artifact
     (fun _ => ⟨⟨rfl, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
--- The kernel reduces the closed inverse defining Ed25519's d directly.
--- Leave the conversion check to it instead of unfolding it in the elaborator.
-local macro "program_rfl" : tactic => `(tactic| run_tac
-  let g ← Lean.Elab.Tactic.getMainGoal
-  let some (_, lhs, _) := (← g.getType).eq? | throwError "expected program equality"
-  g.assign (← Lean.Meta.mkEqRefl lhs))
+/-- The same exchange in VEX encodings. -/
+theorem vex_x25519_exchange_ifma_ct :
+    ConstantTime X86_64.isa (xExchangeInputs 120).pre (xExchangeInputs 120).pub AvxIfma.exchange :=
+  rind.vg.x86_64.vexExchange.ct
+
+theorem vex_x25519_exchange_ifma_ct.witness : hypotheses_of% vex_x25519_exchange_ifma_ct :=
+  rind.vg.x86_64.vexExchange.paired (fun _ => ⟨⟨rfl, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
+    (AvxIfma.exchange_verified rind.vg.x86_64.vg_x25519_exchange_ifma.artifact.verified.verified).2.2
 
 @[expose] noncomputable def xBaseProgram :=
   specialize_program% whnf Impl.X25519.X86_64.Base.Fn.x25519BaseIfma

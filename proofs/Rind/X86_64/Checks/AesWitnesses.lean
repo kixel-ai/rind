@@ -3,7 +3,6 @@ import Rind.X86_64.AesWitnesses
 import Rind.X86_64.KwWitnesses
 import Rind.X86_64.Ssse3Witnesses
 import Rind.X86_64.VgAesCtrCt
-import Rind.X86_64.VgAesGcmCt
 import Rind.X86_64.WitnessMarks
 import all Rind.FunsExternal
 import all Rind.X86_64.Aes.FunsExternal
@@ -149,6 +148,8 @@ open rind.x86_64
 #check_witness rind.x86_64.kek_unwrap_padded_spec using rind.x86_64.witness.kekUnwrapPadded
 #check_witness rind.x86_64.kek_wrap_key_spec using rind.x86_64.witness.kekWrapKey
 #check_witness rind.x86_64.kek_unwrap_key_spec using rind.x86_64.witness.kekUnwrapKey
+#check_witness rind.x86_64.kek_wrap_padded_key_spec using rind.x86_64.witness.kekWrapPaddedKey
+#check_witness rind.x86_64.kek_unwrap_padded_key_spec using rind.x86_64.witness.kekUnwrapPaddedKey
 #check_witness rind.x86_64.expand_key_mode_spec using rind.x86_64.witness.aesModeNew
 #check_witness rind.x86_64.dec_key_new_mode_spec using rind.x86_64.witness.aesModeDecNew
 #check_witness rind.x86_64.aes_ctr_apply_spec using rind.x86_64.witness.aesCtr
@@ -156,6 +157,9 @@ open rind.x86_64
 #check_witness rind.x86_64.aes_cbc_decrypt_spec using rind.x86_64.witness.aesCbcDecrypt
 #check_witness rind.x86_64.aes_ctr_new_spec using rind.x86_64.witness.aesCtrNew
 #check_witness rind.x86_64.aes_ctr_apply_keystream_spec using rind.x86_64.witness.aesCtrApi
+#check_witness rind.x86_64.aes_ctr_stream using rind.x86_64.witness.aesCtrStream
+#check_witness rind.x86_64.aes_ctr_stream_apply_spec using rind.x86_64.witness.aesCtrStreamApply
+#check_witness rind.x86_64.aes_ctr_stream_wiped using rind.x86_64.witness.ctrStreamWiped
 #check_witness rind.x86_64.vg_aes_ctr_vaes_ct using rind.x86_64.vg_aes_ctr_vaes_ct.witness
 #check_witness rind.x86_64.aes_cbc_encrypting_key_new_spec using rind.x86_64.witness.aesCbcNew
 #check_witness rind.x86_64.aes_cbc_decrypting_key_new_spec using rind.x86_64.witness.aesCbcDecNew
@@ -180,7 +184,4 @@ open rind.x86_64
 #check_witness rind.x86_64.ssse3.decrypt_ct using rind.x86_64.witness.ssse3.decrypt_ct
 #check_witness rind.x86_64.ssse3.ctr_ct using rind.x86_64.witness.ssse3.ctr_ct
 #check_witness rind.x86_64.ssse3.cbc_ct using rind.x86_64.witness.ssse3.cbc_ct
-#check_witness rind.x86_64.vg_aes_gcm_prepare_vpclmul_avx512_ct using rind.x86_64.vg_aes_gcm_prepare_vpclmul_avx512_ct.witness
-#check_witness rind.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct using rind.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct.witness
-#check_witness rind.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct using rind.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct.witness
-#check_witness rind.x86_64.kek_unwrap_panic_free using rind.x86_64.witness.kekUnwrapKey
+#check_witness rind.x86_64.kek_unwrap_panic_free using rind.x86_64.witness.kekUnwrapPanicFree

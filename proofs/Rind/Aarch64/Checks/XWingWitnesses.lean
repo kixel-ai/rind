@@ -1,5 +1,6 @@
 module
 import Rind.Aarch64.Abi.Compare
+import all Rind.Aarch64.Abi.VgMlKem
 import Rind.Aarch64.Generated.S2nCurve25519
 import Rind.Aarch64.WitnessMarks
 import Rind.Aarch64.XWingWitnesses
@@ -31,7 +32,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3) (hm : k
     sha3_keccak4_f1600_alt_spec_generated,
     sha3_keccak4_f1600_spec_generated]
 #check_witness rind.aarch64.XWing.xwing_encapsulation_key_bytes using rind.aarch64.witness.xwingKeyBytes
-#check_witness rind.aarch64.XWing.xwing_parse_encapsulation_key using rind.aarch64.witness.xwingParseKey with [
+#bv_witness rind.aarch64.XWing.xwing_parse_encapsulation_key using rind.aarch64.witness.xwingParseKey with [
     mlkem_reduce_generated,
     mlkem_rej_uniform_vartime_generated,
     mlkem_tobytes_generated,
@@ -40,8 +41,9 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3) (hm : k
     sha3_keccak4_f1600_spec_generated,
     sha3_keccak_f1600_alt_spec_generated,
     sha3_keccak_f1600_spec_generated,
-    vg_mlkem768_check_ek_ffi]
-#check_witness rind.aarch64.XWing.xwing_encapsulate using rind.aarch64.witness.xwingEncapsulate with [
+    rind.aarch64.aapcs64_call.vgmlkem]
+#check_witness rind.aarch64.XWing.xwing_parse_ciphertext using rind.aarch64.witness.xwingParseCiphertext
+#bv_witness rind.aarch64.XWing.xwing_encapsulate using rind.aarch64.witness.xwingEncapsulate with [
     mlkem_basemul_k2_generated,
     mlkem_basemul_k3_generated,
     mlkem_basemul_k4_generated,
@@ -59,8 +61,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3) (hm : k
     sha3_keccak2_f1600_spec_generated,
     sha3_keccak4_f1600_alt_spec_generated,
     sha3_keccak4_f1600_spec_generated,
-    vg_mlkem768_encaps_ffi,
-    vg_mlkem768_encaps_h_ffi]
+    rind.aarch64.aapcs64_call.vgmlkem]
 #bv_witness rind.aarch64.XWing.xwing_decapsulate using rind.aarch64.witness.xwingDecapsulate with [
     aapcs64_call.compare,
     curve25519_x25519base_spec_generated,
@@ -95,7 +96,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3) (hm : k
   rind.aarch64.mlkem_tomont_generated]
 #check_witness rind.aarch64.mlkem_decapsulate_panic_free using rind.aarch64.witness.mlkemDecapPanicFree
 #check_witness rind.aarch64.xwing_ciphertext_new_panic_free using rind.aarch64.witness.xwingCiphertext
-#check_witness rind.aarch64.xwing_encapsulation_key_new_panic_free using rind.aarch64.witness.xwingParseKey with [
+#bv_witness rind.aarch64.xwing_encapsulation_key_new_panic_free using rind.aarch64.witness.xwingParseKey with [
     mlkem_reduce_generated,
     mlkem_rej_uniform_vartime_generated,
     mlkem_tobytes_generated,
@@ -104,7 +105,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3) (hm : k
     sha3_keccak4_f1600_spec_generated,
     sha3_keccak_f1600_alt_spec_generated,
     sha3_keccak_f1600_spec_generated,
-    vg_mlkem768_check_ek_ffi]
+    rind.aarch64.aapcs64_call.vgmlkem]
 #bv_witness rind.aarch64.xwing_decapsulate_panic_free using rind.aarch64.witness.xwingDecapsulate with [
     aapcs64_call.compare,
     curve25519_x25519base_spec_generated,

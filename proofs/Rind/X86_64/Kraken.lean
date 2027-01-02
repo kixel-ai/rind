@@ -44,8 +44,12 @@ theorem routines_grounded : ∀ r ∈ routines, ∃ Pre Post Pub,
   refine List.forall_mem_append.mpr ⟨fun r h => ?_, ?_⟩
   · obtain ⟨_, _, _, returns, oblivious⟩ := functions_return r h
     exact ⟨_, _, _, returns.toGrounded, oblivious.run⟩
-  simp only [blocks, List.forall_mem_cons]
+  simp only [blocks, List.map_cons, List.map_nil, List.forall_mem_cons]
   exact ⟨⟨_, _, _, ct_compare_16, ct_compare_16_oblivious⟩,
+    ⟨_, _, _, p256_montjmixadd, p256_montjmixadd_oblivious⟩,
+    ⟨_, _, _, p256_montjmixadd_alt, p256_montjmixadd_alt_oblivious⟩,
+    ⟨_, _, _, p384_montjmixadd, p384_montjmixadd_oblivious⟩,
+    ⟨_, _, _, p384_montjmixadd_alt, p384_montjmixadd_alt_oblivious⟩,
     by simp⟩
 
 /-! The `bv_decide` certificates are the vpaes proofs', as `Kraken/Vpaes.lean`
@@ -71,6 +75,10 @@ info: 'Rind.X86_64.Ground.routines_grounded' depends on axioms: [propext,
 #check_spec_boundary routines_grounded
 #check_spec_boundary obliviousCall
 #check_spec_boundary ct_compare_16
+#check_spec_boundary p256_montjmixadd
+#check_spec_boundary p256_montjmixadd_alt
+#check_spec_boundary p384_montjmixadd
+#check_spec_boundary p384_montjmixadd_alt
 #check_spec_boundary zero_bytes
 #check_spec_boundary bn_mul_mont_nohw
 #check_spec_boundary rsaz_1024_norm2red_avx2

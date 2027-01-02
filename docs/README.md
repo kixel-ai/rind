@@ -33,7 +33,7 @@ Map of the repository's documentation.
 - [Panic freedom](../proofs/docs/panic-freedom.md) — entry points proven never to panic.
 - [Release Rust and drop glue](../proofs/docs/release-rust.md) — machine-code proofs of compiled Rust and key-zeroing drop glue.
 - [Spec tests](../proofs/docs/spec-tests.md) — differential and vector testing of executable Lean specifications.
-- [HOL Light proofs](../proofs/docs/hol-light.md) — rind's HOL Light assembly proofs, upstream replays, and generated axioms.
+- [HOL Light proofs](../proofs/docs/hol-light.md) — replays of rind's own and forked HOL Light assembly proofs, and the axioms generated from upstream's.
 - [verified-garbage models](../proofs/docs/vg.md) — VG imports, bridges, cosimulation, and x86-64 flag cross-checks.
 - [AArch64 Sail pilot](../proofs/docs/aarch64-sail.md) — `ArmPilot` instruction refinement and calls over release words.
 - [x86-64 ISA audit boundary](../proofs/Foundations/Isa/README.md) — Kraken instruction refinement and linked-routine bindings.
@@ -46,10 +46,12 @@ Map of the repository's documentation.
 - [HOL Light replay in Lean](hol-light-replay.md) — experiment evaluating whether Lean can replay s2n-bignum HOL Light proofs.
 - [Axiom consistency structure spike](axiom-consistency-spike.md) — experiment evaluating whether bundling live `✓` axioms into one Lean structure improves consistency assurance.
 - [AArch64 Sail Keccak-f[1600] spike](sail-keccak-spike.md) — experiment evaluating whether to replace locally replayed HOL Light Keccak proofs with Lean proofs over ArmPilot Sail.
-- [Benchmark investigation notes](../benchmarks/) — focused studies on [AES-GCM key dispatch](../benchmarks/aead-key-ops.md), [short x86-64 AES-GCM](../benchmarks/x86-aes-gcm-short.md), [ARMv7 SHA-256/SHA-1](../benchmarks/armv7-sha256.md), [Arrow Lake RSA-2048 AVX-IFMA](../benchmarks/arrow-lake-rsa2048-ifma.md), [RSA key generation](../benchmarks/private-key-operations.md), and [December mldsa-native ML-DSA kernels](../benchmarks/mldsa-native-december.md).
+- [Benchmark investigation notes](../benchmarks/) — focused studies on [AES-GCM key dispatch](../benchmarks/aead-key-ops.md), [short x86-64 AES-GCM](../benchmarks/x86-aes-gcm-short.md), [Arrow Lake RSA-2048 AVX-IFMA](../benchmarks/arrow-lake-rsa2048-ifma.md), [RSA key generation](../benchmarks/private-key-operations.md), and [December mldsa-native ML-DSA kernels](../benchmarks/mldsa-native-december.md).
 
 ## Contributing
 
-- [Contributing guide](../CONTRIBUTING.md) — building, testing, local checks, proof workflows, scheduled CI, merge queue, and releases.
+- [Contributing guide](../CONTRIBUTING.md) — daily building, testing, local checks, proof workflows, and repository rules.
+- [CI and merge queue](ci.md) — scheduled workflows and merge-queue operations.
+- [Releases](releases.md) — release checks, versioning, and publishing.
 - [Vision](../VISION.md) — long-term direction and explicit non-goals.
 - [Review rules](../REVIEW.md) — repository-specific code and Dependabot review checks.

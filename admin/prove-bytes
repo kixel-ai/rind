@@ -26,9 +26,10 @@ target: the name `list` prints, the Rust function's, or its whole path. Such a
 routine, since LLVM may inline it or rind's build lacks it.
 
 `clobbers` checks each block declares every register its proof lets the
-code change, which rustc otherwise assumes it keeps. A callee-saved
-register is the exception: the block saves and restores it, and the ABI
-harness in `rind/src/low/abi.rs` checks that it does.
+code change, which rustc otherwise assumes it keeps. Where the proof lets it
+change all that the ABI does, the block must declare those of them its code
+names. A callee-saved register is the exception: the block saves and restores
+it, and the ABI harness in `rind/src/low/abi.rs` checks that it does.
 
 s2n-bignum's proofs each assert the bytes of the object code they are about,
 as a list in the proof's source, which `define_assert_from_elf` checks
@@ -47,8 +48,9 @@ secret:
 
 - An `asm!` block lacks the routine's final `ret`, since the Rust function
   around it returns. Its execution is a prefix of the proof's.
-- An x86_64 block using 256-bit registers ends with `vzeroupper`, which
-  zeroes the upper halves of vector registers the routine leaves no result in.
+- An x86_64 block using 256-bit registers can add `vzeroupper` at exit to
+  zero the upper halves of vector registers the routine leaves no result in.
+  Keccak x4 already does this before restoring rsp, within the proven bytes.
 - An aarch64 block starts without the `BTI c` landing pad, as in s2n-bignum's
   `NO_IBT` build, whose code its `_NOIBT_` theorems cover. A naked function
   starts without aws-lc's `ENDBR64`, which runs as a NOP.
@@ -529,10 +531,12 @@ def compare(arch, proof, rind, data, naked=False):
     diffs = set()
     ret = X86_RET if arch == "x86_64" else ARM_RET
     proof, rind = list(proof), list(rind)
-    if arch == "aarch64" and not naked and proof and bytes(proof[0].data) == ARM_BTI_C:
+    if not proof:
+        raise Check("the proven code has no instructions")
+    if arch == "aarch64" and not naked and bytes(proof[0].data) == ARM_BTI_C:
         proof = proof[1:]
         diffs.add("no BTI")
-    if naked and arch == "x86_64" and bytes(proof[0].data) == X86_ENDBR64 and bytes(rind[0].data) != X86_ENDBR64:
+    if naked and arch == "x86_64" and bytes(proof[0].data) == X86_ENDBR64 and rind and bytes(rind[0].data) != X86_ENDBR64:
         proof = proof[1:]
         diffs.add("no ENDBR64")
     ptargets, rtargets = targets(arch, proof), targets(arch, rind)
@@ -640,6 +644,8 @@ def safe_theorem(arch, source, proof):
     runs it, or None: its subroutine theorem, of the code with the landing
     pad rind's aarch64 build drops if the proof's has one."""
     text = Path(S2N, ARCHES[arch], "proofs", os.path.basename(source) + ".ml").read_text()
+    if not proof:
+        raise Check("the proven code has no instructions")
     noibt = arch == "aarch64" and bytes(proof[0].data) == ARM_BTI_C
     found = [
         t
@@ -664,6 +670,36 @@ REGISTER = {
     "x86_64": r"\b(R(?:AX|BX|CX|DX|SI|DI|BP|SP|IP|\d+)|ZMM\d+)\b",
     "aarch64": r"\b([XQD]\d+|PC|SP)\b",
 }
+# Registers the ABI lets a routine change, but for x18, which the platform keeps.
+VOLATILE = {
+    "x86_64": {"RAX", "RCX", "RDX", "RSI", "RDI", "R8", "R9", "R10", "R11", *(f"ZMM{i}" for i in range(32))},
+    "aarch64": {"X30", *(f"X{i}" for i in range(18)), *(f"Q{i}" for i in range(32))},
+}
+# The `clobber_abi` that declares them on every OS rind builds for. On x86_64,
+# "C" is Windows' own ABI there, which keeps RSI, RDI, and XMM6 to XMM15.
+CLOBBER_ABI = {"x86_64": "sysv64", "aarch64": "C"}
+# Instructions that write a register they do not name, as `assembly` has them.
+# Only a comma tells an `imul` of two or three operands, which names all it
+# writes, from that of one.
+IMPLICIT = {
+    "x86_64": [
+        (r"\b(?:mul|i?div)\b|\bimul\b[^,;\n]*(?:;|$)", {"RAX", "RDX"}),
+        (r"\b(?:cwd|cdq|cqo)\b", {"RDX"}),
+        (r"\brep(?:n?[ez])?\b", {"RCX"}),
+        # SSE's `movsd` and `cmpsd` have operands, and the string ones none.
+        (r"\b(?:(?:movs|cmps)[bwq]|lods[bwdq])\b|\b(?:movs|cmps)d\s*(?:;|$)", {"RSI"}),
+        (r"\b(?:(?:movs|cmps)[bwq]|(?:stos|scas)[bwdq])\b|\b(?:movs|cmps)d\s*(?:;|$)", {"RDI"}),
+        (r"\blods[bwdq]\b", {"RAX"}),
+        (r"\b(?:xgetbv|rdtsc)\b", {"RAX", "RDX"}),
+        (r"\b(?:cpuid|rdtscp)\b", {"RAX", "RCX", "RDX"}),
+        # It zeroes all but the low 128 bits of each.
+        (r"\bvzero(?:upper|all)\b", {f"ZMM{i}" for i in range(16)}),
+    ],
+    "aarch64": [(r"\bblr?\b", {"X30"})],
+}
+# Macros from outside a block's file, which name no register of their own.
+SHARED = {"asm", "concat", "Q", "Label", "Public", "PageRef", "PageOffRef"}
+STRING = r'"(?:[^"\\]|\\.)*"'
 OPERAND = re.compile(r'\b(?:out|inout|lateout|inlateout)\("(\w+)"\)')
 
 # Registers a proof lets its routine change that the code never writes, so
@@ -684,7 +720,7 @@ def register(arch, name):
         m = re.fullmatch(r"R(\d+)[DWB]?", name)
         if m:
             return "R" + m.group(1)
-        wide = {"AL": "RAX", "BL": "RBX", "CL": "RCX", "DL": "RDX", "SIL": "RSI", "DIL": "RDI", "BPL": "RBP"}
+        wide = {"AL": "RAX", "BL": "RBX", "CL": "RCX", "DL": "RDX", "SIL": "RSI", "DIL": "RDI", "BPL": "RBP", "AH": "RAX", "BH": "RBX", "CH": "RCX", "DH": "RDX"}
         if name in wide:
             return wide[name]
         if re.fullmatch(r"E?[A-D]X|E?[SD]I|E?BP", name):
@@ -717,23 +753,129 @@ def maychange(arch, source):
     return regs
 
 
+def uncommented(text):
+    """Rust source without its comments, or the assembly's in its strings, and
+    with its raw strings as plain ones."""
+    def token(m):
+        string = m[0]
+        if m["raw"] is not None:
+            string = '"' + m["raw"].replace("\\", r"\\").replace('"', r"\"") + '"'
+        elif not string.startswith('"'):
+            return " "
+        return re.sub(r"//.*?(?=\\n|\n|\"$)", "", string, flags=re.S)
+    return re.sub(r'\br(?P<hashes>#*)"(?P<raw>.*?)"(?P=hashes)|' + STRING + r'|//[^\n]*|/\*.*?\*/', token, text, flags=re.S)
+
+
+def operand_source(body):
+    """`body` without its strings but for those that hold one word, as an
+    operand's register or ABI does, so that no assembly reads as an operand."""
+    return re.sub(STRING, lambda m: m[0] if re.fullmatch(r'"\w+"', m[0]) else '""', body, flags=re.S)
+
+
+def macros(text):
+    """The body of each macro `text` defines, by name."""
+    found = {}
+    for m in re.finditer(r"^macro_rules! (\w+) \{(?:[ \t]*\n(.*?)^\}|([^\n]+)\}[ \t]*$)", text, re.M | re.S):
+        found[m[1]] = found.get(m[1], "") + (m[2] or m[3] or "")
+    return found
+
+
+# What `assembly` tells apart in Rust code: a string, a macro or function call,
+# a bracket, a comma, and any other word.
+RUST_TOKEN = re.compile(rf"(?P<string>{STRING})|(?P<macro>\w+)!\s*[(\[{{]|(?P<call>\w+)\s*\(|(?P<open>[(\[{{])|(?P<close>[)\]}}])|(?P<comma>,)|(?P<word>\$?\w+)", re.S)
+
+
+def assembly(arch, source):
+    """The assembly in the strings of the Rust code `source`, without comments.
+    It joins the pieces `Q!` and `concat!` do, with `{}` for one they take from
+    a macro or its parameter, and gives any other macro's arguments lines of
+    their own. It leaves out Rust's names, and the strings of an operand such as
+    `out("rax")` or a label."""
+    lines = []
+
+    def read(tokens, joined):
+        text = ""
+        for m in tokens:
+            if m["string"]:
+                string = re.sub(r"\\\n\s*", "", m["string"][1:-1])
+                text += re.sub(r"\\(.)", lambda e: {"n": "\n", "t": "\t", "r": "\n"}.get(e[1], e[1]), string, flags=re.S)
+            elif m["macro"] in ("Q", "concat"):
+                text += read(tokens, True)
+            elif m["macro"]:
+                inner = read(tokens, False)
+                if m["macro"] not in SHARED or m["macro"] == "asm":
+                    lines.append(inner)
+                text += "{}" if joined else "\n"
+            elif m["call"]:
+                read(tokens, False)
+            elif m["open"]:
+                text += read(tokens, joined)
+            elif m["close"]:
+                break
+            elif not joined:
+                text += "\n"
+            elif m["word"]:
+                text += "{}"
+        return text
+
+    lines.append(read(RUST_TOKEN.finditer(source), False))
+    # A template's `{name}` or `{name:e}`, whose name is Rust's. `{{` is a brace.
+    text = re.sub(r"(?<!\{)\{\w*(?::\w*)?\}(?!\})", "{}", "\n".join(lines))
+    # On aarch64, `#` starts an immediate.
+    return re.sub(r"#.*", "", text) if arch == "x86_64" else text
+
+
+def changed(arch, text, body):
+    """The registers the ABI lets the block `body` of the file `text` change
+    that its code names, itself or in its file's macros, or writes unnamed."""
+    known, seen, todo, code = macros(text), set(SHARED), [body], ""
+    while todo:
+        part = todo.pop()
+        code += assembly(arch, part) + "\n"
+        for m in sorted(set(re.findall(r"\b(\w+)!", part)) - seen):
+            if m not in known:
+                raise Check(f"its block uses {m}!, which its file does not define, so this cannot tell what it changes")
+            seen.add(m)
+            todo.append(known[m])
+    regs = {register(arch, r) for r in re.findall(r"\b[a-z]+\d*[a-z]?\b", code)}
+    if arch == "aarch64":
+        # A write of a vector register's low bytes zeroes the rest. A routine
+        # saves and restores d8 to d15 by those names.
+        regs |= {f"Q{n}" for kind, n in re.findall(r"\b([bhsd])(\d+)\b", code) if kind != "d" or f"D{n}" not in UNDECLARED[arch]}
+        for first, last in re.findall(r"\bv(\d+)\.\w+\s*-\s*v(\d+)\b", code):
+            # A list of registers wraps from v31 to v0.
+            regs |= {f"Q{(int(first) + i) % 32}" for i in range((int(last) - int(first)) % 32 + 1)}
+    for insn, writes in IMPLICIT[arch]:
+        if re.search(insn, code, re.M):
+            regs |= writes
+    return regs & VOLATILE[arch]
+
+
 def clobbers(arch, path, source):
     """Checks the block of `path` declares each register its proof lets it
     change, but for those in UNDECLARED; returns False when the proof gives
-    no bound tighter than the ABI."""
+    no bound tighter than the ABI, so that this checks those its code names."""
     regs = maychange(arch, source)
-    if regs is None:
-        return False
     *module, name = path.split("::")[1:]
-    text = Path(ROOT, "rind", "src", *module).with_suffix(".rs").read_text()
+    text = uncommented(Path(ROOT, "rind", "src", *module).with_suffix(".rs").read_text())
     start = re.search(r"^(?:pub\(crate\) )?(?:unsafe )?fn %s\b" % name, text, re.M).end()
     body = text[start : text.index("\n}\n", start)]
     # LOOSE names a checking wrapper's routine by the wrapper.
     name = name.removesuffix("_unchecked")
-    declared = {register(arch, r) for r in OPERAND.findall(body)}
+    written = OPERAND.findall(operand_source(body))
+    declared = {register(arch, r) for r in written}
+    if arch == "aarch64":
+        # Rust's `d3` is all of `v3`, where a proof's D3 is its low half.
+        declared |= {f"Q{r[1:]}" for r in written if re.fullmatch(r"[bhsd]\d+", r)}
     named = {register(arch, r) for r in re.findall(r"\b[a-z]+\d*\b", body)}
-    if 'clobber_abi("C")' in body:
-        return True
+    for abi in re.findall(r'"([^"]*)"', " ".join(re.findall(r'\bclobber_abi\(((?:\s*"[^"\\]*",?)+)\s*\)', operand_source(body)))):
+        if abi != CLOBBER_ABI[arch]:
+            raise Check(f'its block has clobber_abi("{abi}"), where only "{CLOBBER_ABI[arch]}" declares what the routine changes on every OS')
+        declared |= VOLATILE[arch]
+    if regs is None:
+        for reg in sorted(changed(arch, text, body) - declared):
+            raise Check(f"its block names {reg}, which it does not declare")
+        return False
     for reg in sorted(regs - UNDECLARED[arch] - declared):
         if (arch, name, reg) not in LOOSE:
             raise Check(f"its proof lets it change {reg}, which its block does not declare")
@@ -751,6 +893,17 @@ def named(routine, path, name):
     without it."""
     fn = path.split("::")[-1]
     return routine is None or routine in (name, path, fn, fn.removesuffix("_unchecked"))
+
+
+def rows(routine=None):
+    """What `list` prints of each routine `--routine` selects."""
+    found = [(arch, "block", path, os.path.basename(source)) for arch, path, source, _ in routines()]
+    found += [(arch, "naked", path, sym, obj, sym) for arch, path, obj, sym in NAKED]
+    found += [
+        (arch, "listed", path, os.path.basename(obj)[:-2], table[0] if table else "-")
+        for arch, path, _, obj, table in MLKEM_COMPRESS
+    ]
+    return [row for row in found if named(routine, *row[2:4])]
 
 
 def built_routines(out):
@@ -822,7 +975,7 @@ def check_clobbers(routine=None):
             continue
         try:
             if not clobbers(arch, path, source):
-                print(f"{arch} {os.path.basename(source)}: clobbers bounded only by the ABI")
+                print(f"{arch} {os.path.basename(source)}: clobbers bounded only by the ABI and the registers the block names")
         except Check as e:
             print(f"admin/prove-bytes: {arch} {path}: {e}", file=sys.stderr)
             failed += 1
@@ -842,16 +995,10 @@ def main():
             sys.exit(f"admin/prove-bytes: {error}")
         return
     if args == ["list"]:
-        rows = [(arch, "block", path, os.path.basename(source)) for arch, path, source, _ in routines()]
-        rows += [(arch, "naked", path, sym, obj, sym) for arch, path, obj, sym in NAKED]
-        rows += [
-            (arch, "listed", path, os.path.basename(obj)[:-2], table[0] if table else "-")
-            for arch, path, _, obj, table in MLKEM_COMPRESS
-        ]
-        rows = [row for row in rows if named(routine, *row[2:4])]
-        if not rows:
+        found = rows(routine)
+        if not found:
             sys.exit(f"admin/prove-bytes: no routine {routine}; `admin/prove-bytes list` prints them all")
-        for row in rows:
+        for row in found:
             print(*row)
         return
     if args == ["aws-lc-revision"]:

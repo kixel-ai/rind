@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.AesGcmClmul
 public import Rind.X86_64.GhashAvx512
+public import Rind.RowSelect
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
@@ -23,8 +24,8 @@ open rind.x86_64.aes
 
 /-! ## The counters -/
 
-/-- `Counter512`'s counters for the blocks `i` to `i + 3` from `icb`, each as
-`Counter` keeps it. -/
+/-- `Counter512`'s counters for the blocks `i` to `i + 3` from `icb`, each with
+its 64-bit halves swapped. -/
 def counter512 (icb : Quad32) (i : Nat) : BitVec 512 := ofLanes128 fun b => swap (inc32 icb (i + b))
 
 /-- `PSHUFB` reads each selector byte's top bit and low four bits alone. -/
@@ -55,22 +56,23 @@ theorem counter_512_4 : (0x00000000000000040000000000000000000000000000000400000
     ofLanes128 fun _ => 0x4_00000000_00000000#128 := by
   decide
 
-/-- `PADDD` of four in the counter word steps the swapped counter as `inc32`. -/
-theorem add_counter4 (q : Quad32) : paddd (swap q) 0x4_00000000_00000000#128 = swap (inc32 q 4) := by
+/-- `PADDD` of `n` in the counter word steps the swapped counter as `inc32`. -/
+theorem add_counter_word (q : Quad32) (n : Nat) :
+    paddd (swap q) (ofLanes32 fun i => if i = 2 then BitVec.ofNat 32 n else 0) = swap (inc32 q n) := by
   unfold paddd
-  conv_rhs => rw [← ofLanes32_lane32 (swap (inc32 q 4))]
+  conv_rhs => rw [← ofLanes32_lane32 (swap (inc32 q n))]
   apply ofLanes32_ext
   intro i hi
-  have c0 : lane32 0x4_00000000_00000000#128 0 = 0#32 := by decide
-  have c1 : lane32 0x4_00000000_00000000#128 1 = 0#32 := by decide
-  have c2 : lane32 0x4_00000000_00000000#128 2 = 4#32 := by decide
-  have c3 : lane32 0x4_00000000_00000000#128 3 = 0#32 := by decide
-  rw [lane32_swap _ hi, lane32_swap _ hi]
-  interval_cases i
-  · rw [c0, BitVec.add_zero]; exact (lane32_inc32 q 4 (by omega) (by omega)).symm
-  · rw [c1, BitVec.add_zero]; exact (lane32_inc32 q 4 (by omega) (by omega)).symm
-  · rw [c2, show (2 + 2) % 4 = 0 by rfl, lane32_inc32_zero]
-  · rw [c3, BitVec.add_zero]; exact (lane32_inc32 q 4 (by omega) (by omega)).symm
+  rw [rind.select.lane32_ofLanes32 _ hi, lane32_swap _ hi, lane32_swap _ hi]
+  by_cases h : i = 2
+  · subst h
+    rw [ite_eq_left rfl, show (2 + 2) % 4 = 0 by rfl, lane32_inc32_zero]
+  · rw [ite_eq_right h]
+    exact (BitVec.add_zero _).trans (lane32_inc32 q n (by omega) (by omega)).symm
+
+theorem add_counter4 (q : Quad32) : paddd (swap q) 0x4_00000000_00000000#128 = swap (inc32 q 4) := by
+  rw [show (0x4_00000000_00000000#128 : BitVec 128) = ofLanes32 fun i => if i = 2 then BitVec.ofNat 32 4 else 0 by
+    decide, add_counter_word]
 
 theorem pshufb_byteswap_epi64 (v : BitVec 128) :
     pshufb v 0x08090a0b_0c0d0e0f_00010203_04050607#128 = reverseBytesQuad32 (swap v) := by
@@ -92,30 +94,31 @@ theorem next4_eq (icb : Quad32) (i : Nat) :
   · apply ofLanes128_ext; intro b hb
     rw [add_counter4, inc32_inc32, show i + b + 4 = i + 4 + b by omega]
 
+theorem counter_512_1234 : (0x00000000000000040000000000000000000000000000000300000000000000000000000000000002000000000000000000000000000000010000000000000000#512 : BitVec 512) =
+    ofLanes128 fun b => ofLanes32 fun i => if i = 2 then BitVec.ofNat 32 (b + 1) else 0 := by
+  decide
+
 theorem counter512_new (j0 : Quad32) (y0 : Std.Array U8 16#usize)
     (hy : loadBytes y0.val = reverseBytesQuad32 j0) :
     low.x86_64.aes_gcm.Counter512.new y0 = ok (counter512 (inc32 j0 1) 0) := by
-  have hq : ∀ q : Quad32, pshufb (reverseBytesQuad32 q) 0x08090a0b_0c0d0e0f_00010203_04050607#128 = swap q :=
-    fun q => by rw [pshufb_byteswap_epi64, rev_swap_rev]
-  obtain ⟨i0, i1, i2, i3, -⟩ := imm_facts
-  rw [low.x86_64.aes_gcm.Counter512.new, counter_new j0 y0 hy, bind_ok]
-  simp only [counter_next, bind_ok, uncurry_apply_pair, low.x86_64.aes_gcm.BYTESWAP_EPI64, setzero512_eq,
-    shuffle_epi8_eq, hq, insert512_eq, i0, i1, i2, i3]
-  refine congrArg ok (ofLanes128_ext _ _ fun b hb => ?_)
-  rcases (by omega : b = 0 ∨ b = 1 ∨ b = 2 ∨ b = 3) with rfl | rfl | rfl | rfl <;>
-    simp [inc32_inc32, inc32_zero]
+  have halves (x : BitVec 128) : x.extractLsb' 64 64 ++ x.extractLsb' 0 64 = x := by
+    apply BitVec.eq_of_getLsbD_eq; intro k hk
+    rw [BitVec.getLsbD_append, BitVec.getLsbD_extractLsb', BitVec.getLsbD_extractLsb']
+    by_cases h : k < 64
+    · simp [h]
+    · simp [h, show k - 64 < 64 by omega, show 64 + (k - 64) = k by omega]
+  simp only [low.x86_64.aes_gcm.Counter512.new, core.core_arch.x86.sse2._mm_set_epi64x, bind_ok, halves, hy,
+    low.x86_64.aes_gcm.BYTESWAP_EPI64, shuffle_byteswap_epi64, rev_swap_rev, broadcast512_eq,
+    low.x86_64.aes_gcm.COUNTER_512_1234]
+  rw [counter_512_1234, add512_eq]
+  refine congrArg ok (ofLanes128_ext _ _ fun b _ => ?_)
+  show paddd (swap j0) _ = swap (inc32 (inc32 j0 1) (0 + b))
+  rw [add_counter_word, inc32_inc32, Nat.zero_add, Nat.add_comm]
 
 /-! ## The rounds -/
 
 /-- `AESENC`'s round, as both widths run it on a lane. -/
 def encRound (c k : BitVec 128) : BitVec 128 := mixColumns (subBytes (shiftRows c)) ^^^ k
-
-theorem foldlM_aesenc : ∀ (rks : List (BitVec 128)) (c : BitVec 128),
-    rks.foldlM core.core_arch.x86.aes._mm_aesenc_si128 c = ok (rks.foldl encRound c)
-  | [], _ => rfl
-  | k :: rks, c => by
-    simp only [List.foldlM_cons, core.core_arch.x86.aes._mm_aesenc_si128, foldlM_aesenc rks, bind_tc_ok,
-      List.foldl_cons, encRound]
 
 theorem foldlM_aesenc512 : ∀ (rks : List (BitVec 128)) (f : Nat → BitVec 128),
     (rks.map fun k => ofLanes128 fun _ => k).foldlM core.core_arch.x86.vaes._mm512_aesenc_epi128 (ofLanes128 f) =
@@ -136,18 +139,32 @@ theorem round_keys_512_eq (hk : low.x86_64.aes.HwKey) :
     low.x86_64.aes.HwKey.round_keys_512 hk = ok (ofLanes128 (fun _ => hk.splitKeys.1),
       hk.splitKeys.2.1.map (fun k => ofLanes128 fun _ => k), ofLanes128 fun _ => hk.splitKeys.2.2) := by
   obtain ⟨⟨f, rks, l⟩, hrk⟩ : ∃ r, hk.splitKeys = r := ⟨_, rfl⟩
-  simp only [low.x86_64.aes.HwKey.round_keys_512, readKeys_eq, hrk, broadcast512_eq, mapM_broadcast, bind_ok]
+  simp only [low.x86_64.aes.HwKey.round_keys_512, hrk, broadcast512_eq, mapM_broadcast, bind_ok]
   rfl
 
-/-- Vale's AES, as `HwKey::round_keys`' rounds before the last, then the last. -/
+/-- Vale's AES, as `HwKey.splitKeys`' rounds before the last, then the last. -/
 theorem aesEncrypt_rounds (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
     (h : HwKeyIs alg kw hk) (c : BitVec 128) :
     aesEncrypt alg kw c =
       subBytes (shiftRows (hk.splitKeys.2.1.foldl encRound (c ^^^ hk.splitKeys.1))) ^^^ hk.splitKeys.2.2 := by
-  have := encrypt_eq hk alg kw h c
-  simp only [low.x86_64.aes_gcm.encrypt, core.core_arch.x86.sse2._mm_xor_si128, bind_ok, foldlM_aesenc,
-    core.core_arch.x86.aes._mm_aesenclast_si128, Result.ok.injEq] at this
-  exact this.symm
+  have split (l : List Quad32) (hl : l.length = nr alg + 1) : evalCipher alg c l =
+      subBytes (shiftRows (((l.drop 1).take (nr alg - 1)).foldl encRound (c ^^^ l[0]!))) ^^^ l[nr alg]! := by
+    have round : evalRound = encRound := by funext s k; rw [evalRound, encRound, subBytes_shiftRows]
+    simp only [evalCipher]
+    rw [evalRounds_foldl _ _ (by omega), round, subBytes_shiftRows]
+  cases hk with
+  | Aes128 k =>
+    obtain ⟨rfl, hrk⟩ := h
+    rw [aesEncrypt, ← hrk]
+    exact split _ (by rw [List.length_map]; exact k.round_keys.property)
+  | Aes192 k =>
+    obtain ⟨rfl, hrk⟩ := h
+    rw [aesEncrypt, ← hrk]
+    exact split _ (by rw [List.length_map]; exact k.round_keys.property)
+  | Aes256 k =>
+    obtain ⟨rfl, hrk⟩ := h
+    rw [aesEncrypt, ← hrk]
+    exact split _ (by rw [List.length_map]; exact k.round_keys.property)
 
 theorem rounds512_eq (f : Nat → BitVec 128) (rf : BitVec 128) (rks : List (BitVec 128)) :
     low.x86_64.aes_gcm.rounds512 (ofLanes128 f) (ofLanes128 fun _ => rf) (rks.map fun k => ofLanes128 fun _ => k) =
@@ -324,14 +341,6 @@ end loop
 
 /-! ## Bytes of 512-bit vectors -/
 
-/-- Byte `k` of `Y`, zero past its end. -/
-def yb (Y : List U8) (k : Nat) : BitVec 8 := (Y[k]?.map (·.bv)).getD 0
-
-theorem byte_loadBytes (Y : List U8) {i : Nat} (hi : i < 16) : byte (loadBytes Y) i = yb Y i := by
-  rw [loadBytes, byte_leBytesToQuad32 _ hi]
-  simp only [yb, List.getElem!_eq_getElem?_getD, List.getElem?_map]
-  rfl
-
 theorem byte_lane_load512 (Y : List U8) {j i : Nat} (hj : j < 4) (hi : i < 16) :
     byte (lane128 (loadBytes512 Y) j) i = yb Y (16 * j + i) := by
   rw [loadBytes512, lane128_ofLanes128 _ _ hj, byte_loadBytes _ hi]
@@ -339,13 +348,6 @@ theorem byte_lane_load512 (Y : List U8) {j i : Nat} (hj : j < 4) (hi : i < 16) :
 
 theorem yb_bytes (q : BitVec 128) {i : Nat} (hi : i < 16) : yb (low.x86_64.aes_gcm.bytes q) i = byte q i := by
   simp [yb, low.x86_64.aes_gcm.bytes, storeBytes, leQuad32ToBytes, hi, byte]
-
-theorem yb_append (A B : List U8) (k : Nat) :
-    yb (A ++ B) k = if k < A.length then yb A k else yb B (k - A.length) := by
-  unfold yb
-  split
-  · rw [List.getElem?_append_left (by omega)]
-  · rw [List.getElem?_append_right (by omega)]
 
 theorem yb_bytes512 (v : BitVec 512) {k : Nat} (hk : k < 64) :
     yb (bytes512 v) k = byte (lane128 v (k / 16)) (k % 16) := by
@@ -375,20 +377,6 @@ theorem mask_bit (l k : Nat) (hl : l ≤ 64) (hk : k < 64) :
     (BitVec.allOnes 64 >>> (64 - l)).getLsbD k = decide (k < l) := by
   simp only [BitVec.getLsbD_ushiftRight, BitVec.getLsbD_allOnes, decide_eq_decide]
   omega
-
-theorem u8_ext {a b : U8} (h : a.bv = b.bv) : a = b := by
-  cases a; cases b; cases h; rfl
-
-theorem yb_take (A : List U8) (n k : Nat) : yb (A.take n) k = if k < n then yb A k else 0 := by
-  unfold yb
-  rw [List.getElem?_take]
-  split <;> rfl
-
-theorem yb_replicate (n k : Nat) : yb (List.replicate n 0#u8) k = 0 := by
-  unfold yb
-  by_cases h : k < n
-  · rw [List.getElem?_replicate_of_lt h]; rfl
-  · rw [List.getElem?_eq_none (by simp; omega)]; rfl
 
 theorem bytes512_load512 (Y : List U8) (hY : Y.length = 64) : bytes512 (loadBytes512 Y) = Y := by
   apply List.ext_getElem (by rw [length_bytes512, hY])
@@ -512,40 +500,6 @@ theorem chunksUpTo_range (Y : List U8) :
       intro he; have := congrArg List.length he; simp at this; omega
     rw [ite_eq_right hne, show (Y.length + 63) / 64 = Y.length / 64 + 1 by omega, List.range_succ, List.map_append,
       List.map_singleton, List.take_of_length_le (by simp; omega)]
-
-/-- GHASH's padded blocks of `X`, as 16-byte slices of `X` zero-extended. -/
-theorem padBlocks_range (X : List U8) (N : Nat) (hN : 16 ≤ N) :
-    padBlocks X = (List.range ((X.length + 15) / 16)).map fun b =>
-      blockBE (((X ++ List.replicate N 0#u8).drop (16 * b)).take 16) := by
-  have hw : ∀ b ∈ List.range (X.length / 16), blockBE ((X.drop (16 * b)).take 16) =
-      blockBE (((X ++ List.replicate N 0#u8).drop (16 * b)).take 16) := fun b hb => by
-    have := List.mem_range.1 hb
-    rw [List.drop_append_of_le_length (by omega), List.take_append_of_le_length (by simp; omega)]
-  rw [padBlocks, chunksOf, List.map_map]
-  by_cases h : X.length % 16 = 0
-  · have : chunksRest 16 X = [] := List.eq_nil_of_length_eq_zero (by rw [chunksRest_length]; exact h)
-    rw [this, ite_eq_left rfl, List.append_nil, show (X.length + 15) / 16 = X.length / 16 by omega]
-    exact List.map_congr_left hw
-  · have hne : chunksRest 16 X ≠ [] := fun he => by
-      have := congrArg List.length he; rw [chunksRest_length] at this; simp at this; omega
-    rw [ite_eq_right hne, show (X.length + 15) / 16 = X.length / 16 + 1 by omega, List.range_succ, List.map_append,
-      List.map_singleton]
-    refine congrArg₂ (· ++ ·) (List.map_congr_left hw) ?_
-    rw [tailBlock, chunksRest]
-    congr 2
-    congr 1
-    apply List.ext_getElem?; intro k
-    by_cases hk : k < X.length - 16 * (X.length / 16)
-    · have h1 : 16 * (X.length / 16) + k < X.length := by omega
-      simp [List.getElem?_take, List.getElem?_drop, List.getElem?_append, hk, h1, show k < 16 by omega]
-    · by_cases hk' : k < 16
-      · have h1 : ¬ 16 * (X.length / 16) + k < X.length := by omega
-        have h2 : 16 * (X.length / 16) + k - X.length < N := by omega
-        have h3 : k - (X.length - 16 * (X.length / 16)) < 16 - (X.length - 16 * (X.length / 16)) := by omega
-        simp [List.getElem?_take, List.getElem?_drop, List.getElem?_append, List.getElem?_replicate, hk, hk', h1,
-          h2, h3]
-      · have h3 : ¬ k - (X.length - 16 * (X.length / 16)) < 16 - (X.length - 16 * (X.length / 16)) := by omega
-        simp [List.getElem?_take, List.getElem?_drop, List.getElem?_append, List.getElem?_replicate, hk, hk', h3]
 
 theorem slice_partial (X : List U8) (N : Nat) (hN : 16 ≤ N) :
     ((X ++ List.replicate N 0#u8).drop (16 * (X.length / 16))).take 16 =
@@ -967,7 +921,7 @@ theorem cipher_avx512_tier (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algor
     (hg : ghash.table = .Avx512 t) (j0 : Quad32) (y0 : Std.Array U8 16#usize)
     (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8) (haad : aad.length < 2 ^ 61)
     (hin : inout.length < 2 ^ 61)
-    (hroute : low.x86_64.aes_gcm.use_avx512_kernel ENC hk t.zen5 inout.len = ok false) :
+    (hroute : low.x86_64.aes_gcm.use_avx512_kernel t.zen5 inout.len = ok false) :
     low.x86_64.aes_gcm.cipher ENC (.Hw hk) ghash y0 aad inout ⦃ r => r.1.table = ghash.table ∧
       bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
       r.1.poly = ghashPoly H ghash.poly
@@ -990,34 +944,12 @@ open rind.x86_64.aes
 
 /-! ## `tagged_from` on the tier -/
 
-/-- The generated Rust selector is total for every message length and AES key size. -/
-theorem use_avx512_kernel_total (ENC : Bool) (hk : low.x86_64.aes.HwKey) (zen5 : Bool) (len : Usize) :
-    ∃ b, low.x86_64.aes_gcm.use_avx512_kernel ENC hk zen5 len = ok b := by
-  obtain ⟨i, hi, hiv⟩ := avx512_min_len
+/-- The generated Rust selector is total for every message length. -/
+theorem use_avx512_kernel_total (zen5 : Bool) (len : Usize) :
+    ∃ b, low.x86_64.aes_gcm.use_avx512_kernel zen5 len = ok b := by
+  obtain ⟨i, hi, -⟩ := avx512_min_len
   unfold low.x86_64.aes_gcm.use_avx512_kernel
-  rw [hi, bind_ok]
-  split
-  · exact ⟨_, rfl⟩
-  split
-  · exact ⟨_, rfl⟩
-  cases zen5
-  · exact ⟨_, rfl⟩
-  cases ENC
-  · cases hk with
-    | Aes128 _ =>
-      simp only [ite_true, Bool.false_eq_true, ite_false]
-      repeat' split
-      all_goals simp only [bind_ok]; exact ⟨_, rfl⟩
-    | Aes192 _ | Aes256 _ => exact ⟨_, rfl⟩
-  · simp only [ite_true]
-    have hr : len % i ⦃ _ => True ⦄ := by
-      step
-    have : ∃ r, len % i = ok r := by
-      revert hr
-      cases len % i <;> simp
-    obtain ⟨r, hr⟩ := this
-    rw [hr, bind_ok]
-    cases hk <;> dsimp only <;> (repeat' split) <;> exact ⟨_, rfl⟩
+  cases zen5 <;> simp [hi]
 
 /-- The AVX-512 dispatcher combines the intrinsic paths with the selected
 VAES update wrapper. The generated selector guards the wrapper contract. -/
@@ -1027,11 +959,11 @@ theorem cipher_avx512_dispatch (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : A
     (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.vaes.lowPowers)
     (j0 : Quad32) (y0 : Std.Array U8 16#usize) (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8)
     (haad : aad.length < 2 ^ 61) (hin : inout.length < 2 ^ 61)
-    (hvaes : low.x86_64.aes_gcm.use_avx512_kernel ENC hk t.zen5 inout.len = ok true →
+    (hvaes : low.x86_64.aes_gcm.use_avx512_kernel t.zen5 inout.len = ok true →
       VaesCipherSpec ENC t.vaes hk alg kw (.Avx512 t) j0 y0 inout) :
     CipherSpec ENC hk alg kw (fresh (.Avx512 t)) j0 y0 aad inout := by
   have hh := avx512_hashes (small_toPoly _) ht htc
-  obtain ⟨b, hb⟩ := use_avx512_kernel_total ENC hk t.zen5 inout.len
+  obtain ⟨b, hb⟩ := use_avx512_kernel_total t.zen5 inout.len
   cases b
   · exact cipher_avx512_tier ENC hk alg kw hkey _ (small_toPoly _) t ht hh _ rfl j0 y0 hy aad inout haad hin hb
   · apply cipher_spec_of_vaes ENC t.vaes hk alg kw (fresh (.Avx512 t)) j0 y0 aad inout haad hin hh (hvaes hb)
@@ -1045,7 +977,7 @@ theorem tagged_from_avx512_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : 
     (ht : Avx512Powers (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.vaes.lowPowers) (j0 : Quad32)
     (y0 : Std.Array U8 16#usize) (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8)
-    (hroute : low.x86_64.aes_gcm.use_avx512_kernel ENC hk t.zen5 inout.len = ok false)
+    (hroute : low.x86_64.aes_gcm.use_avx512_kernel t.zen5 inout.len = ok false)
     (haad : aad.length < 2 ^ 61) (hmsg : inout.length < 2 ^ 61) :
     low.x86_64.aes_gcm.tagged_from ENC (.Hw hk) (.Avx512 t) y0 aad inout ⦃ r =>
       r.2.length = inout.length ∧
@@ -1056,31 +988,22 @@ theorem tagged_from_avx512_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : 
   exact cipher_avx512_dispatch ENC hk alg kw hkey t ht htc j0 y0 hy aad inout haad hmsg
     (fun h => by rw [hroute, Result.ok.injEq] at h; cases h)
 
-/-- VG is skipped when the table has no lazy key or the message is too short. -/
-theorem vg_avx512_none (hk : low.x86_64.aes.HwKey) (t : low.x86_64.ghash.GhashTableAvx512) (len : Usize)
-    (h : t.vg = none ∨ len < low.x86_64.aes_gcm.VG_FROM) :
-    low.x86_64.aes_gcm.vg (.Hw hk) (.Avx512 t) len ⦃ o => o = none ⦄ := by
-  rcases h with h | h
-  · simp [low.x86_64.aes_gcm.vg, h]
-  · cases e : t.vg <;> simp [low.x86_64.aes_gcm.vg, e, not_le_of_gt h]
-
 /-- Contract of the VAES wrapper at lengths where AVX-512 dispatch selects it. -/
 abbrev Avx512UpdateSpec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm)
     (kw : List (BitVec 32)) (t : low.x86_64.ghash.GhashTableAvx512) (inout : Slice U8) : Prop :=
   ∀ (j0 : Quad32) (y0 : Std.Array U8 16#usize),
     loadBytes y0.val = reverseBytesQuad32 j0 → inout.length < 2 ^ 61 →
-    low.x86_64.aes_gcm.use_avx512_kernel ENC hk t.zen5 inout.len = ok true →
+    low.x86_64.aes_gcm.use_avx512_kernel t.zen5 inout.len = ok true →
     VaesCipherSpec ENC t.vaes hk alg kw (.Avx512 t) j0 y0 inout
 
-/-- When VG declines, AVX-512 sealing uses by-8, by-16, or the VAES wrapper
+/-- AVX-512 sealing uses by-8, by-16, or the VAES wrapper
 under its contract, with the public length limits. -/
-theorem aes_gcm_encrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = ok e)
+theorem aes_gcm_encrypt_avx512 (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
     (t : low.x86_64.ghash.GhashTableAvx512)
     (ht : Avx512Powers (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.vaes.lowPowers)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
-    (hvg : t.vg = none ∨ inout.len < low.x86_64.aes_gcm.VG_FROM)
     (hvaes : Avx512UpdateSpec true hk alg kw t inout) :
     mid.aes_gcm.AesGcm.encrypt ⟨.Hw hk, .Avx512 t⟩ nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
@@ -1089,21 +1012,19 @@ theorem aes_gcm_encrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = 
         r.1 = .Ok () ∧ r.2.1.length = inout.length ∧ (bvs r.2.1.val, bvs r.2.2.val) =
           gcmEncrypt alg (seqNat32ToSeqNat8LE kw) (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
   apply aes_gcm_encrypt_tagged he alg kw (.Hw hk) _ nonce aad inout tag (vale_avx512_none true hk t aad inout)
-    (vg_avx512_none hk t inout.len hvg)
   intro haad hmsg y0 hy
   apply tagged_from_of_cipher true hk alg kw hkey (avx512_hw (small_toPoly _) ht htc) _ y0 hy aad inout hmsg
   exact cipher_avx512_dispatch true hk alg kw hkey t ht htc _ y0 hy aad inout haad hmsg (hvaes _ y0 hy hmsg)
 
-/-- When VG declines, AVX-512 opening uses the selected cipher and clears
+/-- AVX-512 opening uses the selected cipher and clears
 the buffer when authentication fails. -/
-theorem aes_gcm_decrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = ok e)
+theorem aes_gcm_decrypt_avx512 (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ())
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
     (t : low.x86_64.ghash.GhashTableAvx512)
     (ht : Avx512Powers (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.vaes.lowPowers)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
-    (hvg : t.vg = none ∨ inout.len < low.x86_64.aes_gcm.VG_FROM)
     (hvaes : Avx512UpdateSpec false hk alg kw t inout) :
     mid.aes_gcm.AesGcm.decrypt ⟨.Hw hk, .Avx512 t⟩ nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
@@ -1114,7 +1035,6 @@ theorem aes_gcm_decrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = 
         if out.2 then r.1 = .Ok () ∧ bvs r.2.val = out.1
         else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄ := by
   apply aes_gcm_decrypt_tagged he hheld alg kw (.Hw hk) _ nonce aad inout tag (vale_avx512_none false hk t aad inout)
-    (vg_avx512_none hk t inout.len hvg)
   intro haad hmsg y0 hy
   apply tagged_from_of_cipher false hk alg kw hkey (avx512_hw (small_toPoly _) ht htc) _ y0 hy aad inout hmsg
   exact cipher_avx512_dispatch false hk alg kw hkey t ht htc _ y0 hy aad inout haad hmsg (hvaes _ y0 hy hmsg)

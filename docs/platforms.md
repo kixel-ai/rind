@@ -1,17 +1,19 @@
 # Platforms
 
-rind has assembly for `aarch64`, `x86_64`, and little-endian 32-bit
-`arm` on ARMv7+ A/R-profile ELF targets. Other targets use portable Rust.
+rind has assembly for `x86_64` and little-endian `aarch64`. Other targets,
+32-bit `arm` among them, use portable Rust.
 
 ## CI target coverage
 
 CI tests Linux (glibc and musl) and Windows on `x86_64` and `aarch64`, macOS on
-`aarch64`, Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, Android
-on `aarch64`, `armv7`, ARMv5TE, `x86_64`, and 32-bit `x86` (all but the `x86`
-ones under qemu), Linux on `armv7` (partly under qemu), and WebAssembly
-(`wasm32-wasip2` under wasmtime and `wasm32-unknown-unknown` in Node). CI
-builds for `aarch64` iOS devices without running them. Builds for `x86_64`
-macOS and the `x86_64` iOS simulator are untested.
+`aarch64`, Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, and
+Android natively on `aarch64`, `x86_64`, and 32-bit `x86`,
+and WebAssembly (`wasm32-wasip2` under wasmtime and `wasm32-unknown-unknown`
+in Node). CI builds for `aarch64` iOS devices and for 32-bit `arm`
+(`armv7-unknown-linux-gnueabihf`, `armv7-linux-androideabi`, and ARMv5TE's
+`arm-linux-androideabi`) without running the tests there, though ctgrind runs
+its own on ARMv6 Linux. Builds for `x86_64` macOS and the `x86_64` iOS
+simulator are untested.
 
 ## Backends and CPU tiers
 
@@ -32,10 +34,13 @@ macOS and the `x86_64` iOS simulator are untested.
   and cleared in each call unless `rind::cpu::Dit::hold()` holds it across a
   batch of calls, as Arm
   [recommends](https://developer.arm.com/documentation/ka005181/1-0/). On
-  Apple's cores, under Linux too, an `sb` speculation barrier follows setting
-  it, as Apple asks, or `dsb nsh; isb sy` on Apple's platforms without `sb`. It
-  runs without DIT wherever the OS doesn't report it: Rust's detection finds
-  it only on Linux, Android, and Apple's platforms, not on Windows or the
+  Linux and Android run an `sb` speculation barrier after setting DIT when
+  `MIDR_EL1` identifies Apple (`0x61`) or cannot identify a non-Apple core
+  (`0x00` or no `HWCAP_CPUID`), with `dsb nsh; isb sy` where `sb` is unavailable.
+  Identified non-Apple cores skip the barrier. Apple's platforms use the same
+  barrier policy based on the target vendor. It runs without DIT wherever the
+  OS doesn't report it. Rust's detection finds it only on Linux, Android, and
+  Apple's platforms, not on Windows or the
   BSDs, and a hypervisor may hide it, as that of GitHub's Neoverse N2
   runners does.
 - `x86_64` runs on every x86_64 CPU. It needs a target that enables SSE2,
@@ -68,8 +73,8 @@ macOS and the `x86_64` iOS simulator are untested.
   for RSA; with `avx2` there, as on Haswell, RSA-2048 signing runs aws-lc's
   RSAZ exponentiation. Ed25519 verification's multiplication runs the generic Straus loop over
   [s2n-bignum]'s proven point routines on every x86_64 CPU without AVX-512 IFMA. With `avxifma` but without `avx512ifma`, as on
-  Arrow Lake, X25519 and Ed25519 verification with a public key loaded from
-  its bytes run [verified-garbage]'s AVX-512 IFMA routines re-encoded for it. With `avx512ifma`, as on Ice Lake,
+  Arrow Lake, X25519 runs [verified-garbage]'s AVX-512 IFMA routine re-encoded
+  for it, except on macOS. With `avx512ifma`, as on Ice Lake,
   Sapphire Rapids, and AMD's Zen 4 and 5, ChaCha20-Poly1305 runs
   [verified-garbage]'s assembly at the
   [lengths selected by the dispatcher](../ALGORITHMS.md#symmetric-cryptography).
@@ -80,49 +85,20 @@ macOS and the `x86_64` iOS simulator are untested.
   For RSA-2048 CRT, Zen 5 model
   44h uses the kernel for two 512-bit multipliers. It was 21% slower on
   both core types of [mobile model 24h](https://github.com/kixel-ai/rind/pull/1727),
-  so the exception is limited to 44h. On AMD's Zen 5,
-  AES-GCM seals and opens of 9 KB or more run [verified-garbage]'s AVX-512
-  assembly, which is slower on Intel's cores and for shorter messages. With
+  so the exception is limited to 44h. With
   `avx512fp16` and `avx512vl`, HMAC-SHA384 and HMAC-SHA512 key setup runs
   [verified-garbage]'s routine, as on Intel's cores since Sapphire Rapids.
   Intel's cores from Skylake-SP to Tiger Lake lower their clock while
   512-bit registers are in use. rind still runs a 512-bit kernel there
   wherever the core has the features it needs, without having measured
   whether that slows other work sharing the core.
-- 32-bit `arm` on little-endian A/R-profile ARMv7+ ELF targets (tested on
-  `armv7-unknown-linux-gnueabihf` and `armv7-linux-androideabi`) runs portable
-  Rust instead, mostly from
-  [libcrux] (see [ALGORITHMS.md](../ALGORITHMS.md)), and needs no CPU features. RSA's
-  Montgomery multiplication runs [aws-lc]'s assembly, with NEON where the CPU
-  has it. Where
-  the CPU has the ARMv8 crypto extension, as most 32-bit Android devices do,
-  AES, GHASH, SHA1, and SHA256 run [aws-lc]'s assembly for it instead, and
-  without it AES and GHASH run aws-lc's NEON assembly where the CPU has NEON.
-  Without it, `rind::cpu::has_aes_hardware()` is false, and
-  rind-dimpl prefers ChaCha20-Poly1305, which is faster there: ChaCha20 runs
-  aws-lc's assembly, and so does Poly1305 where the CPU has NEON. SHA-384,
-  SHA-512, and SHA-512/256 always run aws-lc's assembly, with NEON where the
-  CPU has it, as do SHA-1 and SHA-256 without the crypto extension, and with
-  NEON, X25519's shared secret runs [BoringSSL]'s assembly. SHA-3's, ML-KEM's,
-  and ML-DSA's Keccak-f runs [OpenSSL]'s assembly, on NEON where the CPU has it.
-  That assembly, the constant-time compares' included, is A32 on every
-  target, though `armv7-linux-androideabi` and the `thumbv7` targets build
-  Rust as Thumb-2, so the compares' proofs (see
-  [proofs/README.md](../proofs/README.md)), which hold for a caller in either
-  instruction set, cover every target.
-- Every other architecture, big-endian `aarch64` and `arm`, whose assembly
-  assumes little-endian, `arm` before ARMv7, Cortex-M (`thumbv7m`,
-  `thumbv7em`, `thumbv8m.*`), and non-ELF ARM targets such as Windows ARM
-  (`thumbv7a-pc-windows-msvc`), which rind's A32 ELF ARMv7 assembly does not
-  run on, run the portable backend: what 32-bit `arm` runs without
-  NEON and the crypto extension, with portable Rust in place of the assembly
-  `arm` always runs (see [ALGORITHMS.md](../ALGORITHMS.md)). It needs no CPU
-  features, `rind::cpu::has_aes_hardware()` is false, and
-  rind-dimpl prefers ChaCha20-Poly1305. Stable Rust shows a build script an
-  ARM target's version only in its triple, so `arm-unknown-linux-gnueabihf`
-  runs the portable backend even when built for a newer core. CI tests it on
-  32-bit `x86` (`i686`, on Windows and Android), on `arm-linux-androideabi`,
-  which Rust builds for ARMv5TE, and on `x86_64`, where `--cfg rind_portable`
+- Every other architecture, 32-bit `arm` and big-endian `aarch64` among them,
+  runs the portable backend: Rust with no assembly, mostly from [libcrux] (see
+  [ALGORITHMS.md](../ALGORITHMS.md)). It needs no CPU features and
+  detects none at run time, not even NEON or the crypto extension of an ARMv7
+  or ARMv8 core running 32-bit code; the compiler may use any the target enables. `rind::cpu::has_aes_hardware()` is false there, and
+  rind-dimpl prefers ChaCha20-Poly1305. CI tests it on 32-bit `x86` (`i686`,
+  on Windows and Android) and on `x86_64`, where `--cfg rind_portable`
   forces it. Weekly Miri runs the portable backend's unit tests on `s390x`.
   ctgrind checks the release builds for `x86_64` and hard-float ARMv6, and
   `admin/ct-qemu` compares two secrets' traces of the release build for
@@ -131,27 +107,6 @@ macOS and the `x86_64` iOS simulator are untested.
   instructions with `admin/ct-vartime`; the `cross` task does not build them.
   It scans `s390x` and 32-bit and 64-bit PowerPC too. None of these scans
   checks for secret-dependent branches.
-  The nightly check also compiles the
-  library for `wasm32-wasip2` and `wasm32-unknown-unknown` (its `cross`
-  task), and every published adapter for both, with rind-rustls's and
-  rind-ring's tests for each (`wasm`); `CHECK_MODULES='cross wasm' just ci`
-  does so over a branch's diff. `wasm32-unknown-unknown` enables `getrandom/wasm_js`
-  for JavaScript randomness, as rind-ring's `wasm32_unknown_unknown_js` does
-  for a ring caller; the WASI target uses its system random source. There the
-  adapters' upstreams need what they need with any backend, which
-  [admin/wasm-fixture](../admin/wasm-fixture/Cargo.toml) adds: rustls's clock
-  (`rustls-pki-types/web`) and the random sources of jsonwebtoken and str0m.
-  The nightly `build.yml` runs rind's vector tests and rind-rustls's and
-  rind-ring's tests on `wasm32-wasip2` under wasmtime (`just wasm`), without
-  the differential tests, since aws-lc does not build for wasm; Ed25519's CCTV
-  vectors and the expanded ML-DSA wipe check run against data recorded from
-  aws-lc instead, and the adapters' handshakes run rind against itself. It
-  runs rind-rustls's and rind-ring's tests again on `wasm32-unknown-unknown`
-  in Node, under wasm-bindgen's test runner, where rind takes its random
-  source and rustls its clock from JavaScript; rind's own tests read their
-  vectors from files, which that target cannot open. Constant time is unchecked on
-  wasm: ctgrind and the trace checks inspect native code, and a wasm engine
-  compiles rind again, so its JIT may turn a select into a branch.
   RSA and the NIST curves run on 64-bit limbs on 64-bit targets and on
   `wasm32` built with `-C target-feature=+wide-arithmetic` (stable from Rust
   1.101), whose 128-bit products take one or two multiply instructions, and
@@ -180,20 +135,68 @@ macOS and the `x86_64` iOS simulator are untested.
   and the other importers should keep landing-pad markers once either flag
   stabilizes.
 
+## WebAssembly
+
+The nightly `cross` task checks rind for `wasm32-wasip2` and
+`wasm32-unknown-unknown`. The `wasm` task checks every published adapter for
+both, with rind-rustls's and rind-ring's tests for each. Run both checks over
+a branch's diff with `CHECK_MODULES='cross wasm' just ci`.
+
+`wasm32-unknown-unknown` takes JavaScript randomness from rind's `wasm_js`
+feature, which turns on `getrandom/wasm_js`, as rind-ring's
+`wasm32_unknown_unknown_js` does for a ring caller. A caller of another
+adapter turns it on with a direct dependency on the rind version the adapter
+depends on:
+
+```toml
+rind = { version = "0.6", default-features = false, features = ["wasm_js"] }
+```
+
+The WASI target uses its system random source.
+
+On `wasm32-unknown-unknown`, the adapters' upstreams need the same setup they do
+with any backend, which [admin/wasm-fixture](../admin/wasm-fixture/Cargo.toml) adds: rustls's clock
+(`rustls-pki-types/web`), the random sources of jsonwebtoken and str0m, and
+`time/wasm-bindgen` for str0m's browser certificate clock.
+
+The nightly `build.yml` runs rind's vector tests, rind-aws-lc-rs's own API and
+vector tests, and each adapter's selected non-differential tests on
+`wasm32-wasip2` under wasmtime (`just wasm`), excluding the slow RSA-8192
+generation cases. Differential tests stay native, since aws-lc does not build
+for wasm. Node runs each adapter's file-free `tests/wasm.rs` smoke test on
+`wasm32-unknown-unknown`, along with str0m's SRTP vectors and DTLS certificate
+clock test, under wasm-bindgen's test runner. Rind's and aws-lc-rs's
+file-backed vector tests stay on WASI.
+
+Constant time is unchecked on wasm: ctgrind and the trace checks inspect
+native code, and a wasm engine compiles rind again, so its JIT may turn a
+select into a branch.
+
 ## Bare-metal and `no_std` targets
 
-rind is `no_std` with `alloc`, so a target without `std` builds it, given a
-global allocator. CI builds it for `x86_64-unknown-none`,
+rind is `no_std`, so a target without `std` builds it. Its `alloc` feature,
+on by default, needs a global allocator, for RSA, ML-DSA, the KEMs, HPKE,
+`rind::KeyPair`, and owned PKCS#8 and SPKI encodings. With
+`default-features = false`, rind needs none for its AEADs, ciphers, key
+wrapping, hashes, MACs, and KDFs, or for X25519, ECDH, ECDSA, and Ed25519,
+which still load PKCS#8 and SPKI keys; nor does rind-ring without its own
+`alloc`, as ring does not. rind refuses to build for Xtensa or for
+32-bit RISC-V without the M extension.
+
+CI builds rind for `x86_64-unknown-none`,
 `aarch64-unknown-none`, `armv7a-none-eabi`, `thumbv6m-none-eabi` (the
-Cortex-M0, M0+, and M1), and `riscv32imc-unknown-none-elf`, and runs only
-`thumbv6m`'s, under qemu-arm for the check below. Where the target has
-compare-and-swap, rind-ring builds there as ring does, rind-rustls with its `std` feature off as rustls does, and
+Cortex-M0, M0+, and M1), and `riscv32imc-unknown-none-elf`. Of these targets,
+CI runs tests only for `thumbv6m`, under qemu-arm for the
+[weekly ctgrind check](platforms.md#constant-time-hardware-assumptions).
+
+Where the target has compare-and-swap, rind-ring builds there as ring does,
+rind-rustls with its `std` feature off as rustls does, and
 rind-aws-lc-rs as it is, though aws-lc-rs needs `std`; CI builds all three
 for `x86_64-unknown-none`. Without an OS:
 
 - rind draws random bytes from [getrandom], which has no source there until
-  the caller supplies one through its custom backend, as the README's
-  [Supplying randomness](../README.md#supplying-randomness) shows. Pass the cfg
+  the caller supplies one through its custom backend, as
+  [Supplying randomness](randomness.md) shows. Pass the cfg
   through `RUSTFLAGS` or the target's `rustflags` in `.cargo/config.toml`
   rather than `cargo rustc`, so it reaches every crate.
 - A target with no 32-bit compare-and-swap, such as `thumbv6m` and 32-bit
@@ -222,10 +225,8 @@ for `x86_64-unknown-none`. Without an OS:
   paths, `+sha3` those that use the SHA3 extension, such as SHA-512's and
   four-way Keccak-f1600's (fewer states run on it only on Apple's cores, so
   not here), and `+sve2`
-  the SVE2 ChaCha20-Poly1305. 32-bit `arm` asks only Linux and Android, so
-  elsewhere it runs the code for a core with neither NEON nor the crypto
-  extension, whatever the target enables.
-- The aarch64 and `arm` assembly makes unaligned loads and stores and runs
+  the SVE2 ChaCha20-Poly1305.
+- The aarch64 assembly makes unaligned loads and stores and runs
   vector instructions, so it needs what an OS sets up for its code: the MMU
   on, buffers in Normal memory, alignment checking off (SCTLR.A clear), and
   Advanced SIMD, and SVE in a `+sve2` build, untrapped at every exception
@@ -243,7 +244,8 @@ secrets, so it runs in constant time only where the integer multiplier does.
 rind has no masked multiply for the cores whose multiplier finishes early for
 some operands, so it is not constant-time on them. The one exception built is
 the portable backend's 26-bit Poly1305 (`low::generic::poly1305_32`, used by
-`aead::Sealer` or with `--cfg rind_poly1305_32`), which
+`aead::Sealer`, for associated data in more than one part, or with
+`--cfg rind_poly1305_32`), which
 builds each product from 16-bit halves where build.rs sets `rind_mul16`:
 plain 32-bit `mul`s on `thumbv6m`, `thumbv7m`, and `thumbv8m.base`, which
 either have no `umull` or end it early, and the same `mul`s
@@ -383,7 +385,7 @@ Intel guarantees the timing of the instructions it lists as data-independent
   guests, and rind knows of no other kernel that does. Intel's list leaves out
   the `VSHA512` instructions (`VSHA512RNDS2`, `VSHA512MSG1`, and
   `VSHA512MSG2`). SHA-384 and SHA-512 do not run them, including on Arrow Lake
-  and Lunar Lake: they take OpenSSL's AVX2 routine on every CPU with AVX2, BMI1, BMI2, POPCNT, and SSSE3,
+  and Lunar Lake: they take OpenSSL's AVX2 routine on every CPU with AVX2, BMI1, BMI2, POPCNT, SSSE3, and SSE4.1,
   and `admin/ct-vartime` refuses `vsha512*`. Should Intel add them to its
   list, the SHA512-extension routine is worth importing again.
 - On Intel processors that do not report `MCDT_NO`, such as its Core processors
@@ -392,17 +394,17 @@ Intel guarantees the timing of the instructions it lists as data-independent
   longer for some values ([Intel MCDT]), and SGX enclaves are no exception.
   rind loads `0x1FBF` around its x86_64 ML-KEM, ML-DSA, RSA exponentiation
   with AVX2 or AVX-512, verified-garbage's AVX2 and AVX-512 IFMA Poly1305
-  updates (`aead::Sealer`), its AVX2 P-384 public key derivation and ECDSA
+  updates (`aead::Sealer`, and associated data in more than one part), its AVX2 P-384 public key derivation and ECDSA
   verification,
   and around every call on 32-bit `x86`, whose compiled arithmetic may use
   them anywhere, then
-  restores the caller's MXCSR. On the x86_64 backend, `admin/ct-vartime`
+  restores the caller's MXCSR. `admin/ct-vartime`
   checks that nothing rind exports reaches one unless the mitigation is held
   on every path to it: in a function that enters it, it follows the control
   flow from the function's start, so a multiply before the mitigation is
-  entered or after it ends still fails. On
-  32-bit `x86` and the portable backend, coverage rests on every call's
-  `Entry`, which the scan does not check. aws-lc and BoringSSL do not
+  entered or after it ends still fails. On 32-bit `x86`, the two
+  functions that `MCDT_CALLER` there lists hold one and rely on their
+  callers to hold the mitigation, which the scan does not check. aws-lc and BoringSSL do not
   mitigate this.
 
 [docs/compatibility.md](compatibility.md) lists the features of each Intel CPU

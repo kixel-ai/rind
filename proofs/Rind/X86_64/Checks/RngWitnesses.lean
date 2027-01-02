@@ -1,5 +1,6 @@
 module
 import Rind.X86_64.EcdsaPanicFree
+import Rind.X86_64.Ed25519Witnesses
 import Rind.X86_64.RngWitnesses
 import Rind.X86_64.WitnessMarks
 import all Rind.FunsExternal

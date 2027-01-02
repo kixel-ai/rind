@@ -8,6 +8,7 @@
 
 use alloc::boxed::Box;
 use core::fmt;
+use core::mem::ManuallyDrop;
 
 use super::agreement;
 use super::digest::RawDigest;
@@ -252,12 +253,33 @@ pub static HKDF_SHA512: Kdf = Kdf {
 /// The AEAD a suite seals with (RFC 9180 section 7.3).
 pub struct Aead {
     id: u16,
-    algorithm: &'static aead::Algorithm,
+    cipher: Cipher,
+}
+
+/// Which [`aead::Algorithm`] an [`Aead`] is.
+#[derive(Clone, Copy, Debug)]
+enum Cipher {
+    Aes128Gcm,
+    Aes256Gcm,
+    ChaCha20Poly1305,
+}
+
+impl Cipher {
+    /// The length of a key, in bytes.
+    fn key_len(self) -> usize {
+        use aead::Algorithm;
+
+        match self {
+            Self::Aes128Gcm => aead::Aes128Gcm::KEY_LEN,
+            Self::Aes256Gcm => aead::Aes256Gcm::KEY_LEN,
+            Self::ChaCha20Poly1305 => aead::ChaCha20Poly1305::KEY_LEN,
+        }
+    }
 }
 
 impl fmt::Debug for Aead {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.algorithm.fmt(f)
+        f.debug_tuple("Aead").field(&self.cipher).finish()
     }
 }
 
@@ -272,19 +294,19 @@ impl Eq for Aead {}
 /// AES-128-GCM.
 pub static AES_128_GCM: Aead = Aead {
     id: 0x0001,
-    algorithm: &aead::AES_128_GCM,
+    cipher: Cipher::Aes128Gcm,
 };
 
 /// AES-256-GCM.
 pub static AES_256_GCM: Aead = Aead {
     id: 0x0002,
-    algorithm: &aead::AES_256_GCM,
+    cipher: Cipher::Aes256Gcm,
 };
 
 /// ChaCha20-Poly1305.
 pub static CHACHA20_POLY1305: Aead = Aead {
     id: 0x0003,
-    algorithm: &aead::CHACHA20_POLY1305,
+    cipher: Cipher::ChaCha20Poly1305,
 };
 
 /// The export-only AEAD identifier, which an [`Exporter`]'s key schedule
@@ -462,7 +484,7 @@ fn derive<A: PostQuantum>(kem: &'static Kem, ikm: &[u8]) -> Result<(Decap, Encap
 }
 
 fn from_seed<A: PostQuantum>(seed: &[u8]) -> Result<(Decap, Encap), Error> {
-    Ok(pair::<A>(kem::DecapsulationKey::from_seed(seed)?))
+    Ok(pair::<A>(kem::DecapsulationKey::from_hpke_seed(seed)?))
 }
 
 fn parse<A: PostQuantum>(bytes: &[u8]) -> Result<Encap, Error> {
@@ -472,6 +494,7 @@ fn parse<A: PostQuantum>(bytes: &[u8]) -> Result<Encap, Error> {
 }
 
 /// Serializes a post-quantum KEM's private key: its seed.
+#[expect(clippy::expect_used, reason = "an HPKE key keeps its seed")]
 fn serialize<A: kem::Algorithm>(key: &kem::DecapsulationKey<A>) -> PrivateKeyBytes {
     // HPKE always generates or loads a key from its seed.
     let seed = key.to_seed().expect("an HPKE key keeps its seed");
@@ -915,10 +938,8 @@ impl Sender {
     /// Encrypts `in_out` in place under the next sequence number and appends
     /// the tag.
     ///
-    /// Fails with [`Error::WrongLength`] before reserving tag space, or after
-    /// reserving it when the AEAD rejects the message. In the latter case the
-    /// vector retains the reserved zero-filled tag space. The sequence number
-    /// remains where it was in either case. It returns
+    /// Fails with [`Error::WrongLength`], leaving the sequence number where it
+    /// was, as [`aead::Key::seal_in_place_append_tag`] does, and with
     /// [`Error::MessageLimitReached`] after 2^64 - 1 messages.
     pub fn seal_in_place_append_tag<InOut>(
         &mut self,
@@ -930,21 +951,11 @@ impl Sender {
     {
         let _entry = low::Entry::new_secret();
         let (nonce, next) = self.sealing.step()?;
-        let old_len = in_out.as_mut().len();
-        in_out.extend(&[0u8; 16]);
-        let extended = in_out.as_mut();
-        let Some(tag_room) = extended.len().checked_sub(old_len) else {
-            return Err(Error::WrongLength);
-        };
-        if tag_room != 16 {
-            return Err(Error::WrongLength);
-        }
-        let (prefix, suffix) = extended.split_at_mut(old_len);
-        let tag = self
-            .sealing
+        // This calls `in_out`'s code, which may panic, only before it seals, so
+        // a panic never leaves a nonce that sealed to be used again.
+        self.sealing
             .key
-            .seal_in_place_separate_tag(nonce, aad, prefix)?;
-        suffix.copy_from_slice(tag.as_ref());
+            .seal_in_place_append_tag(nonce, aad, in_out)?;
         self.sealing.seq = next;
         Ok(())
     }
@@ -958,14 +969,12 @@ impl Sender {
     }
 }
 
-// SAFETY: all-zero is a valid AEAD key, as `aead::Key`'s drop requires, a valid
+// SAFETY: all-zero is a valid AEAD key, as `AeadKey` says, a valid
 // HMAC key in the exporter's `Prk`, and plain bytes and integers otherwise.
 low::zeroable!(unsafe impl Zeroable for Sender);
 
 impl Drop for Sender {
     fn drop(&mut self) {
-        // The key's own drop runs after this wipe, too late to free its heap.
-        self.sealing.key.release();
         low::zeroise_value(self);
     }
 }
@@ -1021,10 +1030,10 @@ impl Recipient {
         let _entry = low::Entry::new_secret();
         match self.sealing.step() {
             Ok((nonce, next)) => {
-                let result = self
-                    .sealing
-                    .key
-                    .open_in_place_separate_tag(nonce, aad, tag, in_out);
+                let result =
+                    self.sealing
+                        .key
+                        .open_in_place_separate_tag(nonce.as_ref(), aad, tag, in_out);
                 if result.is_ok() {
                     self.sealing.seq = next;
                 }
@@ -1048,7 +1057,7 @@ impl Recipient {
         let _entry = low::Entry::new_secret();
         match self.sealing.step() {
             Ok((nonce, next)) => {
-                let result = self.sealing.key.open_in_place(nonce, aad, in_out);
+                let result = self.sealing.key.open_in_place(nonce.as_ref(), aad, in_out);
                 if result.is_ok() {
                     self.sealing.seq = next;
                 }
@@ -1072,8 +1081,6 @@ low::zeroable!(unsafe impl Zeroable for Recipient);
 
 impl Drop for Recipient {
     fn drop(&mut self) {
-        // The key's own drop runs after this wipe, too late to free its heap.
-        self.sealing.key.release();
         low::zeroise_value(self);
     }
 }
@@ -1164,11 +1171,109 @@ impl fmt::Debug for Exporter {
     }
 }
 
+/// A context's AEAD key, whose algorithm its [`Suite`] names at run time.
+//
+// All-zero is the `Aes128Gcm` variant with an all-zero key, which `aead::Key`'s
+// drop requires to be valid.
+#[allow(
+    clippy::allow_attributes,
+    clippy::large_enum_variant,
+    reason = "fires only where the AES-GCM table is large, and boxing it would allocate per context"
+)]
+#[repr(u8)]
+enum AeadKey {
+    Aes128Gcm(aead::Key<aead::Aes128Gcm>),
+    Aes256Gcm(aead::Key<aead::Aes256Gcm>),
+    ChaCha20Poly1305(aead::Key<aead::ChaCha20Poly1305>),
+}
+
+impl AeadKey {
+    /// Expands `key`, which the caller has checked is `cipher`'s length.
+    fn expand(cipher: Cipher, key: &[u8]) -> Self {
+        match cipher {
+            Cipher::Aes128Gcm => Self::Aes128Gcm(aead::Key::expand(key)),
+            Cipher::Aes256Gcm => Self::Aes256Gcm(aead::Key::expand(key)),
+            Cipher::ChaCha20Poly1305 => Self::ChaCha20Poly1305(aead::Key::expand(key)),
+        }
+    }
+
+    fn seal_in_place_append_tag<InOut>(
+        &self,
+        nonce: aead::Nonce,
+        aad: &[u8],
+        in_out: &mut InOut,
+    ) -> Result<(), Error>
+    where
+        InOut: AsMut<[u8]> + for<'a> Extend<&'a u8>,
+    {
+        match self {
+            Self::Aes128Gcm(key) => key.seal_in_place_append_tag(nonce, &[aad], in_out),
+            Self::Aes256Gcm(key) => key.seal_in_place_append_tag(nonce, &[aad], in_out),
+            Self::ChaCha20Poly1305(key) => key.seal_in_place_append_tag(nonce, &[aad], in_out),
+        }
+    }
+
+    fn seal_in_place_separate_tag(
+        &self,
+        nonce: aead::Nonce,
+        aad: &[u8],
+        in_out: &mut [u8],
+    ) -> Result<aead::Tag, Error> {
+        match self {
+            Self::Aes128Gcm(key) => key.seal_in_place_separate_tag(nonce, &[aad], in_out),
+            Self::Aes256Gcm(key) => key.seal_in_place_separate_tag(nonce, &[aad], in_out),
+            Self::ChaCha20Poly1305(key) => key.seal_in_place_separate_tag(nonce, &[aad], in_out),
+        }
+    }
+
+    fn open_in_place_separate_tag<'a>(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        aad: &[u8],
+        tag: aead::Tag,
+        in_out: &'a mut [u8],
+    ) -> Result<&'a mut [u8], Error> {
+        match self {
+            Self::Aes128Gcm(key) => key.open_in_place_separate_tag(nonce, &[aad], tag, in_out),
+            Self::Aes256Gcm(key) => key.open_in_place_separate_tag(nonce, &[aad], tag, in_out),
+            Self::ChaCha20Poly1305(key) => {
+                key.open_in_place_separate_tag(nonce, &[aad], tag, in_out)
+            }
+        }
+    }
+
+    fn open_in_place<'a>(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        aad: &[u8],
+        in_out: &'a mut [u8],
+    ) -> Result<&'a mut [u8], Error> {
+        match self {
+            Self::Aes128Gcm(key) => key.open_in_place(nonce, &[aad], in_out),
+            Self::Aes256Gcm(key) => key.open_in_place(nonce, &[aad], in_out),
+            Self::ChaCha20Poly1305(key) => key.open_in_place(nonce, &[aad], in_out),
+        }
+    }
+}
+
 /// A context's AEAD key and nonce state.
+///
+/// All-zero is an all-zero `AeadKey` and plain bytes and an integer. The key's
+/// own drop would only wipe, by its algorithm, part of what this one does;
+/// `ManuallyDrop` skips it.
 struct Sealing {
-    key: aead::Key,
+    key: ManuallyDrop<AeadKey>,
     base_nonce: [u8; NONCE_LEN],
     seq: u64,
+}
+
+// SAFETY: all-zero is valid, as `Sealing` says.
+low::zeroable!(unsafe impl Zeroable for Sealing);
+
+impl Drop for Sealing {
+    fn drop(&mut self) {
+        low::zeroise_value(self);
+    }
 }
 
 impl Sealing {
@@ -1200,6 +1305,7 @@ struct SharedSecret {
 impl SharedSecret {
     /// A DHKEM's `ExtractAndExpand` (RFC 9180 section 4.1), whose
     /// `kem_context` is `enc || pk_rm`.
+    #[expect(clippy::expect_used, reason = "Nsecret is one hash output")]
     fn dh(
         kem: &'static Kem,
         kdf: &'static hkdf::Algorithm,
@@ -1288,6 +1394,7 @@ impl KeySchedule {
         &self.context[..self.context_len]
     }
 
+    #[expect(clippy::expect_used, reason = "Nh is one hash output")]
     fn exporter(&self, labels: &Labels) -> Exporter {
         let mut secret = [0u8; MAX_HASH_LEN];
         #[expect(
@@ -1306,16 +1413,20 @@ impl KeySchedule {
 }
 
 /// The key schedule for `suite` after a KEM's shared secret.
+#[expect(
+    clippy::expect_used,
+    reason = "a nonce and an AEAD key each fit in one hash output"
+)]
 fn schedule(suite: Suite, secret: &SharedSecret, info: &[u8]) -> (Sealing, Exporter) {
     let labels = Labels::hpke(secret.kem, suite.kdf, suite.aead.id);
     let schedule = KeySchedule::new(&labels, secret, info);
-    let algorithm = suite.aead.algorithm;
+    let cipher = suite.aead.cipher;
     let mut key = [0u8; 32];
     #[expect(
         clippy::indexing_slicing,
         reason = "every AEAD's key is at most 32 bytes"
     )]
-    let key = &mut key[..algorithm.key_len()];
+    let key = &mut key[..cipher.key_len()];
     let mut base_nonce = [0u8; NONCE_LEN];
     labels
         .expand(&schedule.secret, b"key", schedule.context(), b"", key)
@@ -1330,7 +1441,7 @@ fn schedule(suite: Suite, secret: &SharedSecret, info: &[u8]) -> (Sealing, Expor
         )
         .expect("a nonce is shorter than one hash output");
     let sealing = Sealing {
-        key: aead::Key::new(algorithm, key).expect("the AEAD's key length"),
+        key: ManuallyDrop::new(AeadKey::expand(cipher, key)),
         base_nonce,
         seq: 0,
     };
@@ -1593,8 +1704,8 @@ mod tests {
             key: &kem::EncapsulationKey<A>,
             m: &[u8],
         ) -> Result<(EncapsulatedKey, SharedSecret), Error> {
-            let mut m: [u8; 32] = m.try_into().map_err(|_| Error::WrongLength)?;
-            let (ciphertext, secret) = kem::Message::from_random_bytes(&mut m).encapsulate(key);
+            let m = m.try_into().map_err(|_| Error::WrongLength)?;
+            let (ciphertext, secret) = key.encapsulate_message(m);
             Ok((
                 EncapsulatedKey::new(kem, Enc::new(ciphertext.as_ref())),
                 SharedSecret::kem(kem, secret.as_ref()),

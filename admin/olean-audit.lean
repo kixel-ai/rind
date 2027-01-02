@@ -19,7 +19,9 @@ kernel never checks, against `admin/tcb-allowlist` (the first argument), which
 
 With `--witnesses <file>`, each audited module must also have recorded
 its listed theorems in the extension written by `#check_witness` after
-checking the witness and the contract's specification boundary.
+checking the witness and the contract's specification boundary. The module
+must import each contract. With `--all-witnesses`, every listed module
+must also be in the audit.
 
 Each pinned `@[implemented_by]` that names a theorem must have that theorem,
 in the same module, state exactly `@decl = @replacement`; the kernel replay
@@ -222,6 +224,9 @@ unsafe def auditModule (pins : Std.HashMap String (Array Pin)) (executable : Boo
     errors := errors.push s!"{m}: missing hypothesis witness for {thm}"
   let cs : Constants := parts.foldl (fun acc d =>
     d.constants.foldl (fun s ci => s.insert ci.name ci) acc) {}
+  for thm in required do
+    if cs.contains thm then
+      errors := errors.push s!"{m}: required witness {thm} must be imported, not declared locally"
   let file := fileOf m
   let mine := pins.getD file #[]
   let (found, banned) := findings parts cs
@@ -267,9 +272,16 @@ unsafe def main (args : List String) : IO UInt32 := do
         required := required.alter owner.toName (fun s => some ((s.getD {}).insert thm.toName))
       pure args
     | args => pure args
+  let allWitnesses := rest.head? == some "--all-witnesses"
+  let rest := if allWitnesses then rest.drop 1 else rest
   let executable := rest.head? == some "--executable"
   let modules ← moduleArgs (if executable then rest.drop 1 else rest)
   if modules.isEmpty then throw <| IO.userError "olean-audit: no modules"
+  if allWitnesses then
+    let replayed := modules.foldl NameSet.insert {}
+    for (owner, _) in required do
+      unless replayed.contains owner do
+        errors := errors.push s!"olean-audit: witness owner {owner} was not replayed"
   -- `lean -j` bounds how many run at once. Waiting in order keeps the report's.
   let tasks ← modules.mapM fun m => IO.asTask (auditModule pins executable m (required.getD m {}))
   for t in tasks do

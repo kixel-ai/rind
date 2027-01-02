@@ -43,10 +43,8 @@ const LABEL: [u8; 6] = [0x5c, 0x2e, 0x2f, 0x2f, 0x5e, 0x5c];
 pub struct DecapKey {
     /// `sk_X`.
     x: x25519::PrivateKey,
-    /// `pk_X`, which the combiner hashes in.
-    pk_x: [u8; X25519_LEN],
-    /// `sk_M`, which decapsulates with `pk_M`, in the [`EncapKey`] this key
-    /// came with.
+    /// `sk_M`. The [`EncapKey`] this key came with holds the `pk_M` it
+    /// decapsulates with, and the `pk_X` the combiner hashes in.
     mlkem: mlkem::DecapKey<MlKem768>,
 }
 
@@ -95,7 +93,7 @@ impl DecapKey {
             pk_x,
             mlkem: pk_m,
         };
-        (Self { x, pk_x, mlkem }, ek)
+        (Self { x, mlkem }, ek)
     }
 
     /// The draft's `Decapsulate`, from the expanded key and `ek`, the
@@ -115,7 +113,7 @@ impl DecapKey {
         let ss_x = self
             .x
             .diffie_hellman_unchecked(&x25519::PublicKey::from_array(&ct_x));
-        combiner(ss_m.as_ref(), &ss_x.0, &ct_x, &self.pk_x)
+        combiner(ss_m.as_ref(), &ss_x.0, &ct_x, &ek.pk_x)
     }
 }
 
@@ -249,6 +247,10 @@ impl Ciphertext {
     }
 
     /// ML-KEM-768's ciphertext, `ct_M`.
+    #[expect(
+        clippy::expect_used,
+        reason = "a ciphertext's first 1088 bytes are ML-KEM-768's"
+    )]
     fn mlkem(&self) -> mlkem::Ciphertext<MlKem768> {
         mlkem::Ciphertext::from_slice(&self.bytes[..MLKEM_CIPHERTEXT_LEN])
             .expect("a ciphertext's first 1088 bytes are ML-KEM-768's")
@@ -319,17 +321,17 @@ mod tests {
         let mut mlkem_seed = [0x5a; 64];
         mlkem_seed[32..].copy_from_slice(&seed);
         let (mlkem, mlkem_ek) = mlkem::DecapKey::keygen_internal(&mlkem_seed);
-        let key = ct_qemu::traced(|| {
+        let (key, pk_x) = ct_qemu::traced(|| {
             let x = x25519::PrivateKey::from_array(&seed);
             let pk_x = x.public_key().as_bytes();
-            DecapKey { x, pk_x, mlkem }
+            (DecapKey { x, mlkem }, pk_x)
         });
         let mut bytes = [0u8; ENCAP_KEY_LEN];
         bytes[..MLKEM_KEY_LEN].copy_from_slice(&mlkem_ek.as_bytes()[..]);
-        bytes[MLKEM_KEY_LEN..].copy_from_slice(&key.pk_x);
+        bytes[MLKEM_KEY_LEN..].copy_from_slice(&pk_x);
         let ek = EncapKey {
             bytes,
-            pk_x: key.pk_x,
+            pk_x,
             mlkem: mlkem_ek,
         };
         let eseed: [u8; ESEED_LEN] = s[64..].try_into().unwrap();

@@ -360,7 +360,6 @@ theorem sub_limbs_masked_spec (x y : Slice U64) (keep : U64) (hk : IsMask keep) 
   rw [hy1v] at this
   exact this
 
--- COPY-BEGIN mont-mul
 /-! ## `add_shift`, CIOS's reduction step -/
 
 /-- One limb of `add_shift`: the low half of `s = u·m_j + t_j + c` lands a
@@ -487,7 +486,6 @@ theorem add_shift_spec (t m : Slice U64) (u : U64) (hk1 : 1 ≤ m.length) (hm : 
   rw [hsv, add_zero] at ht2
   exact ht2
 
--- COPY-END mont-mul
 /-! ## `mul_add2` -/
 -- COPY-BEGIN block
 
@@ -1359,7 +1357,6 @@ theorem redc_spec (t m : Slice U64) (n0 : U64) (hk1 : 1 ≤ m.length) (hkt : m.l
 /-- Limbs of `l` from `q` up are zero. -/
 def ZeroFrom (l : List U64) (q : Nat) : Prop := ∀ j, q ≤ j → l[j]!.val = 0
 
--- COPY-BEGIN mont-mul
 theorem mul_limbs_loop_spec (x y : Slice U64) (n : Usize) (hx : x.length = n.val) (hy : y.length = n.val)
     (iter : core.ops.range.Range Usize) (z : Slice U64) (hend : iter.end.val = n.val / 2)
     (hi : iter.start.val ≤ n.val / 2) (hzl : z.length = 2 * n.val)
@@ -1457,7 +1454,6 @@ theorem mul_limbs_loop_spec (x y : Slice U64) (n : Usize) (hx : x.length = n.val
           (2 ^ (64 * (i.val + n.val)) : Int) * hrmd
   · exact ⟨hend, hi, hzl, hzero, hval⟩
 
--- COPY-END mont-mul
 /-! ## `abs_diff` -/
 
 /-- `limb`: `x`'s `i`th limb, or zero past its end. -/
@@ -1941,7 +1937,6 @@ theorem add_middle_spec (z d : Slice U64) (h : Usize) (negative : U64) (hneg : n
 theorem setSlice_zero_full {α : Type} (s w : List α) (h : w.length = s.length) : s.setSlice! 0 w = w := by
   rw [setSlice_eq s w 0 (by omega)]; simp [h]
 
--- COPY-BEGIN mont-mul
 /-! ## `mul_limbs` -/
 
 /-- The scratch `mul_limbs` takes at `n` limbs: a Karatsuba split at
@@ -2125,7 +2120,6 @@ theorem mul_limbs_spec (n : Nat) : ∀ (z x y scratch : Slice U64), x.length = n
     refine ⟨by simp only [Slice.length]; rw [hb, hz4L], hr8, ?_⟩
     rw [hb, hz4, hz3v, wordsNat_append, hz01L, ← hprod]
 
--- COPY-END mont-mul
 /-! ## `sqr_limbs` -/
 
 /-- `x`'s products of two different limbs from its first `r` rows: `x[i] x[k]`
@@ -2625,7 +2619,6 @@ theorem sqr_limbs_spec (n : Nat) : ∀ (z x scratch : Slice U64), x.length = n �
     refine ⟨by simp only [Slice.length]; rw [hb, hz4L], hr6, ?_⟩
     rw [hb, hz4, hz3v, wordsNat_append, hz01L, ← hprod]
 
--- COPY-BEGIN mont-mul
 /-! ## CIOS: `mont_mul_limbs` -/
 
 theorem getElem!_set_self' {α : Type} [Inhabited α] (l : List α) (i : Nat) (v : α) (h : i < l.length) :
@@ -2881,7 +2874,6 @@ theorem mont_mul_limbs_spec (t x y m : Slice U64) (n0 : U64) (hk1 : 1 ≤ m.leng
 /-! ## Scratch at RSA's widths -/
 
 theorem mulNeed_small (k : Nat) (hk : k < 32) : mulNeed k = 0 := by rw [mulNeed.eq_1]; simp [hk]
--- COPY-END mont-mul
 
 -- limb32: theorem sqrNeed_small (k : Nat) (hk : k < 64) : sqrNeed k = 0 := by rw [sqrNeed.eq_1]; simp [hk]
 theorem sqrNeed_small (k : Nat) (hk : k < 64) : sqrNeed k = 0 := by rw [sqrNeed.eq_1]; simp [hk]

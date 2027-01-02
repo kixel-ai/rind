@@ -58,16 +58,12 @@ args = [
 
 # RSA verification on the 32-bit limbs wasm32 and the MCUs run, with the
 # word routines' 32-bit-pointer bodies, and no `rind_lazy_der`, so loading a
-# key encodes its PKCS#1 DER at once, with the encoder translated as
-# x86_64's is.
+# key encodes its PKCS#1 DER at once.
 [[translation]]
 name = "Mcu.Rsa"
 args = [
     "family",
     "rsa",
-    "--include crate::high::asn1",
-    "--opaque crate::high::asn1::_::fmt",
-    "--opaque crate::high::asn1::pkix::_::fmt",
     "--start-from crate::high::rsa::VerifyingKey::to_pkcs1_der",
     "--include crate::low::generic::rsa_vg",
     "--include crate::low::generic::bignum",

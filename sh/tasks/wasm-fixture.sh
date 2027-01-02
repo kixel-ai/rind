@@ -15,7 +15,7 @@ task() {
             # The tests `just wasm` runs, without the differential ones.
             run cargo clippy -p rind-rustls -p rind-ring --lib --tests --locked --target wasm32-wasip2 -- --deny warnings
             # rind-ring's tests also take ring's browser feature.
-            run cargo clippy -p rind-ring --lib --test ring --locked --target wasm32-unknown-unknown \
+            run cargo clippy -p rind-ring --lib --test wasm --locked --target wasm32-unknown-unknown \
                 --features wasm32_unknown_unknown_js -- --deny warnings
             # And the tests `just wasm` runs there.
             run cargo clippy -p rind-rustls --lib --tests --locked --target wasm32-unknown-unknown -- --deny warnings

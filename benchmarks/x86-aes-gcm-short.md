@@ -59,6 +59,155 @@ opens with empty AAD at 192, 224 and 240 bytes already took 1.10, 1.15
 and 1.16 times aws-lc-rs in the baseline. Those sizes warrant a separate
 test of the existing AVX-512 masked tail.
 
+### Proven AES-NI kernels
+
+The serial-tail recommendation above comes from the earlier prototype.
+The [proven AES-NI path](https://github.com/kixel-ai/rind/pull/2946)
+replaced both the intrinsic tail and the intrinsic short path with one Lean
+program at widths of three, five and eight counters. Complete 128-byte
+chunks go through `HwKey::ctr8`. `aes_ctr::xor_tail` covers a final
+1–127 bytes in one pass, of three or five blocks up to 80 bytes and of eight
+above. The short path runs the tag mask and up to four counters in one such
+pass.
+
+The first version ran five blocks for every short seal and took up to 1.48
+times the intrinsic path's time at 32 bytes. Hardware counters on the E-core
+showed no extra branch mispredicts. Back-end-bound slots rose from 110 to 297
+per call and cycles from 89 to 130. These changes recover it:
+
+- Mask and up to two message blocks use the three-block kernel.
+- `ghash::one_store` writes the length block with one 16-byte store. Two
+  8-byte stores cannot forward to the 16-byte load that GHASH makes, so
+  the load waited for both to reach the cache.
+- AES starts before the GHASH input is cleared and packed.
+- The eight-block and single-block kernels were inlined. Out of line, as
+  `asm!` blocks, the first took 1.24–1.30 times main's time for 128 B seals on
+  the E-core and the second 1.25 times for a QUIC header mask on Zen 5. Both
+  have since become [naked functions](#naked-aes-ni-kernels).
+- The tail XORs its keystream where the bytes lie. Copying them to whole
+  blocks and back stalled the 16-byte loads that followed, and a 65-byte
+  seal took up to 1.63 times main's time.
+
+These results compare 5982c44bb with main at e963500cc over all 133
+published rows whose time AES-NI code can reach: AES-GCM at every QUIC and
+TLS size and key size with its key setup, the sealer, AES-CTR, AES-CBC, QUIC
+header protection, key wrap, HPKE and rustls. Build both with the CPU-disable
+flag below. CLMUL denies AVX-512F, VAES and AVX on the same silicon, so it
+exercises dispatch and is not a published result.
+
+Each row is the median over five fresh process pairs of head/base, each the
+ratio of 10th percentiles of 40 µs samples interleaved for a quarter of a
+second, on the least busy core. Cells are ranges over the rows, seals and
+opens and all three key sizes.
+
+| Rows | Xeon 6973P-C | 270K Plus P | 270K Plus E | 5900XT | 9950X |
+| --- | --- | --- | --- | --- | --- |
+| Seal 32 B | 1.01–1.08 | 1.08–1.13 | 1.08–1.09 | 1.05–1.10 | 1.00–1.06 |
+| Open 32 B | 1.02–1.05 | 1.00–1.03 | 1.00–1.08 | 0.99–1.09 | 1.05–1.07 |
+| Seal QUIC 64 B | 1.06–1.16 | 1.12–1.13 | 1.11–1.12 | 1.07–1.09 | 1.09–1.14 |
+| Open QUIC 64 B | 1.06–1.08 | 1.00–1.06 | 1.00–1.11 | 0.99–1.08 | 1.07–1.09 |
+| QUIC 128 B | 0.99–1.11 | 1.00–1.10 | 0.99–1.09 | 0.99–1.07 | 0.93–1.06 |
+| QUIC 256 and 512 B | 0.95–1.02 | 0.95–1.03 | 0.95–1.07 | 0.89–1.04 | 0.85–1.03 |
+| 1200 and 1350 B | 0.97–1.06 | 0.97–1.02 | 0.99–1.03 | 0.99–1.01 | 0.93–1.04 |
+| 16 KB | 1.00 | 1.00 | 1.00 | 0.99–1.00 | 0.98–1.00 |
+| Key setup | 1.01–1.09 | 1.03–1.06 | 0.99–1.03 | 1.00 | 0.99–1.03 |
+| rustls | 0.95–1.04 | 1.00–1.04 | 1.00–1.03 | 1.00–1.05 | 1.00–1.05 |
+| QUIC header mask | 1.03–1.05 | 1.02–1.05 | 1.03–1.12 | 1.05–1.10 | 1.05 |
+| AES-CTR and CBC | 0.99–1.05 | 0.98–1.11 | 0.93–1.00 | 0.91–1.03 | 0.96–1.10 |
+| Slowest of all 133 | 1.16 | 1.13 | 1.12 | 1.11 | 1.14 |
+
+AES-192's 128 B seal on the E-core took 1.16 in that run and 1.09 over 18
+process pairs on six cores, which the table holds. With CLMUL forced the
+slowest row took 1.18 on the Xeon, AES-192 at 16 KB, 1.14 on P and 1.13 on E.
+The 32 B and QUIC 64 B seals take 0.32–0.43 times aws-lc-rs's time on the five
+cores. The Xeon was shared with other builds.
+
+Of the lengths this sweep adds, 65, 80, 96, 112, 127, 129, 160, 192 and
+255 bytes under a 13-byte AAD, the benchmarks publish only 65, as the TLS
+record of 64. Cells are median (range) of head/base over the three key sizes.
+
+| Core and tier | Seal 65 | Seal 65–127 | Seal 129–255 | Open 65–127 | Open 129–255 |
+| --- | --- | --- | --- | --- | --- |
+| Xeon native | 1.04–1.09 | 1.05 (0.96–1.09) | 1.13 (1.00–1.20) | 0.99 (0.96–1.02) | 1.03 (1.00–1.06) |
+| Xeon CLMUL | 1.02–1.09 | 1.06 (0.94–1.11) | 1.14 (1.01–1.21) | 0.98 (0.92–1.01) | 1.05 (0.97–1.08) |
+| P native | 1.01–1.07 | 1.06 (0.95–1.15) | 1.13 (1.03–1.21) | 1.00 (1.00–1.11) | 1.00 (1.00–1.10) |
+| P CLMUL | 1.03–1.07 | 1.06 (0.93–1.11) | 1.13 (1.02–1.21) | 1.00 (0.98–1.10) | 1.05 (1.00–1.07) |
+| E native | 1.03–1.07 | 1.05 (0.94–1.12) | 1.11 (1.02–1.17) | 1.00 (0.93–1.02) | 1.00 (0.99–1.06) |
+| E CLMUL | 1.02–1.08 | 1.08 (0.98–1.16) | 1.10 (1.02–1.17) | 0.92 (0.85–1.00) | 1.02 (0.86–1.10) |
+| 5900XT native | 1.00–1.08 | 0.98 (0.87–1.08) | 1.07 (0.92–1.11) | 1.00 (0.91–1.00) | 1.00 (0.93–1.04) |
+| 9950X native | 1.01–1.06 | 1.03 (0.96–1.06) | 1.09 (0.98–1.11) | 0.98 (0.93–1.02) | 1.01 (0.94–1.04) |
+
+Each row takes five process pairs, and the E-core CLMUL seals at 65, 129 and
+160 bytes 18.
+Seals of 129 bytes, one past a whole chunk, are the slowest, at up to 1.21 on
+P-cores and the Xeon. The base's intrinsic tail is an unproven fast path, and
+the verification-first rule drops those for lengths the benchmarks do not
+publish. Seals of 65 bytes take 0.54–0.73 times aws-lc-rs's time and of 129
+bytes 0.56–0.97. The AES-CTR tail tests cover every length through 256 bytes
+and counter wraparound.
+
+### Naked AES-NI kernels
+
+[rind#3263](https://github.com/kixel-ai/rind/pull/3263) moved `xor_ctr8` and
+the three single-block encryptions from inlined `asm!` to naked `sysv64`
+functions, so the release build holds one copy of each for the proof to name.
+Key wrap calls a second entry of each encryption that takes the block in two
+general registers.
+Decryption stays inline: passing its block by pointer took 1.26 times as long
+to unwrap a key. The change also deletes the unused intrinsic by-8 path.
+
+The table compares it with 48138812f over the published rows AES-NI code can
+reach. Each cell is the range over rows of the head/base ratio. The Xeon was
+shared with other builds.
+
+| Rows | Xeon 6973P-C | 270K Plus P | 270K Plus E |
+| --- | --- | --- | --- |
+| AES-GCM, every size | 0.95–1.05 | 0.98–1.05 | 0.96–1.07 |
+| QUIC header mask, AES-128 | 1.10 (1.01–1.23) | 1.11–1.12 | 1.05–1.08 |
+| QUIC header mask, AES-256 | 1.17 (0.93–1.31) | 1.01–1.03 | 1.00–1.01 |
+| AES key wrap | 0.99–1.02 | 1.00–1.01 | 0.99–1.01 |
+| AES key unwrap | 0.99–1.02 | 0.98–1.00 | 1.00–1.04 |
+| AES-CTR | 0.98–1.01 | 0.99–1.01 | 0.99–1.01 |
+| AES-CBC | 0.89–1.05 | 0.98–1.05 | 0.98–1.05 |
+| Sealer | 0.98–1.02 | 0.99–1.01 | 0.99–1.01 |
+| HPKE | 0.98–0.99 | 0.99 | 0.99 |
+| rustls | 0.92–1.04 | 0.98–1.00 | 0.98–1.00 |
+
+GitHub's hosted runners gave the rows most exposed to the change on Zen. Mask
+cells are the median and range of 49 or more runs over at least seven machines:
+
+| Rows | Zen 3 EPYC 7763 | Zen 5 EPYC 9V45 |
+| --- | --- | --- |
+| AES-GCM, AES-128 and AES-256 | 0.99–1.01 | 0.98–1.01 |
+| QUIC header mask, AES-128 | 1.09 (1.07–1.11) | 1.18 (1.06–1.39) |
+| QUIC header mask, AES-256 | 1.07 (1.06–1.08) | 1.09 (0.98–1.27) |
+| AES key wrap | 1.00 (0.99–1.01) | 1.00 (0.99–1.01) |
+
+A header mask takes 1.5 ns on a P-core and about 5 ns on the Xeon, so code
+layout moves it as much as the change does. The Xeon cells are the median and
+range of 25 runs. A control that put the base's AES code back into the changed
+crate took 1.10 and 1.15 times base there, and a repeatable 1.23 and 0.95 on
+P-cores. On Zen 5 it took 1.03–1.07 and 1.07, so most of the AES-128 mask's
+cost there is the call itself, about 0.5 ns. The same control took 0.99–1.01
+on key wrap.
+
+These layouts were rejected:
+
+- The mask's Rust wrapper out of line, so that each mask made two nested
+  calls, took 1.22–1.60 times base for AES-128 on the Xeon.
+- `#[inline(never)]` functions holding `asm!` took the same time as naked ones
+  on all three cores.
+- Key wrap builds each block from two 8-byte halves. Passed by pointer, the
+  kernel's 16-byte load could not forward from two stores, and wrapping took
+  1.24–1.39 times base on the Xeon. Writing the block with one store took
+  1.08–1.15 on the Intel cores and up to 1.21 on Zen 3.
+- Loading the block as two halves in the kernel instead took key wrap to
+  0.99–1.04 on the 270K Plus, 1.04–1.10 on the Xeon and 1.09–1.19 on Zen 3,
+  but took the Xeon's header masks to 1.21 and 1.30.
+- Passing every block as two words took 1.24 times base for a header mask on
+  P-cores, so only key wrap does. Neither aligning the kernels nor AESENC with
+  a memory operand helped.
+
 ## VAES from 65 through 255 bytes
 
 The table gives the median and range of elapsed time relative to the

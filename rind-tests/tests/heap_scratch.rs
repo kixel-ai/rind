@@ -199,11 +199,15 @@ fn rsa_oaep() {
     for pkcs8 in rsa_keys() {
         let keys = pkcs8.map(|der| {
             let key = DecryptingKey::from_pkcs8(&OAEP_SHA256, &der).unwrap();
-            let ciphertext = key.public_key().encrypt(b"message", b"").unwrap();
+            let ciphertext = key
+                .public_key()
+                .encrypt(b"message", rind::rsa::OaepLabel::EMPTY)
+                .unwrap();
             (key, ciphertext)
         });
         assert_independent("RSA decryption", keys.each_ref(), |(key, ciphertext)| {
-            key.decrypt(ciphertext.as_ref(), b"").unwrap()
+            key.decrypt(ciphertext.as_ref(), rind::rsa::OaepLabel::EMPTY)
+                .unwrap()
         });
         // The first key's ciphertext, cleared in its top byte to fall below
         // both moduli and changed in its last so it is never the ciphertext
@@ -213,7 +217,8 @@ fn rsa_oaep() {
         forged[0] = 0;
         *forged.last_mut().unwrap() ^= 1;
         assert_independent("RSA refused decryption", keys, |(key, _)| {
-            key.decrypt(&forged, b"").unwrap_err()
+            key.decrypt(&forged, rind::rsa::OaepLabel::EMPTY)
+                .unwrap_err()
         });
     }
 }
@@ -311,24 +316,32 @@ fn ml_dsa_set<P: rind::ml_dsa::ParameterSet>() {
     });
     let seeds = [[1u8; 32], [2u8; 32]];
     assert_independent("ML-DSA seed load", seeds, |seed| {
-        MlDsaKeyPair::<P>::from_seed(seed).unwrap()
+        MlDsaKeyPair::<P>::from_seed(seed)
     });
     // A key pair's expansion is as good as its key, so its drop wipes it.
     assert_independent("ML-DSA key pair drop", seeds, |seed| {
-        drop(MlDsaKeyPair::<P>::from_seed(seed).unwrap())
+        drop(MlDsaKeyPair::<P>::from_seed(seed))
     });
-    let keys = seeds.map(|seed| MlDsaKeyPair::<P>::from_seed(&seed).unwrap());
+    let keys = seeds.map(|seed| MlDsaKeyPair::<P>::from_seed(&seed));
     assert_independent("ML-DSA export", keys.each_ref(), |key| key.to_pkcs8());
     // Signing is hedged, so even under one key its randomness varies: every
     // block it frees must be wiped.
     for key in &keys {
-        assert_zeroed("ML-DSA signing", || key.sign(b"", b"message").unwrap());
+        assert_zeroed("ML-DSA signing", || {
+            key.sign(rind::ml_dsa::Context::EMPTY, b"message").unwrap()
+        });
+        assert_zeroed("ML-DSA signing in pieces", || {
+            let mut signer = key.signer(rind::ml_dsa::Context::EMPTY);
+            signer.update(b"message");
+            signer.sign().unwrap()
+        });
 
         // A fresh verifier streams the matrix. A second use can cache it,
         // so measure only the first verification on this key.
-        let signature = key.sign(b"", b"message").unwrap();
+        let signature = key.sign(rind::ml_dsa::Context::EMPTY, b"message").unwrap();
         let public = rind::ml_dsa::PublicKey::<P>::new(key.public_key().as_ref()).unwrap();
-        let (result, blocks) = freed(|| public.verify(b"", b"message", signature.as_ref()));
+        let (result, blocks) =
+            freed(|| public.verify(rind::ml_dsa::Context::EMPTY, b"message", signature.as_ref()));
         result.unwrap();
         assert!(blocks.is_empty(), "uncached ML-DSA freed heap scratch");
     }
@@ -411,7 +424,9 @@ fn ecdh() {
 
 #[test]
 fn mlkem() {
-    use rind::kem::{Algorithm, DecapsulationKey, MlKem512, MlKem768, MlKem1024, XWing};
+    use rind::kem::{
+        Algorithm, Ciphertext, DecapsulationKey, MlKem512, MlKem768, MlKem1024, XWing,
+    };
     fn check<A: Algorithm>() {
         assert_zeroed("ML-KEM key generation", || {
             DecapsulationKey::<A>::generate().unwrap()
@@ -421,14 +436,35 @@ fn mlkem() {
             let (ciphertext, _) = key.public_key().encapsulate().unwrap();
             (key, ciphertext)
         });
-        assert_independent("ML-KEM decapsulation", keys, |(key, ciphertext)| {
-            key.decapsulate(ciphertext)
+        assert_independent(
+            "ML-KEM decapsulation",
+            keys.each_ref(),
+            |(key, ciphertext)| key.decapsulate(ciphertext),
+        );
+        // The first key's ciphertext, changed, is neither key's own, so each
+        // rejects it implicitly.
+        let mut tampered = keys[0].1.as_ref().to_vec();
+        tampered[0] ^= 1;
+        let tampered = Ciphertext::<A>::new(&tampered).unwrap();
+        assert_independent("ML-KEM implicit rejection", keys, |(key, _)| {
+            key.decapsulate(&tampered)
         });
     }
     check::<MlKem512>();
     check::<MlKem768>();
     check::<MlKem1024>();
     check::<XWing>();
+
+    // FIPS 203's expanded form, which only ML-KEM has.
+    macro_rules! expanded {
+        ($($set:ty),*) => {$(
+            let keys = [(); 2].map(|()| DecapsulationKey::<$set>::generate().unwrap().to_bytes());
+            assert_independent("ML-KEM expanded load", keys, |bytes| {
+                DecapsulationKey::<$set>::new(bytes.as_ref()).unwrap()
+            });
+        )*};
+    }
+    expanded!(MlKem512, MlKem768, MlKem1024);
 }
 
 #[test]
@@ -506,108 +542,157 @@ fn hpke() {
 /// holds each to wiping if it starts to, on its success and refusal paths.
 #[test]
 fn symmetric() {
-    use rind::aead::{
-        self, AES_128_GCM, AES_192_GCM, AES_256_GCM, CHACHA20_POLY1305, Nonce, RandomizedNonceKey,
-    };
+    use rind::aead::gcm::{AesGcmAlgorithm, Iv, TagLength};
+    use rind::aead::quic::{HeaderProtectionKey, QuicAlgorithm};
+    use rind::aead::*;
     use rind::cipher::{
-        AES_128, AES_192, AES_256, Aes, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, CbcIv,
-        ChaCha20,
+        Aes, Aes128, Aes192, Aes256, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, CbcIv,
+        ChaCha20, ChaChaNonce, CtrNonce,
     };
+    use rind::key_wrap::{Kw, Kwp};
     let keys = [[0x11u8; 32], [0x22u8; 32]];
-    for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
-        assert_independent(&format!("{algorithm:?}"), keys, |key| {
-            let key = aead::Key::new(algorithm, &key[..algorithm.key_len()]).unwrap();
-            let nonce = || Nonce::assume_unique_for_key([7; 12]);
-            let mut message = [0x33u8; 80];
-            let tag = key
-                .seal_in_place_separate_tag(nonce(), b"aad", &mut message)
-                .unwrap();
+    // Associated data in one part, which the fused kernels take, and in two.
+    const AADS: [&[&[u8]]; 2] = [&[b"aad"], &[b"a", b"ad"]];
+    fn key<A: Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(key: &[u8]) -> A::KeyBytes {
+        A::KeyBytes::try_from(&key[..A::KEY_LEN]).ok().unwrap()
+    }
+    fn aead<A: Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(name: &str, keys: [[u8; 32]; 2]) {
+        for aad in AADS {
+            assert_independent(name, keys, |bytes| {
+                let key = Key::<A>::new(&key::<A>(bytes));
+                let mut message = [0x33u8; 80];
+                let nonce = Nonce::assume_unique_for_key([7; 12]);
+                let tag = key
+                    .seal_in_place_separate_tag(nonce, aad, &mut message)
+                    .unwrap();
+                let mut forged = [0x44u8; 96];
+                let refused = key.open_in_place(&[7; 12], aad, &mut forged).is_err();
+                (message, tag, refused)
+            });
+            assert_independent(name, keys, |bytes| {
+                let key = Key::<A>::new(&key::<A>(bytes));
+                let nonce = Nonce::assume_unique_for_key([7; 12]);
+                let mut sealer = Sealer::new(&key, nonce, aad).unwrap();
+                let mut message = [0x33u8; 80];
+                for part in message.chunks_mut(17) {
+                    sealer.update(part).unwrap();
+                }
+                (message, sealer.finish())
+            });
+        }
+    }
+    aead::<Aes128Gcm>("AES-128-GCM", keys);
+    aead::<Aes192Gcm>("AES-192-GCM", keys);
+    aead::<Aes256Gcm>("AES-256-GCM", keys);
+    aead::<ChaCha20Poly1305>("ChaCha20-Poly1305", keys);
+    for aad in AADS {
+        assert_independent("XChaCha20-Poly1305", keys, |key| {
+            let key = RandomizedNonceKey::new(key);
             let mut forged = [0x44u8; 96];
-            let refused = key.open_in_place(nonce(), b"aad", &mut forged).is_err();
-            (message, tag, refused)
+            key.open_in_place(&[7; 24], aad, &mut forged).is_err()
         });
     }
-    assert_independent("XChaCha20-Poly1305", keys, |key| {
-        let key = RandomizedNonceKey::new(key);
-        let mut forged = [0x44u8; 96];
-        key.open_in_place([7; 24].into(), b"aad", &mut forged)
-            .is_err()
-    });
-    for (algorithm, len) in [(&AES_128, 16), (&AES_192, 24), (&AES_256, 32)] {
-        use rind::aead::gcm::{Iv, Key, TagLength};
-        use rind::key_wrap::{AesKek, Mode};
-        assert_independent("AES-GCM with a long IV", keys, |key| {
-            let key = Key::new(algorithm, &key[..len], TagLength::Truncated32).unwrap();
-            let iv = [7u8; 20];
-            let mut message = [0x33u8; 80];
-            let tag = key
-                .seal_in_place_separate_tag(
-                    Iv::assume_unique_for_key(&iv).unwrap(),
-                    b"aad",
-                    &mut message,
-                )
-                .unwrap();
-            let mut forged = [0x44u8; 96];
-            let refused = key
-                .open_in_place(Iv::assume_unique_for_key(&iv).unwrap(), b"aad", &mut forged)
-                .is_err();
-            (message, tag, refused)
-        });
+    fn long_iv<A: AesGcmAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(keys: [[u8; 32]; 2]) {
+        for aad in AADS {
+            assert_independent("AES-GCM with a long IV", keys, |bytes| {
+                let key = gcm::Key::<A>::new(&key::<A>(bytes), TagLength::Truncated32);
+                let iv = [7u8; 20];
+                let mut message = [0x33u8; 80];
+                let unique = Iv::assume_unique_for_key(&iv).unwrap();
+                let tag = key
+                    .seal_in_place_separate_tag(unique, aad, &mut message)
+                    .unwrap();
+                let mut forged = [0x44u8; 96];
+                let refused = key.open_in_place(&iv, aad, &mut forged).is_err();
+                (message, tag, refused)
+            });
+        }
+    }
+    long_iv::<Aes128Gcm>(keys);
+    long_iv::<Aes192Gcm>(keys);
+    long_iv::<Aes256Gcm>(keys);
+    macro_rules! rind_aes {
+        ($key:expr, |$A:ident, $k:ident| $body:block) => {{
+            let $k = $key;
+            match $k.len() {
+                16 => {
+                    type $A = Aes128;
+                    $body
+                }
+                24 => {
+                    type $A = Aes192;
+                    $body
+                }
+                32 => {
+                    type $A = Aes256;
+                    $body
+                }
+                _ => unreachable!(),
+            }
+        }};
+    }
+    for len in [16, 24, 32] {
+        use rind::key_wrap::AesKek;
         assert_independent("AES", keys, |key| {
             let mut block = [0x33u8; 16];
-            Aes::new(algorithm, &key[..len])
-                .unwrap()
-                .encrypt_block(&mut block);
             let mut stream = [0x33u8; 80];
-            AesCtr::new(algorithm, &key[..len], 32)
-                .unwrap()
-                .apply_keystream(&[0; 16], &mut stream)
-                .unwrap();
+            rind_aes!(&key[..len], |A, key| {
+                Aes::<A>::new(key.try_into().unwrap()).encrypt_block(&mut block);
+                AesCtr::<A, 32>::new(key.try_into().unwrap())
+                    .apply_keystream(CtrNonce::assume_unique_for_key([0; 16]), &mut stream)
+                    .unwrap();
+                let ctr = AesCtr::<A>::new(key.try_into().unwrap());
+                let mut ctr = ctr.stream(CtrNonce::assume_unique_for_key([0; 16]));
+                for part in stream.chunks_mut(17) {
+                    ctr.apply_keystream(part).unwrap();
+                }
+            });
             (block, stream)
         });
         assert_independent("AES-CBC", keys, |key| {
             let mut blocks = [0x33u8; 80];
-            AesCbcEncryptingKey::new(algorithm, &key[..len])
-                .unwrap()
-                .encrypt_blocks(CbcIv::assume_unpredictable([7; 16]), &mut blocks)
-                .unwrap();
+            rind_aes!(&key[..len], |A, key| {
+                AesCbcEncryptingKey::<A>::new(key.try_into().unwrap())
+                    .encrypt_blocks(CbcIv::assume_unpredictable([7; 16]), &mut blocks)
+                    .unwrap();
+            });
             // Its padding fails to check under either key.
             let mut padded = [0x44u8; 80];
-            let refused = AesCbcDecryptingKey::new(algorithm, &key[..len])
-                .unwrap()
-                .decrypt(&[7; 16], &mut padded)
-                .is_err();
+            let refused = rind_aes!(&key[..len], |A, key| {
+                AesCbcDecryptingKey::<A>::new(key.try_into().unwrap())
+                    .decrypt(&[7; 16], &mut padded)
+                    .is_err()
+            });
             (blocks, refused)
         });
         assert_independent("AES key wrap", keys, |key| {
-            let kek = AesKek::new(algorithm, &key[..len]).unwrap();
             let mut wrapped = [0u8; 40];
-            kek.wrap_key(Mode::Kw, &[0x33; 32], &mut wrapped).unwrap();
             let mut unwrapped = [0u8; 32];
-            let refused = kek
-                .unwrap_key(Mode::Kwp, &[0x44; 40], &mut unwrapped)
-                .is_err();
+            let refused = rind_aes!(&key[..len], |A, key| {
+                let kek = AesKek::<A, Kw>::new(key.try_into().unwrap());
+                kek.wrap_key(&[0x33; 32], &mut wrapped).unwrap();
+                let kek = AesKek::<A, Kwp>::new(key.try_into().unwrap());
+                kek.wrap_key(&[0x33; 32], &mut wrapped).unwrap();
+                kek.unwrap_key(&[0x44; 40], &mut unwrapped).is_err()
+            });
             (wrapped, refused)
         });
     }
     assert_independent("ChaCha20", keys, |key| {
         let mut stream = [0x33u8; 80];
         ChaCha20::new(key)
-            .apply_keystream(&[7; 12], 1, &mut stream)
+            .apply_keystream(ChaChaNonce::assume_unique_for_key([7; 12], 1), &mut stream)
             .unwrap();
         stream
     });
-    for algorithm in [
-        &aead::quic::AES_128,
-        &aead::quic::AES_256,
-        &aead::quic::CHACHA20,
-    ] {
-        assert_independent("QUIC header protection", keys, |key| {
-            aead::quic::HeaderProtectionKey::new(algorithm, &key[..algorithm.key_len()])
-                .unwrap()
-                .mask(&[0x33; 16])
+    fn header<A: QuicAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(keys: [[u8; 32]; 2]) {
+        assert_independent("QUIC header protection", keys, |bytes| {
+            HeaderProtectionKey::<A>::new(&key::<A>(bytes)).mask(&[0x33; 16])
         });
     }
+    header::<Aes128Gcm>(keys);
+    header::<Aes256Gcm>(keys);
+    header::<ChaCha20Poly1305>(keys);
 
     use rind::hkdf::{HKDF_SHA256, HKDF_SHA384, HKDF_SHA512, Salt, legacy::HKDF_SHA1};
     use rind::hmac;
@@ -618,7 +703,7 @@ fn symmetric() {
             let mut out = [0u8; 200];
             prk.fill(info, &mut out).unwrap();
             let next = prk.expand(info, algorithm);
-            let key = prk.expand(info, &AES_256_GCM);
+            let key = prk.expand(info, core::marker::PhantomData::<Key<Aes256Gcm>>);
             (out, next, key)
         });
     }

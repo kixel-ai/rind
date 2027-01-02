@@ -41,19 +41,29 @@
 //!
 //! # Features
 //!
-//! - `ml-dsa`, on by default: the ML-DSA module and its [`KeyPair`] variants.
+//! - `alloc`, on by default: what needs a global allocator, which is
+//!   [`rsa`], [`ml_dsa`](ml_dsa/index.html), [`kem`], [`hpke`], [`KeyPair`],
+//!   and exporting keys as [`encoding::Pkcs8`] or [`encoding::Spki`].
+//!   Everything else builds without one, loading those encodings included.
+//! - `ml-dsa`, on by default, with `alloc`: the ML-DSA module and its [`KeyPair`] variants.
 //!   Turn it off where [`KeyPair::from_pkcs8`] would link an algorithm the
 //!   program never uses.
+//! - `wasm_js`: random bytes from the JavaScript host's Web Crypto on
+//!   `wasm32-unknown-unknown`, through getrandom's feature of that name.
 //! - `zeroize`: zeroize's `ZeroizeOnDrop` on each type that wipes itself.
 //!
 //! Runtime dispatch can link algorithms the caller never selects. An
 //! X25519 exchange through [`agreement`] can link all four curves, and
-//! [`hpke`] with X25519 can also link ML-KEM and X-Wing.
+//! [`hpke`] with X25519 can also link ML-KEM and X-Wing, with all three of
+//! its AEADs. An RSA-OAEP key links OAEP with every hash, and [`rsa`] signing
+//! or verifying with an algorithm chosen at run time links every padding and
+//! hash.
 //!
 //! # What to expect
 //!
-//! - **`no_std`:** rind needs `alloc`, and `std` only where the target has an
-//!   operating system and a build needs one, which it detects itself.
+//! - **`no_std`:** rind needs a global allocator only for its `alloc` feature,
+//!   and `std` only where the target has an operating system and a build needs
+//!   one, which it detects itself.
 //! - **Randomness:** every random byte comes from getrandom 0.4, and no call
 //!   takes a source. A target that getrandom does not support needs
 //!   [a source of its own](https://github.com/kixel-ai/rind/blob/main/docs/randomness.md).
@@ -66,6 +76,18 @@
 //!   handles a secret. Hold [`cpu::Dit::hold`]'s guard around a
 //!   batch of calls to pay that once. It is not `Send`, so never hold it across
 //!   an `.await` on a multi-threaded runtime.
+// What the `alloc` feature adds, which a build without it cannot link above.
+#![cfg_attr(
+    not(feature = "alloc"),
+    doc = "",
+    doc = "[`hpke`]: https://docs.rs/rind/latest/rind/hpke/index.html",
+    doc = "[`kem`]: https://docs.rs/rind/latest/rind/kem/index.html",
+    doc = "[`rsa`]: https://docs.rs/rind/latest/rind/rsa/index.html",
+    doc = "[`KeyPair`]: https://docs.rs/rind/latest/rind/enum.KeyPair.html",
+    doc = "[`KeyPair::from_pkcs8`]: https://docs.rs/rind/latest/rind/enum.KeyPair.html#method.from_pkcs8",
+    doc = "[`encoding::Pkcs8`]: https://docs.rs/rind/latest/rind/encoding/struct.Pkcs8.html",
+    doc = "[`encoding::Spki`]: https://docs.rs/rind/latest/rind/encoding/struct.Spki.html"
+)]
 #![allow(
     clippy::too_many_arguments,
     reason = "assembly ports and protocol steps take their operands flat, as the specs and C sources do"
@@ -89,6 +111,18 @@
     unused_qualifications
 )]
 #![cfg_attr(docsrs, feature(doc_cfg))]
+// Without an allocator, the helpers only RSA, the KEMs, HPKE, and the owned
+// encodings call go unused. The build with one is a superset, which still
+// flags code nothing uses.
+#![cfg_attr(
+    not(feature = "alloc"),
+    expect(
+        dead_code,
+        unreachable_pub,
+        unused_imports,
+        reason = "helpers of what needs an allocator"
+    )
+)]
 // Unit tests run on hosted targets and keep `std`'s prelude.
 #![cfg_attr(not(test), no_std)]
 // Library code never panics by accident: what can fail returns an error, and
@@ -96,12 +130,23 @@
 #![warn(
     clippy::allow_attributes,
     clippy::allow_attributes_without_reason,
+    clippy::expect_used,
     clippy::indexing_slicing,
     clippy::panic,
+    clippy::todo,
+    clippy::unimplemented,
     clippy::unwrap_used
 )]
-#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::arithmetic_side_effects,
+        clippy::string_slice,
+        clippy::unreachable
+    )
+)]
 
+#[cfg(feature = "alloc")]
 extern crate alloc;
 
 // Only where a build needs an operating system: aarch64's run-time CPU
@@ -168,12 +213,18 @@ mod build_rs;
 
 // vvv Public API
 pub use error::{Error, KeyRejected};
+#[cfg(feature = "alloc")]
 pub use high::signature::any::{Boxed, KeyPair};
 
 /// Runs the examples in the README, which crates.io shows.
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
+
+// The cookbook uses the default ml-dsa feature for its signing recipe.
+#[cfg(all(doctest, feature = "ml-dsa", rind_cookbook_doctests))]
+#[doc = include_str!("../../docs/cookbook.md")]
+mod cookbook_doctests {}
 
 /// Non-API documentation
 #[cfg(doc)]
@@ -267,10 +318,11 @@ pub mod agreement {
 /// # Ok(())
 /// # }
 /// ```
+#[cfg(feature = "alloc")]
 pub mod kem {
     pub use crate::high::kem::{
-        Algorithm, Ciphertext, DecapsulationKey, DecapsulationKeyBytes, EncapsulationKey, Message,
-        MlKem, MlKem512, MlKem768, MlKem1024, Seed, SharedSecret, XWing,
+        Algorithm, Ciphertext, DecapsulationKey, DecapsulationKeyBytes, EncapsulationKey, MlKem,
+        MlKem512, MlKem768, MlKem1024, Seed, SharedSecret, XWing,
     };
 }
 
@@ -317,6 +369,7 @@ pub mod kem {
 ///
 /// [RFC 9180]: https://www.rfc-editor.org/rfc/rfc9180.html
 /// [draft-ietf-hpke-pq]: https://datatracker.ietf.org/doc/draft-ietf-hpke-pq/
+#[cfg(feature = "alloc")]
 pub mod hpke {
     pub use crate::high::hpke::{
         AES_128_GCM, AES_256_GCM, Aead, CHACHA20_POLY1305, DHKEM_P256_HKDF_SHA256,
@@ -361,18 +414,19 @@ pub mod hpke {
 /// // The sender parses the public key for the same algorithm, and encrypts
 /// // a message to it.
 /// let encrypting_key = EncryptingKey::from_spki(&OAEP_SHA256, public_key.as_ref())?;
-/// let ciphertext = encrypting_key.encrypt(b"hello", b"")?;
+/// let ciphertext = encrypting_key.encrypt(b"hello", OaepLabel::EMPTY)?;
 ///
 /// // The recipient decrypts it with the same label.
-/// let plaintext = decrypting_key.decrypt(ciphertext.as_ref(), b"")?;
+/// let plaintext = decrypting_key.decrypt(ciphertext.as_ref(), OaepLabel::EMPTY)?;
 /// assert_eq!(plaintext.as_ref(), b"hello");
 /// # Ok(())
 /// # }
 /// ```
+#[cfg(feature = "alloc")]
 pub mod rsa {
     pub use crate::high::oaep::{
         Ciphertext, DecryptingKey, EncryptingKey, OAEP_SHA256, OAEP_SHA384, OAEP_SHA512,
-        OaepAlgorithm, Plaintext,
+        OaepAlgorithm, OaepLabel, Plaintext,
     };
     pub use crate::high::signature::rsa::{
         KeyPair, KeyPairComponents, PssSaltLength, PublicKey, PublicKeyComponents, Signature,
@@ -491,20 +545,32 @@ pub mod ed25519 {
 ///
 /// ```
 /// # fn main() -> Result<(), rind::Error> {
-/// use rind::ml_dsa::{KeyPair, MlDsa65, PublicKey};
+/// use rind::ml_dsa::{Context, KeyPair, MlDsa65, PublicKey};
 ///
 /// let key_pair = KeyPair::<MlDsa65>::generate()?;
-/// let signature = key_pair.sign(b"", b"hello")?;
+/// let signature = key_pair.sign(Context::EMPTY, b"hello")?;
 ///
 /// let public_key = PublicKey::<MlDsa65>::new(key_pair.public_key().as_ref())?;
-/// public_key.verify(b"", b"hello", signature.as_ref())?;
+/// public_key.verify(Context::EMPTY, b"hello", signature.as_ref())?;
+/// # Ok(())
+/// # }
+/// ```
+///
+/// The context is a distinct type, so swapping it with the message is a
+/// compile-time error.
+///
+/// ```compile_fail
+/// # fn main() -> Result<(), rind::Error> {
+/// use rind::ml_dsa::{Context, KeyPair, MlDsa65};
+/// let key_pair = KeyPair::<MlDsa65>::generate()?;
+/// key_pair.sign(b"hello", Context::EMPTY)?;
 /// # Ok(())
 /// # }
 /// ```
 #[cfg(feature = "ml-dsa")]
 pub mod ml_dsa {
     pub use crate::high::signature::ml_dsa::{
-        KeyPair, ParameterSet, PublicKey, Seed, Signature, Signer, Verifier,
+        Context, KeyPair, ParameterSet, PublicKey, Seed, Signature, Signer, Verifier,
     };
     pub use crate::mid::mldsa::{MlDsa44, MlDsa65, MlDsa87};
 }
@@ -600,11 +666,13 @@ pub mod constant_time {
 ///
 /// ```
 /// # fn main() -> Result<(), rind::Error> {
+/// use core::marker::PhantomData;
+///
 /// use rind::{aead, hkdf, hmac};
 ///
 /// let prk = hkdf::Salt::new(&hkdf::HKDF_SHA256, b"salt").extract(b"input key material");
 ///
-/// let aead_key = prk.expand(&[b"aead"], &aead::AES_256_GCM);
+/// let aead_key = prk.expand(&[b"aead"], PhantomData::<aead::Key<aead::Aes256Gcm>>);
 /// let hmac_key = prk.expand(&[b"hmac"], &hmac::HMAC_SHA256);
 ///
 /// let info: [&[u8]; 2] = [b"label", b"context"];
@@ -664,25 +732,32 @@ pub mod pbkdf2 {
 
 /// Authenticated encryption.
 ///
-/// An [`aead::Key`] is built from an algorithm constant and key bytes, and
-/// seals with the caller's nonces, which must never repeat under one key.
-/// [`aead::Nonce::from_sequence`] builds TLS 1.3's, QUIC's, and HPKE's from an
-/// IV and a sequence number. An [`aead::RandomizedNonceKey`] picks its own.
+/// An [`aead::Key`] names its algorithm, takes key bytes of that algorithm's
+/// length, and seals with the caller's nonces, which must never repeat under
+/// one key. [`aead::Nonce::from_sequence`] builds TLS 1.3's, QUIC's, and HPKE's
+/// from an IV and a sequence number, and an [`aead::NonceCounter`] keeps that
+/// number. An [`aead::RandomizedNonceKey`] picks its own nonces.
 ///
 /// ```
 /// use rind::aead::*;
 ///
-/// let key = Key::new(&AES_128_GCM, &[0x42; 16]).unwrap();
+/// let key = Key::<Aes128Gcm>::new(&[0x42; 16]);
 ///
 /// let mut in_out = b"hello".to_vec();
 /// // The IV comes from the key exchange, and each message takes the next number.
 /// let iv = [0x24; 12];
 /// let sequence = 0;
-/// key.seal_in_place_append_tag(Nonce::from_sequence(&iv, sequence), b"header", &mut in_out)
-///     .unwrap();
+/// key.seal_in_place_append_tag(
+///     Nonce::from_sequence(&iv, sequence),
+///     &[b"header"],
+///     &mut in_out,
+/// )
+/// .unwrap();
 ///
+/// // The opener derives the same nonce.
+/// let nonce = Nonce::from_sequence(&iv, sequence);
 /// let plaintext = key
-///     .open_in_place(Nonce::from_sequence(&iv, sequence), b"header", &mut in_out)
+///     .open_in_place(nonce.as_ref(), &[b"header"], &mut in_out)
 ///     .unwrap();
 /// assert_eq!(plaintext, b"hello");
 /// ```
@@ -693,7 +768,9 @@ pub mod aead;
 ///
 /// Every key type that exports itself returns these, whatever its module.
 pub mod encoding {
-    pub use crate::high::signature::{Pkcs8, Sec1, Spki};
+    pub use crate::high::signature::Sec1;
+    #[cfg(feature = "alloc")]
+    pub use crate::high::signature::{Pkcs8, Spki};
 }
 
 /// Unauthenticated ciphers, for protocols that specify one alongside their own integrity protection.
@@ -706,34 +783,29 @@ pub mod cipher;
 /// `A128KW`, `A192KW`, and `A256KW` use it, and with AES-KWP, RFC 5649,
 /// which pads keys of any length.
 ///
-/// A key-encryption key wraps in either [`Mode`](key_wrap::Mode), chosen
-/// per call.
+/// The type of a key-encryption key fixes its AES size and its
+/// [`Mode`](key_wrap::Mode).
 ///
 /// ```
-/// use rind::key_wrap::{AES_256, AesKek, Mode};
+/// use rind::key_wrap::{Aes256, AesKek, Kw, Kwp};
 ///
-/// let kek = AesKek::new(&AES_256, &[0x42; 32]).unwrap();
+/// let kek = AesKek::<Aes256, Kw>::new(&[0x42; 32]);
 /// let key = [0x24; 16];
 /// let mut wrapped = [0u8; 24];
-/// kek.wrap_key(Mode::Kw, &key, &mut wrapped).unwrap();
+/// kek.wrap_key(&key, &mut wrapped).unwrap();
 /// let mut unwrapped = [0u8; 16];
-/// assert_eq!(
-///     kek.unwrap_key(Mode::Kw, &wrapped, &mut unwrapped).unwrap(),
-///     key
-/// );
+/// assert_eq!(kek.unwrap_key(&wrapped, &mut unwrapped).unwrap(), key);
 ///
+/// let kek = AesKek::<Aes256, Kwp>::new(&[0x42; 32]);
 /// let key = [0x24; 20];
 /// let mut wrapped = [0u8; 32];
-/// kek.wrap_key(Mode::Kwp, &key, &mut wrapped).unwrap();
+/// kek.wrap_key(&key, &mut wrapped).unwrap();
 /// let mut unwrapped = [0u8; 24];
-/// assert_eq!(
-///     kek.unwrap_key(Mode::Kwp, &wrapped, &mut unwrapped).unwrap(),
-///     key
-/// );
+/// assert_eq!(kek.unwrap_key(&wrapped, &mut unwrapped).unwrap(), key);
 /// ```
 pub mod key_wrap {
-    pub use crate::cipher::{AES_128, AES_192, AES_256};
-    pub use crate::mid::aes_kw::{AesKek, Mode};
+    pub use crate::cipher::{Aes128, Aes192, Aes256};
+    pub use crate::mid::aes_kw::{AesKek, Kw, Kwp, Mode};
 }
 
 /// CPU support.

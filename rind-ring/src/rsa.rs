@@ -13,10 +13,9 @@ pub struct KeyPair {
 }
 
 impl KeyPair {
-    /// Loads a PKCS#8 RSA private key, named `rsaEncryption`, `id-RSAES-OAEP`,
-    /// or `id-ea-rsa`.
+    /// Loads a PKCS#8 RSA private key named `rsaEncryption`.
     pub fn from_pkcs8(pkcs8: &[u8]) -> Result<Self, error::KeyRejected> {
-        der::pkcs8_v1_only(pkcs8)?;
+        der::rsa_pkcs8(pkcs8)?;
         rind::rsa::KeyPair::from_pkcs8(pkcs8)
             .map_err(error::KeyRejected::rind)
             .and_then(Self::new)
@@ -142,7 +141,7 @@ impl fmt::Debug for KeyPair {
 
 /// An RSA private key as its big-endian integers.
 #[derive(Clone, Copy)]
-#[allow(non_snake_case)]
+#[expect(non_snake_case, reason = "named as ring names the CRT components")]
 pub struct KeyPairComponents<Public, Private = Public> {
     /// The modulus and public exponent.
     pub public_key: PublicKeyComponents<Public>,
@@ -205,7 +204,11 @@ impl PublicKey {
 
     // `rind::rsa::PublicKey` returns the modulus without leading zero bytes.
     fn modulus_bits(&self) -> usize {
-        8 * self.n.len() - self.n.first().map_or(8, |top| top.leading_zeros() as usize)
+        // At most 8192 bits, so nothing saturates.
+        self.n
+            .len()
+            .saturating_mul(8)
+            .saturating_sub(self.n.first().map_or(0, |top| top.leading_zeros() as usize))
     }
 
     fn exponent(&self) -> u64 {
@@ -383,7 +386,10 @@ pub(crate) mod padding {
 
     // A caller bounded by `E: RsaEncoding` can call this trait's methods, so
     // it has exactly those of ring's `Padding`.
-    #[allow(private_bounds)]
+    #[expect(
+        private_bounds,
+        reason = "sealed, as ring's is: callers cannot reach the rind algorithm"
+    )]
     pub trait Encoding: fmt::Debug + Sync + sealed::Sealed + Signs + 'static {
         fn digest_alg(&self) -> &'static digest::Algorithm;
     }

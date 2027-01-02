@@ -38,9 +38,8 @@ s2n-bignum <https://github.com/awslabs/s2n-bignum>
 
   What: the files under rind/src/low/x86_64 and rind/src/low/aarch64
   that begin "generated source. do not edit.", which admin/parse-asm
-  transliterates from s2n-bignum's assembly, and proofs/Rind/S2nGcm.lean
-  and proofs/Rind/S2nGcmAe.lean, Lean transliterations of its AES-GCM and
-  AES key-schedule specs in HOL Light.
+  transliterates from s2n-bignum's assembly, and proofs/Rind/S2nGcm.lean,
+  a Lean transliteration of its AES-GCM specs in HOL Light.
   Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
   License: Apache-2.0 OR ISC OR MIT-0, except for:
 
@@ -78,7 +77,7 @@ s2n-bignum <https://github.com/awslabs/s2n-bignum>
 
 HACL* <https://github.com/hacl-star/hacl-star>, through libcrux
 
-  What: rind/src/low/{arm,generic}/chacha20.rs, the ChaCha20 code that
+  What: rind/src/low/generic/chacha20.rs, the ChaCha20 code that
   libcrux-chacha20poly1305 0.0.10 compiles from HACL*'s Hacl_Chacha20, and
   rind/src/low/portable/mac_poly1305.rs, the streaming Poly1305 that
   libcrux-poly1305 0.0.8 compiles from HACL*'s Hacl_MAC_Poly1305.
@@ -136,21 +135,17 @@ F* <https://github.com/FStarLang/FStar>
 
 aws-lc <https://github.com/aws/aws-lc>, from OpenSSL and BoringSSL
 
-  What: the files under rind/src/low/{arm,aarch64,x86_64}/aws_lc but
+  What: the files under rind/src/low/{aarch64,x86_64}/aws_lc but
   the mlkem_* ones (see mlkem-native), which
   admin/import-aws-lc takes from aws-lc's assembly at commit
   99ba05918ab9a80159d7404f8aefc2c21fb668ed.
   The Rust ports use the revisions named in their own headers:
-  rind/src/low/arm/poly1305_arm.rs,
   rind/src/low/x86_64/ghash_ssse3_x86_64.rs,
   rind/src/low/x86_64/rsaz.rs, rind/src/low/generic/aes_nohw.rs,
   rind/src/low/generic/ghash_nohw.rs,
   rind/src/low/generic/sha256.rs, and rind/src/low/generic/sha512.rs:
 
-  - For 32-bit ARM, aesv8-armx.s (AES), ghashv8-armx.s (GHASH),
-    vpaes-armv7.s and bsaes-armv7.s (AES on NEON), ghash-armv4.s
-    (GHASH on NEON), sha1-armv4-large.s (SHA1), sha256-armv4.s
-    (SHA256), sha512-armv4.s (SHA512), and chacha-armv4.s (ChaCha20); for aarch64 and x86_64, the
+  - For aarch64 and x86_64, the
     sha512_block_data_order_* routines and the K512 tables of
     sha512-armv8 and sha512-x86_64 (SHA512); for x86_64, the
     sha256_block_data_order_avx, _ssse3, and _nohw routines and the K256
@@ -204,13 +199,6 @@ aws-lc <https://github.com/aws/aws-lc>, from OpenSSL and BoringSSL
     Copyright (C) 1995-1998 Eric Young (eay@cryptsoft.com) All rights reserved.
     License: Apache-2.0.
 
-  - poly1305_arm_asm.s (Poly1305 with NEON), and poly1305_arm.rs, which
-    ports aws-lc's crypto/poly1305/poly1305_arm.c to Rust. BoringSSL took
-    both from the public domain neon2 version in SUPERCOP by D. J.
-    Bernstein and Peter Schwabe.
-    Copyright (c) 2014, Google Inc.
-    License: ISC.
-
   - For x86_64, the tables of chacha20_poly1305_x86_64, the Linux text of
     its chacha20_poly1305_open and _seal routines, which
     admin/chacha20poly1305-x86/generate reads, its poly_hash_ad_internal
@@ -227,7 +215,7 @@ aws-lc <https://github.com/aws/aws-lc>, from OpenSSL and BoringSSL
 
   - For x86_64, the gcm_ghash_ssse3 routine and tables of
     ghash-ssse3-x86_64 (GHASH), which aws-lc takes from BoringSSL;
-    and, for x86_64, 32-bit ARM, and the portable backend, aes_nohw.rs,
+    and, for x86_64 and the portable backend, aes_nohw.rs,
     whose S-box circuits come from aws-lc's
     crypto/fipsmodule/aes/aes_nohw.c (AES), and ghash_nohw.rs, which ports
     aws-lc's crypto/fipsmodule/modes/gcm_nohw.c (GHASH) to Rust. aws-lc
@@ -275,45 +263,27 @@ aws-lc-verification <https://github.com/awslabs/aws-lc-verification>
   License: Apache-2.0. The excerpt directory includes upstream's LICENSE
   and NOTICE files.
 
-Rattle <https://github.com/anthropics/rattle>
-
-  What: the x86 model excerpts under proofs/upstream-statements/rattle,
-  at commit 3237c1496bb7566637d2bacf51c67d8c984d4e56, and their copies in
-  proofs/Rind/X86_64/Rattle.lean, which joins them in one namespace, and
-  in the docstrings of proofs/Rind/X86_64/RattleMatch.lean.
-  Copyright 2026 Anthropic PBC
-  License: Apache-2.0. The excerpt directory includes upstream's LICENSE
-  and NOTICE files.
-
 BoringSSL <https://boringssl.googlesource.com/boringssl>
 
-  What: the files under rind/src/low/{x86_64,arm}/boringssl, which
+  What: the files under rind/src/low/x86_64/boringssl, which
   admin/import-boringssl takes from BoringSSL at commit
-  f24cd3cd5e22fcfda0080cfe2da127db5b26e8d3: for x86_64, AES-GCM on VAES
+  f24cd3cd5e22fcfda0080cfe2da127db5b26e8d3: AES-GCM on VAES
   from its pregenerated gen/bcm/aes-gcm-avx2-x86_64 and
   aes-gcm-avx512-x86_64, the AVX-512 one based on aes-gcm-avx10-x86_64.S
   from Linux, and rind/src/low/x86_64/aes_gcm_vaes/, rind's structured
   copies of their aes_gcm_enc_update_vaes_avx2, aes_gcm_dec_update_vaes_avx2,
-  aes_gcm_enc_update_vaes_avx512, and aes_gcm_dec_update_vaes_avx512; for
-  32-bit ARM, X25519 on NEON from
-  crypto/curve25519/asm/x25519-asm-arm.S, which BoringSSL took from
-  crypto_scalarmult/curve25519/neon2/scalarmult.s in SUPERCOP 20141124
-  <https://bench.cr.yp.to/supercop.html>, which is public domain.
-  Copyright 2015 The BoringSSL Authors
+  aes_gcm_enc_update_vaes_avx512, and aes_gcm_dec_update_vaes_avx512.
   Copyright 2024 The BoringSSL Authors
   License: Apache-2.0. BoringSSL has no NOTICE file.
 
 OpenSSL <https://github.com/openssl/openssl>
 
-  What: the files under rind/src/low/{x86_64,arm}/openssl, which
+  What: the files under rind/src/low/x86_64/openssl, which
   admin/import-openssl takes from OpenSSL at commit
-  e6d19b7ea82019f3b12f1dc6c291e4d7bda36e39: for x86_64, SHA-256 and
+  e6d19b7ea82019f3b12f1dc6c291e4d7bda36e39: SHA-256 and
   SHA-512 on AVX2, generated from
-  crypto/sha/asm/sha512-x86_64.pl, written by Andy Polyakov;
-  for 32-bit ARM, Keccak-f[1600] in integer code and on NEON, generated from
-  crypto/sha/asm/keccak1600-armv4.pl, written by Andy Polyakov.
+  crypto/sha/asm/sha512-x86_64.pl, written by Andy Polyakov.
   Copyright 2005-2026 The OpenSSL Project Authors. All Rights Reserved.
-  Copyright 2017-2026 The OpenSSL Project Authors. All Rights Reserved.
   License: Apache-2.0. OpenSSL has no NOTICE file.
 
 fiat-crypto <https://github.com/mit-plv/fiat-crypto>
@@ -359,7 +329,7 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   What: the files under rind/src/low/*/vg and rind/src/low/x86_64/avx_ifma,
   which admin/import-vg takes from the Rust that verified-garbage
   generates from its Lean sources (admin/avx-ifma/generate then
-  re-encodes the four X25519 and Ed25519 files in avx_ifma from AVX-512
+  re-encodes the two X25519 files in avx_ifma from AVX-512
   IFMA to VEX AVX-IFMA), at commit c692639e134fb199aac147ef6883c4f064390d62:
   ChaCha20-Poly1305 on aarch64 with NEON or SVE2 and on x86_64 with AVX-512
   IFMA, and the ChaCha20 and Poly1305 routines it calls; ChaCha20 on x86_64 with AVX2 and with
@@ -378,11 +348,8 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   verification on x86_64 with BMI2 and ADX, ECDH and verification
   also with AVX-512 IFMA, and on aarch64; P-384's d·G on x86_64 and
   aarch64, and its ECDSA verification on x86_64 with AVX2, BMI2 and ADX and
-  on aarch64; AES-GCM's seal and open on x86_64 with AVX-512, VAES,
-  and VPCLMULQDQ, over the key context its preparation routine makes,
-  and on aarch64 with the crypto extension, over the prepared key
-  context including the powers of H; AES-CTR on x86_64 with AVX2 and VAES;
-  and the Keccak, hash, arithmetic, field, scalar, AES, GHASH, and
+  on aarch64; AES-CTR on x86_64 with AVX2 and VAES;
+  and the Keccak, hash, arithmetic, field, scalar, AES, and
   point routines and tables they call.
   Copyright (c) Individual contributors.
   License: Apache-2.0 OR BSD-3-Clause, which the files keep.
@@ -398,10 +365,19 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   Copyright (c) Individual contributors.
   License: Apache-2.0 OR BSD-3-Clause.
 
+  What: the instructions of aes128_expand, aes192_expand and aes256_expand
+  in rind/src/low/x86_64/aes.rs and of their Lean programs in
+  proofs/verified-garbage/RindIsa/X86_64/AesNi.lean, and the AES-192
+  schedule and proof in proofs/Rind/X86_64/AesNiExpand.lean, taken or
+  adapted from its x86_64 AES key schedule with AES-NI,
+  vg_aes_expand_key_scratch_aesni, at the same commit.
+  Copyright (c) Individual contributors.
+  License: Apache-2.0 OR BSD-3-Clause.
+
   What: the Lean ISA models, specifications, implementations and proofs
   under proofs/verified-garbage/VerifiedGarbage from the same commit.
-  admin/import-vg-models applies rind's BTR correction and taint proof,
-  omits SM4-GCM from AES-GCM and changes ML-KEM's vector load lemma.
+  admin/import-vg-models applies rind's BTR correction and taint proof
+  and changes ML-KEM's vector load lemma.
   VgOwned under proofs/verified-garbage
   adapts the registrations and cleanup proofs, including memory lemmas
   from the FFDH cleanup proof. proofs/Rind/MlDsaSpec.lean adapts
@@ -429,8 +405,8 @@ libsecp256k1 <https://github.com/bitcoin-core/secp256k1>
   What: rind/src/low/generic/safegcd.rs, a Rust port of its
   constant-time safegcd inversion, secp256k1_modinv32 and
   secp256k1_modinv64 (src/modinv32_impl.h and src/modinv64_impl.h),
-  generalised to any length, for inversion and coprimality on armv7 and
-  the portable backend.
+  generalised to any length, for inversion and coprimality on the
+  portable backend.
   Copyright (c) 2020 Peter Dettman
   Copyright (c) 2013 Pieter Wuille
   License: MIT. libsecp256k1 has no NOTICE file.

@@ -4,11 +4,11 @@
 //! mod n, for `p384`.
 //!
 //! fiat-crypto's multiplication runs interleaved carry chains, which LLVM
-//! keeps in the one carry flag on armv7, saving and restoring it between
+//! keeps in the one carry flag on 32-bit ARM, saving and restoring it between
 //! them, so rind multiplies with 64-bit accumulators instead (`umaal`), as
 //! Montgomery's method in the textbook form, with no secret-dependent branch
-//! or index either. `Rind.Armv7.Nist.P384` proves both reductions and the
-//! wide product and square. The tests compare with fiat-crypto and s2n-bignum.
+//! or index either. It is not proven: the tests check it against
+//! fiat-crypto and s2n-bignum.
 //!
 //! Arithmetic on secrets wraps: the bounds rule out overflow, and a debug
 //! build's overflow check would branch on secret values.
@@ -178,6 +178,10 @@ fn reduce_p(t: &[u32; 24]) -> [u32; 12] {
     clippy::indexing_slicing,
     reason = "i < 12, so i + 12 < 24 = t.len()"
 )]
+#[expect(
+    clippy::expect_used,
+    reason = "t has 24 words, so those from word 12 up are 12"
+)]
 fn reduce_n(t: &[u32; 24]) -> [u32; 12] {
     let n = split(&N);
     let mut t = *t;
@@ -218,7 +222,7 @@ fn add(a: u32, b: u32, c: u32) -> (u32, u32) {
 const N_INV_NEG: u32 = 0xe88f_dc45;
 
 /// Checks rind's Montgomery multiplication and squaring against
-/// fiat-crypto's, on every target with 32-bit limbs, since armv7 compiles
+/// fiat-crypto's, on every target with 32-bit limbs, since 32-bit ARM compiles
 /// them to different instructions.
 #[cfg(test)]
 mod fiat_tests {

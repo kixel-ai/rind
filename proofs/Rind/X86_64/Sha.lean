@@ -125,7 +125,6 @@ theorem sha256_length_spec (P : List U8) (s : mid.sha2.Sha256State) (more : Usiz
 
 theorem sha256_finish_with_spec (hb : Sha256Blocks) (P : List U8) (s : mid.sha2.Sha256State)
     (message : Slice U8) (hs : Sha256Absorbed P s)
-    -- armv7: (hsl : message.length < 2 ^ 32)
     (hlen : 8 * (P.length + message.length) ≤ U64.max) :
     mid.sha2.Sha256State.finish_with s message ⦃ r =>
       bv r.val = sha256.hash (bv (P ++ message.val)) ⦄ := by
@@ -134,10 +133,7 @@ theorem sha256_finish_with_spec (hb : Sha256Blocks) (P : List U8) (s : mid.sha2.
   unfold mid.sha2.Sha256State.finish_with
   step with sha256_length_spec P s message.len hn (by rw [hml]; omega) as ⟨l, bits, hbits, hl⟩
   simp only [hb.held, bind_ok]
-  -- COPY-BEGIN not-armv7
   step with sha256_finish_spec hb P s.h message l ⟨hh, hP⟩ as ⟨r, hr⟩
-  -- COPY-END not-armv7
-  -- armv7: step with sha256_finish_spec hb P s.h message l ⟨hh, hP⟩ hsl as ⟨r, hr⟩
   rw [hr, sha256Finished, hl, pad_bv P message.val bits hP (by rw [hbits, hml]),
     sha256.hash, rind.exec.bytesBE_eq]
 
@@ -151,7 +147,6 @@ theorem saturating_add_val (x y : U64) (h : x.val + y.val ≤ U64.max) :
 
 theorem sha256_update_blocks_spec (hb : Sha256Blocks) (P : List U8) (s : mid.sha2.Sha256State)
     (blk : Slice U8) (hs : Sha256Absorbed P s) (hl : blk.length % 64 = 0)
-    -- armv7: (hsl : blk.length < 2 ^ 32)
     (hbound : 8 * (P.length + blk.length) ≤ U64.max) :
     mid.sha2.Sha256State.Insts.RindLowGenericBlockwiseUpdateBlocks.update_blocks s blk ⦃ s' => Sha256Absorbed (P ++ blk.val) s' ⦄ := by
   obtain ⟨hh, hn⟩ := hs
@@ -164,10 +159,7 @@ theorem sha256_update_blocks_spec (hb : Sha256Blocks) (P : List U8) (s : mid.sha
   -- the nonempty case runs the block function, the empty one does not.
   all_goals first
   | rw [he, bind_ok]
-    -- COPY-BEGIN not-armv7
     step with sha256_block_spec hb s.h blk hl as ⟨a, ha⟩
-    -- COPY-END not-armv7
-    -- armv7: step with sha256_block_spec hb s.h blk hl hsl as ⟨a, ha⟩
     step*
     have hi3 : i3.val = blk.length / 64 := by
       rw [i3_post]; simp only [UScalar.cast_val_eq, i2_post, hbl, h64]
@@ -212,22 +204,14 @@ theorem sha256_resume_spec (P : List U8) (s : mid.sha2.Sha256State) (hs : Sha256
 
 theorem sha256_ctx_update_spec (hb : Sha256Blocks) (p : List U8) (c : mid.sha2.Sha256Context)
     (bytes : Slice U8) (hc : Sha256Ctx p c)
-    -- armv7: (hsl : bytes.length < 2 ^ 32)
     (hlen : p.length + bytes.length ≤ maxInput) :
     mid.sha2.Sha256Context.update c bytes ⦃ c' => Sha256Ctx (p ++ bytes.val) c' ⦄ := by
   unfold mid.sha2.Sha256Context.update
-  -- COPY-BEGIN not-armv7
   step with update_spec (N := 64#usize)
     mid.sha2.Sha256State.Insts.RindLowGenericBlockwiseUpdateBlocks Sha256Absorbed maxInput Usize.max
     (fun p s b hs hl hb' _ => sha256_update_blocks_spec hb p s b hs hl
       (by unfold maxInput at hb'; omega))
     p c.blockwise bytes c.state hc (by decide) hlen (by scalar_tac) bytes.property as ⟨bw, s', h⟩
-  -- COPY-END not-armv7
-  -- armv7: step with update_spec (N := 64#usize)
-  -- armv7:   mid.sha2.Sha256State.Insts.RindLowGenericBlockwiseUpdateBlocks Sha256Absorbed maxInput (2 ^ 32 - 1)
-  -- armv7:   (fun p s b hs hl hb' hs' => sha256_update_blocks_spec hb p s b hs hl (by omega)
-  -- armv7:     (by unfold maxInput at hb'; omega))
-  -- armv7:   p c.blockwise bytes c.state hc (by decide) hlen (by decide) (by omega) as ⟨bw, s', h⟩
   exact h
 
 theorem sha256_ctx_finish_spec (hb : Sha256Blocks) (p : List U8) (c : mid.sha2.Sha256Context)
@@ -238,14 +222,7 @@ theorem sha256_ctx_finish_spec (hb : Sha256Blocks) (p : List U8) (c : mid.sha2.S
   step with buffered_spec c.blockwise hu as ⟨m, hm⟩
   have hpl : q.length + m.length = p.length := by
     rw [← hqp]; simp only [Slice.length, hm, List.length_append]
-  -- COPY-BEGIN not-armv7
   have := sha256_finish_with_spec hb q c.state m hq (by unfold maxInput at hlen; omega)
-  -- COPY-END not-armv7
-  -- armv7: have hbuf : m.length < 2 ^ 32 := by
-  -- armv7:   have : (c.blockwise.buffer.val.take c.blockwise.used.val).length ≤ 64 := by simp
-  -- armv7:   simp only [Slice.length, hm] at this ⊢
-  -- armv7:   omega
-  -- armv7: have := sha256_finish_with_spec hb q c.state m hq hbuf (by unfold maxInput at hlen; omega)
   rw [hm, hqp] at this
   exact this
 
@@ -333,16 +310,13 @@ structure HashSpec {Self C S : Type} (inst : high.hash.Hash Self C S)
   out : L ≤ B ∧ L ≤ 64 ∧ B ≤ 128 ∧ 2 * B ≤ max ∧ ∀ m, (H m).length = L
   initial : inst.initial ⦃ s => Abs [] s ⦄
   update_blocks : ∀ p s (b : Slice U8), Abs p s → b.length % B = 0 → p.length + b.length ≤ max →
-    -- armv7: b.length < 2 ^ 32 →
     inst.HashStateInst.update_blocks s b ⦃ s' => Abs (p ++ b.val) s' ⦄
   finish_with : ∀ p s (m : Slice U8), Abs p s → p.length + m.length ≤ max →
-    -- armv7: m.length < 2 ^ 32 →
     inst.HashStateInst.finish_with s m ⦃ d =>
       outLen d.id = L ∧ digestBytes d = H (bv (p ++ m.val)) ⦄
   clone : ∀ p s, Abs p s → inst.HashStateInst.corecloneCloneInst.clone s ⦃ s' => Abs p s' ⦄
   resume : ∀ p s, Abs p s → inst.HashStateInst.resume s ⦃ c => CAbs p c ⦄
   update : ∀ p c (b : Slice U8), CAbs p c → p.length + b.length ≤ max →
-    -- armv7: b.length < 2 ^ 32 →
     inst.HashContextInst.update c b ⦃ c' => CAbs (p ++ b.val) c' ⦄
   finish : ∀ p c, CAbs p c → p.length ≤ max → inst.HashContextInst.finish c ⦃ d =>
     outLen d.id = L ∧ digestBytes d = H (bv p) ⦄
@@ -374,7 +348,6 @@ theorem sha256_hashSpec (hb : Sha256Blocks) :
     simp only [high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.initial]
     step with sha256_new_spec as ⟨s, hs⟩
     exact hs
-  -- COPY-BEGIN not-armv7
   update_blocks := fun p s b hs hl hm => by
     simp only [high.hash.Sha256State.Insts.RindHighHashHashStateSha256Context.update_blocks]
     step with sha256_update_blocks_spec hb p s b hs hl (by unfold maxInput at hm; omega) as ⟨s', h⟩
@@ -383,15 +356,6 @@ theorem sha256_hashSpec (hb : Sha256Blocks) :
     simp only [high.hash.Sha256State.Insts.RindHighHashHashStateSha256Context.finish_with,
       high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.ID]
     step with sha256_finish_with_spec hb p s m hs (by unfold maxInput at hm; omega) as ⟨r, hr⟩
-  -- COPY-END not-armv7
-  -- armv7: update_blocks := fun p s b hs hl hm hsl => by
-  -- armv7:   simp only [high.hash.Sha256State.Insts.RindHighHashHashStateSha256Context.update_blocks]
-  -- armv7:   step with sha256_update_blocks_spec hb p s b hs hl hsl (by unfold maxInput at hm; omega) as ⟨s', h⟩
-  -- armv7:   exact h
-  -- armv7: finish_with := fun p s m hs hm hsl => by
-  -- armv7:   simp only [high.hash.Sha256State.Insts.RindHighHashHashStateSha256Context.finish_with,
-  -- armv7:     high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.ID]
-  -- armv7:   step with sha256_finish_with_spec hb p s m hs hsl (by unfold maxInput at hm; omega) as ⟨r, hr⟩
     step*
     apply WP.spec_mono (digest_new_spec _ s (by rw [s_post]; simp [outLen]))
     rintro d ⟨hd1, hd2⟩
@@ -404,16 +368,10 @@ theorem sha256_hashSpec (hb : Sha256Blocks) :
     simp only [high.hash.Sha256State.Insts.RindHighHashHashStateSha256Context.resume]
     step with sha256_resume_spec p _ hs as ⟨c, hc⟩
     exact hc
-  -- COPY-BEGIN not-armv7
   update := fun p c b hc hm => by
     simp only [high.hash.Sha256Context.Insts.RindHighHashHashContext.update]
     step with sha256_ctx_update_spec hb p c b hc hm as ⟨c', h⟩
     exact h
-  -- COPY-END not-armv7
-  -- armv7: update := fun p c b hc hm hsl => by
-  -- armv7:   simp only [high.hash.Sha256Context.Insts.RindHighHashHashContext.update]
-  -- armv7:   step with sha256_ctx_update_spec hb p c b hc hsl hm as ⟨c', h⟩
-  -- armv7:   exact h
   finish := fun p c hc hm => by
     simp only [high.hash.Sha256Context.Insts.RindHighHashHashContext.finish,
       high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.ID]
@@ -440,7 +398,6 @@ def Sha1Absorbed (P : List U8) (s : mid.sha1.Sha1State) : Prop :=
 
 theorem sha1_finish_with_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1State)
     (message : Slice U8) (hs : Sha1Absorbed P s)
-    -- armv7: (hsl : message.length < 2 ^ 32)
     (hlen : 8 * (P.length + message.length) ≤ U64.max) :
     mid.sha1.Sha1State.finish_with s message ⦃ r =>
       bv r.val = sha1.hash (bv (P ++ message.val)) ⦄ := by
@@ -474,7 +431,7 @@ theorem sha1_finish_with_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1
   have a_post := core.num.U64.to_be_bytes.step_spec bits
   simp only [lift, WP.spec_ok] at a_post
   generalize core.num.U64.to_be_bytes bits = a at a_post ⊢
-  step with sha1_compress_padded_spec hb P s.h message a ⟨hh, hP⟩ /- armv7: hsl -/ as ⟨h', hh'⟩
+  step with sha1_compress_padded_spec hb P s.h message a ⟨hh, hP⟩ as ⟨h', hh'⟩
   simp only [core.slice.Slice.iter]
   step*
   have hv : (h'.val).length = 5 := h'.property
@@ -486,7 +443,6 @@ theorem sha1_finish_with_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1
 
 theorem sha1_update_blocks_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1State)
     (blk : Slice U8) (hs : Sha1Absorbed P s) (hl : blk.length % 64 = 0)
-    -- armv7: (hsl : blk.length < 2 ^ 32)
     (hbound : P.length + blk.length ≤ maxInput) :
     mid.sha1.Sha1State.Insts.RindLowGenericBlockwiseUpdateBlocks.update_blocks s blk ⦃ s' => Sha1Absorbed (P ++ blk.val) s' ⦄ := by
   unfold maxInput at hbound
@@ -500,7 +456,7 @@ theorem sha1_update_blocks_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sh
   -- the nonempty case runs the block function, the empty one does not.
   all_goals first
   | rw [he, bind_ok]
-    step with sha1_block_spec hb s.h blk hl /- armv7: hsl -/ as ⟨a, ha⟩
+    step with sha1_block_spec hb s.h blk hl as ⟨a, ha⟩
     step*
     have hi3 : i3.val = blk.length / 64 := by
       rw [i3_post]; simp only [UScalar.cast_val_eq, i2_post, hbl, h64]
@@ -537,20 +493,13 @@ theorem sha1_resume_spec (P : List U8) (s : mid.sha1.Sha1State) (hs : Sha1Absorb
 
 theorem sha1_ctx_update_spec (hb : Sha1Blocks) (p : List U8) (c : mid.sha1.Sha1Context)
     (bytes : Slice U8) (hc : Sha1Ctx p c)
-    -- armv7: (hsl : bytes.length < 2 ^ 32)
     (hlen : p.length + bytes.length ≤ maxInput) :
     mid.sha1.Sha1Context.update c bytes ⦃ c' => Sha1Ctx (p ++ bytes.val) c' ⦄ := by
   unfold mid.sha1.Sha1Context.update
-  -- COPY-BEGIN not-armv7
   step with update_spec (N := 64#usize)
     mid.sha1.Sha1State.Insts.RindLowGenericBlockwiseUpdateBlocks Sha1Absorbed maxInput Usize.max
     (fun p s b hs hl hb' _ => sha1_update_blocks_spec hb p s b hs hl hb')
     p c.blockwise bytes c.state hc (by decide) hlen (by scalar_tac) bytes.property as ⟨bw, s', h⟩
-  -- COPY-END not-armv7
-  -- armv7: step with update_spec (N := 64#usize)
-  -- armv7:   mid.sha1.Sha1State.Insts.RindLowGenericBlockwiseUpdateBlocks Sha1Absorbed maxInput (2 ^ 32 - 1)
-  -- armv7:   (fun p s b hs hl hb' hs' => sha1_update_blocks_spec hb p s b hs hl (by omega) hb')
-  -- armv7:   p c.blockwise bytes c.state hc (by decide) hlen (by decide) (by omega) as ⟨bw, s', h⟩
   exact h
 
 theorem sha1_ctx_finish_spec (hb : Sha1Blocks) (p : List U8) (c : mid.sha1.Sha1Context)
@@ -561,14 +510,7 @@ theorem sha1_ctx_finish_spec (hb : Sha1Blocks) (p : List U8) (c : mid.sha1.Sha1C
   step with buffered_spec c.blockwise hu as ⟨m, hm⟩
   have hpl : q.length + m.length = p.length := by
     rw [← hqp]; simp only [Slice.length, hm, List.length_append]
-  -- COPY-BEGIN not-armv7
   have := sha1_finish_with_spec hb q c.state m hq (by unfold maxInput at hlen; omega)
-  -- COPY-END not-armv7
-  -- armv7: have hbuf : m.length < 2 ^ 32 := by
-  -- armv7:   have : (c.blockwise.buffer.val.take c.blockwise.used.val).length ≤ 64 := by simp
-  -- armv7:   simp only [Slice.length, hm] at this ⊢
-  -- armv7:   omega
-  -- armv7: have := sha1_finish_with_spec hb q c.state m hq hbuf (by unfold maxInput at hlen; omega)
   rw [hm, hqp] at this
   exact this
 
@@ -593,14 +535,14 @@ theorem sha1_hashSpec (hb : Sha1Blocks) :
     simp only [high.hash.LegacySha1.Insts.RindHighHashHashSha1ContextSha1State.initial]
     step with sha1_new_spec as ⟨s, hs⟩
     exact hs
-  update_blocks := fun p s b hs hl hm /- armv7: hsl -/ => by
+  update_blocks := fun p s b hs hl hm => by
     simp only [high.hash.Sha1State.Insts.RindHighHashHashStateSha1Context.update_blocks]
-    step with sha1_update_blocks_spec hb p s b hs hl /- armv7: hsl -/ hm as ⟨s', h⟩
+    step with sha1_update_blocks_spec hb p s b hs hl hm as ⟨s', h⟩
     exact h
-  finish_with := fun p s m hs hm /- armv7: hsl -/ => by
+  finish_with := fun p s m hs hm => by
     simp only [high.hash.Sha1State.Insts.RindHighHashHashStateSha1Context.finish_with,
       high.hash.LegacySha1.Insts.RindHighHashHashSha1ContextSha1State.ID]
-    step with sha1_finish_with_spec hb p s m hs /- armv7: hsl -/ (by unfold maxInput at hm; omega) as ⟨r, hr⟩
+    step with sha1_finish_with_spec hb p s m hs (by unfold maxInput at hm; omega) as ⟨r, hr⟩
     step*
     apply WP.spec_mono (digest_new_spec _ s (by rw [s_post]; simp [outLen]))
     rintro d ⟨hd1, hd2⟩
@@ -613,9 +555,9 @@ theorem sha1_hashSpec (hb : Sha1Blocks) :
     simp only [high.hash.Sha1State.Insts.RindHighHashHashStateSha1Context.resume]
     step with sha1_resume_spec p _ hs as ⟨c, hc⟩
     exact hc
-  update := fun p c b hc hm /- armv7: hsl -/ => by
+  update := fun p c b hc hm => by
     simp only [high.hash.Sha1Context.Insts.RindHighHashHashContext.update]
-    step with sha1_ctx_update_spec hb p c b hc /- armv7: hsl -/ hm as ⟨c', h⟩
+    step with sha1_ctx_update_spec hb p c b hc hm as ⟨c', h⟩
     exact h
   finish := fun p c hc hm => by
     simp only [high.hash.Sha1Context.Insts.RindHighHashHashContext.finish,

@@ -1,31 +1,20 @@
-# [M] RSA verification and signing are proven end to end on aarch64
+# [S] Finish macOS AArch64 RSA-4096 and OAEP apple-bytes proof coverage
 
 ## Goal
 
-RSA-2048 and RSA-4096 PKCS#1 v1.5 and PSS verification and signing (plus OAEP) earn `benchmarks/verified/`'s strict `✓` on aarch64 Linux, and on macOS where `admin/apple-bytes` passes for the routines the rows name.
+Extend AArch64's already-proven Linux `✓¹³⁴⁶` RSA-4096 PKCS#1 v1.5 signing and RSA-2048 OAEP encryption/decryption rows in `benchmarks/verified/rsa.toml` to macOS (`admin/apple-bytes` passing for the routines those rows name, removing `os = "linux"` on those three entries) and confirm `no crypto` AArch64 RSA coverage.
+
+Non-goals: redoing Linux AArch64 RSA-2048 sign/verify/load, RSA-4096 sign, or RSA-2048 OAEP proofs (all already `✓¹³⁴⁶` on `main` in `ALGORITHMS.md` and `benchmarks/verified/rsa.toml`), or x86_64 RSA-OAEP / RSA-3072/4096 proofs (tracked in `m2/verified/`).
 
 ## Plan
 
-- Decided 2026-12-17 (afk, /quest-afk): land verification and public key loading first. `proofs/Rind/Aarch64/Rsa.lean` proves the signature API's PKCS#1 v1.5 and PSS SHA-256 verification and panic freedom of loading and every verification algorithm over x86_64's files written for aarch64, with `R² mod n` from pyca/verified-garbage's `vg_rsa_public_precompute` (`Rind/Aarch64/VgRsa.lean`) and `-n⁻¹ mod 2⁶⁴` from s2n-bignum's `bignum_negmodinv` (`Rind/Aarch64/S2nRsa.lean`). Their `benchmarks/verified/` rows are `assumed`: VG's precompute contract and the aarch64 SHA-256 and comparison proofs rest on unaudited foundations.
-- `proofs/Rind/Aarch64/RsaMont.lean` is already migrated onto the generic `Aapcs64` `CallDesc` descriptor with `#check_spec_boundary` entry and output satisfiability witnesses (zero AArch64 `*Binding.lean` files remain).
-- Decided 2026-12-18 (`quest advise`): land PSS encoding and OAEP encoding and decoding separately. `RsaPadding` and `RsaOaep` now cover the aarch64 translations with SHA-256 witnesses. Padding alone earns no verification badge.
-- Share the generic fixed-window proof in `RsaExp` over `MontProducts` and a table-gather contract.
-- Compose the private operation with signing and OAEP, including the dispatchers and panic-freedom proofs.
-- Check the aarch64 signing and OAEP witnesses in `proofs/Rind/Aarch64/Checks/RsaWitnesses.lean` (replayed into `benchmarks/lean-proofs/` after [#3087](https://github.com/kixel-ai/rind/pull/3087) retired `Axioms.lean` and [#3172](https://github.com/kixel-ai/rind/pull/3172) sharded the summary), document RSA-4096 and OAEP in `proofs/README.md`, and add `benchmarks/verified/` rows for signing and private key loading (registering `rsa4096`/`oaep` rows first if badging them; non-DER RSA-4096 and OAEP row registration does not wait on external DER spec grounding ([spec-grounding](/quest/m2/tcb/spec-grounding/README.md))).
-- A `✓` needs every foundation grounded and reviewed under the 2026-12-22 rules: replace or ground VG's `vg_rsa_public_precompute` contract, the aarch64 SHA-256 and comparison proofs, and the `ArmPilot`/RindIsa definitions in the `bn_mul_mont` Sail statement; rerun upstream HOL Light proofs locally for `bignum_negmodinv`, `bignum_add`, and `bignum_digitsize` ([replayed upstream proofs](/proofs/docs/hol-light.md#replayed-upstream-proofs)); and hash-pin every reached non-upstream declaration (generated HOL axioms, `KeyOk`, routine contracts, shims, and tiny specs) in `HUMAN_REVIEWED_FOUNDATIONS` ([signed foundations](/CONTRIBUTING.md#signed-foundations)). RSASSA-PSS's spec is proven equal to HACL*'s (`Rind/RsaPssHacl.lean`) and the CRT private operation to `m^d mod n` for prime factors (`Rind/RsaCrt.lean`), while RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP await grounding or eligible tiny-spec review.
+Rescoped 2027-01-01 (vision backlog audit): Linux AArch64 RSA-2048 verify/sign/load, RSA-4096 PKCS#1 v1.5 sign, and RSA-2048 SHA-256 OAEP encrypt/decrypt already earn `✓¹³⁴⁶` in `benchmarks/verified/rsa.toml` (`RsaLoad`, `RsaApi`, `RsaPrivate`, `RsaSign`, `OaepApi`, `OaepLoad`, `Checks/RsaWitnesses.lean`). Only macOS Mach-O coverage (`admin/apple-bytes`) for `rsa4096-pkcs1-sha256-sign-aarch64-aes-pmull-sha2-linux`, `rsa2048-oaep-sha256-encrypt-aarch64-aes-pmull-sha2-linux`, and `rsa2048-oaep-sha256-decrypt-aarch64-aes-pmull-sha2-linux` (plus confirming whether `no crypto` AArch64 RSA rows can lift without `aes`/`pmull`/`sha2`) remains.
 
-### Progress
+1. Run `admin/apple-bytes` on macOS aarch64 against the routines reached by AArch64 RSA-4096 signing and RSA-2048 OAEP, closing any Mach-O relocation/symbol gaps without loosening `admin/apple-bytes`.
+2. Remove `os = "linux"` from those three `benchmarks/verified/rsa.toml` entries (and add `no crypto` coverage if the routines are feature-independent) and refresh `ALGORITHMS.md` via `admin/audit fix`.
+3. Verify with `admin/apple-bytes`, `admin/bench-report check`, `admin/audit`, and `just ci`.
 
-`RsaLoad` and `RsaPrivKey` cover the three signing-key loaders, CRT checks, public-key projection and modulus length. Raw components reject leading zeros on either public integer. DER loading uses the shared decoders. The entry guards remain hypotheses.
+## Hosts
 
-`S2nRsa` binds the generated `BIGNUM_ADD_CORRECT` and `BIGNUM_DIGITSIZE_CORRECT` contracts. `RsaExp` proves the translated generic `PosInt::mont_exp` over `MontProducts` and all four checked gather paths. It shares the window and table lemmas with x86_64 in `RsaWindow`. `RsaPrivate` proves the CRT and public fault check for 16- and 32-word factors. `RsaSign` proves PKCS#1 v1.5 and PSS signing for SHA-256, SHA-384 and SHA-512 with a sufficiently large output buffer. `Checks/RsaWitnesses.lean` and kernel replay check the private operation and both signing theorems, with SHA-256 witnesses for signing.
-
-`RsaLoad` and `RsaDispatch` share the signature API proofs with x86_64. They cover all three `KeyPair` loaders and six SHA-2 signing algorithms. `Rsa` derives panic freedom under the same hypotheses. `Checks/RsaWitnesses.lean` and kernel replay check these specifications and corollaries and both generic signing theorems.
-
-`RsaOaepApi`, `RsaDer` and `RsaOaepLoad` cover encryption, decryption with 16- or 32-word factors, cached PKCS#1 public DER and all five OAEP key loaders. `Checks/RsaWitnesses.lean` and kernel replay check their API specifications and panic-freedom corollaries with SHA-256 witnesses for both operations.
-
-The aarch64 benchmark now records assumed RSA-2048 PKCS#1 v1.5 and PSS SHA-256 signing and PKCS#8 `KeyPair` loading rows. Its RSA-2048 rows leave no open assumption: `Rsa` derives the factor widths and `VgRsaAudit` supplies the VG precomputation. `Rsa` derives RSA-4096's 32-word factors the same way, and an assumed Linux row records its PKCS#1 v1.5 SHA-256 signing over the PKCS#8 loader. Two more assumed Linux rows record RSA-2048 OAEP encryption and decryption with SHA-256 over the PKCS#1 loaders. All of these rows remain assumed because the compiled dependencies include the unaudited `RsaSign`, `RsaLoad`, `RsaOaepApi`, `RsaOaepLoad` and `Rsa.FunsExternal` modules, AArch64 SHA-256 and comparison proofs, VG RSA precomputation and Montgomery foundations. Rows for RSA-4096 signing and OAEP on macOS, and the strict foundation audits remain open.
-
-## Related
-
-- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - migrates `RsaMont` in Tier 1 onto generic `Aapcs64` `CallDesc`
+- macos - runs `admin/apple-bytes` on Apple Silicon Mach-O release builds
+- linux - runs `admin/bench-report check` and `just ci`

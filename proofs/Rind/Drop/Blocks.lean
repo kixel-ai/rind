@@ -31,16 +31,11 @@ def decoded (off size : Nat) (b : Base) : Block := { base := b ++ [off], size :=
 def boxed (size : Nat) (inner : Base → List Block) (null : Bool := true) : List Block :=
   { base := [0], size := .const size, align := 8, null } :: inner [0]
 
-/-- The blocks of the certificate `e`'s value, none unless listed here. `gcm`
-are an AES-GCM key's, none on AArch64, and `rsa` is the size of an RSA key pair,
-which differ by architecture. -/
-def blocks (gcm : List Block) (rsa : Nat) (e : String) : List Block :=
+/-- The blocks of the certificate `e`'s value, none unless listed here. `rsa`
+is the size of an RSA key pair, which differs by architecture. -/
+def blocks (rsa : Nat) (e : String) : List Block :=
   let table := [
     ("pkcs8", bytes),
-    ("aead_key", gcm),
-    ("gcm_key", gcm),
-    ("hpke_recipient", gcm),
-    ("hpke_sender", gcm),
     ("ml_dsa_key_pair_44", mlDsa 1376 3960 []),
     ("ml_dsa_key_pair_65", mlDsa 2016 6072 []),
     ("ml_dsa_key_pair_87", mlDsa 2656 7576 []),
@@ -55,7 +50,7 @@ def blocks (gcm : List Block) (rsa : Nat) (e : String) : List Block :=
     ("kem_decapsulation_key_512", [decoded 1704 3072 []]),
     ("kem_decapsulation_key_768", [decoded 2472 6144 []]),
     ("kem_decapsulation_key_1024", [decoded 3240 10240 []]),
-    ("kem_decapsulation_key_xwing", [decoded 3752 6144 []]),
+    ("kem_decapsulation_key_xwing", [decoded 3720 6144 []]),
     ("box_encapsulation_key_ml_kem512", boxed 848 fun b => [decoded 832 3072 b]),
     ("box_encapsulation_key_ml_kem768", boxed 1232 fun b => [decoded 1216 6144 b]),
     ("box_encapsulation_key_ml_kem1024", boxed 1616 fun b => [decoded 1600 10240 b]),
@@ -63,7 +58,7 @@ def blocks (gcm : List Block) (rsa : Nat) (e : String) : List Block :=
     ("box_decapsulation_key_ml_kem512", boxed 1720 fun b => [decoded 1704 3072 b]),
     ("box_decapsulation_key_ml_kem768", boxed 2488 fun b => [decoded 2472 6144 b]),
     ("box_decapsulation_key_ml_kem1024", boxed 3256 fun b => [decoded 3240 10240 b]),
-    ("box_decapsulation_key_xwing", boxed 3768 fun b => [decoded 3752 6144 b])]
+    ("box_decapsulation_key_xwing", boxed 3736 fun b => [decoded 3720 6144 b])]
   (table.lookup e).getD []
 
 end Rind.Drop

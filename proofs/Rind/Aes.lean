@@ -99,7 +99,7 @@ def nextKey (t : BitVec 128) (T : BitVec 32) : BitVec 128 :=
   let w7 := lane32 t 3 ^^^ w6
   mkfour w4 w5 w6 w7
 
-/-- `xor_prefix`'s value: each word XORed with those below it. -/
+/-- Each word XORed with those below it. -/
 def xorPrefix (t : BitVec 128) : BitVec 128 := t ^^^ t <<< 32 ^^^ (t ^^^ t <<< 32) <<< 64
 
 /-! ## Vale's key schedule, word by word -/
@@ -573,7 +573,7 @@ theorem reverse_slice (l : List Quad32) {n : Nat} (hl : l.length = n + 1) :
   congr 1
   omega
 
-/-- Round key `r` written by x86_64's `invert_round_keys` and AArch64's
+/-- Round key `r` written by x86_64's `aes*_invert` and AArch64's
 `invert` program. Both store `KeyExpansionEIC` in reverse order, so this is
 its round key `n - r`. -/
 def invKey (w : List (BitVec 128)) (n r : Nat) : BitVec 128 :=

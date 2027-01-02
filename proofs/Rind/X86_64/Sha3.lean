@@ -2006,6 +2006,12 @@ theorem store_spec (v : Interleaved) (j : Usize) (hj : j.val < 8)
     Interleaved.store v j output ⦃ r => r.length = output.length ∧
       bv r.val = (stateBytes (state (bits v.lanes) j.val)).take output.length ⦄ := by
   unfold Interleaved.store
+  have hmul : core.num.Usize.is_multiple_of output.len 8#usize = ok true := by
+    simp only [core.num.Usize.is_multiple_of, UScalar.is_multiple_of]
+    simpa [Slice.len_val] using hm
+  have hj' : j < 8#usize := by scalar_tac
+  have hl' : output.len ≤ 200#usize := by scalar_tac
+  simp only [hj', hl', hmul, massert, bind_ok, ↓reduceIte]
   step with as_chunks_mut_spec 8#usize output (by decide)
     as ⟨words, tail, back, hlen, _, htail, hback⟩
   have hk : words.length = output.length / 8 := hlen
@@ -2110,7 +2116,6 @@ theorem shake8x_from_states_spec (h : RunsSha3) (R : Usize)
     · simp [spongeBytes8]
   -- COPY-END x86_64
   -- aarch64: simp [spongeBytes8]
-  -- armv7: simp [spongeBytes8]
   -- portable: simp [spongeBytes8]
 
 /-- The state of SHAKE at rate `R` on `M` once absorbed. -/

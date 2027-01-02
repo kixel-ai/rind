@@ -58,16 +58,19 @@ def witness (w : Bool) : S :=
           rd := [⟨0, 3 * width w⟩, ⟨0, 2 * width w⟩], wr := [⟨4096, 0⟩, ⟨0, 3 * width w⟩]}
    lo := 0}
 
+theorem pre_witness (w : Bool) : Pre w (witness w) := by
+  refine ⟨rfl, rfl, by cases w <;> decide, ?_, ?_, ?_⟩
+  all_goals apply Region.Disjoint.symm; apply Offset.disjoint_of_le <;> cases w <;> decide
+
 theorem correct (w : Bool) (f : Field) (hc : ok w f)
     (ct : ConstantTime I (fun _ => True) (Agree [] publicRegs) (program w f)) :
     (∀ s, Pre w s → ∃ t u, Exec I (program w f) s t u ∧ Post w f s u) ∧
     ConstantTime I (Pre w) pub (program w f) ∧ ∃ s, Pre w s := by
-  refine ⟨fun _ hs => execute hc hs, ?_, witness w, rfl, rfl, by cases w <;> decide, ?_, ?_, ?_⟩
+  refine ⟨fun _ hs => execute hc hs, ?_, witness w, pre_witness w⟩
   · intro s t _ _ _ _ _ _ hp he hf
     refine ct s t _ _ _ _ trivial trivial (.of_agreeV ⟨?_, fun h => absurd h (by decide), fun h => absurd h (by decide), by simp⟩ rfl) he hf
     intro r hr
     cases r <;> first | exact hp.1 | exact hp.2.1 | exact hp.2.2.1 | exact hp.2.2.2 | contradiction
-  all_goals apply Region.Disjoint.symm; apply Offset.disjoint_of_le <;> cases w <;> decide
 
 theorem p256_correct :
     (∀ s, Pre false s → ∃ t u, Exec I (block256 p256) s t u ∧ Post false p256 s u) ∧

@@ -74,7 +74,7 @@ enum Salt {
 fuzz_target!(|input: Input| match input {
     Input::Ed25519 { seed, message } => {
         let theirs = theirs::Ed25519KeyPair::from_seed_unchecked(&seed).unwrap();
-        let ours = ed25519::KeyPair::from_seed(&seed).unwrap();
+        let ours = ed25519::KeyPair::from_seed(&seed);
         assert_eq!(ours.public_key().as_ref(), theirs.public_key().as_ref());
         assert_eq!(
             ours.public_key().as_ref(),
@@ -114,6 +114,8 @@ struct EcdsaCase {
     theirs: &'static theirs::EcdsaVerificationAlgorithm,
     /// Whether `ours` signs in DER, rather than fixed-width.
     der: bool,
+    /// Whether `theirs` verifies DER, rather than fixed-width.
+    their_der: bool,
 }
 
 /// aws-lc-rs's agreement algorithm on a curve, which computes a scalar's
@@ -132,11 +134,12 @@ macro_rules! ecdsa {
             digest: $digest,
             theirs: &theirs::$theirs,
             der: matches!(stringify!($ours).as_bytes(), [.., b'A', b'S', b'N', b'1']),
+            their_der: matches!(stringify!($theirs).as_bytes(), [.., b'A', b'S', b'N', b'1']),
         }
     };
 }
 
-const ECDSA: [EcdsaCase; 20] = {
+const ECDSA: [EcdsaCase; 24] = {
     [
         ecdsa!(P256, P256_SHA256_ASN1, None, ECDSA_P256_SHA256_ASN1),
         ecdsa!(P256, P256_SHA256_FIXED, None, ECDSA_P256_SHA256_FIXED),
@@ -230,6 +233,31 @@ const ECDSA: [EcdsaCase; 20] = {
             Some(Hash::Sha512),
             ECDSA_P521_SHA512_FIXED
         ),
+        // Verified in DER, as aws-lc-rs has no fixed-width algorithm for them.
+        ecdsa!(
+            P256,
+            P256_SHA384_FIXED,
+            Some(Hash::Sha384),
+            ECDSA_P256_SHA384_ASN1
+        ),
+        ecdsa!(
+            P256,
+            P256_SHA512_FIXED,
+            Some(Hash::Sha512),
+            ECDSA_P256_SHA512_ASN1
+        ),
+        ecdsa!(
+            P384,
+            P384_SHA256_FIXED,
+            Some(Hash::Sha256),
+            ECDSA_P384_SHA256_ASN1
+        ),
+        ecdsa!(
+            P384,
+            P384_SHA512_FIXED,
+            Some(Hash::Sha512),
+            ECDSA_P384_SHA512_ASN1
+        ),
     ]
 };
 
@@ -269,8 +297,12 @@ fn ecdsa(case: &EcdsaCase, scalar: &mut [u8; 66], message: &[u8]) {
         }
     }
     .unwrap();
+    let encoded = match (case.der, case.their_der) {
+        (false, true) => der::asn1(signature.as_ref(), scalar_len).unwrap(),
+        _ => signature.as_ref().to_vec(),
+    };
     UnparsedPublicKey::new(case.theirs, point.as_ref())
-        .verify(message, signature.as_ref())
+        .verify(message, &encoded)
         .expect("aws-lc-rs refused rind's signature");
 
     // The oracle takes the digest, under the hash aws-lc-rs verifies with,

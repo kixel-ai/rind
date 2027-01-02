@@ -2,6 +2,20 @@
 //! Miri cannot run.
 #![cfg(not(any(miri, target_family = "wasm")))]
 
+#[cfg(rind_backend = "portable")]
+#[path = "oracle/reference.rs"]
+mod reference;
+
+/// The NIST curves' independent oracles.
+#[allow(dead_code, reason = "HPKE takes only P-521's key agreement from it")]
+mod oracle {
+    #[cfg(rind_backend = "portable")]
+    use crate::reference;
+
+    mod nist;
+    pub(crate) use nist::*;
+}
+
 /// HPKE against hpke-rs, as aws-lc-rs exposes none: rind-rustls's tests
 /// compare its twelve suites with rustls's over aws-lc's primitives.
 mod hpke {
@@ -14,8 +28,8 @@ mod hpke {
     use proptest::prelude::*;
     use rind::hpke::*;
 
-    // hpke-rs's RustCrypto backend has no P-521, which RFC 9180's vectors
-    // cover, and no post-quantum KEM, which its libcrux backend runs as
+    // hpke-rs's RustCrypto backend has no P-521, which `p521_matches_rfc9180`
+    // covers, and no post-quantum KEM, which its libcrux backend runs as
     // draft-ietf-hpke-pq-05 does.
     const DH_KEMS: [(&Kem, KemAlgorithm); 3] = [
         (&DHKEM_X25519_HKDF_SHA256, KemAlgorithm::DhKem25519),
@@ -141,6 +155,101 @@ mod hpke {
             prop_assert_eq!(&their_recipient.open(aad, &ct).unwrap(), plaintext);
         }
         Ok(())
+    }
+
+    /// RFC 9180 section 4's labeled HKDF with SHA-512, over RustCrypto's.
+    fn labeled_extract(suite: &[u8], salt: &[u8], label: &[u8], ikm: &[u8]) -> Vec<u8> {
+        let ikm = [b"HPKE-v1", suite, label, ikm].concat();
+        hkdf::Hkdf::<sha2::Sha512>::extract(Some(salt), &ikm)
+            .0
+            .to_vec()
+    }
+
+    fn labeled_expand(suite: &[u8], prk: &[u8], label: &[u8], info: &[u8], len: usize) -> Vec<u8> {
+        let len_bytes = u16::try_from(len).unwrap().to_be_bytes();
+        let info = [&len_bytes, &b"HPKE-v1"[..], suite, label, info].concat();
+        let mut out = vec![0; len];
+        hkdf::Hkdf::<sha2::Sha512>::from_prk(prk)
+            .unwrap()
+            .expand(&info, &mut out)
+            .unwrap();
+        out
+    }
+
+    const P521_KEM: &[u8] = b"KEM\x00\x12";
+
+    /// Section 7.1.3's `DeriveKeyPair`: the scalar of the first candidate, as
+    /// a second is needed about once in 2^260 keys.
+    fn p521_derive(ikm: &[u8]) -> Vec<u8> {
+        let prk = labeled_extract(P521_KEM, b"", b"dkp_prk", ikm);
+        let mut scalar = labeled_expand(P521_KEM, &prk, b"candidate", &[0], 66);
+        scalar[0] &= 1;
+        scalar
+    }
+
+    /// What either side exports, from the Diffie-Hellman secret: section
+    /// 4.1's `ExtractAndExpand`, then section 5's key schedule in base mode,
+    /// with HKDF-SHA512 and no AEAD.
+    fn p521_export(
+        dh: &[u8],
+        enc: &[u8],
+        public: &[u8],
+        info: &[u8],
+        context: &[u8],
+        len: usize,
+    ) -> Vec<u8> {
+        let prk = labeled_extract(P521_KEM, b"", b"eae_prk", dh);
+        let kem_context = [enc, public].concat();
+        let shared = labeled_expand(P521_KEM, &prk, b"shared_secret", &kem_context, 64);
+
+        let suite = b"HPKE\x00\x12\x00\x03\xff\xff";
+        let psk_id_hash = labeled_extract(suite, b"", b"psk_id_hash", b"");
+        let info_hash = labeled_extract(suite, b"", b"info_hash", info);
+        let schedule = [&[0][..], &psk_id_hash, &info_hash].concat();
+        let secret = labeled_extract(suite, &shared, b"secret", b"");
+        let exporter = labeled_expand(suite, &secret, b"exp", &schedule, 64);
+        labeled_expand(suite, &exporter, b"sec", context, len)
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(32))]
+
+        /// DHKEM(P-521) both ways against RFC 9180 written out over the
+        /// curve's independent oracle and RustCrypto's HKDF.
+        #[test]
+        fn p521_matches_rfc9180(
+            ikm in vec(any::<u8>(), 0..80),
+            ephemeral_ikm in vec(any::<u8>(), 0..80),
+            info in vec(any::<u8>(), 0..64),
+            context in vec(any::<u8>(), 0..64),
+            len in 0..300usize,
+        ) {
+            use crate::oracle::Nist;
+            let oracle = crate::oracle::p521();
+            let kem = &DHKEM_P521_HKDF_SHA512;
+
+            let scalar = p521_derive(&ikm);
+            let public = oracle.public_key(&scalar);
+            let private_key = PrivateKey::derive(kem, &ikm).unwrap();
+            let private_bytes = private_key.to_bytes();
+            prop_assert_eq!(private_bytes.as_ref(), &scalar[..]);
+            prop_assert_eq!(private_key.public_key().as_ref(), &public[..]);
+
+            // Their sender to our recipient.
+            let ephemeral = p521_derive(&ephemeral_ikm);
+            let enc = oracle.public_key(&ephemeral);
+            let dh = oracle.agree(&ephemeral, &public).unwrap();
+            let theirs = p521_export(&dh, &enc, &public, &info, &context, len);
+            let enc = EncapsulatedKey::from_bytes(kem, &enc).unwrap();
+            let recipient = Exporter::recipient(&HKDF_SHA512, &private_key, &enc, &info).unwrap();
+            prop_assert_eq!(export(|out| recipient.export(&context, out), len), theirs);
+
+            // Our sender to their recipient.
+            let (enc, sender) = Exporter::sender(&HKDF_SHA512, private_key.public_key(), &info).unwrap();
+            let dh = oracle.agree(&scalar, enc.as_ref()).unwrap();
+            let theirs = p521_export(&dh, enc.as_ref(), &public, &info, &context, len);
+            prop_assert_eq!(export(|out| sender.export(&context, out), len), theirs);
+        }
     }
 
     proptest! {

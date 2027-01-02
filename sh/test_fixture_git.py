@@ -24,6 +24,7 @@ RUN = {
     "admin/check-upstream-license-test": "LicenseTests.test_refuses_a_lost_attribution",
     "admin/lean-verdicts-test": "Shards.test_disjoint_refreshes_merge",
     "admin/ledger-test": "RenderTests.test_audit_scope",
+    "admin/panic-guard-test": "Checkout.test_ratchet_reads_the_base",
     "sh/test_nightly.py": "Preview",
     "sh/test_prove_nightly.py": "Gate",
 }
@@ -80,7 +81,10 @@ class Outer(unittest.TestCase):
         bare = self.scratch / "source.git"
         git(self.scratch, "clone", "-q", "--bare", str(source), str(bare))
         config = self.scratch / "gitconfig"
-        config.write_text(f'[url "{bare.as_uri()}"]\n\tinsteadOf = https://github.com/aws/aws-lc\n')
+        config.write_text(
+            f'[url "{bare.as_uri()}"]\n\tinsteadOf = https://github.com/aws/aws-lc\n'
+            '[maintenance]\n\tauto = true\n[gc]\n\tauto = 1\n'
+        )
         cache = self.scratch / "cache"
         env = {"GIT_CONFIG_GLOBAL": str(config), "XDG_CACHE_HOME": str(cache)}
         entry = cache / f"rind/upstream/aws-lc@{rev}"
@@ -96,7 +100,11 @@ class Outer(unittest.TestCase):
             self.assertTrue(link.samefile(entry))
             self.assertEqual(git(link, "rev-parse", "HEAD"), rev)
             self.assertEqual((link / "file").read_bytes(), b"upstream\n")
-            self.assertFalse((link / "file").stat().st_mode & 0o222)
+            self.assertEqual(git(link, "config", "--local", "--get", "maintenance.auto"), "false")
+            self.assertEqual(git(link, "config", "--local", "--get", "gc.auto"), "0")
+            self.assertFalse((entry / ".git/objects/maintenance.lock").exists())
+            writable = [path for path in link.rglob("*") if path.is_file() and path.stat().st_mode & 0o222]
+            self.assertEqual(writable, [])
 
         # Simultaneous cold callers share one fetch, even with different names
         # in .tmp/upstream. Both a new worktree and a repeat then work offline.

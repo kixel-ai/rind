@@ -20,17 +20,7 @@ def p256Call (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :=
     vectors := []
     onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
-def p384Call (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :=
-  CallDesc.call (low.aarch64.p384_montjmixadd.p384_montjmixadd p3 p1 p2)
-    release.p384_montjmixadd.p384_montjmixadd {
-    args := [(0, .refMut (bytes p3) 8), (1, .ref (bytes p1) 8), (2, .ref (bytes p2) 8)]
-    stack := 352
-    clobbers := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26]
-    vectors := []
-    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
-
 inductive MixAddLinked : {α : Type} → aapcs64.Call α → Prop where
   | p256 (p3 p1 p2) : MixAddLinked (p256Call p3 p1 p2)
-  | p384 (p3 p1 p2) : MixAddLinked (p384Call p3 p1 p2)
 
 end rind.aarch64

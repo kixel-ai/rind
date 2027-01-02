@@ -1,14 +1,15 @@
 module
 public import Rind.Aarch64.VgAeadAudit
+public import Rind.Aarch64.ChaCha20Audit
 public import Rind.Aarch64.ChaCha20Poly1305
 public import Rind.Aarch64.HpkeWitnesses
-public import Rind.Aarch64.ChaChaApi.ChaChaApiWitnesses
-public import Rind.Aarch64.ChaChaApi.ChaChaWitnesses
+public import Rind.Aarch64.ChaChaApiWitnesses
+public import Rind.Aarch64.ChaChaWitnesses
 public section
 
 open Aeneas Aeneas.Std Result rind.spec
 namespace rind.aarch64
-open rind.aarch64.chacha20
+open rind.aarch64.chacha20 rind.aarch64.symmetric
 
 theorem chacha20_poly1305_seal_sve2_spec (t : low.aarch64.cpu.HaveSve2)
     (h : low.aarch64.cpu.HaveSve2.check = ok (some t)) (key : Std.Array U8 32#usize)
@@ -60,6 +61,18 @@ theorem opens {s : Option low.aarch64.cpu.HaveSve2} (h : RunsChaCha20Poly1305 s)
     Opens aad len :=
   opens_of_runs aeadRuns h len aad
 
+/-! What `seal` and `open` run for associated data in any number of parts: the
+one pass for at most one, and for more the separate passes, whose CPU checks
+`RunsCipher` gives. -/
+
+theorem seals_aad {s : Option low.aarch64.cpu.HaveSve2} (runs : RunsCipher) (h : RunsChaCha20Poly1305 s) (len : Nat)
+    (aad : Slice (Slice U8)) : SealsAad aad len :=
+  seals_aad_of_runs streamRuns runs (seals h len) aad
+
+theorem opens_aad {s : Option low.aarch64.cpu.HaveSve2} (runs : RunsCipher) (h : RunsChaCha20Poly1305 s) (len : Nat)
+    (aad : Slice (Slice U8)) : OpensAad aad len :=
+  opens_aad_of_runs streamRuns runs h.2.1 (opens h len) aad
+
 namespace witness
 open rind.aarch64.symmetric
 
@@ -109,6 +122,16 @@ theorem opensDispatch (he : Entry) (hh : Held) (hs : SomeSve2) : hypotheses_of% 
   obtain ⟨t, ht⟩ := hs
   exact ⟨some t, ⟨he, hh, ht⟩, 0, bytes 0#usize, trivial⟩
 
+private abbrev parts : Slice (Slice U8) := (Array.repeat 2#usize (bytes 0#usize)).to_slice
+
+theorem sealsAad (h : RunsCipher) (hh : Held) (hs : SomeSve2) : hypotheses_of% seals_aad := by
+  obtain ⟨t, ht⟩ := hs
+  exact ⟨some t, h, ⟨h.1, hh, ht⟩, 0, parts, trivial⟩
+
+theorem opensAad (h : RunsCipher) (hh : Held) (hs : SomeSve2) : hypotheses_of% opens_aad := by
+  obtain ⟨t, ht⟩ := hs
+  exact ⟨some t, h, ⟨h.1, hh, ht⟩, 0, parts, trivial⟩
+
 theorem chachaSeal (h : SealFacts) : hypotheses_of% chacha20_poly1305_seal :=
   chachaSealOfEmpty (sealsZero h)
 
@@ -123,21 +146,6 @@ theorem chachaOpenTag (h : OpenFacts) : hypotheses_of% chacha20_poly1305_open_se
 
 theorem chachaOpen (h : OpenFacts) : hypotheses_of% chacha20_poly1305_open :=
   chachaOpenOfEmpty (opensZero h)
-
-theorem chachaApiSeal (h : SealFacts) : hypotheses_of% chachaapi.chacha20_poly1305_seal :=
-  chachaapi.witness.chachaSealOfEmpty (sealsZero h)
-
-theorem chachaApiSealAppendTag (h : SealFacts) : hypotheses_of% chachaapi.chacha20_poly1305_seal_append_tag :=
-  chachaapi.witness.chachaSealAppendTagOfEmpty (sealsZero h)
-
-theorem chachaApiSealVec (h : SealFacts) : hypotheses_of% chachaapi.chacha20_poly1305_seal_append_tag_vec :=
-  chachaapi.witness.chachaSealVecOfEmpty (sealsZero h)
-
-theorem chachaApiOpenTag (h : OpenFacts) : hypotheses_of% chachaapi.chacha20_poly1305_open_separate_tag :=
-  chachaapi.witness.chachaOpenTagOfEmpty (opensZero h)
-
-theorem chachaApiOpen (h : OpenFacts) : hypotheses_of% chachaapi.chacha20_poly1305_open :=
-  chachaapi.witness.chachaOpenOfEmpty (opensZero h)
 
 theorem randomNonceOpen (h : OpenFacts) : hypotheses_of% randomized_nonce_key_open :=
   randomNonceOpenOfEmpty (opensZero h)

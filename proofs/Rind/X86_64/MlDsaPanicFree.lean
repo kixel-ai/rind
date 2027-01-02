@@ -50,15 +50,12 @@ theorem mldsa44_stream_verify_panic_free (h : RunsSha3)
     (key : Public44)
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
     (hown : Owned params44 key.key.expanded key.bytes.to_slice)
-    (ctx : Slice U8) (chunks : List (Slice U8)) (sig : Slice U8) :
+    (ctx : Slice U8) (chunks : List (Slice U8)) (sig : Slice U8) (hc : ctx.length ≤ 255) :
     PanicFree (MlDsaStream.verify p44 key ctx chunks sig) := by
-  by_cases hc : ctx.length ≤ 255
-  · obtain ⟨M', μ, -, hμ, hv⟩ := MlDsaStream.verify_mu .s44 key ctx chunks sig h hent htr hc
-    rw [hv]
-    exact .of_dspec (verify_internal_44_returns h hmcdt
-      key.bytes.to_slice key.key.expanded hown M' μ (by rw [Std.Array.val_to_slice]; exact hμ) sig)
-  · rw [MlDsaStream.verify_wrong_length p44 key ctx chunks sig h (by omega)]
-    exact .of_spec (P := fun _ => True) ((WP.spec_ok _).2 trivial)
+  obtain ⟨M', μ, -, hμ, hv⟩ := MlDsaStream.verify_mu .s44 key ctx chunks sig h hent htr hc
+  rw [hv]
+  exact .of_dspec (verify_internal_44_returns h hmcdt
+    key.bytes.to_slice key.key.expanded hown M' μ (by rw [Std.Array.val_to_slice]; exact hμ) sig)
 
 /-- ML-DSA-65 streaming verification never panics, even when the chunks
 together exceed the length of a single slice. -/
@@ -67,15 +64,12 @@ theorem mldsa65_stream_verify_panic_free (h : RunsSha3)
     (key : Public65)
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
     (hown : Owned params65 key.key.expanded key.bytes.to_slice)
-    (ctx : Slice U8) (chunks : List (Slice U8)) (sig : Slice U8) :
+    (ctx : Slice U8) (chunks : List (Slice U8)) (sig : Slice U8) (hc : ctx.length ≤ 255) :
     PanicFree (MlDsaStream.verify p65 key ctx chunks sig) := by
-  by_cases hc : ctx.length ≤ 255
-  · obtain ⟨M', μ, -, hμ, hv⟩ := MlDsaStream.verify_mu .s65 key ctx chunks sig h hent htr hc
-    rw [hv]
-    exact .of_dspec (verify_internal_65_returns h hmcdt
-      key.bytes.to_slice key.key.expanded hown M' μ (by rw [Std.Array.val_to_slice]; exact hμ) sig)
-  · rw [MlDsaStream.verify_wrong_length p65 key ctx chunks sig h (by omega)]
-    exact .of_spec (P := fun _ => True) ((WP.spec_ok _).2 trivial)
+  obtain ⟨M', μ, -, hμ, hv⟩ := MlDsaStream.verify_mu .s65 key ctx chunks sig h hent htr hc
+  rw [hv]
+  exact .of_dspec (verify_internal_65_returns h hmcdt
+    key.bytes.to_slice key.key.expanded hown M' μ (by rw [Std.Array.val_to_slice]; exact hμ) sig)
 
 /-- ML-DSA-87 streaming verification never panics, even when the chunks
 together exceed the length of a single slice. -/
@@ -84,15 +78,12 @@ theorem mldsa87_stream_verify_panic_free (h : RunsSha3)
     (key : Public87)
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
     (hown : Owned params87 key.key.expanded key.bytes.to_slice)
-    (ctx : Slice U8) (chunks : List (Slice U8)) (sig : Slice U8) :
+    (ctx : Slice U8) (chunks : List (Slice U8)) (sig : Slice U8) (hc : ctx.length ≤ 255) :
     PanicFree (MlDsaStream.verify p87 key ctx chunks sig) := by
-  by_cases hc : ctx.length ≤ 255
-  · obtain ⟨M', μ, -, hμ, hv⟩ := MlDsaStream.verify_mu .s87 key ctx chunks sig h hent htr hc
-    rw [hv]
-    exact .of_dspec (verify_internal_87_returns h hmcdt
-      key.bytes.to_slice key.key.expanded hown M' μ (by rw [Std.Array.val_to_slice]; exact hμ) sig)
-  · rw [MlDsaStream.verify_wrong_length p87 key ctx chunks sig h (by omega)]
-    exact .of_spec (P := fun _ => True) ((WP.spec_ok _).2 trivial)
+  obtain ⟨M', μ, -, hμ, hv⟩ := MlDsaStream.verify_mu .s87 key ctx chunks sig h hent htr hc
+  rw [hv]
+  exact .of_dspec (verify_internal_87_returns h hmcdt
+    key.bytes.to_slice key.key.expanded hown M' μ (by rw [Std.Array.val_to_slice]; exact hμ) sig)
 
 end
 

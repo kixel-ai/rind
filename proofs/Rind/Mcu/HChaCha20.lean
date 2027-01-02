@@ -125,6 +125,7 @@ theorem hchacha20_out_loop_spec (st : Std.Array U32 16#usize)
   · exact ⟨hs, he, ho⟩
 
 /-- HChaCha20, draft-irtf-cfrg-xchacha-03 section 2.2. -/
+@[step]
 theorem hchacha20_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 16#usize) :
     low.generic.chacha20.hchacha20 key nonce ⦃ out =>
       bvs out.val = chacha20.hchacha20 (bvs key.val) (bvs nonce.val) ⦄ := by
@@ -140,29 +141,3 @@ theorem hchacha20_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 16#us
     rind.exec.bytesLE_eq, List.append_assoc]
 
 end rind.mcu.chacha
-
-namespace rind.mcu.chacha20poly1305
-
-/-- The subkey and nonce are draft-irtf-cfrg-xchacha-03's. -/
-theorem subkey_spec (k : mid.xchacha20poly1305.XChaCha20Poly1305) (nonce : Std.Array U8 24#usize) :
-    mid.xchacha20poly1305.XChaCha20Poly1305.subkey k nonce ⦃ r =>
-      bvs r.1.val = chacha20.hchacha20 (bvs k.key.val) ((bvs nonce.val).take 16) ∧
-        bvs r.2.val = [0, 0, 0, 0] ++ (bvs nonce.val).drop 16 ⦄ := by
-  unfold mid.xchacha20poly1305.XChaCha20Poly1305.subkey
-  step*
-  simp only [core.array.TryFromSharedArraySlice.try_from]
-  rw [dite_eq_left (by scalar_tac)]
-  simp only [bind_ok, core.result.Result.unwrap]
-  step with chacha.hchacha20_spec as ⟨a1, a1_post⟩
-  have hs : s.val = nonce.val := by rw [s_post]; simp [Std.Array.to_slice]
-  have ht : tail.val.length = 8 := by
-    have : tail.length = 8 := by rw [head_post1]; simp [s_post]
-    exact this
-  refine ⟨?_, ?_⟩
-  · rw [a1_post, Std.Array.from_val, head_post2, hs]
-    simp [bvs, List.map_take]
-  · rw [s1_post2, s2_post, head_post3, hs]
-    rw [head_post3, hs] at ht
-    simp [bvs, Std.Array.repeat, List.setSlice!, ht, List.map_drop]
-
-end rind.mcu.chacha20poly1305

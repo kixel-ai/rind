@@ -32,6 +32,7 @@ impl AesKey {
         clippy::unwrap_used,
         reason = "each arm's match fixes key.len() to its array's length"
     )]
+    #[expect(clippy::unreachable, reason = "callers check the AES key length")]
     pub(crate) fn new(key: &[u8]) -> Self {
         match (key.len(), HaveCryptoExt::check()) {
             (16, Some(token)) => Self::Hw(HwKey::Aes128(AesKey128::new(
@@ -58,16 +59,6 @@ impl AesKey {
             Self::Hw(HwKey::Aes192(a192)) => a192.encrypt_block(block),
             Self::Hw(HwKey::Aes256(a256)) => a256.encrypt_block(block),
             Self::Vpaes(key) => key.encrypt_block(block),
-        }
-    }
-
-    /// The key's length in bytes, 16, 24, or 32.
-    pub(crate) fn key_len(&self) -> usize {
-        match self {
-            Self::Hw(HwKey::Aes128(_)) => 16,
-            Self::Hw(HwKey::Aes192(_)) => 24,
-            Self::Hw(HwKey::Aes256(_)) => 32,
-            Self::Vpaes(key) => key.key_len(),
         }
     }
 }
@@ -104,6 +95,7 @@ impl AesDecKey {
     )]
     // Out of line, LLVM copies the 272-byte key before its first use.
     #[inline(always)]
+    #[expect(clippy::unreachable, reason = "callers check the AES key length")]
     pub(crate) fn new(key: &[u8]) -> Self {
         // SAFETY: each hardware arm's token proves the CPU has the AES instructions.
         unsafe {
@@ -619,14 +611,6 @@ aes192_expand_kernel!(aes192_expand_inverse_asm, 1);
 mod tests {
     use super::*;
     use crate::low::aes_ctr;
-
-    #[test]
-    fn key_len() {
-        for key in [&[0u8; 16][..], &[0u8; 24], &[0u8; 32]] {
-            assert_eq!(AesKey::new(key).key_len(), key.len());
-            assert_eq!(AesKey::Vpaes(VpaesKey::new(key)).key_len(), key.len());
-        }
-    }
 
     #[test]
     fn test_block_128() {

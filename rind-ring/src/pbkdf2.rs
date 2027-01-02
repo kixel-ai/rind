@@ -49,6 +49,10 @@ pub static PBKDF2_HMAC_SHA512: Algorithm = Algorithm {
 ///
 /// Panics if `out` is longer than PBKDF2 allows, (2^32 - 1) hash outputs, as
 /// ring does.
+#[expect(
+    clippy::expect_used,
+    reason = "ring panics past (2^32 - 1) hash outputs, as documented"
+)]
 pub fn derive(
     algorithm: Algorithm,
     iterations: NonZeroU32,
@@ -88,7 +92,9 @@ pub fn verify(
 
     // rind refuses a value this short, so derive its block and compare here.
     let mut derived = [0u8; digest::MAX_OUTPUT_LEN];
-    let derived = &mut derived[..previously_derived.len()];
+    let derived = derived
+        .get_mut(..previously_derived.len())
+        .ok_or(error::Unspecified)?;
     secret
         .derive(iterations, salt, derived)
         .map_err(|_| error::Unspecified)?;

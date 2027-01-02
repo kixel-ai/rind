@@ -32,11 +32,15 @@ let store = object_store::gcp::GoogleCloudStorageBuilder::new()
 
 Nothing: it computes every digest, HMAC, and signature object_store's `CryptoProvider` names.
 
+## Behaves differently
+
+- A PKCS#8 or PKCS#1 signing key whose PEM section holds bytes after the key's DER is refused, which object_store's `aws_lc_rs` provider takes.
+
 ## WebAssembly
 
 It builds for `wasm32-wasip2` and `wasm32-unknown-unknown`, the browser, where
-rind needs its JavaScript random source, `getrandom = { version = "0.4",
-features = ["wasm_js"] }`. [docs/platforms.md](https://github.com/kixel-ai/rind/blob/main/docs/platforms.md) lists what each adapter's
+rind needs its JavaScript random source, `rind = { version = "0.6",
+default-features = false, features = ["wasm_js"] }`. [docs/platforms.md](https://github.com/kixel-ai/rind/blob/main/docs/platforms.md) lists what each adapter's
 upstream needs there too, and why rind's constant-time checks do not cover wasm.
 
 License: Apache-2.0 OR ISC OR MIT-0

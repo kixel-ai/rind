@@ -208,13 +208,13 @@ macro_rules! params {
                 rnd: &[u8; RND_LEN],
             ) -> Result<Self::Signature, Error> {
                 let mut signature = Self::Signature::zeroed();
-                let mut scratch = [Poly::ZERO; 2 * $l + $k];
-                sign_internal::<Self, $k>(
+                let mut scratch = Polys::new(const { 2 * $l + 2 * $k });
+                sign_internal::<Self>(
                     sk,
                     expanded.polys(),
                     mu,
                     rnd,
-                    &mut scratch,
+                    scratch.polys_mut(),
                     signature.as_mut(),
                 )?;
                 Ok(signature)
@@ -318,8 +318,8 @@ impl<P: Params> PublicKey<P> {
 
     /// Begins hashing a message to sign or verify under this key and
     /// `context`.
-    pub(crate) fn hasher(&self, context: &[u8]) -> Result<MuHasher, Error> {
-        MuHasher::new(&self.key.tr, context)
+    pub(crate) fn hasher_validated(&self, context: &[u8]) -> MuHasher {
+        MuHasher::new_validated(&self.key.tr, context)
     }
 
     /// Frees the expansion its verifications kept, so that wiping its value
@@ -336,7 +336,7 @@ impl<P: Params> PublicKey<P> {
 
 impl<P: Operations> PublicKey<P> {
     /// Verifies `signature` over the message `hasher` hashed, which
-    /// [`Self::hasher`] began.
+    /// [`Self::hasher_validated`] began.
     pub(crate) fn verify_hashed(&self, hasher: &MuHasher, signature: &[u8]) -> Result<(), Error> {
         self.key
             .verify_hashed::<P>(self.bytes.as_ref(), hasher, signature)
@@ -559,12 +559,25 @@ impl MuHasher {
     /// Absorbs `tr || 0 || len(context) || context`. A context is at most
     /// 255 bytes.
     fn new(tr: &[u8; TR_LEN], context: &[u8]) -> Result<Self, Error> {
-        let context_len = u8::try_from(context.len()).map_err(|_| Error::WrongLength)?;
+        if context.len() > 255 {
+            return Err(Error::WrongLength);
+        }
+        Ok(Self::new_validated(tr, context))
+    }
+
+    /// Absorbs a context whose length has already been checked by the public
+    /// ML-DSA `Context` type.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the caller supplies a context validated to at most 255 bytes"
+    )]
+    pub(crate) fn new_validated(tr: &[u8; TR_LEN], context: &[u8]) -> Self {
+        let context_len = context.len() as u8;
         let mut sponge = Shake256Sponge::new();
         sponge.absorb(tr);
         sponge.absorb(&[0, context_len]);
         sponge.absorb(context);
-        Ok(Self(sponge))
+        Self(sponge)
     }
 
     /// Absorbs the message's next bytes.
@@ -857,14 +870,14 @@ fn public_key_from_secret<P: Params>(sk: &[u8], pk: &mut [u8], expanded: &mut [P
 
 /// FIPS 204's `ML-DSA.Sign_internal`: signs `mu` into `signature` with
 /// expanded private key `sk`, whose expansion is `expanded`, and randomness
-/// `rnd`, using `scratch`'s `2 * L + K` polynomials and `K` byte rows for the high bits.
+/// `rnd`, using `scratch`'s `2 * L + 2 * K` polynomials.
 #[inline(never)]
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
     reason = "sk is secret_key_len bytes, kappa <= MAX_KAPPA - L fits a u16, and lanes is 8 or L, neither 0"
 )]
-fn sign_internal<P: Params, const K: usize>(
+fn sign_internal<P: Params>(
     sk: &[u8],
     expanded: &[Poly],
     mu: &[u8; MU_LEN],
@@ -892,7 +905,7 @@ fn sign_internal<P: Params, const K: usize>(
         if first == 0 {
             squeeze_masks(&rho_prime, kappa as u16, lanes, &mut masks);
         }
-        accepted = attempt::<P, K>(expanded, mu, &masks, first, scratch, signature);
+        accepted = attempt::<P>(expanded, mu, &masks, first, scratch, signature);
         kappa += P::L;
     }
     match accepted {
@@ -903,13 +916,13 @@ fn sign_internal<P: Params, const K: usize>(
 
 /// The attempt of signing's rejection-sampling loop whose masks are the `L` of
 /// `masks` from `first`: writes the signature and returns true, unless the
-/// attempt is rejected. `scratch` holds `y`, then its NTT and `w0`.
+/// attempt is rejected. `scratch` holds `y`, then its NTT, `w0`, and `w1`.
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "i < L or K, expanded holds K * L + L + 2 * K polynomials and scratch 2 * L + K, signature is signature_len bytes, and w1_packed holds K * W1_PACKED <= MAX_W1_PACKED"
+    reason = "i < L or K, expanded holds K * L + L + 2 * K polynomials and scratch 2 * L + 2 * K, signature is signature_len bytes, and w1_packed holds K * W1_PACKED <= MAX_W1_PACKED"
 )]
-fn attempt<P: Params, const K: usize>(
+fn attempt<P: Params>(
     expanded: &[Poly],
     mu: &[u8; MU_LEN],
     masks: &[[u8; MASK_BYTES]; 8],
@@ -924,10 +937,8 @@ fn attempt<P: Params, const K: usize>(
         scratch[l + i] = scratch[i];
         low::mldsa_ntt(&mut scratch[l + i]);
     }
-    let (y, w0) = scratch.split_at_mut(2 * l);
-    // Only the high bits survive until hint packing. FIPS 204 Decompose
-    // bounds them by (q - 1)/(2 * gamma2) - 1, either 43 or 15.
-    let mut w1 = [[0u8; N]; K];
+    let (y, w) = scratch.split_at_mut(2 * l);
+    let (w0, w1) = w.split_at_mut(k);
 
     // w = A * y, split into high bits w1 and low bits w0.
     let mut w1_packed = [0u8; MAX_W1_PACKED];
@@ -1016,8 +1027,8 @@ fn attempt<P: Params, const K: usize>(
     // gives the adversary `t0`, which FIPS 204 section 6.1 does not hold
     // secret.
     low::ct::public_slice(w0);
-    low::ct::public_slice(&mut w1);
-    if !pack_hints::<P>(signature, w0, &w1) {
+    low::ct::public_slice(w1);
+    if !pack_hints::<P>(signature, w0, w1) {
         return false;
     }
     signature[..P::CTILDE_LEN].copy_from_slice(&c_tilde[..P::CTILDE_LEN]);
@@ -1213,9 +1224,7 @@ fn finish_row<P: Params>(
     low::mldsa_intt(w1);
     low::mldsa_caddq(w1);
     use_hint::<P>(w1, hint);
-    let mut high = [0; N];
-    high_bytes(&mut high, w1);
-    pack_w1::<P>(packed, &high);
+    pack_w1::<P>(packed, w1);
 }
 
 /// A public key's expansion from its encoding `pk`: `A`, then `t1 * 2^d`,
@@ -1262,19 +1271,10 @@ fn sub(a: &mut Poly, b: &Poly) {
     }
 }
 
-fn decompose<P: Params>(a1: &mut [u8; N], a0: &mut Poly) {
-    let mut high = Poly::ZERO;
+fn decompose<P: Params>(a1: &mut Poly, a0: &mut Poly) {
     match P::GAMMA2 == (Q - 1) / 88 {
-        true => low::mldsa_decompose_88(&mut high, a0),
-        false => low::mldsa_decompose_32(&mut high, a0),
-    }
-    high_bytes(a1, &high);
-}
-
-#[expect(clippy::indexing_slicing, reason = "j < N, the length of both rows")]
-fn high_bytes(row: &mut [u8; N], a: &Poly) {
-    for j in 0..N {
-        row[j] = a.0[j] as u8;
+        true => low::mldsa_decompose_88(a1, a0),
+        false => low::mldsa_decompose_32(a1, a0),
     }
 }
 
@@ -1293,14 +1293,14 @@ fn use_hint<P: Params>(a: &mut Poly, h: &Poly) {
     clippy::indexing_slicing,
     reason = "i < K, j < N, and n < OMEGA at each index write, so every index is within signature's signature_len bytes; n <= K * N fits"
 )]
-fn pack_hints<P: Params>(signature: &mut [u8], w0: &[Poly], w1: &[[u8; N]]) -> bool {
+fn pack_hints<P: Params>(signature: &mut [u8], w0: &[Poly], w1: &[Poly]) -> bool {
     let at = const { signature_len::<P>() - P::OMEGA - P::K };
     signature[at..].fill(0);
     let minus_gamma2 = const { -P::GAMMA2 };
     let mut n = 0;
     for i in 0..P::K {
         for j in 0..N {
-            let (a0, a1) = (w0[i].0[j], w1[i][j]);
+            let (a0, a1) = (w0[i].0[j], w1[i].0[j]);
             if a0 > P::GAMMA2 || a0 < minus_gamma2 || (a0 == minus_gamma2 && a1 != 0) {
                 if n < P::OMEGA {
                     signature[at + n] = j as u8;
@@ -1881,6 +1881,7 @@ fn pack_z19(a: &Poly) -> [u8; 640] {
     r
 }
 
+#[expect(clippy::expect_used, reason = "a is Z_PACKED bytes")]
 fn unpack_z<P: Params>(r: &mut Poly, a: &[u8]) {
     match P::GAMMA1_BITS {
         17 => low::mldsa_polyz_unpack_17(r, a.try_into().expect("a is Z_PACKED bytes")),
@@ -1889,7 +1890,7 @@ fn unpack_z<P: Params>(r: &mut Poly, a: &[u8]) {
 }
 
 /// Packs `w1` into `r`, `W1_PACKED` bytes.
-fn pack_w1<P: Params>(r: &mut [u8], a: &[u8; N]) {
+fn pack_w1<P: Params>(r: &mut [u8], a: &Poly) {
     match P::W1_PACKED {
         192 => r.copy_from_slice(&pack_w1_88(a)),
         _ => r.copy_from_slice(&pack_w1_32(a)),
@@ -1901,13 +1902,13 @@ fn pack_w1<P: Params>(r: &mut [u8], a: &[u8; N]) {
     clippy::indexing_slicing,
     reason = "i < N / 4 = 64, so 3 * i + 2 < 192 and 4 * i + 3 < N"
 )]
-fn pack_w1_88(a: &[u8; N]) -> [u8; 192] {
+fn pack_w1_88(a: &Poly) -> [u8; 192] {
     let mut r = [0u8; 192];
     for i in 0..N / 4 {
-        let a = [a[4 * i], a[4 * i + 1], a[4 * i + 2], a[4 * i + 3]];
-        r[3 * i] = a[0] | (a[1] << 6);
-        r[3 * i + 1] = (a[1] >> 2) | (a[2] << 4);
-        r[3 * i + 2] = (a[2] >> 4) | (a[3] << 2);
+        let a = [a.0[4 * i], a.0[4 * i + 1], a.0[4 * i + 2], a.0[4 * i + 3]];
+        r[3 * i] = (a[0] | (a[1] << 6)) as u8;
+        r[3 * i + 1] = ((a[1] >> 2) | (a[2] << 4)) as u8;
+        r[3 * i + 2] = ((a[2] >> 4) | (a[3] << 2)) as u8;
     }
     r
 }
@@ -1917,10 +1918,10 @@ fn pack_w1_88(a: &[u8; N]) -> [u8; 192] {
     clippy::indexing_slicing,
     reason = "i < N / 2 = 128, so 2 * i + 1 < N"
 )]
-fn pack_w1_32(a: &[u8; N]) -> [u8; 128] {
+fn pack_w1_32(a: &Poly) -> [u8; 128] {
     let mut r = [0u8; 128];
     for i in 0..N / 2 {
-        r[i] = a[2 * i] | (a[2 * i + 1] << 4);
+        r[i] = (a.0[2 * i] | (a.0[2 * i + 1] << 4)) as u8;
     }
     r
 }
@@ -1958,6 +1959,39 @@ mod tests {
             "external" => mu(tr, &test.hex("context"), &test.hex("message")).unwrap(),
             other => panic!("unexpected interface {other}"),
         }
+    }
+
+    /// Signing leaves its polynomials, 30 KiB for the largest set, on the heap,
+    /// so it fits in a 48 KiB stack.
+    #[test]
+    // wasm32-wasip2 cannot spawn threads.
+    #[cfg(not(target_family = "wasm"))]
+    fn signing_fits_a_small_stack() {
+        const STACK: usize = 48 * 1024;
+        // A thread's least stack is 128 KiB on some targets, such as AArch64
+        // glibc, and std rounds a smaller request up to it. So take more, and
+        // hold all but `STACK` of it while signing.
+        const HELD: usize = 128 * 1024;
+        type Signed = Result<<MlDsa87 as Params>::Signature, Error>;
+        #[inline(never)]
+        fn sign_below(key: &KeyPair<MlDsa87>, signed: &mut Signed) {
+            let held = [0u8; HELD];
+            core::hint::black_box(&held);
+            *signed = key.sign(b"", b"message");
+            core::hint::black_box(&held);
+        }
+        let (key, public_key) = KeyPair::<MlDsa87>::from_seed(&[7; SEED_LEN]);
+        // Written in place: an unoptimized build copies what a thread returns
+        // through several of its frames.
+        let mut signed = Err(Error::BadSignature);
+        std::thread::scope(|s| {
+            std::thread::Builder::new()
+                .stack_size(HELD + STACK)
+                .spawn_scoped(s, || sign_below(&key, &mut signed))
+                .unwrap();
+        });
+        let signature = signed.unwrap();
+        public_key.verify(b"", b"message", &signature).unwrap();
     }
 
     #[test]
@@ -2259,7 +2293,7 @@ mod tests {
             // A message hashed in pieces, across the rate's block bounds,
             // signs and verifies as it does whole.
             let message = [0x5a; 3 * SHAKE_256_R_BYTES + 1];
-            let mut hasher = public_key.hasher(b"context").unwrap();
+            let mut hasher = MuHasher::new(&public_key.key.tr, b"context").unwrap();
             for chunk in message.chunks(SHAKE_256_R_BYTES - 1) {
                 hasher.update(chunk);
             }
@@ -2271,7 +2305,10 @@ mod tests {
             public_key
                 .verify_hashed(&hasher, streamed.as_ref())
                 .unwrap();
-            assert_eq!(public_key.hasher(&[0; 256]).err(), Some(Error::WrongLength));
+            assert_eq!(
+                MuHasher::new(&public_key.key.tr, &[0; 256]).err(),
+                Some(Error::WrongLength)
+            );
 
             // A signature refused by its encoding, however often, is no use
             // of the expansion: `unreachable!` shows the cache still unused.
@@ -2352,7 +2389,7 @@ mod tests {
                     norm |= low::mldsa_chknorm(tmp, const { P::GAMMA1 - P::BETA } as u64);
                     pack_z::<P>(&mut packed[..P::Z_PACKED], tmp);
                 }
-                let (mut w1, mut w0) = ([0; N], Poly::ZERO);
+                let (mut w1, mut w0) = (Poly::ZERO, Poly::ZERO);
                 low::mldsa_pointwise_acc(&mut w0, &expanded[..l], &y_hat[..l]);
                 low::mldsa_intt(&mut w0);
                 low::mldsa_caddq(&mut w0);

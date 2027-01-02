@@ -1,10 +1,5 @@
 module
 public import Cosim.ProgsX86_64
-public import Cosim.ProgsX86_64P256
-public import VerifiedGarbage.Impl.Aes.X86_64.AesNi
-public import VerifiedGarbage.Impl.AesGcm.X86_64.BlocksToDec
-public import VerifiedGarbage.Impl.AesGcm.X86_64.Contiguous
-public import VerifiedGarbage.Impl.AesGcm.X86_64.Fn
 public import VerifiedGarbage.Impl.Bignum.X86_64.AdxTiledSquareDispatch
 public import VerifiedGarbage.Impl.Bignum.X86_64.MontFnAdx
 public import VerifiedGarbage.Impl.ChaCha20.X86_64.Fn
@@ -18,10 +13,6 @@ public import VerifiedGarbage.Impl.Ecdsa.X86_64.VerifyHash
 public import VerifiedGarbage.Impl.Ed25519.X86_64.KeyPair
 public import VerifiedGarbage.Impl.Ed25519.X86_64.ScalarBasePrecomputed
 public import VerifiedGarbage.Impl.Ed25519.X86_64.SignCached
-public import VerifiedGarbage.Impl.Gcm.X86_64.PrepareFn
-public import VerifiedGarbage.Impl.Gcm.X86_64.StitchZ
-public import VerifiedGarbage.Impl.Gcm.X86_64.StitchZHTo
-public import VerifiedGarbage.Impl.Gcm.X86_64.Vpclmul
 public import VerifiedGarbage.Impl.MdStream.X86_64.OneShot
 public import VerifiedGarbage.Impl.Pbkdf2.Md.X86_64.Fn
 public import VerifiedGarbage.Impl.Poly1305.X86_64.Fn
@@ -37,33 +28,6 @@ against the registered variants, including the callee choices below. -/
 
 namespace Cosim.ProgsX86_64
 open VG VG.Impl
-
-namespace GcmCalls
-open AesGcm.X86_64 Gcm.X86_64
-
-def suffix := "_vaes_vpclmul_avx512"
-
-def base : Callees :=
-  let ctr : Fn := ⟨"vg_aes_ctr32_vaes", Aes.X86_64.Vaes.ctr32⟩
-  let gh : Fn := ⟨"vg_ghash_vpclmul", Vpclmul.ghash⟩
-  ⟨ctr, ⟨"vg_aes_expand_key_scratch_aesni", Aes.X86_64.AesNi.expandKey⟩, gh,
-   ⟨"vg_aes_gcm_encrypt_blocks" ++ suffix, Blocks.encrypt ctr gh (some StitchZ.enc)⟩,
-   ⟨"vg_aes_gcm_decrypt_blocks" ++ suffix, Blocks.decrypt ctr gh (some StitchZ.dec)⟩⟩
-
-def prepared : Callees :=
-  { base with
-    enc := ⟨"vg_aes_gcm_encrypt_blocks_prepared" ++ suffix,
-      Blocks.encrypt base.ctr base.gh (some StitchZH.encR) true true false false (some StitchZH.encR)⟩
-    dec := ⟨"vg_aes_gcm_decrypt_blocks_prepared" ++ suffix,
-      Blocks.decrypt base.ctr base.gh (some StitchZH.decR) true true false false (some StitchZH.decR)⟩ }
-
-def sealPrepared : Prog X86_64.isa :=
-  let leaf : Fn := ⟨"vg_aes_gcm_seal_blocks_prepared" ++ suffix,
-    BlocksToDec.sealPrepared ⟨"vg_aes_ctr32_to_vaes", Aes.X86_64.Vaes.ctr32To⟩ base.gh StitchZHTo.encR true 16⟩
-  AesGcm.X86_64.Contiguous.prepared .evex false true 48 base
-    ⟨"vg_aes_ctr32_to_vaes", Aes.X86_64.Vaes.ctr32To⟩ (some leaf)
-
-end GcmCalls
 
 open Sha512.X86_64.Stream in
 def hmacInit (hash : String) (d : Nat) (iv : Spec.Sha512.HashValue) : Prog X86_64.isa :=
@@ -98,10 +62,6 @@ def crt (layout : Lay) : Prog X86_64.isa :=
 open Ecdsa.X86_64.VerifyHash Ecdsa.Verify.X86_64 in
 def x86_64Routines : List (String × Prog X86_64.isa) :=
   [("vg_aes_ctr_vaes", aesCtrVaes),
-   ("vg_aes_gcm_prepare_vpclmul_avx512", Gcm.X86_64.Fn.prepareZ),
-   ("vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512", GcmCalls.sealPrepared),
-   ("vg_aes_gcm_open_prepared_vaes_vpclmul_avx512",
-    AesGcm.X86_64.Fn.openP .evex 48 true GcmCalls.prepared GcmCalls.base),
    ("vg_chacha20_init", ChaCha20.X86_64.Fn.init),
    ("vg_chacha20_apply_avx2", ChaCha20.X86_64.Fn.apply .avx .avx2),
    ("vg_chacha20_apply_avx512vl", ChaCha20.X86_64.Fn.apply .avx .avx512vl),
@@ -114,8 +74,6 @@ def x86_64Routines : List (String × Prog X86_64.isa) :=
    ("vg_ec_p256_public_key_adx", EcKey.X86_64.Fn.publicKeyP256Adx),
    ("vg_ec_p384_public_key", EcKey.X86_64.Fn.publicKeyP384),
    ("vg_ec_p384_public_key_avx2", EcKey.X86_64.Fn.publicKeyP384Avx2),
-   ("vg_ecdh_p256_adx", Ecdh.X86_64.Fn.exchangeP256Adx),
-   ("vg_ecdh_p256_ifma", ecdhP256Ifma),
    ("vg_ecdsa_p256_verify_adx", Fn.verifyHash 32 false jointVerifyP256Adx 112),
    ("vg_ecdsa_p256_verify_ifma", Fn.verifyHashEvex 32 false jointVerifyP256Ifma 112),
    ("vg_ecdsa_p384_verify_avx2", Fn.verifyHashAvx 48 false jointVerifyP384Avx2 120),

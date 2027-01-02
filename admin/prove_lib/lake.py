@@ -5,6 +5,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,8 @@ import tomllib
 from contextlib import contextmanager
 from pathlib import Path
 
+import lean_cache
+from lean_source import imports
 from prove_lib import host
 from prove_lib.host import CACHE, OUT, ROOT, Failed, run, say, status_of
 
@@ -23,24 +26,57 @@ LEAN_CACHE = ROOT / "admin/lean_cache.py"
 
 
 def build(targets, status=False, cwd=PROOFS, **options):
-    """Build `targets` in a proofs Lake workspace, returning the exit status if `status`.
+    """Build `targets` with stock Lean, returning the exit status if `status`.
 
     Lake builds as many modules at once as `LEAN_NUM_THREADS` says, which
     `RIND_PROVE_BUILD_THREADS` overrides for it, by default as many as fit in the
     memory budget, which `admin/lean_cache.py` samples for the parent workspace.
-    Standalone VG retains Lake's default unless given a thread count. Elaborating
-    Rind.X86_64.MlDsaRoutines alone peaked at 15 GiB, Rind.Aarch64.MlKemDecapKey
-    at 8.5, and most modules under 3; four at once peaked at 24 GiB. So one fits
-    in 15 GiB, and each further one takes 4 more.
+    Standalone VG retains Lake's default unless given a thread count, and peaked
+    at 4 GiB with it. In a full build one module peaked at 8.4 GiB and four at once
+    at 11.5, most taking under 3. So one fits in 9 GiB, and each further one
+    takes 3 more.
+
+    slean elaborates every module in one process, which peaks at one point of the
+    build however many threads it has. Built in full and cold on azure-arm, it took
+    3,454 s and 21.5 GiB with four threads, swap included, 2,768 s and 22.5 with
+    eight, and 2,258 s and 23.9 with sixteen, which filled the swap that
+    `sh/memory-cap.sh` allows at the 24 GiB where it throttles. So it takes up to
+    eight (`lean_cache.SLEAN_THREADS`), or `RIND_PROVE_SLEAN_THREADS`.
     """
     return (status_of if status else run)([sys.executable, LEAN_CACHE, "build", *targets], cwd=cwd, **options)
 
 
-def lean(args, cwd=PROOFS, capture=False, **options):
+def lean(args, cwd=PROOFS, capture=False, proofs=False, **options):
+    """Run stock Lean. Only replay and the audits read the proof build."""
+    return (host.capture if capture else run)([*environment(cwd, proofs), "lean", *args], cwd=cwd, **options)
+
+
+def check_each(items, check):
+    """`check` on each of `items`, within Lake's build allowance (see `build`).
+    Under the Lake lock these only read the build, unless lean_cache must repair
+    empty outputs."""
+    slots = host.count("RIND_PROVE_BUILD_THREADS", lambda: host.count("LEAN_NUM_THREADS", lambda: host.jobs_fitting(3, 6, 4)))
+    if min(slots, len(items)) > 1 and any(any(lean_cache.empty_outputs(lib)) for _, lib in lean_cache.libraries(PROOFS)):
+        slots = 1
+    host.each(slots, items, check)
+
+
+def environment(cwd, proofs):
     """Recover empty artifacts for proofs/ and standalone VG. The spec workspace
     and deliberately failing fixtures call Lake directly."""
-    command = [sys.executable, LEAN_CACHE] if Path(cwd).resolve() in {PROOFS.resolve(), VG.resolve()} else ["lake"]
-    return (host.capture if capture else run)([*command, "env", "lean", *args], cwd=cwd, **options)
+    workspace = Path(cwd).resolve()
+    if workspace not in {PROOFS.resolve(), VG.resolve()}:
+        return ["lake", "env"]
+    return [sys.executable, LEAN_CACHE, "proof-env" if proofs and workspace == PROOFS.resolve() else "env"]
+
+
+def checker_imports(drivers):
+    """A checker executes its imports. Stock Lake owns the whole closure."""
+    for driver in drivers:
+        names = [m for m in imports((PROOFS / driver).read_text()) if m.split(".")[0] not in ("Init", "Std", "Lean")]
+        if not names:
+            raise Failed(f"no workspace imports in {driver}")
+        yield from names
 
 
 def default_libraries():
@@ -64,6 +100,10 @@ def repo_closure(roots=(), cwd=PROOFS):
     their transitive imports among Lake's inventory of the local libraries,
     including path dependencies. Each root is a module or `<library>:modules`,
     and by default the default libraries'."""
+    return local_modules(*graph(roots, cwd), cwd)
+
+
+def graph(roots, cwd):
     modules = set()
     for target in roots or [f"{library}:modules" for library in default_libraries()]:
         modules.update(query([target], "--text", cwd=cwd) if target.endswith(":modules") else [target])
@@ -75,6 +115,59 @@ def repo_closure(roots=(), cwd=PROOFS):
     for at in range(0, len(facets), 256):
         for line in query(facets[at:at + 256], "--json", cwd=cwd):
             imported.update(json.loads(line))
+    return modules, imported
+
+
+# These commands can reject a proof even though they add no declaration
+# for kernel replay to check. Their elaborators and witness registrations
+# must come from stock Lean. Recheck their uses against the proof files.
+PIN_CHECK = re.compile(rb"(?m)^\s*example\b|#(?:check_witness|bv_axioms|bv_witness|check_spec_boundary)\b"
+                       rb"|\brun_(?:cmd|meta)\b|checkExemptions|checkSpecBoundary|rind\.requireWitness")
+PIN_ELABORATORS = {"Rind.CallBoundary", "Rind.HypothesisWitness", "Rind.BvAxioms", "Rind.BvWitness", "Rind.SpecBoundary"}
+
+
+def stock_checks(modules):
+    """Aeneas templates import Types. Standalone checks and #guard tests
+    execute their imports. Pin checks inspect the compiled declarations."""
+    generated = {glob for lib in lakefile(PROOFS)["lean_lib"] if lib.get("srcDir") == ".generated"
+                 for glob in lib["globs"]}
+    roots, pins = set(), {}
+    for name in modules:
+        if not name.startswith("Rind."):
+            continue
+        base = Path(".generated" if name in generated else ".")
+        source = base / (name.replace(".", "/") + ".lean")
+        text = (PROOFS / source).read_bytes()
+        if (name.endswith((".Types", ".WitnessMarks")) or name.startswith("Rind.SpecTest.") or name in PIN_ELABORATORS
+                or re.search(rb"#guard\b", text)):
+            roots.add(name)
+        elif PIN_CHECK.search(text):
+            pins[name] = base, source
+    return roots, pins
+
+
+def build_proofs(roots, drivers=()):
+    """Build each module once. Where a checker and a proof share a definition
+    the stock file the checker executes is also the one the kernel replays."""
+    modules, imported = graph(roots, PROOFS)
+    closure = modules | imported
+    checkers, pins = stock_checks(closure)
+    checkers.update(checker_imports(drivers))
+    stock = {m for m in closure if not m.startswith("Rind.")}
+    if checkers:
+        stock.update(*graph(checkers, PROOFS))
+    if stock:
+        build([f"+{m}" for m in sorted(stock)])
+    run([sys.executable, LEAN_CACHE, "proofs", *sorted(stock & closure), "--", *sorted(closure - stock)], cwd=PROOFS)
+    # No output files: the declarations under audit remain those of the
+    # build above. The view includes executable IR only from stock Lean.
+    # Each took up to 2.5 GiB in a full x86_64 run.
+    check_each([pins[name] for name in sorted(pins.keys() - stock)],
+               lambda pin: lean(["-j1", "-DmaxRecDepth=1024", f"--root={pin[0]}", pin[1]], proofs=True))
+    return local_modules(modules, imported, PROOFS)
+
+
+def local_modules(modules, imported, cwd):
     # Asking Lake for Rind:modules in a spec-only checkout would read imports
     # of proofs whose Rust translations only the full Lean job generates.
     # Use the local libraries' source directories from the Lake manifests.

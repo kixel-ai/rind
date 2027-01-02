@@ -4,6 +4,7 @@ code each proof is about."""
 from __future__ import annotations
 
 import functools
+import importlib.util
 import json
 import os
 import re
@@ -22,11 +23,14 @@ def tools():
     return Path(capture(["rustc", "--print", "sysroot"])) / "lib/rustlib" / machine / "bin"
 
 
+# The output format `llvm-objcopy` writes a target's objects in, whose header names
+# no OS's ABI.
+FORMATS = {"aarch64": "elf64-littleaarch64", "x86_64": "elf64-x86-64"}
+
+
 def triple(arch):
-    """The target triple of `arch` Linux: armv7's names its hard-float ABI. A
-    whole triple, such as `armv7a-none-eabi`, is itself."""
-    if arch == "armv7":
-        return "armv7-unknown-linux-gnueabihf"
+    """The target triple of `arch` Linux. A whole triple, such as
+    `armv7a-none-eabi`, is itself."""
     return arch if "-" in arch else f"{arch}-unknown-linux-gnu"
 
 
@@ -244,30 +248,33 @@ def relocation_data(obj, dest, directory, build=None):
         (directory / target).write_bytes(data)
 
 
-def resolve_calls(code, calls):
-    """Resolve in `code` each `bl` at the offset given first in a `calls` entry to
-    the label at the offset given second, as the linker does an R_ARM_CALL: its
-    displacement is the label's offset plus the addend the instruction holds,
-    less its own offset, in words. Fails on any other instruction, an unaligned
-    label, or a displacement out of range."""
-    code = bytearray(code)
-    for at, label in calls:
-        word = int.from_bytes(code[at:at + 4], "little")
-        if word >> 24 != 0xEB or label % 4 or at % 4:
-            raise Failed(f"the relocation at {at:#x} is not an A32 bl to an aligned label")
-        addend = ((word & 0xFFFFFF) ^ 0x800000) - 0x800000 << 2
-        displacement = label + addend - at
-        if not -(1 << 25) <= displacement < 1 << 25:
-            raise Failed(f"the bl at {at:#x} cannot reach {label:#x}")
-        code[at:at + 4] = (0xEB000000 | (displacement >> 2) & 0xFFFFFF).to_bytes(4, "little")
-    return bytes(code)
+@functools.cache
+def rust_parser():
+    """`admin/wrapper-abi/manifest.py`, which parses Rust, as a module."""
+    spec = importlib.util.spec_from_file_location("wrapper_abi", host.ROOT / "admin/wrapper-abi/manifest.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@functools.cache
+def standalone(path):
+    """Fail unless the Rust function at `path`, whose code a proof is about, is
+    `#[inline(never)]` or naked. LLVM could otherwise copy it into its callers,
+    which run bytes that no check compares with the proof's."""
+    crate, *modules, name = path.split("::")
+    base = host.ROOT.joinpath("rind/src", *modules)
+    source = next((file for file in (base.with_suffix(".rs"), base / "mod.rs") if file.is_file()), None)
+    if crate != "rind" or modules[:1] != ["low"] or len(modules) < 2 or source is None:
+        raise Failed(f"{path} names no function of rind's assembly backends")
+    fn = rust_parser().parse(source.read_text(), modules[1])["functions"].get(name)
+    if not fn or "attrs" not in fn:
+        raise Failed(f"{path}: {source.relative_to(host.ROOT)} defines no single function {name}")
+    if not {"inline(never)", "unsafe(naked)"} & set(fn["attrs"]):
+        raise Failed(f"{path}: inlined copies escape the check of its proof; mark it #[inline(never)] or make it naked")
 
 
 # ------------------------------------------------------------ rind's own build
-
-# The version prefix `aws_lc_symbol!` gives a routine.
-VERSION = re.compile(r"^rind_[0-9]+_[0-9]+_[0-9]+_")
-
 
 class Build:
     """rind's release library for `arch` Linux with its assembly, in `out`."""
@@ -378,101 +385,17 @@ class Build:
             raise Failed(f"{path}'s asm! block has a relocation")
         return written(dest, section_bytes(obj, bounds.section)[first:end])
 
-    def static(self, path, dest=None, last=None, before=0):
-        """The bytes of the static at `path`, or, given `last`, from `path` through
-        the end of the symbol `last` after it in the same section, written to
-        `dest` too if given.
+    def static(self, path, dest=None):
+        """The bytes of the static at `path`, written to `dest` too if given.
 
         It fails if a relocation falls in them, which would leave bytes for the
-        linker to fill, unless it is an A32 `bl` to a label in them, which it
-        resolves as the linker would. Given `last`, it writes `last`'s offset in
-        them, in decimal, to `dest` with `.offset` for its extension, and every
-        symbol in them with rind's version prefix, which `aws_lc_symbol!` gives
-        routines, and its offset, a line each, with `.symbols`, which the proof
-        checks are the entries its theorems take, since moving a symbol within
-        unchanged bytes would leave them about other code. Given `before`, the
-        bytes start that many before `path`, in the same section, so `path` sits
-        at offset `before` by construction.
+        linker to fill.
         """
         obj, name = self.symbol(path)
         section, value, size = defined(obj, name)
-        end = value + size
-        if before > value:
-            raise Failed(f"{path} has fewer than {before} bytes before it in its section")
-        value -= before
-        if last:
-            last_obj, last_name = self.symbol(last)
-            ending = defined(last_obj, last_name)
-            if last_obj != obj or ending.section != section or ending.value < value:
-                raise Failed(f"{last} does not follow {path} in its section")
-            end = ending.end
-            dest = Path(dest)
-            dest.with_suffix(".offset").write_text(f"{ending.value - value}\n")
-            routines = sorted(f"{VERSION.sub('', entry.name)} {entry.value - value}\n" for entry in symbols(obj)
-                              if entry.section == section and VERSION.match(entry.name) and value <= entry.value < end)
-            dest.with_suffix(".symbols").write_text("".join(routines))
-        calls = []
-        for reloc in relocations(obj, section):
-            if value <= reloc.offset < end:
-                # An A32 call to a label in the bytes, such as vpaes's to its
-                # local subroutines, which the linker resolves to the same
-                # displacement wherever it places them.
-                target = symbol_bounds(obj, reloc.target)
-                if reloc.type != "R_ARM_CALL" or not target or target.section != section or not value <= target.value < end:
-                    raise Failed(f"{path}{f' through {last}' if last else ''} has a relocation")
-                calls.append((reloc.offset - value, target.value - value))
-        return written(dest, resolve_calls(section_bytes(obj, section)[value:end], calls))
-
-    def routine_symbol(self, name):
-        """The symbol of the `global_asm!` routine `name`, which `aws_lc_symbol!`
-        qualifies by rind's version, or else of the label `name`, failing unless
-        the build defines exactly one."""
-        found = {symbol for _, symbol, _ in self.items()
-                 if symbol == name or VERSION.match(symbol) and VERSION.sub("", symbol) == name}
-        if len(found) != 1:
-            raise Failed(f"rind's {self.arch} build defines no one routine {name}")
-        return found.pop()
-
-    def routine(self, name, dest):
-        """Write to `dest` the bytes of the `global_asm!` routine `name` through the
-        size its `.size` gives, failing if a relocation falls in them.
-
-        A `name` of `first..last` is the bytes from the label or routine `first`
-        through the end of the routine `last`, for routines that read a table or
-        literal outside their own `.size`, as `sha256-armv4`'s read K256 from
-        before the first of them, with `last`'s offset and each routine's in them
-        beside them, which `static` writes. A `first` of `label-n` starts `n`
-        bytes before `label`, for a table that only an assembler-local label
-        names, such as `chacha-armv4`'s constants.
-        """
-        label, ranged, last = name.partition("..")
-        before = 0
-        if early := re.fullmatch(r"(.*)-([0-9]+)", label):
-            label, before = early[1], int(early[2])
-        first = self.routine_symbol(label)
-        self.static(first, dest, self.routine_symbol(last) if ranged else None, before)
-        if self.arch == "armv7":
-            self.source_aligned(label, first)
-
-    def source_aligned(self, label, name):
-        """Fail unless the build places the symbol `name` at a multiple of the
-        `.align` directly before the label `label` in rind's ARM assembly, if any,
-        written `label:` or, for a `global_asm!` symbol operand, `{label}:`: the
-        section's alignment, which the linker keeps, and `name`'s offset in it.
-
-        `admin/hol-axioms-armv7` reads that directive to establish a theorem's
-        code alignment, such as vpaes's `.align 7` before `_vpaes_consts`.
-        """
-        for source in sorted(Path("rind/src/low/arm").rglob("*.s"), key=os.fsencode):
-            previous = ""
-            for line in source.read_text().splitlines():
-                line = re.sub(r"@.*", "", line).strip(" \t")
-                if not line:
-                    continue
-                if line in (f"{label}:", f"{{{label}}}:") and (align := re.fullmatch(r"\.align[ \t]+([0-9]+)", previous)):
-                    symbol_aligned(self.symbol(name)[0], name, 2 ** int(align[1]))
-                    return
-                previous = line
+        if any(value <= reloc.offset < value + size for reloc in relocations(obj, section)):
+            raise Failed(f"{path} has a relocation")
+        return written(dest, section_bytes(obj, section)[value:value + size])
 
     def function(self, path, dest):
         """Write to `dest` an object holding the naked Rust function at `path`: the
@@ -482,13 +405,16 @@ class Build:
         s2n-bignum's `define_assert_relocs_from_elf` reads one with relocations,
         failing unless its instructions and relocations are the ones the proof
         lists, and gives the proof that section's bytes; `define_assert_from_elf`
-        reads one without. Anything else fails: a function that is not its whole
+        reads one without. Both refuse a header that names an OS's ABI, as the
+        codegen unit's names GNU's if any `#[used]` static is in it, so the copy's
+        names none. Anything else fails: a function that is not its whole
         section, or relocations to other sections.
         """
         obj, name = self.symbol(path)
         section, _ = own_section(obj, name, path)
         targets = sorted({re.sub(r"[-+].*", "", reloc.target) for reloc in relocations(obj, section)})
-        copy = [tools() / "llvm-objcopy", f"--only-section={section}", f"--rename-section={section}=.text"]
+        copy = [tools() / "llvm-objcopy", f"--only-section={section}", f"--rename-section={section}=.text",
+                f"--output-target={FORMATS[self.arch]}"]
         if targets:
             if len(targets) != 1 or not targets[0].startswith(".rodata."):
                 raise Failed(f"{path}'s relocations refer to other than one .rodata section: {' '.join(targets)}")

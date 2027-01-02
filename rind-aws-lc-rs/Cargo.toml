@@ -10,8 +10,8 @@ keywords = ["aws-lc-rs", "crypto", "drop-in", "tls", "verified"]
 categories = ["cryptography"]
 rust-version.workspace = true
 readme = "README.md"
-# aws-lc-rs's own tests and test vectors, under their own licenses.
-exclude = ["tests/aws-lc-rs"]
+# The tests need the unpublished rind-test-support and this workspace's fixtures.
+exclude = ["tests/**"]
 
 # Every feature, so docs.rs shows the items each gates, labeled with it.
 [package.metadata.docs.rs]
@@ -92,12 +92,11 @@ test_logging = []
 unstable = []
 
 [dependencies]
-rind = { version = "0.5.0", path = "../rind", default-features = false, features = ["ml-dsa"] }
+rind = { version = "0.5.0", path = "../rind", default-features = false, features = ["alloc", "ml-dsa"] }
 untrusted = { version = "0.7.1", optional = true }
 zeroize = "1.9"
 
 [dev-dependencies]
-hex = { version = "0.4", features = ["serde"] }
 # RustCrypto's ECDH, the differential reference that shares no code with rind.
 p256 = { version = "0.14", default-features = false, features = ["alloc", "ecdh", "pkcs8"] }
 p384 = { version = "0.14", default-features = false, features = ["alloc", "ecdh", "pkcs8"] }
@@ -107,16 +106,12 @@ proptest = { version = "1.5.0", default-features = false, features = ["std", "bi
 # Its own `unstable` items, for the tests that cover them.
 rind-aws-lc-rs = { path = ".", default-features = false, features = ["unstable"] }
 rind-test-support = { path = "../rind-test-support" }
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = { version = "0.11", default-features = false }
 
-# Only the differential tests use this reference. Miri cannot run its C code.
-[target.'cfg(not(miri))'.dev-dependencies]
+# Only the differential tests use this reference. Miri and wasm cannot run its C code.
+[target.'cfg(not(any(miri, target_family = "wasm")))'.dev-dependencies]
 aws-lc-rs = { version = "1.20", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips", "ring-io", "ring-sig-verify", "unstable"] }
-
-[lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = [
-  # aws-lc-rs's own tests (tests/aws-lc-rs) skip their slow cases under it.
-  "cfg(disable_slow_tests)",
-] }
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
+rind = { version = "0.5.0", path = "../rind", default-features = false, features = ["wasm_js"] }
+wasm-bindgen-test = "0.3"

@@ -4,9 +4,11 @@ rind's API is its own, shaped so that misuse fails to compile rather than at
 run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item to it.
 
 - Many operations take a `&'static` reference to an algorithm, such as
-  `&aead::AES_128_GCM` or `&agreement::X25519`. In `kem` and `ml_dsa` the
-  parameter set is a type, as in `kem::DecapsulationKey<MlKem768>`, so a
-  ciphertext or key of one set fails to compile against another's.
+  `&digest::SHA256` or `&agreement::X25519`. In `aead`, `kem` and `ml_dsa` the
+  algorithm or parameter set is a type, as in `aead::Key<Aes128Gcm>` or
+  `kem::DecapsulationKey<MlKem768>`, so a key holds and links only its own
+  algorithm, takes key bytes of exactly its length, and a ciphertext or key of
+  one set fails to compile against another's.
 - Each signature algorithm is a module of its own, `ecdsa`, `ed25519`,
   `ml_dsa`, and `rsa`, with a `KeyPair`, a `PublicKey`, and a
   `Signature`, so a key of one algorithm cannot reach another's call.
@@ -26,6 +28,15 @@ run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item
   `rind-rustls` and `rind-dimpl` linked P-256, P-384 and P-521 too.
   Sealing and opening with X25519 through `hpke` or the rustls ECH suite
   also linked all three ML-KEM parameter sets and X-Wing.
+  RSA matches on paddings and hashes. A call to sign or verify with a constant
+  algorithm links only that one's code, and one whose algorithm is a variable
+  links them all. rind-ring's algorithms are variables, so a program that
+  verifies with one of its RSA algorithms links about 47 KB more on x86_64
+  than that one needs. One that seals with a single rind-ring AEAD, or masks
+  QUIC headers with one, can likewise link AES-GCM and ChaCha20-Poly1305 both,
+  where `rind::aead::Key<A>` links only `A`'s cipher. An RSA-OAEP key holds
+  its algorithm, so it always links OAEP with all four hashes, about 40 KB
+  more on x86_64 for a program that decrypts with one.
 - Algorithms only old protocols should use sit in `legacy` submodules, such
   as `digest::legacy::Sha1`.
 - Key pairs name the DER format they load or encode (`from_pkcs8`,
@@ -46,16 +57,19 @@ run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item
 
 The modules:
 
-- `aead`: AES-GCM and ChaCha20-Poly1305 keys with caller nonces, a sealer
+- `aead`: AES-GCM and ChaCha20-Poly1305 keys with caller nonces, a counter
+  of those nonces, a sealer
   that takes one message's plaintext in pieces, AES-GCM
   keys with IVs of any length and truncated tags, as WebCrypto takes, an
   XChaCha20-Poly1305 key that picks random nonces, and QUIC header-protection
   keys.
-- `cipher`: bare AES, AES-CTR, AES-CBC, and ChaCha20, for DTLS record number
-  protection and SRTP.
+- `cipher`: typed bare AES, AES-CTR, AES-CBC, and ChaCha20, for DTLS record
+  number protection and SRTP. AES key sizes and CTR widths are fixed in the
+  key type. `AesCtrStream` and `ChaCha20Stream` resume a partial block across
+  adjacent chunks.
 - `key_wrap`: AES key wrap (RFC 3394), for WebCrypto's AES-KW and JWE's
-  `A128KW` and `A256KW`, and with padding (RFC 5649), for keys of any length:
-  one KEK serves both, and each call names its mode.
+  `A128KW` and `A256KW`, and with padding (RFC 5649), for keys of any length.
+  The AES size and wrapping mode are fixed in `AesKek<A, M>`.
 - `agreement`: X25519 and ECDH on P-256, P-384, and P-521. All load
   and export scalars and PKCS#8, and parse raw keys or `SubjectPublicKeyInfo`.
   The NIST curves also load SEC1 and decompress peer points.
@@ -106,17 +120,18 @@ The public modules wrap three private layers:
 `admin/structure` checks the layering, and its comments give the rules and
 their exceptions.
 
-rind is `no_std` with `alloc`. It uses `std` only where build.rs's `rind_std`
+rind is `no_std`, and its `alloc` feature, on by default, gates what needs a
+global allocator: RSA, ML-DSA, the KEMs, HPKE, `rind::KeyPair`, and owned
+PKCS#8 and SPKI encodings. It uses `std` only where build.rs's `rind_std`
 says the target has an OS, and only for what needs one: aarch64's run-time CPU
 detection, the `RIND_CPU_DISABLE_*` switches (read by debug builds and by
 release ones with `--cfg rind_cpu_disable`), the debug builds' `Entry` check,
 and the `Dit` guard's per-thread count on aarch64.
 
 `rind/build.rs` picks one backend per target and sets `rind_backend` to it:
-`x86_64`, `aarch64`, or `arm` on little-endian targets of those
-architectures (`aarch64` only with NEON, `arm` only for ARMv7+ A/R-profile ELF targets), and
-`portable` everywhere else, or wherever `--cfg rind_portable` forces it.
-`low::portable` is pure Rust and needs no CPU features; the `arm` backend wraps its types with the crypto extension's,
-NEON's, and aws-lc's assembly.
+`x86_64` or `aarch64` on little-endian targets of those architectures
+(`aarch64` only with NEON), and `portable` everywhere else, 32-bit `arm`
+included, or wherever `--cfg rind_portable` forces it.
+`low::portable` is pure Rust and needs no CPU features.
 
 [migrating]: migrating/guide.md

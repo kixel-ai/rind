@@ -42,5 +42,4 @@ Implementation steps:
 
 ## Related
 
-- [Monomorphic typed ECDSA API with compile-time digest hash matching](/quest/m1/foundations/monomorphic-ecdsa.md) - sibling monomorphic elliptic-curve API
-- [Monomorphic typed cipher and AES key-wrap APIs with move-only stream nonces](/quest/m4/api-cleanup/monomorphic-cipher-and-key-wrap.md) - sibling monomorphic `m4/api-cleanup` quest
+- [Monomorphic typed ECDSA API with compile-time digest hash matching](/quest/m0/monomorphic-ecdsa.md) - sibling monomorphic elliptic-curve API

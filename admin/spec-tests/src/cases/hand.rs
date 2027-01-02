@@ -1,13 +1,15 @@
 //! rind's hand-modelled Rust against its Lean models (`proofs/docs/hand-models.md`):
 //! each case makes the same calls on both and compares every result, error, and
 //! buffer a call may write.
+use std::marker::PhantomData;
 use std::num::NonZeroU32;
 use std::sync::LazyLock;
 
-use rind::aead::gcm::{self, TagLength};
+use rind::aead::ChaCha20Poly1305;
+use rind::aead::quic::HeaderProtectionKey;
 use rind::{Error, agreement, digest, ecdsa, ed25519, hkdf, hmac, pbkdf2, rsa};
 
-use super::{HASHES, Rind, Run, Vector, js, unhex, wycheproof, xchacha_seal};
+use super::{HASHES, Rind, Run, Vector, js, unhex, wycheproof};
 use crate::hex;
 
 /// What a buffer no call has written holds.
@@ -21,10 +23,6 @@ pub(super) const CASES: &[Case] = &[
     ("hmac-model", hmacs, hmac_random),
     ("hkdf-model", hkdfs, hkdf_random),
     ("pbkdf2-model", pbkdf2s, pbkdf2_random),
-    ("hp-model", masks, mask_random),
-    ("aead-model", aeads, aead_random),
-    ("gcm-model", gcms, gcm_random),
-    ("xchacha-model", xchachas, xchacha_random),
     ("rsa-model", rsas, rsa_random),
     ("der-model", ders, der_random),
 ];
@@ -271,7 +269,7 @@ fn hkdf_case(
     let mut out = vec![UNWRITTEN; len];
     let filled = verdict(prk.fill(&parts, &mut out));
     let mask = prk
-        .expand(&parts, &rind::aead::quic::CHACHA20)
+        .expand(&parts, PhantomData::<HeaderProtectionKey<ChaCha20Poly1305>>)
         .mask(&sample);
     let mut words = vec!["hkdf-model".to_owned(), op.to_owned()];
     words.extend([hex(salt), hex(ikm), len.to_string(), hex(&sample)]);
@@ -387,363 +385,9 @@ fn pbkdf2_random(run: &mut Run) {
     pbkdf2_case(run, Rind, alg, iterations, [&password, &salt], len, mangle);
 }
 
-// ## QUIC header protection
-
-/// rind's header-protection statics, in the order `PortableCheck.lean` lists
-/// its models, with each key's length.
-static MASKS: [(&rind::aead::quic::Algorithm, usize); 3] = [
-    (&rind::aead::quic::AES_128, 16),
-    (&rind::aead::quic::AES_256, 32),
-    (&rind::aead::quic::CHACHA20, 32),
-];
-
-fn mask_case(run: &mut Run, from: crate::From, algorithm: usize, key: &[u8], sample: [u8; 16]) {
-    let words = ["hp-model", &algorithm.to_string(), &hex(key), &hex(&sample)];
-    let key = rind::aead::quic::HeaderProtectionKey::new(MASKS[algorithm].0, key);
-    let answer = outcome(key, |key| hex(&key.mask(&sample)));
-    check(run, from, &words, &[answer]);
-}
-
-fn masks(run: &mut Run) {
-    for algorithm in 0..MASKS.len() {
-        for len in [0, 15, 16, 17, 24, 31, 32, 33] {
-            mask_case(run, Vector, algorithm, &ramp(len), [0xff; 16]);
-        }
-    }
-}
-
-fn mask_random(run: &mut Run) {
-    let algorithm = run.rng.below(MASKS.len());
-    let len = MASKS[algorithm].1;
-    let len = [len, len, len, len, len, len, run.rng.below(40)][run.rng.below(7)];
-    let key = run.rng.bytes(len);
-    let sample = run.rng.bytes(16).try_into().unwrap();
-    mask_case(run, Rind, algorithm, &key, sample);
-}
-
-// ## AEADs
-
-/// The bytes before a tag in `buffer`, all of one too short to hold a tag.
-fn body(buffer: &[u8]) -> &[u8] {
-    &buffer[..buffer.len().checked_sub(16).unwrap_or(buffer.len())]
-}
-
-/// rind's AEAD statics, in the order `McuCheck.lean` lists its models, with
-/// each key's length.
-static AEADS: [(&rind::aead::Algorithm, usize); 4] = [
-    (&rind::aead::AES_128_GCM, 16),
-    (&rind::aead::AES_192_GCM, 24),
-    (&rind::aead::AES_256_GCM, 32),
-    (&rind::aead::CHACHA20_POLY1305, 32),
-];
-
-fn aead_case(
-    run: &mut Run,
-    from: crate::From,
-    algorithm: usize,
-    key: &[u8],
-    nonce: [u8; 12],
-    [aad, message, sealed]: [&[u8]; 3],
-) {
-    use rind::aead::{Key, Nonce, Tag};
-    let words = [
-        "aead-model",
-        &algorithm.to_string(),
-        &hex(key),
-        &hex(&nonce),
-        &hex(aad),
-        &hex(message),
-        &hex(sealed),
-    ];
-    let key = match Key::new(AEADS[algorithm].0, key) {
-        Ok(key) => key,
-        Err(e) => return check(run, from, &words, &[format!("0 {}", error(e))]),
-    };
-    let nonce = || Nonce::assume_unique_for_key(nonce);
-    let mut apart = message.to_vec();
-    let tag = key.seal_in_place_separate_tag(nonce(), aad, &mut apart);
-    let mut appended = message.to_vec();
-    let sealing = key.seal_in_place_append_tag(nonce(), aad, &mut appended);
-    let mut in_place = sealed.to_vec();
-    let opening = outcome(key.open_in_place(nonce(), aad, &mut in_place), |m| hex(m));
-    // The model's tag is padded where `sealed` holds none.
-    let (ciphertext, end) = sealed.split_at(sealed.len().saturating_sub(16));
-    let mut end = end.to_vec();
-    end.resize(16, 0);
-    let mut separate = ciphertext.to_vec();
-    let end = Tag::try_from(&end[..]).unwrap();
-    let opened = outcome(
-        key.open_in_place_separate_tag(nonce(), aad, end, &mut separate),
-        |m| hex(m),
-    );
-    let answers = [
-        outcome(tag, |tag| hex(tag.as_ref())),
-        hex(&apart),
-        verdict(sealing),
-        hex(&appended),
-        opening,
-        hex(body(&in_place)),
-        opened,
-        hex(&separate),
-    ];
-    check(run, from, &words, &answers);
-}
-
-fn seal(algorithm: usize, key: &[u8], nonce: [u8; 12], aad: &[u8], message: &[u8]) -> Vec<u8> {
-    use rind::aead::{Key, Nonce};
-    let mut sealed = message.to_vec();
-    Key::new(AEADS[algorithm].0, key)
-        .unwrap()
-        .seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), aad, &mut sealed)
-        .unwrap();
-    sealed
-}
-
-fn aeads(run: &mut Run) {
-    let nonce = ramp(12).try_into().unwrap();
-    for (algorithm, (_, key_len)) in AEADS.iter().enumerate() {
-        let key = ramp(*key_len);
-        for len in [0, 1, 15, 16, 17, 63, 64, 65, 256, 257] {
-            let (aad, message) = (ramp(len / 2), ramp(len));
-            let good = seal(algorithm, &key, nonce, &aad, &message);
-            let mut bad = good.clone();
-            bad[len] ^= 1;
-            for sealed in [&good, &bad] {
-                aead_case(
-                    run,
-                    Vector,
-                    algorithm,
-                    &key,
-                    nonce,
-                    [&aad, &message, sealed],
-                );
-            }
-        }
-        for short in [0, 1, 15] {
-            aead_case(
-                run,
-                Vector,
-                algorithm,
-                &key,
-                nonce,
-                [&[], &[], &ramp(short)],
-            );
-        }
-        for len in [0, 16, 24, 31, 32, 33] {
-            aead_case(
-                run,
-                Vector,
-                algorithm,
-                &ramp(len),
-                nonce,
-                [&[], &[], &ramp(16)],
-            );
-        }
-    }
-}
-
-fn aead_random(run: &mut Run) {
-    let algorithm = run.rng.below(AEADS.len());
-    let key = run.rng.bytes(AEADS[algorithm].1);
-    let nonce = run.rng.bytes(12).try_into().unwrap();
-    let (aad, message) = (piece(run), piece(run));
-    let good = seal(algorithm, &key, nonce, &aad, &message);
-    let sealed = mangle(run, good);
-    let short = usize::from(run.rng.below(8) == 0);
-    let key = &key[short..];
-    aead_case(run, Rind, algorithm, key, nonce, [&aad, &message, &sealed]);
-}
-
-/// rind's AES statics, in the order `McuCheck.lean` lists its models, with
-/// each key's length.
-static CIPHERS: [(&rind::cipher::Algorithm, usize); 3] = [
-    (&rind::cipher::AES_128, 16),
-    (&rind::cipher::AES_192, 24),
-    (&rind::cipher::AES_256, 32),
-];
-
-/// Every tag length, in the same order.
-const TAG_LENGTHS: [TagLength; 7] = [
-    TagLength::Full,
-    TagLength::Truncated120,
-    TagLength::Truncated112,
-    TagLength::Truncated104,
-    TagLength::Truncated96,
-    TagLength::Truncated64,
-    TagLength::Truncated32,
-];
-
-/// The custom-IV key seals `message` and opens `sealed` in place, and opens
-/// `message` against the separate `tag`.
-fn gcm_case(
-    run: &mut Run,
-    from: crate::From,
-    [algorithm, length]: [usize; 2],
-    [key, iv]: [&[u8]; 2],
-    [aad, message, sealed, tag]: [&[u8]; 4],
-) {
-    let words = [
-        "gcm-model",
-        &algorithm.to_string(),
-        &length.to_string(),
-        &hex(key),
-        &hex(iv),
-        &hex(aad),
-        &hex(message),
-        &hex(sealed),
-        &hex(tag),
-    ];
-    let key = match gcm::Key::new(CIPHERS[algorithm].0, key, TAG_LENGTHS[length]) {
-        Ok(key) => key,
-        Err(e) => return check(run, from, &words, &[format!("0 {}", error(e))]),
-    };
-    let iv = || gcm::Iv::assume_unique_for_key(iv).unwrap();
-    let mut apart = message.to_vec();
-    let sealed_tag = key.seal_in_place_separate_tag(iv(), aad, &mut apart);
-    let mut appended = message.to_vec();
-    let sealing = key.seal_in_place_append_tag(iv(), aad, &mut appended);
-    let mut in_place = sealed.to_vec();
-    let opening = outcome(key.open_in_place(iv(), aad, &mut in_place), |m| hex(m));
-    // The model returns the bytes before the tag, or all of a buffer too short for one.
-    let end = in_place.len();
-    let end = end.checked_sub(key.tag_len()).unwrap_or(end);
-    let mut separate = message.to_vec();
-    let opened = outcome(
-        key.open_in_place_separate_tag(iv(), aad, tag, &mut separate),
-        |m| hex(m),
-    );
-    let answers = [
-        outcome(sealed_tag, |tag| hex(tag.as_ref())),
-        hex(&apart),
-        verdict(sealing),
-        hex(&appended),
-        opening,
-        hex(&in_place[..end]),
-        opened,
-        hex(&separate),
-    ];
-    check(run, from, &words, &answers);
-}
-
-/// `message` sealed, with its tag appended.
-fn gcm_seal(which: [usize; 2], [key, iv]: [&[u8]; 2], aad: &[u8], message: &[u8]) -> Vec<u8> {
-    let mut sealed = message.to_vec();
-    gcm::Key::new(CIPHERS[which[0]].0, key, TAG_LENGTHS[which[1]])
-        .unwrap()
-        .seal_in_place_append_tag(
-            gcm::Iv::assume_unique_for_key(iv).unwrap(),
-            aad,
-            &mut sealed,
-        )
-        .unwrap();
-    sealed
-}
-
-fn gcms(run: &mut Run) {
-    for (algorithm, (_, key_len)) in CIPHERS.iter().enumerate() {
-        let key = ramp(*key_len);
-        for length in 0..TAG_LENGTHS.len() {
-            // 12 bytes take `aead::Key`'s path, but for a truncated tag's opening.
-            for iv in [1, 12, 16, 60] {
-                let (aad, message) = (ramp(20), ramp(33));
-                let secrets = [&key[..], &ramp(iv)];
-                let good = gcm_seal([algorithm, length], secrets, &aad, &message);
-                // Opening the ciphertext against its own tag, then a wrong one.
-                let (ciphertext, tag) = good.split_at(message.len());
-                let mut wrong = good.clone();
-                *wrong.last_mut().unwrap() ^= 1;
-                for sealed in [&good, &wrong] {
-                    let tag = &sealed[message.len()..];
-                    let texts = [&aad[..], ciphertext, sealed, tag];
-                    gcm_case(run, Vector, [algorithm, length], secrets, texts);
-                }
-                let texts = [&aad[..], ciphertext, &good, &tag[1..]];
-                gcm_case(run, Vector, [algorithm, length], secrets, texts);
-            }
-        }
-        for len in [0, 16, 24, 32, 33] {
-            let secrets = [&ramp(len)[..], &ramp(8)];
-            gcm_case(
-                run,
-                Vector,
-                [algorithm, 0],
-                secrets,
-                [&[], &[], &ramp(3), &[]],
-            );
-        }
-    }
-}
-
-fn gcm_random(run: &mut Run) {
-    let which = [
-        run.rng.below(CIPHERS.len()),
-        run.rng.below(TAG_LENGTHS.len()),
-    ];
-    let key = run.rng.bytes(CIPHERS[which[0]].1);
-    let iv = [12, 1 + run.rng.below(70)][run.rng.below(2)];
-    let iv = run.rng.bytes(iv);
-    let (aad, message) = (piece(run), piece(run));
-    let good = gcm_seal(which, [&key, &iv], &aad, &message);
-    let (ciphertext, tag) = good.split_at(message.len());
-    let tag = mangle(run, tag.to_vec());
-    let sealed = mangle(run, good.clone());
-    let short = usize::from(run.rng.below(8) == 0);
-    let secrets = [&key[short..], &iv];
-    let texts = [&aad[..], ciphertext, &sealed, &tag];
-    gcm_case(run, Rind, which, secrets, texts);
-}
-
-fn xchacha_case(
-    run: &mut Run,
-    from: crate::From,
-    key: &[u8; 32],
-    nonce: [u8; 24],
-    [aad, sealed]: [&[u8]; 2],
-) {
-    use rind::aead::{RandomNonce, RandomizedNonceKey};
-    let mut buffer = sealed.to_vec();
-    let opened = outcome(
-        RandomizedNonceKey::new(key).open_in_place(RandomNonce::from(nonce), aad, &mut buffer),
-        |m| hex(m),
-    );
-    let words = [
-        "xchacha-model",
-        &hex(key),
-        &hex(&nonce),
-        &hex(aad),
-        &hex(sealed),
-    ];
-    check(run, from, &words, &[opened, hex(body(&buffer))]);
-}
-
-fn xchachas(run: &mut Run) {
-    let key: [u8; 32] = ramp(32).try_into().unwrap();
-    for len in [0, 1, 16, 64, 257] {
-        let mut sealed = ramp(len);
-        let nonce = rind::aead::RandomizedNonceKey::new(&key)
-            .seal_in_place_append_tag(&ramp(len), &mut sealed)
-            .unwrap();
-        let nonce = nonce.as_ref().try_into().unwrap();
-        xchacha_case(run, Vector, &key, nonce, [&ramp(len), &sealed]);
-        sealed[len] ^= 1;
-        xchacha_case(run, Vector, &key, nonce, [&ramp(len), &sealed]);
-    }
-    for short in [0, 1, 15] {
-        xchacha_case(run, Vector, &key, [3; 24], [&[], &ramp(short)]);
-    }
-}
-
-fn xchacha_random(run: &mut Run) {
-    let key: [u8; 32] = run.rng.bytes(32).try_into().unwrap();
-    let (aad, message) = (piece(run), piece(run));
-    let (nonce, sealed) = xchacha_seal(&key, &aad, &message);
-    let sealed = mangle(run, sealed);
-    xchacha_case(run, Rind, &key, nonce, [&aad, &sealed]);
-}
-
 // ## RSA verification
 
-/// rind's verification statics, in the order `McuCheck.lean` lists its models.
+/// rind's verification algorithms, in the order `McuCheck.lean` lists them.
 static VERIFY: LazyLock<[&rsa::VerificationAlgorithm; 14]> = LazyLock::new(|| {
     use rsa::verify::{self, legacy};
     [
@@ -1012,7 +656,7 @@ fn curve(name: &str) -> (&'static agreement::Algorithm, usize) {
 /// A container of the key `secret` seeds, as rind writes it.
 fn container((form, name): (&str, &str), secret: &[u8]) -> Vec<u8> {
     if name == "ed25519" {
-        let key = ed25519::KeyPair::from_seed(&secret[..32]).unwrap();
+        let key = ed25519::KeyPair::from_seed(secret[..32].try_into().unwrap());
         return match form {
             "spki" => key.public_key().to_spki().as_ref().to_vec(),
             _ => key.to_pkcs8().as_ref().to_vec(),
@@ -1039,19 +683,26 @@ fn sec1(algorithm: &'static ecdsa::SigningAlgorithm, pkcs8: &[u8]) -> Vec<u8> {
     key.to_sec1().as_ref().to_vec()
 }
 
-/// The public key of the secret or public key `bytes`.
-fn public_key(form: &str, name: &str, bytes: &[u8]) -> Result<Vec<u8>, Error> {
+/// The public key of the secret or public key `bytes`, or the [`error`] that
+/// loading a container of them gives.
+fn public_key(form: &str, name: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
     match (form, name) {
         ("spki", "ed25519") => ed25519::PublicKey::new(bytes).map(|key| key.as_ref().to_vec()),
         ("spki", _) => {
             agreement::PublicKey::new(curve(name).0, bytes).map(|key| key.as_ref().to_vec())
         }
         (_, "ed25519") => {
-            ed25519::KeyPair::from_seed(bytes).map(|key| key.public_key().as_ref().to_vec())
+            // `from_seed` takes an array, so only a container's loader refuses this.
+            let seed = bytes
+                .try_into()
+                .map_err(|_| hex(b"KeyRejected/WrongLength"))?;
+            let key = ed25519::KeyPair::from_seed(seed);
+            Ok(key.public_key().as_ref().to_vec())
         }
         _ => agreement::PrivateKey::from_scalar(curve(name).0, bytes)
             .map(|key| key.public_key().as_ref().to_vec()),
     }
+    .map_err(error)
 }
 
 /// Whether `given` is the public key `ours` in any encoding a container of
@@ -1083,8 +734,12 @@ fn der_case(run: &mut Run, from: crate::From, (form, name): (&str, &str), der: &
     let loaded = outcome(loaded, |key| hex(&key));
     let words = ["der-model", form, name, &hex(der)];
     let decoded = run.ask(from, &words);
+    let answer = |key: Result<Vec<u8>, String>| match key {
+        Ok(key) => format!("1 {}", hex(&key)),
+        Err(name) => format!("0 {name}"),
+    };
     let model = match decoded.split(' ').collect::<Vec<_>>()[..] {
-        ["1", key] => outcome(public_key(form, name, &bytes(key)), |key| hex(&key)),
+        ["1", key] => answer(public_key(form, name, &bytes(key))),
         ["1", secret, held, public] => match public_key(form, name, &bytes(secret)) {
             Ok(key) if held == "1" && !same_key(name, &key, &bytes(public)) => {
                 let form = if name.starts_with('p') {
@@ -1097,7 +752,7 @@ fn der_case(run: &mut Run, from: crate::From, (form, name): (&str, &str), der: &
                     hex(format!("KeyRejected/Mismatched{form}PublicKey").as_bytes())
                 )
             }
-            key => outcome(key, |key| hex(&key)),
+            key => answer(key),
         },
         _ => decoded.clone(),
     };
@@ -1135,6 +790,17 @@ fn ders(run: &mut Run) {
         for other in CONTAINERS {
             der_case(run, Vector, kind, &container(other, &ramp(66)));
         }
+    }
+    // Ed25519 seeds of another length, in otherwise valid containers.
+    for len in [0, 31, 33] {
+        let n = len as u8;
+        let head = [
+            &[0x30, 14 + n, 2, 1, 0, 0x30, 5, 6, 3, 0x2b, 0x65, 0x70][..],
+            &[4, 2 + n, 4, n],
+        ]
+        .concat();
+        let der = [&head[..], &ramp(len)].concat();
+        der_case(run, Vector, ("pkcs8", "ed25519"), &der);
     }
 }
 

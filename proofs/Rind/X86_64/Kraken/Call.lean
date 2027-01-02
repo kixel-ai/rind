@@ -15,6 +15,10 @@ Kraken runs assembly and has no decoder, so a `Line` puts an instruction's
 bytes beside the instruction. That one is the other is GNU objdump's word and
 Kraken's parser's, which `admin/kraken-objects` checks of the release build.
 
+An `asm!` block has no return address, so `Block` and `Block.Sound` say the same
+of one that takes and gives registers alone, and `MemoryBlock` and its `Sound` of
+one that also uses buffers and the stack.
+
 `Rind.X86_64.Kraken.Calls` proves such a fact from a routine's contract, and
 that every call with a description is `Possible`.
 -/
@@ -40,8 +44,9 @@ instructions change neither, and no other is allowed. -/
 def allowed : Directive → Bool
   | .label _ => true
   | .instr (.regular _ _ op) => match op with
-    | .mov .. | .lea .. | .push .. | .add .. | .adc .. | .sub .. | .sbb .. | .neg .. | .dec .. | .mul .. | .imul ..
-    | .cmp .. | .and .. | .or .. | .xor .. | .shl .. | .shr .. | .rol .. | .ror .. | .bswap .. | .jcc .. | .jmp .. | .ret | .nop .. => true
+    | .mov .. | .cmovcc .. | .lea .. | .push .. | .pop .. | .add .. | .adc .. | .adcx .. | .adox .. | .sub .. | .sbb .. | .neg ..
+    | .dec .. | .mul .. | .mulx .. | .imul .. | .cmp .. | .and .. | .or .. | .xor .. | .not .. | .shl .. | .shr .. | .rol .. | .ror ..
+    | .bswap .. | .jcc .. | .jmp .. | .ret | .nop .. => true
     | _ => false
   | _ => false
 
@@ -129,5 +134,76 @@ def Sound {α : Type} [abi.Layout α] (c : Call α) : Prop :=
             (fun out => Frame c.desc k ra out ∧ ∀ r, c.desc.Returned (Place.at k) (memory out.data) r → Q r)
             ⟨k, prog.toExecutable.addrOf n⟩) →
     WP.spec c.rust Q
+
+/-- An `asm!` block of a Rust function that passes it no memory and says
+`nomem` and `nostack`. Rust learns only whether `result` is zero: Lean allows a
+32-bit `usize`, which cannot equal every register. -/
+structure Block where
+  rust : Result Usize
+  code : List Line
+  args : List (Reg64 × BitVec 64)
+  /-- The registers Rust lets it change, besides the status flags. -/
+  clobbers : List Reg64
+  result : Reg64
+
+/-- The registers hold what Rust passes. -/
+def Block.Entry (b : Block) (k : MachineData) : Prop := ∀ a ∈ b.args, k.regs.get64 a.1 = a.2
+
+/-- What the compiler's code relies on at `stop`, where it goes on after a block
+that may change the registers `clobbers` and the memory `own`. -/
+structure Block.Frame (clobbers : List Reg64) (own : List Region) (k : MachineData) (stop : Int64) (out : MachineState) :
+    Prop where
+  pc : out.pc = stop
+  gpr : ∀ r ∉ clobbers, out.data.regs.get64 r = k.regs.get64 r
+  zmm : ∀ r, out.data.zmms.get512 r = k.zmms.get512 r
+  mem : ∀ x ∈ k.dmem, (∀ r ∈ own, ¬ r.Contains x 1) → out.data.dmem[x]? = k.dmem[x]?
+  df : out.data.df = k.df
+
+/-- What the block leaves in its result register, as Rust reads it. -/
+def Block.Returned (b : Block) (out : MachineState) (r : Usize) : Prop := r.val = 0 ↔ out.data.regs.get64 b.result = 0
+
+/-- `Sound` for a block, which writes no memory and ends at the address after its last line. -/
+def Block.Sound (b : Block) : Prop :=
+  ∀ Q : Usize → Prop,
+    (b.code.all (allowed ·.directive) = true ∧
+      ∀ (prog : Program) [Kraken.WellFormedLayout prog] (n : Nat), Holds b.code prog n → ∀ k, b.Entry k →
+        Eventually (step prog.toExecutable [])
+          (fun out => Block.Frame b.clobbers [] k (prog.toExecutable.addrOf (n + b.code.length)) out ∧ ∀ r, b.Returned out r → Q r)
+          ⟨k, prog.toExecutable.addrOf n⟩) →
+    WP.spec b.rust Q
+
+/-- An `asm!` block of a Rust function that passes it pointers and says neither
+`nomem` nor `nostack`, so it may also use `stack` bytes below the stack pointer.
+Rust learns what it leaves in the mutable buffers. -/
+structure MemoryBlock (α : Type) [abi.Layout α] extends Operands Reg64 α where
+  rust : Result α
+  code : List Line
+  rsp : ∀ a ∈ args, a.1 ≠ .rsp := by simp
+  /-- Memory has room for it all below the top of the address space. -/
+  room : stack + (args.map (·.2.room)).sum < 2 ^ 64 := by simp [Arg.room] <;> scalar_tac
+
+section
+variable {α : Type} [abi.Layout α] (b : MemoryBlock α) (k : MachineData)
+
+/-- The memory only the block uses, from the state it starts in. -/
+def MemoryBlock.own : List Region := b.owned k.regs.get64 (k.regs.get64 .rsp)
+
+/-- The registers and memory hold what Rust passes. -/
+structure MemoryBlock.Entry : Prop extends b.toOperands.Passed k.regs.get64 (k.regs.get64 .rsp) (memory k) where
+  /-- Rust's allocations end below the top of the address space. -/
+  mapped : ∀ r ∈ refs b.args k.regs.get64 ++ b.own k, r.base.toNat + r.len < 2 ^ 64 ∧ ∀ x, r.Contains x 1 → x ∈ k.dmem
+
+end
+
+/-- `Block.Sound` for a block that writes only its own memory. -/
+def MemoryBlock.Sound {α : Type} [abi.Layout α] (b : MemoryBlock α) : Prop :=
+  ∀ Q : α → Prop,
+    (b.code.all (allowed ·.directive) = true ∧
+      ∀ (prog : Program) [Kraken.WellFormedLayout prog] (n : Nat), Holds b.code prog n → ∀ k, b.Entry k →
+        Eventually (step prog.toExecutable (b.own k))
+          (fun out => Block.Frame b.clobbers (b.own k) k (prog.toExecutable.addrOf (n + b.code.length)) out ∧
+            ∀ r, b.Returned k.regs.get64 (memory out.data) r → Q r)
+          ⟨k, prog.toExecutable.addrOf n⟩) →
+    WP.spec b.rust Q
 
 end rind.x86_64.kraken

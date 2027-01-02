@@ -1,12 +1,12 @@
 use rind::Error;
 use rind::aead::{
-    AES_128_GCM, AES_192_GCM, AES_256_GCM, CHACHA20_POLY1305, Key, Nonce, RandomNonce,
-    RandomizedNonceKey, Sealer, Tag, gcm,
+    Aes128Gcm, Aes192Gcm, Aes256Gcm, Algorithm, ChaCha20Poly1305, Key, Nonce, RandomizedNonceKey,
+    Sealer, Tag, gcm,
 };
 use rind::cipher::{
-    AES_128, AES_192, AES_256, AesCbcDecryptingKey, AesCbcEncryptingKey, CbcIv, ChaCha20,
+    Aes128, Aes192, Aes256, AesCbcDecryptingKey, AesCbcEncryptingKey, CbcIv, ChaCha20, ChaChaNonce,
 };
-use rind::key_wrap::{self, AesKek, Mode};
+use rind::key_wrap::{AesKek, Kw, Kwp};
 use rind::rsa::verify::legacy;
 use rind::rsa::{self, DecryptingKey, OaepAlgorithm};
 use rind::{ecdsa, ed25519, hkdf, hmac, ml_dsa, pbkdf2};
@@ -473,12 +473,6 @@ fn aes_gcm(file: &str, gmac: bool) {
         for test in group.tests {
             summary.start(&test);
 
-            let (algorithm, aes) = match test.key.len() {
-                16 => (&AES_128_GCM, &AES_128),
-                24 => (&AES_192_GCM, &AES_192),
-                32 => (&AES_256_GCM, &AES_256),
-                len => panic!("unexpected key length {len}"),
-            };
             let (aad, msg, ct) = match gmac {
                 true => (&test.msg[..], &[][..], &[][..]),
                 false => (&test.aad[..], &test.msg[..], &test.ct[..]),
@@ -487,51 +481,62 @@ fn aes_gcm(file: &str, gmac: bool) {
             // A tag of another length, or an empty IV, for which GCM is
             // undefined.
             let malformed = test.tag.len() != 16 || test.iv.is_empty();
-
-            if let Ok(iv) = <[u8; 12]>::try_from(test.iv.as_slice()) {
-                let ctx = Key::new(algorithm, &test.key).unwrap();
-                let nonce = || Nonce::assume_unique_for_key(iv);
-
-                let mut got = ct.to_vec();
-                let result = Tag::try_from(test.tag.as_slice()).and_then(|tag| {
-                    ctx.open_in_place_separate_tag(nonce(), aad, tag, &mut got)
-                        .map(|_| ())
-                });
-                check_open(valid, malformed, result);
-                if valid {
-                    assert_eq!(got, msg);
-                }
-
-                let mut got = msg.to_vec();
-                let tag = ctx
-                    .seal_in_place_separate_tag(nonce(), aad, &mut got)
-                    .unwrap();
-                if valid {
-                    assert_eq!((&got[..], tag.as_ref()), (ct, &test.tag[..]));
-                }
-                let (pieces, pieces_tag) = seal_in_pieces(&ctx, iv, aad, msg, test.id as u64);
-                assert_eq!((pieces, pieces_tag.as_ref()), (got, tag.as_ref()));
-            }
-
-            let ctx = gcm::Key::new(aes, &test.key, gcm::TagLength::Full).unwrap();
-            let iv = || gcm::Iv::assume_unique_for_key(&test.iv);
-            let mut got = ct.to_vec();
-            let result = iv()
-                .and_then(|iv| ctx.open_in_place_separate_tag(iv, aad, &test.tag, &mut got))
-                .map(|_| ());
-            check_open(valid, malformed, result);
-            if valid {
-                assert_eq!(got, msg);
-            }
-
-            let mut got = msg.to_vec();
-            match iv().and_then(|iv| ctx.seal_in_place_separate_tag(iv, aad, &mut got)) {
-                Ok(tag) if valid => assert_eq!((&got[..], tag.as_ref()), (ct, &test.tag[..])),
-                Ok(_) => assert!(!test.iv.is_empty()),
-                Err(Error::WrongLength) => assert!(test.iv.is_empty()),
-                Err(e) => panic!("sealing failed with {e:?}"),
+            let inputs = (aad, msg, ct, valid, malformed);
+            match test.key.len() {
+                16 => aes_gcm_test::<Aes128Gcm>(&test, inputs),
+                24 => aes_gcm_test::<Aes192Gcm>(&test, inputs),
+                32 => aes_gcm_test::<Aes256Gcm>(&test, inputs),
+                len => panic!("unexpected key length {len}"),
             }
         }
+    }
+}
+
+fn aes_gcm_test<A: gcm::AesGcmAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(
+    test: &Test,
+    (aad, msg, ct, valid, malformed): (&[u8], &[u8], &[u8], bool, bool),
+) {
+    let key = A::KeyBytes::try_from(&test.key).ok().unwrap();
+    if let Ok(iv) = <[u8; 12]>::try_from(test.iv.as_slice()) {
+        let ctx = Key::<A>::new(&key);
+        let mut got = ct.to_vec();
+        let result = Tag::try_from(test.tag.as_slice()).and_then(|tag| {
+            ctx.open_in_place_separate_tag(&iv, &[aad], tag, &mut got)
+                .map(|_| ())
+        });
+        check_open(valid, malformed, result);
+        if valid {
+            assert_eq!(got, msg);
+        }
+
+        let mut got = msg.to_vec();
+        let tag = ctx
+            .seal_in_place_separate_tag(Nonce::assume_unique_for_key(iv), &[aad], &mut got)
+            .unwrap();
+        if valid {
+            assert_eq!((&got[..], tag.as_ref()), (ct, &test.tag[..]));
+        }
+        let (pieces, pieces_tag) = seal_in_pieces(&ctx, iv, aad, msg, test.id as u64);
+        assert_eq!((pieces, pieces_tag.as_ref()), (got, tag.as_ref()));
+    }
+
+    let ctx = gcm::Key::<A>::new(&key, gcm::TagLength::Full);
+    let mut got = ct.to_vec();
+    let result = ctx
+        .open_in_place_separate_tag(&test.iv, &[aad], &test.tag, &mut got)
+        .map(|_| ());
+    check_open(valid, malformed, result);
+    if valid {
+        assert_eq!(got, msg);
+    }
+
+    let mut got = msg.to_vec();
+    let iv = gcm::Iv::assume_unique_for_key(&test.iv);
+    match iv.and_then(|iv| ctx.seal_in_place_separate_tag(iv, &[aad], &mut got)) {
+        Ok(tag) if valid => assert_eq!((&got[..], tag.as_ref()), (ct, &test.tag[..])),
+        Ok(_) => assert!(!test.iv.is_empty()),
+        Err(Error::WrongLength) => assert!(test.iv.is_empty()),
+        Err(e) => panic!("sealing failed with {e:?}"),
     }
 }
 
@@ -545,6 +550,87 @@ fn check_open(valid: bool, malformed: bool, result: Result<(), Error>) {
     }
 }
 
+fn check_cbc_case<A: rind::cipher::Algorithm>(key: &A::KeyBytes, test: &Test) {
+    let iv: [u8; 16] = test.iv[..].try_into().unwrap();
+    let enc = AesCbcEncryptingKey::<A>::new(key);
+    let dec = AesCbcDecryptingKey::<A>::new(key);
+
+    let mut in_out = test.ct.clone();
+    let result = dec.decrypt(&iv, &mut in_out).map(|pt| pt.to_vec());
+    match (test.result, result) {
+        (ExpectedResult::Valid, Ok(pt)) => {
+            assert_eq!(pt, test.msg);
+            let mut ct = test.msg.clone();
+            enc.encrypt(CbcIv::assume_unpredictable(iv), &mut ct)
+                .unwrap();
+            assert_eq!(ct, test.ct);
+        }
+        (ExpectedResult::Invalid, Err(Error::DecryptFailed)) => {
+            assert!(in_out.iter().all(|b| *b == 0));
+        }
+        (_, result) => panic!("expected {:?} got {:?}", test.result, result),
+    }
+
+    let mut in_out = test.ct.clone();
+    dec.decrypt_blocks(&iv, &mut in_out).unwrap();
+    enc.encrypt_blocks(CbcIv::assume_unpredictable(iv), &mut in_out)
+        .unwrap();
+    assert_eq!(in_out, test.ct);
+}
+
+fn check_kw_case<A: rind::cipher::Algorithm>(key: &A::KeyBytes, test: &Test) {
+    let kek = AesKek::<A, Kw>::new(key);
+
+    let mut unwrapped = vec![0xaa; test.ct.len().saturating_sub(8)];
+    let result = kek
+        .unwrap_key(&test.ct, &mut unwrapped)
+        .map(|key| key.to_vec());
+    match (test.result, result) {
+        (ExpectedResult::Valid, Ok(key)) => assert_eq!(key, test.msg),
+        (ExpectedResult::Invalid | ExpectedResult::Acceptable, Err(Error::DecryptFailed)) => {
+            assert!(unwrapped.iter().all(|b| *b == 0) || unwrapped.iter().all(|b| *b == 0xaa));
+        }
+        (_, result) => panic!("expected {:?} got {:?}", test.result, result),
+    }
+
+    let output_len = test.msg.len() + 8;
+    let mut wrapped = vec![0u8; output_len];
+    let result = kek.wrap_key(&test.msg, &mut wrapped);
+    let wrappable = test.msg.len() >= 16 && test.msg.len().is_multiple_of(8);
+    match (test.result, result) {
+        (ExpectedResult::Valid, Ok(())) => assert_eq!(wrapped, test.ct),
+        (ExpectedResult::Invalid, Ok(())) if wrappable => assert_ne!(wrapped, test.ct),
+        (ExpectedResult::Invalid | ExpectedResult::Acceptable, Err(Error::WrongLength))
+            if !wrappable => {}
+        (_, result) => panic!("expected {:?} got {:?}", test.result, result),
+    }
+}
+
+fn check_kwp_case<A: rind::cipher::Algorithm>(key: &A::KeyBytes, test: &Test) {
+    let kek = AesKek::<A, Kwp>::new(key);
+
+    let mut unwrapped = vec![0xaa; test.ct.len().saturating_sub(8)];
+    let result = kek
+        .unwrap_key(&test.ct, &mut unwrapped)
+        .map(|key| key.to_vec());
+    match (test.result, result) {
+        (ExpectedResult::Valid, Ok(key)) => assert_eq!(key, test.msg),
+        (ExpectedResult::Invalid, Err(Error::DecryptFailed)) => {
+            assert!(unwrapped.iter().all(|b| *b == 0) || unwrapped.iter().all(|b| *b == 0xaa));
+        }
+        (_, result) => panic!("expected {:?} got {:?}", test.result, result),
+    }
+
+    let mut wrapped = vec![0u8; test.msg.len().next_multiple_of(8) + 8];
+    let result = kek.wrap_key(&test.msg, &mut wrapped);
+    match (test.result, result) {
+        (ExpectedResult::Valid, Ok(())) => assert_eq!(wrapped, test.ct),
+        (ExpectedResult::Invalid, Ok(())) => assert_ne!(wrapped, test.ct),
+        (ExpectedResult::Invalid, Err(Error::WrongLength)) if test.msg.is_empty() => {}
+        (_, result) => panic!("expected {:?} got {:?}", test.result, result),
+    }
+}
+
 #[test]
 fn test_aes_cbc_pkcs7() {
     let mut summary = Summary::new();
@@ -555,41 +641,12 @@ fn test_aes_cbc_pkcs7() {
         for test in group.tests {
             summary.start(&test);
 
-            let algorithm = match test.key.len() {
-                16 => &AES_128,
-                24 => &AES_192,
-                32 => &AES_256,
+            match test.key.len() {
+                16 => check_cbc_case::<Aes128>(&test.key.as_slice().try_into().unwrap(), &test),
+                24 => check_cbc_case::<Aes192>(&test.key.as_slice().try_into().unwrap(), &test),
+                32 => check_cbc_case::<Aes256>(&test.key.as_slice().try_into().unwrap(), &test),
                 len => panic!("unexpected key length {len}"),
-            };
-            let iv: [u8; 16] = test.iv[..].try_into().unwrap();
-            let enc = AesCbcEncryptingKey::new(algorithm, &test.key).unwrap();
-            let dec = AesCbcDecryptingKey::new(algorithm, &test.key).unwrap();
-
-            let mut in_out = test.ct.clone();
-            let result = dec.decrypt(&iv, &mut in_out).map(|pt| pt.to_vec());
-            match (test.result, result) {
-                (ExpectedResult::Valid, Ok(pt)) => {
-                    assert_eq!(pt, test.msg);
-                    let mut ct = test.msg.clone();
-                    enc.encrypt(CbcIv::assume_unpredictable(iv), &mut ct)
-                        .unwrap();
-                    assert_eq!(ct, test.ct);
-                }
-                // Every invalid test is a whole number of blocks whose
-                // padding is malformed, so decryption clears it.
-                (ExpectedResult::Invalid, Err(Error::DecryptFailed)) => {
-                    assert!(in_out.iter().all(|b| *b == 0));
-                }
-                (_, result) => panic!("expected {:?} got {:?}", test.result, result),
             }
-
-            // Without padding, every ciphertext decrypts to the padded
-            // plaintext and encrypts back.
-            let mut in_out = test.ct.clone();
-            dec.decrypt_blocks(&iv, &mut in_out).unwrap();
-            enc.encrypt_blocks(CbcIv::assume_unpredictable(iv), &mut in_out)
-                .unwrap();
-            assert_eq!(in_out, test.ct);
         }
     }
 }
@@ -604,41 +661,11 @@ fn test_aes_wrap() {
         for test in group.tests {
             summary.start(&test);
 
-            let algorithm = match test.key.len() {
-                16 => &key_wrap::AES_128,
-                24 => &key_wrap::AES_192,
-                32 => &key_wrap::AES_256,
+            match test.key.len() {
+                16 => check_kw_case::<Aes128>(&test.key.as_slice().try_into().unwrap(), &test),
+                24 => check_kw_case::<Aes192>(&test.key.as_slice().try_into().unwrap(), &test),
+                32 => check_kw_case::<Aes256>(&test.key.as_slice().try_into().unwrap(), &test),
                 len => panic!("unexpected key length {len}"),
-            };
-            let kek = AesKek::new(algorithm, &test.key).unwrap();
-
-            let mut key = vec![0xaa; test.ct.len().saturating_sub(8)];
-            let result = kek
-                .unwrap_key(Mode::Kw, &test.ct, &mut key)
-                .map(|key| key.to_vec());
-            match (test.result, result) {
-                (ExpectedResult::Valid, Ok(key)) => assert_eq!(key, test.msg),
-                // RFC 3394 wraps no key shorter than 16 bytes, which the
-                // acceptable tests are.
-                (
-                    ExpectedResult::Invalid | ExpectedResult::Acceptable,
-                    Err(Error::DecryptFailed),
-                ) => {
-                    assert!(key.iter().all(|b| *b == 0) || key.iter().all(|b| *b == 0xaa));
-                }
-                (_, result) => panic!("expected {:?} got {:?}", test.result, result),
-            }
-
-            let mut wrapped = vec![0u8; test.msg.len() + 8];
-            let result = kek.wrap_key(Mode::Kw, &test.msg, &mut wrapped);
-            let wrappable = test.msg.len() >= 16 && test.msg.len().is_multiple_of(8);
-            match (test.result, result) {
-                (ExpectedResult::Valid, Ok(())) => assert_eq!(wrapped, test.ct),
-                // a key wrapped and then altered
-                (ExpectedResult::Invalid, Ok(())) if wrappable => assert_ne!(wrapped, test.ct),
-                (ExpectedResult::Invalid | ExpectedResult::Acceptable, Err(Error::WrongLength))
-                    if !wrappable => {}
-                (_, result) => panic!("expected {:?} got {:?}", test.result, result),
             }
         }
     }
@@ -654,35 +681,11 @@ fn test_aes_kwp() {
         for test in group.tests {
             summary.start(&test);
 
-            let algorithm = match test.key.len() {
-                16 => &key_wrap::AES_128,
-                24 => &key_wrap::AES_192,
-                32 => &key_wrap::AES_256,
+            match test.key.len() {
+                16 => check_kwp_case::<Aes128>(&test.key.as_slice().try_into().unwrap(), &test),
+                24 => check_kwp_case::<Aes192>(&test.key.as_slice().try_into().unwrap(), &test),
+                32 => check_kwp_case::<Aes256>(&test.key.as_slice().try_into().unwrap(), &test),
                 len => panic!("unexpected key length {len}"),
-            };
-            let kek = AesKek::new(algorithm, &test.key).unwrap();
-
-            let mut key = vec![0xaa; test.ct.len().saturating_sub(8)];
-            let result = kek
-                .unwrap_key(Mode::Kwp, &test.ct, &mut key)
-                .map(|key| key.to_vec());
-            match (test.result, result) {
-                (ExpectedResult::Valid, Ok(key)) => assert_eq!(key, test.msg),
-                (ExpectedResult::Invalid, Err(Error::DecryptFailed)) => {
-                    assert!(key.iter().all(|b| *b == 0) || key.iter().all(|b| *b == 0xaa));
-                }
-                (_, result) => panic!("expected {:?} got {:?}", test.result, result),
-            }
-
-            let mut wrapped = vec![0u8; test.msg.len().next_multiple_of(8) + 8];
-            let result = kek.wrap_key(Mode::Kwp, &test.msg, &mut wrapped);
-            match (test.result, result) {
-                (ExpectedResult::Valid, Ok(())) => assert_eq!(wrapped, test.ct),
-                // a key wrapped and then altered
-                (ExpectedResult::Invalid, Ok(())) => assert_ne!(wrapped, test.ct),
-                // RFC 5649 wraps no empty key
-                (ExpectedResult::Invalid, Err(Error::WrongLength)) if test.msg.is_empty() => {}
-                (_, result) => panic!("expected {:?} got {:?}", test.result, result),
             }
         }
     }
@@ -930,7 +933,7 @@ fn test_rsa_oaep_decrypt() {
             for test in group.tests {
                 summary.start(&test);
 
-                let result = key.decrypt(&test.ct, &test.label);
+                let result = key.decrypt(&test.ct, rsa::OaepLabel::new(&test.label));
                 match (test.result, &result) {
                     (ExpectedResult::Valid | ExpectedResult::Acceptable, Ok(plaintext)) => {
                         assert_eq!(plaintext.as_ref(), test.msg)
@@ -1091,14 +1094,13 @@ fn test_chacha20poly1305() {
                 continue;
             }
 
-            let ctx = Key::new(&CHACHA20_POLY1305, &test.key).unwrap();
+            let ctx = Key::<ChaCha20Poly1305>::new(&test.key.try_into().unwrap());
             let iv: [u8; 12] = test.iv.try_into().unwrap();
-            let nonce = || Nonce::assume_unique_for_key(iv);
 
             // try decrypt
             let mut msg = test.ct.clone();
             let result = Tag::try_from(test.tag.as_slice()).and_then(|tag| {
-                ctx.open_in_place_separate_tag(nonce(), &test.aad, tag, &mut msg)
+                ctx.open_in_place_separate_tag(&iv, &[&test.aad], tag, &mut msg)
                     .map(|_| ())
             });
 
@@ -1114,7 +1116,7 @@ fn test_chacha20poly1305() {
             // and encrypt
             let mut ct = test.msg.clone();
             let tag = ctx
-                .seal_in_place_separate_tag(nonce(), &test.aad, &mut ct)
+                .seal_in_place_separate_tag(Nonce::assume_unique_for_key(iv), &[&test.aad], &mut ct)
                 .unwrap();
 
             if test.result == ExpectedResult::Valid {
@@ -1131,7 +1133,13 @@ fn test_chacha20poly1305() {
 /// Seals `msg` through `aead::Sealer` in pieces of 0 to 70 bytes, their
 /// lengths drawn from SplitMix64 seeded with `seed`, and returns the
 /// ciphertext and tag.
-fn seal_in_pieces(key: &Key, nonce: [u8; 12], aad: &[u8], msg: &[u8], seed: u64) -> (Vec<u8>, Tag) {
+fn seal_in_pieces<A: Algorithm>(
+    key: &Key<A>,
+    nonce: [u8; 12],
+    aad: &[u8],
+    msg: &[u8],
+    seed: u64,
+) -> (Vec<u8>, Tag) {
     let mut state = seed;
     let mut next = move || {
         state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
@@ -1140,7 +1148,7 @@ fn seal_in_pieces(key: &Key, nonce: [u8; 12], aad: &[u8], msg: &[u8], seed: u64)
         z ^ (z >> 31)
     };
     let mut out = msg.to_vec();
-    let mut sealer = Sealer::new(key, Nonce::assume_unique_for_key(nonce), aad).unwrap();
+    let mut sealer = Sealer::new(key, Nonce::assume_unique_for_key(nonce), &[aad]).unwrap();
     let mut rest = &mut out[..];
     while !rest.is_empty() {
         let len = (next() % 71) as usize;
@@ -1170,7 +1178,9 @@ fn test_chacha20() {
             let counter = u32::from_le_bytes(test.initial_counter.try_into().unwrap());
 
             let mut buf = test.msg.clone();
-            let result = ctx.apply_keystream(&test.iv.try_into().unwrap(), counter, &mut buf);
+            let nonce =
+                ChaChaNonce::assume_unique_for_key(test.iv.as_slice().try_into().unwrap(), counter);
+            let result = ctx.apply_keystream(nonce, &mut buf);
 
             match (test.result, result) {
                 (ExpectedResult::Valid, Ok(())) => assert_eq!(buf, test.ct),
@@ -1202,7 +1212,7 @@ fn test_xchacha20poly1305() {
             // try decrypt
             let mut sealed = [&test.ct[..], &test.tag[..]].concat();
             let result = ctx
-                .open_in_place(RandomNonce::from(iv), &test.aad, &mut sealed)
+                .open_in_place(&iv, &[&test.aad], &mut sealed)
                 .map(|msg| msg.to_vec());
 
             match (test.result, &result) {
@@ -1217,10 +1227,11 @@ fn test_xchacha20poly1305() {
             // tests check a sealed vector.
             let mut sealed = test.msg.clone();
             let nonce = ctx
-                .seal_in_place_append_tag(&test.aad, &mut sealed)
+                .seal_in_place_append_tag(&[&test.aad], &mut sealed)
                 .unwrap();
             assert_eq!(
-                ctx.open_in_place(nonce, &test.aad, &mut sealed).unwrap(),
+                ctx.open_in_place(nonce.as_bytes(), &[&test.aad], &mut sealed)
+                    .unwrap(),
                 &test.msg[..]
             );
         }
@@ -1297,13 +1308,17 @@ fn ml_dsa_wycheproof<P: ml_dsa::ParameterSet>([seed, noseed, verify]: [&str; 3],
         }
 
         for test in group.tests.iter().filter(|test| test.pure()) {
-            let result = match &key {
-                Ok(key) => key.verify(&test.ctx, &test.msg, &test.sig),
-                Err(e) => Err(*e),
+            let result = match (&key, ml_dsa::Context::new(&test.ctx)) {
+                (Ok(key), Ok(context)) => key.verify(context, &test.msg, &test.sig),
+                (Ok(_), Err(error)) => Err(error),
+                (Err(e), _) => Err(*e),
             };
             match (test.result, result) {
                 (ExpectedResult::Valid, Ok(())) => {}
-                (ExpectedResult::Invalid, Err(Error::BadSignature | Error::KeyRejected(_))) => {}
+                (
+                    ExpectedResult::Invalid,
+                    Err(Error::BadSignature | Error::KeyRejected(_) | Error::WrongLength),
+                ) => {}
                 (expected, result) => {
                     panic!("tcId {}: expected {expected:?} got {result:?}", test.id)
                 }
@@ -1315,17 +1330,21 @@ fn ml_dsa_wycheproof<P: ml_dsa::ParameterSet>([seed, noseed, verify]: [&str; 3],
 
     let mut signed = 0;
     for group in wycheproof_groups::<MlDsaGroup>(seed) {
-        let key = ml_dsa::KeyPair::<P>::from_seed(&group.private_seed);
+        let Ok(seed) = group.private_seed.as_slice().try_into() else {
+            for test in &group.tests {
+                assert_eq!(test.result, ExpectedResult::Invalid, "tcId {}", test.id);
+            }
+            continue;
+        };
+        let key = ml_dsa::KeyPair::<P>::from_seed(seed);
         let from_pkcs8 = match group.private_key_pkcs8.is_empty() {
             true => None,
             false => Some(ml_dsa::KeyPair::<P>::from_pkcs8(&group.private_key_pkcs8)),
         };
         let Some(public_key) = group.public_key else {
-            assert!(key.is_err());
             assert!(from_pkcs8.is_none_or(|key| key.is_err()));
             continue;
         };
-        let key = key.unwrap();
         let public_key = hex::decode(public_key).unwrap();
         assert_eq!(key.public_key().as_ref(), public_key);
         assert_eq!(key.to_seed().unwrap().as_ref(), group.private_seed);
@@ -1339,21 +1358,20 @@ fn ml_dsa_wycheproof<P: ml_dsa::ParameterSet>([seed, noseed, verify]: [&str; 3],
         for test in group.tests.iter().filter(|test| test.pure()) {
             // Signing is hedged, so check that the signature verifies rather
             // than its bytes.
+            let context = ml_dsa::Context::new(&test.ctx).ok();
             if test.has("InvalidContext") {
-                assert_eq!(
-                    key.sign(&test.ctx, &test.msg).err(),
-                    Some(Error::WrongLength),
-                    "tcId {}",
-                    test.id
-                );
-            } else {
-                let signature = key.sign(&test.ctx, &test.msg).unwrap();
+                assert_eq!(context, None, "tcId {}", test.id);
+            } else if let Some(context) = context {
+                let signature = key.sign(context, &test.msg).unwrap();
                 verifier
-                    .verify(&test.ctx, &test.msg, signature.as_ref())
+                    .verify(context, &test.msg, signature.as_ref())
                     .unwrap();
             }
+            let result = context.map_or(Err(Error::WrongLength), |context| {
+                verifier.verify(context, &test.msg, &test.sig)
+            });
             assert_eq!(
-                verifier.verify(&test.ctx, &test.msg, &test.sig).is_ok(),
+                result.is_ok(),
                 test.result == ExpectedResult::Valid,
                 "tcId {}",
                 test.id
@@ -1381,21 +1399,21 @@ fn ml_dsa_wycheproof<P: ml_dsa::ParameterSet>([seed, noseed, verify]: [&str; 3],
         // It signs from that form what its public key verifies.
         let verifier = ml_dsa::PublicKey::<P>::new(&public_key).unwrap();
         for test in group.tests.iter().filter(|test| test.pure()) {
+            let context = ml_dsa::Context::new(&test.ctx).ok();
             if test.has("InvalidContext") {
-                assert_eq!(
-                    key.sign(&test.ctx, &test.msg).err(),
-                    Some(Error::WrongLength),
-                    "tcId {}",
-                    test.id
-                );
+                assert_eq!(context, None, "tcId {}", test.id);
             } else {
-                let signature = key.sign(&test.ctx, &test.msg).unwrap();
+                let context = context.unwrap();
+                let signature = key.sign(context, &test.msg).unwrap();
                 verifier
-                    .verify(&test.ctx, &test.msg, signature.as_ref())
+                    .verify(context, &test.msg, signature.as_ref())
                     .unwrap();
             }
+            let result = context.map_or(Err(Error::WrongLength), |context| {
+                verifier.verify(context, &test.msg, &test.sig)
+            });
             assert_eq!(
-                verifier.verify(&test.ctx, &test.msg, &test.sig).is_ok(),
+                result.is_ok(),
                 test.result == ExpectedResult::Valid,
                 "tcId {}",
                 test.id

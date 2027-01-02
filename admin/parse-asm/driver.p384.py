@@ -296,7 +296,7 @@ if __name__ == "__main__":
                 ("inout", "scalar.as_ptr() => _"),
                 ("inout", "point.as_ptr() => _"),
             ],
-            hoist=["proc", "Lp384_montjscalarmul_p384_montjdouble", "ret"],
+            hoist=["proc", "Lp384_montjscalarmul_bignum_montmul_p384", "ret"],
             rust_decl="fn p384_montjscalarmul(res: &mut [u64; 18], scalar: &[u64; 6], point: &[u64; 18])",
         )
         parse_file(input, d)
@@ -313,7 +313,7 @@ if __name__ == "__main__":
                 ("inout", "scalar.as_ptr() => _"),
                 ("inout", "point.as_ptr() => _"),
             ],
-            hoist=["proc", "Lp384_montjscalarmul_alt_p384_montjdouble", "ret"],
+            hoist=["proc", "Lp384_montjscalarmul_alt_bignum_montmul_p384", "ret"],
             rust_decl="fn p384_montjscalarmul_alt(res: &mut [u64; 18], scalar: &[u64; 6], point: &[u64; 18])",
         )
         parse_file(input, d)
@@ -502,7 +502,7 @@ if __name__ == "__main__":
                 ("inout", "scalar.as_ptr() => _"),
                 ("inout", "point.as_ptr() => _"),
             ],
-            hoist=["proc", "Lp384_montjscalarmul_alt_p384_montjdouble", "ret"],
+            hoist=["proc", "Lp384_montjscalarmul_alt_bignum_montmul_p384", "ret"],
             rust_decl="fn p384_montjscalarmul(res: &mut [u64; 18], scalar: &[u64; 6], point: &[u64; 18])",
             # The AArch64 core theorem's frame permits every vector register the ABI does.
             extra_clobbers=tuple(f"v{n}" for n in range(32)),

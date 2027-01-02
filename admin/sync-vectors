@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Copy the vector files rind's tests and admin/spec-tests read from aws-lc,
-# BoringSSL, Wycheproof, CAVP, and CCTV, and RFC 6979's deterministic ECDSA,
-# RFC 9180's HPKE, and the X-Wing and HPKE post-quantum
+# BoringSSL, Wycheproof, CAVP, CCTV, and ring, and RFC 6979's deterministic
+# ECDSA, RFC 9180's HPKE, and the X-Wing and HPKE post-quantum
 # drafts' vectors, into thirdparty/vectors, from the revisions pinned here.
+# aws-lc-rs's test keys go beside rind-aws-lc-rs's tests, their only reader.
 # The tests read a small part of each repository, so rind keeps copies of
 # those files rather than submodules. Bump a revision and rerun to update
 # them; each test opens its files by name and fails on a missing one, so a
@@ -42,6 +43,9 @@ CCTV=b88c4b206254ac543df240097e0f1fcc6a664821
 XWING=984c2f7a93b8f8d8f8073ebb53f9f4ce50b5babd
 # draft-ietf-hpke-pq's repository, whose `test-vectors.json` is its Appendix A.
 HPKE_PQ=6433c8fce0b8b749dfc86c1095081a88698ccfab
+RING=2723abbca9e83347d82b056d5b239c6604f786df
+# The v1.20.0 release.
+AWS_LC_RS=e322e42f8a70793b80699be5cfba8addb5ab66f1
 
 # aws-lc's copy of each file BoringSSL also has holds every BoringSSL vector
 # for rind's algorithms, so BoringSSL contributes only its own files.
@@ -275,6 +279,34 @@ cctv_files=(
     ML-KEM/unluckysample/ML-KEM-768.txt
     ed25519/ed25519vectors.json
 )
+# NIST's RSA-PSS signing vectors, for admin/spec-tests, and the keys
+# sh/fuzz-seed.sh seeds the corpus with.
+ring_files=(
+    LICENSE
+    LICENSE-BoringSSL
+    LICENSE-other-bits
+    src/rsa/signature_rsa_example_private_key.der
+    tests/ecdsa_test_public_key_p256.der
+    tests/ed25519_test_public_key.der
+    tests/rsa_pss_sign_tests.txt
+    tests/rsa_test_public_key_2048.der
+)
+# Under its `aws-lc-rs/tests/data/`.
+aws_lc_rs_keys=(
+    ecdsa_test_private_key_p256.p8
+    ed25519_test_private_key.p8
+    ed25519_test_public_key.bin
+    ed25519_test_public_key.der
+    rsa_test_private_key_1024.p8
+    rsa_test_private_key_16384.p8
+    rsa_test_private_key_2048.der
+    rsa_test_private_key_2048.p8
+    rsa_test_private_key_8192.p8
+    rsa_test_public_key_1024.x509
+    rsa_test_public_key_2048.der
+    rsa_test_public_key_2048.x509
+    rsa_test_public_key_8192.x509
+)
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../thirdparty/vectors"
 
@@ -373,6 +405,17 @@ fetch google/boringssl "$BORINGSSL" boringssl "${boringssl_files[@]}"
 fetch C2SP/wycheproof "$WYCHEPROOF" wycheproof "${wycheproof_files[@]}"
 fetch ctz/cavp "$CAVP" cavp "${cavp_files[@]}"
 fetch C2SP/CCTV "$CCTV" cctv "${cctv_files[@]}"
+fetch briansmith/ring "$RING" ring "${ring_files[@]}"
+
+# Only these files of aws-lc-rs's crate, without its deep paths.
+keys=../../rind-aws-lc-rs/tests/data/aws-lc-rs
+stage "$keys"
+for file in LICENSE "${aws_lc_rs_keys[@]/#/tests/data/}"; do
+    curl --fail --silent --show-error --location --output "$keys.new/$(basename "$file")" \
+        "https://raw.githubusercontent.com/aws/aws-lc-rs/$AWS_LC_RS/aws-lc-rs/$file"
+done
+echo "https://github.com/aws/aws-lc-rs/tree/$AWS_LC_RS" >"$keys.new/REVISION"
+swap "$keys"
 
 # The 5.9 MB file holds every mode; rind keeps base mode, one vector per
 # line.

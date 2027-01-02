@@ -71,55 +71,6 @@ structure Entered (statics : List (String × List (BitVec 64))) (d : Operands Re
 
 /-! ## Reading a description -/
 
-/-- The buffers in order, and whether the code may write each. -/
-def buffers (args : List (Reg × Arg)) (gpr : Reg → Addr) : List (Region × Bool) := args.filterMap fun
-  | (r, .ref bytes _) => some (⟨gpr r, bytes.length⟩, false)
-  | (r, .refMut bytes _) => some (⟨gpr r, bytes.length⟩, true)
-  | (r, .out size _) => some (⟨gpr r, size⟩, true)
-  | _ => none
-
-theorem refs_buffers (args : List (Reg × Arg)) (gpr : Reg → Addr) :
-    refs args gpr = ((buffers args gpr).filter (!·.2)).map (·.1) := by
-  induction args with
-  | nil => rfl
-  | cons a args ih =>
-    rcases a with ⟨r, _ | _ | _ | _⟩ <;> simpa [refs, buffers] using ih
-
-theorem refMuts_buffers (args : List (Reg × Arg)) (gpr : Reg → Addr) :
-    refMuts args gpr = ((buffers args gpr).filter (·.2)).map (·.1) := by
-  induction args with
-  | nil => rfl
-  | cons a args ih =>
-    rcases a with ⟨r, _ | _ | _ | _⟩ <;> simpa [refMuts, buffers] using ih
-
-theorem mem_buffers {args : List (Reg × Arg)} {gpr : Reg → Addr} {b : Region × Bool} (h : b ∈ buffers args gpr) :
-    b.1 ∈ refs args gpr ++ refMuts args gpr ∧ (b.2 = true → b.1 ∈ refMuts args gpr) := by
-  rw [refs_buffers, refMuts_buffers]
-  rcases b with ⟨r, _ | _⟩
-  · exact ⟨List.mem_append_left _ (List.mem_map.mpr ⟨_, List.mem_filter.mpr ⟨h, rfl⟩, rfl⟩), nofun⟩
-  · have : r ∈ ((buffers args gpr).filter (·.2)).map (·.1) := List.mem_map.mpr ⟨_, List.mem_filter.mpr ⟨h, rfl⟩, rfl⟩
-    exact ⟨List.mem_append_right _ this, fun _ => this⟩
-
-private theorem apart_of {bs : List (Region × Bool)}
-    (own : ((bs.filter (·.2)).map (·.1)).Pairwise Region.Disjoint)
-    (shared : ∀ r ∈ (bs.filter (!·.2)).map (·.1), ∀ w ∈ (bs.filter (·.2)).map (·.1), r.Disjoint w) :
-    bs.Pairwise fun a b => (a.2 || b.2) → a.1.Disjoint b.1 := by
-  induction bs with
-  | nil => exact .nil
-  | cons b bs ih =>
-    have member (c : Region × Bool) (hc : c ∈ bs) (w : c.2 = true) : c.1 ∈ (bs.filter (·.2)).map (·.1) :=
-      List.mem_map.mpr ⟨c, List.mem_filter.mpr ⟨hc, w⟩, rfl⟩
-    rcases b with ⟨r, _ | _⟩
-    · simp only [List.filter_cons, Bool.false_eq_true, ite_false, Bool.not_false, ite_true, List.map_cons,
-        List.forall_mem_cons] at own shared
-      exact .cons (fun c hc w => shared.1 _ (member c hc (by simpa using w))) (ih own shared.2)
-    · simp only [List.filter_cons, ite_true, Bool.not_true, Bool.false_eq_true, ite_false, List.map_cons,
-        List.pairwise_cons, List.forall_mem_cons] at own shared
-      refine .cons (fun c hc _ => ?_) (ih own.2 fun r hr w hw => (shared r hr).2 w hw)
-      rcases c with ⟨c, _ | _⟩
-      · exact fun x hr hc' => (shared c (List.mem_map.mpr ⟨_, List.mem_filter.mpr ⟨hc, rfl⟩, rfl⟩)).1 x hc' hr
-      · exact own.1 c (member _ hc rfl)
-
 section
 variable {statics : List (String × List (BitVec 64))} {d : Operands Reg β} {a : State}
 
@@ -157,7 +108,7 @@ private theorem Entered.common (h : Entered statics d a) (e : Describes d sig pr
     · exact h.room
   · rw [refMuts_buffers] at own shared
     rw [refs_buffers] at shared
-    exact apart_of own shared
+    exact buffers_apart own shared
   · rw [h.stack hr]
     rcases List.mem_append.mp (mem_buffers hb).1 with hb | hb
     · exact fun x hs hb' => h.shared _ hb _ List.mem_cons_self x hb' hs
@@ -221,13 +172,5 @@ private theorem flat_u8 (xs : List U8) : xs.flatMap bytes = xs.map (·.bv) := by
 
 theorem bytes_slice (xs : Slice U8) : bytes xs = xs.val.map (·.bv) := flat_u8 _
 theorem bytes_array {n} (xs : Aeneas.Std.Array U8 n) : bytes xs = xs.val.map (·.bv) := flat_u8 _
-
-/-- The words that VG's specifications read are the ones whose bytes memory holds. -/
-theorem words_u64 {m : Mem} {p : Addr} {n : Nat} {xs : List U64}
-    (h : memoryBytes m p n = xs.flatMap bytes) :
-    ((List.range xs.length).map fun i => m.readW (p + BitVec.ofNat 64 (8 * i)) 64) = xs.map (·.bv) :=
-  List.ext_getElem (by simp) fun i _ hi => by
-    rw [List.getElem_map, List.getElem_range, List.getElem_map]
-    exact read_words h i (by simpa using hi)
 
 end ArmPilot.Routine

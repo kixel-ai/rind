@@ -5,23 +5,30 @@
 
 use rind::Error;
 use rind::aead::{
-    AES_128_GCM, AES_192_GCM, AES_256_GCM, Algorithm, CHACHA20_POLY1305, Key, Nonce, RandomNonce,
-    RandomizedNonceKey, Tag, gcm,
+    Aes128Gcm, Aes192Gcm, Aes256Gcm, Algorithm, ChaCha20Poly1305, Key, Nonce, RandomizedNonceKey,
+    Tag, gcm,
 };
 use rind::agreement::{self, ECDH_P256, ECDH_P384, ECDH_P521};
 use rind::cipher::{
-    AES_128, AES_192, AES_256, Aes, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, CbcIv,
+    Aes, Aes128, Aes192, Aes256, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, CbcIv, CtrNonce,
 };
 use rind::hmac;
-use rind::key_wrap::{AesKek, Mode};
+use rind::key_wrap::{AesKek, Kw, Kwp};
 use rind::{ecdsa, ed25519, rsa};
 use rind_test_support::vectors::file_test::{Test, tests};
 
-pub(super) fn aes_algorithm(key: &[u8]) -> &'static rind::cipher::Algorithm {
+#[derive(Clone, Copy)]
+pub(super) enum AesSize {
+    Aes128,
+    Aes192,
+    Aes256,
+}
+
+pub(super) fn aes_algorithm(key: &[u8]) -> AesSize {
     match key.len() {
-        16 => &AES_128,
-        24 => &AES_192,
-        32 => &AES_256,
+        16 => AesSize::Aes128,
+        24 => AesSize::Aes192,
+        32 => AesSize::Aes256,
         len => panic!("unexpected AES key length {len}"),
     }
 }
@@ -53,19 +60,34 @@ fn check_aes_gcm(
     tag: &[u8],
     valid: bool,
 ) {
+    let check = match key.len() {
+        16 => check_gcm::<Aes128Gcm>,
+        24 => check_gcm::<Aes192Gcm>,
+        32 => check_gcm::<Aes256Gcm>,
+        len => panic!("unexpected AES key length {len}"),
+    };
+    check(test, key, iv, aad, pt, ct, tag, valid);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_gcm<A: gcm::AesGcmAlgorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(
+    test: &Test,
+    key: &[u8],
+    iv: &[u8],
+    aad: &[u8],
+    pt: &[u8],
+    ct: &[u8],
+    tag: &[u8],
+    valid: bool,
+) {
     let Some(tag_length) = gcm_tag_length(tag.len()) else {
-        assert!(
-            gcm::Key::new(aes_algorithm(key), key, gcm::TagLength::Full).is_ok(),
-            "{test}"
-        );
         return;
     };
 
-    let ctx = gcm::Key::new(aes_algorithm(key), key, tag_length).unwrap();
-    let iv_ = || gcm::Iv::assume_unique_for_key(iv).unwrap();
+    let ctx = gcm::Key::<A>::new(&key.try_into().ok().unwrap(), tag_length);
     let mut got = ct.to_vec();
     let opened = ctx
-        .open_in_place_separate_tag(iv_(), aad, tag, &mut got)
+        .open_in_place_separate_tag(iv, &[aad], tag, &mut got)
         .map(|pt| pt.to_vec());
     match valid {
         true => assert_eq!(opened.as_deref(), Ok(pt), "{test}"),
@@ -74,7 +96,11 @@ fn check_aes_gcm(
     if valid {
         let mut got = pt.to_vec();
         let sealed = ctx
-            .seal_in_place_separate_tag(iv_(), aad, &mut got)
+            .seal_in_place_separate_tag(
+                gcm::Iv::assume_unique_for_key(iv).unwrap(),
+                &[aad],
+                &mut got,
+            )
             .unwrap();
         assert_eq!((&got[..], sealed.as_ref()), (ct, tag), "{test}");
     }
@@ -82,20 +108,14 @@ fn check_aes_gcm(
     let (Ok(nonce), 16) = (<[u8; 12]>::try_from(iv), tag.len()) else {
         return;
     };
-    let algorithm: &Algorithm = match key.len() {
-        16 => &AES_128_GCM,
-        24 => &AES_192_GCM,
-        _ => &AES_256_GCM,
-    };
-    check_aead(test, algorithm, key, nonce, aad, pt, ct, tag, valid);
+    check_aead::<A>(test, key, nonce, aad, pt, ct, tag, valid);
 }
 
 /// Checks an `aead::Key` opens `ct` and `tag` to `pt`, and seals it back, or
 /// for an invalid test refuses it.
 #[allow(clippy::too_many_arguments)]
-fn check_aead(
+fn check_aead<A: Algorithm<KeyBytes: for<'a> TryFrom<&'a [u8]>>>(
     test: &Test,
-    algorithm: &'static Algorithm,
     key: &[u8],
     nonce: [u8; 12],
     aad: &[u8],
@@ -109,11 +129,10 @@ fn check_aead(
         assert_eq!(Tag::try_from(tag).err(), Some(Error::WrongLength), "{test}");
         return;
     }
-    let ctx = Key::new(algorithm, key).unwrap();
-    let nonce = || Nonce::assume_unique_for_key(nonce);
+    let ctx = Key::<A>::new(&key.try_into().ok().unwrap());
     let mut got = ct.to_vec();
     let opened = Tag::try_from(tag).and_then(|tag| {
-        ctx.open_in_place_separate_tag(nonce(), aad, tag, &mut got)
+        ctx.open_in_place_separate_tag(&nonce, &[aad], tag, &mut got)
             .map(|pt| pt.to_vec())
     });
     match valid {
@@ -126,7 +145,7 @@ fn check_aead(
     if valid {
         let mut got = pt.to_vec();
         let sealed = ctx
-            .seal_in_place_separate_tag(nonce(), aad, &mut got)
+            .seal_in_place_separate_tag(Nonce::assume_unique_for_key(nonce), &[aad], &mut got)
             .unwrap();
         assert_eq!((&got[..], sealed.as_ref()), (ct, tag), "{test}");
     }
@@ -136,12 +155,12 @@ fn check_aead(
 // interface.
 #[test]
 fn aead() {
-    for (file, algorithm) in [
-        ("aes_128_gcm_tests.txt", &AES_128_GCM),
-        ("aes_192_gcm_tests.txt", &AES_192_GCM),
-        ("aes_256_gcm_tests.txt", &AES_256_GCM),
-        ("chacha20_poly1305_tests.txt", &CHACHA20_POLY1305),
-        ("xchacha20_poly1305_tests.txt", &CHACHA20_POLY1305),
+    for file in [
+        "aes_128_gcm_tests.txt",
+        "aes_192_gcm_tests.txt",
+        "aes_256_gcm_tests.txt",
+        "chacha20_poly1305_tests.txt",
+        "xchacha20_poly1305_tests.txt",
     ] {
         for test in tests(&format!("aws-lc/crypto/cipher_extra/test/{file}")) {
             let (key, nonce, aad) = (test.bytes("KEY"), test.bytes("NONCE"), test.bytes("AD"));
@@ -160,18 +179,18 @@ fn aead() {
                 let ctx = RandomizedNonceKey::new(&key.try_into().unwrap());
                 let nonce: [u8; 24] = nonce.try_into().unwrap();
                 let mut sealed = [&ct[..], &tag[..]].concat();
-                let opened = ctx.open_in_place(RandomNonce::from(nonce), &aad, &mut sealed);
+                let opened = ctx.open_in_place(&nonce, &[&aad], &mut sealed);
                 assert_eq!(opened.as_deref(), Ok(&pt[..]), "{test}");
                 let mut sealed = [&ct[..], &tag[..]].concat();
                 *sealed.last_mut().unwrap() ^= 1;
-                let opened = ctx.open_in_place(RandomNonce::from(nonce), &aad, &mut sealed);
+                let opened = ctx.open_in_place(&nonce, &[&aad], &mut sealed);
                 assert_eq!(opened, Err(Error::DecryptFailed), "{test}");
             } else {
                 let nonce: [u8; 12] = nonce.try_into().unwrap();
-                check_aead(&test, algorithm, &key, nonce, &aad, &pt, &ct, &tag, true);
+                check_aead::<ChaCha20Poly1305>(&test, &key, nonce, &aad, &pt, &ct, &tag, true);
                 let mut bad = tag.clone();
                 bad[0] ^= 1;
-                check_aead(&test, algorithm, &key, nonce, &aad, &pt, &ct, &bad, false);
+                check_aead::<ChaCha20Poly1305>(&test, &key, nonce, &aad, &pt, &ct, &bad, false);
             }
         }
     }
@@ -188,37 +207,45 @@ fn cipher() {
             test.bytes("Plaintext"),
             test.bytes("Ciphertext"),
         );
-        let algorithm = || aes_algorithm(&key);
         let iv = || -> [u8; 16] { test.bytes("IV").try_into().unwrap() };
         let invalid = test.get("Operation") == Some("InvalidDecrypt");
         let Some(mode) = cipher.strip_prefix("AES-") else {
             continue;
         };
         match mode {
-            m if m.ends_with("-ECB") => {
-                let aes = Aes::new(algorithm(), &key).unwrap();
-                for (p, c) in pt.chunks(16).zip(ct.chunks(16)) {
-                    let mut block: [u8; 16] = p.try_into().unwrap();
-                    aes.encrypt_block(&mut block);
-                    assert_eq!(block, c, "{test}");
+            m if m.ends_with("-ECB") => match aes_algorithm(&key) {
+                AesSize::Aes128 => {
+                    check_ecb::<Aes128>(&key.as_slice().try_into().unwrap(), &pt, &ct, &test)
                 }
-            }
-            m if m.ends_with("-CBC") => {
-                let mut got = pt.clone();
-                let enc = AesCbcEncryptingKey::new(algorithm(), &key).unwrap();
-                enc.encrypt_blocks(CbcIv::assume_unpredictable(iv()), &mut got)
-                    .unwrap();
-                assert_eq!(got, ct, "{test}");
-                let dec = AesCbcDecryptingKey::new(algorithm(), &key).unwrap();
-                dec.decrypt_blocks(&iv(), &mut got).unwrap();
-                assert_eq!(got, pt, "{test}");
-            }
-            m if m.ends_with("-CTR") => {
-                let ctr = AesCtr::new(algorithm(), &key, 128).unwrap();
-                let mut got = pt.clone();
-                ctr.apply_keystream(&iv(), &mut got).unwrap();
-                assert_eq!(got, ct, "{test}");
-            }
+                AesSize::Aes192 => {
+                    check_ecb::<Aes192>(&key.as_slice().try_into().unwrap(), &pt, &ct, &test)
+                }
+                AesSize::Aes256 => {
+                    check_ecb::<Aes256>(&key.as_slice().try_into().unwrap(), &pt, &ct, &test)
+                }
+            },
+            m if m.ends_with("-CBC") => match aes_algorithm(&key) {
+                AesSize::Aes128 => {
+                    check_cbc::<Aes128>(&key.as_slice().try_into().unwrap(), &pt, &ct, &iv(), &test)
+                }
+                AesSize::Aes192 => {
+                    check_cbc::<Aes192>(&key.as_slice().try_into().unwrap(), &pt, &ct, &iv(), &test)
+                }
+                AesSize::Aes256 => {
+                    check_cbc::<Aes256>(&key.as_slice().try_into().unwrap(), &pt, &ct, &iv(), &test)
+                }
+            },
+            m if m.ends_with("-CTR") => match aes_algorithm(&key) {
+                AesSize::Aes128 => {
+                    check_ctr::<Aes128>(&key.as_slice().try_into().unwrap(), &pt, &ct, &iv(), &test)
+                }
+                AesSize::Aes192 => {
+                    check_ctr::<Aes192>(&key.as_slice().try_into().unwrap(), &pt, &ct, &iv(), &test)
+                }
+                AesSize::Aes256 => {
+                    check_ctr::<Aes256>(&key.as_slice().try_into().unwrap(), &pt, &ct, &iv(), &test)
+                }
+            },
             m if m.ends_with("-GCM") => {
                 let (aad, tag) = (test.bytes("AAD"), test.bytes("Tag"));
                 let iv = test.bytes("IV");
@@ -228,6 +255,46 @@ fn cipher() {
             _ => panic!("{test}: unexpected cipher {cipher}"),
         }
     }
+}
+
+fn check_ecb<A: rind::cipher::Algorithm>(key: &A::KeyBytes, pt: &[u8], ct: &[u8], test: &Test) {
+    let aes = Aes::<A>::new(key);
+    for (p, c) in pt.chunks(16).zip(ct.chunks(16)) {
+        let mut block: [u8; 16] = p.try_into().unwrap();
+        aes.encrypt_block(&mut block);
+        assert_eq!(block, c, "{test}");
+    }
+}
+
+fn check_cbc<A: rind::cipher::Algorithm>(
+    key: &A::KeyBytes,
+    pt: &[u8],
+    ct: &[u8],
+    iv: &[u8; 16],
+    test: &Test,
+) {
+    let mut got = pt.to_vec();
+    let enc = AesCbcEncryptingKey::<A>::new(key);
+    enc.encrypt_blocks(CbcIv::assume_unpredictable(*iv), &mut got)
+        .unwrap();
+    assert_eq!(got, ct, "{test}");
+    let dec = AesCbcDecryptingKey::<A>::new(key);
+    dec.decrypt_blocks(iv, &mut got).unwrap();
+    assert_eq!(got, pt, "{test}");
+}
+
+fn check_ctr<A: rind::cipher::Algorithm>(
+    key: &A::KeyBytes,
+    pt: &[u8],
+    ct: &[u8],
+    iv: &[u8; 16],
+    test: &Test,
+) {
+    let ctr = AesCtr::<A, 128>::new(key);
+    let mut got = pt.to_vec();
+    ctr.apply_keystream(CtrNonce::assume_unique_for_key(*iv), &mut got)
+        .unwrap();
+    assert_eq!(got, ct, "{test}");
 }
 
 // The AES block, AES-KW, and AES-KWP.
@@ -243,20 +310,43 @@ fn aes() {
         match test.str("Mode") {
             "Raw" => {
                 let mut block: [u8; 16] = pt.clone().try_into().unwrap();
-                Aes::new(algorithm, &key).unwrap().encrypt_block(&mut block);
+                match algorithm {
+                    AesSize::Aes128 => {
+                        let key: [u8; 16] = key.try_into().unwrap();
+                        Aes::<Aes128>::new(&key).encrypt_block(&mut block)
+                    }
+                    AesSize::Aes192 => {
+                        let key: [u8; 24] = key.try_into().unwrap();
+                        Aes::<Aes192>::new(&key).encrypt_block(&mut block)
+                    }
+                    AesSize::Aes256 => {
+                        let key: [u8; 32] = key.try_into().unwrap();
+                        Aes::<Aes256>::new(&key).encrypt_block(&mut block)
+                    }
+                }
                 assert_eq!(block, &ct[..], "{test}");
             }
             name @ ("KeyWrap" | "KeyWrapWithPadding") => {
-                let mode = match name {
-                    "KeyWrap" => Mode::Kw,
-                    _ => Mode::Kwp,
-                };
-                let kek = AesKek::new(algorithm, &key).unwrap();
-                let mut got = vec![0; ct.len()];
-                kek.wrap_key(mode, &pt, &mut got).unwrap();
-                assert_eq!(got, ct, "{test}");
-                let mut got = vec![0; ct.len() - 8];
-                assert_eq!(kek.unwrap_key(mode, &ct, &mut got).unwrap(), pt, "{test}");
+                macro_rules! check {
+                    ($a:ty, $m:ty) => {{
+                        let key: <$a as rind::cipher::Algorithm>::KeyBytes =
+                            key.clone().try_into().unwrap();
+                        let kek = AesKek::<$a, $m>::new(&key);
+                        let mut got = vec![0; ct.len()];
+                        kek.wrap_key(&pt, &mut got).unwrap();
+                        assert_eq!(got, ct, "{test}");
+                        let mut got = vec![0; ct.len() - 8];
+                        assert_eq!(kek.unwrap_key(&ct, &mut got).unwrap(), pt, "{test}");
+                    }};
+                }
+                match (algorithm, name) {
+                    (AesSize::Aes128, "KeyWrap") => check!(Aes128, Kw),
+                    (AesSize::Aes192, "KeyWrap") => check!(Aes192, Kw),
+                    (AesSize::Aes256, "KeyWrap") => check!(Aes256, Kw),
+                    (AesSize::Aes128, _) => check!(Aes128, Kwp),
+                    (AesSize::Aes192, _) => check!(Aes192, Kwp),
+                    (AesSize::Aes256, _) => check!(Aes256, Kwp),
+                }
             }
             mode => panic!("{test}: unexpected mode {mode}"),
         }
@@ -305,7 +395,11 @@ fn ed25519() {
     for test in tests("aws-lc/crypto/fipsmodule/curve25519/ed25519_tests.txt") {
         let (private, public) = (test.bytes("PRIV"), test.bytes("PUB"));
         let (msg, sig) = (test.bytes("MESSAGE"), test.bytes("SIG"));
-        let key = ed25519::KeyPair::from_seed_and_public_key(&private[..32], &public).unwrap();
+        let key = ed25519::KeyPair::from_seed_and_public_key(
+            &private[..32].try_into().unwrap(),
+            &ed25519::PublicKey::new(&public).unwrap(),
+        )
+        .unwrap();
         assert_eq!(key.sign(&msg).as_ref(), sig, "{test}");
         let public = ed25519::PublicKey::new(&public).unwrap();
         public.verify(&msg, &sig).unwrap();
@@ -823,7 +917,7 @@ fn evp() {
                     .unwrap_or_default();
                 let key = rind::rsa::DecryptingKey::from_pkcs8(algorithm, &pkcs8).unwrap();
                 let result = key
-                    .decrypt(&test.bytes("Input"), &label)
+                    .decrypt(&test.bytes("Input"), rind::rsa::OaepLabel::new(&label))
                     .map(|pt| pt.as_ref().to_vec());
                 *ran.entry("Decrypt").or_default() += 1;
                 match test.get("Error") {
@@ -846,9 +940,14 @@ fn evp() {
                     .unwrap_or_default();
                 let key = rind::rsa::DecryptingKey::from_pkcs8(algorithm, &pkcs8).unwrap();
                 let msg = test.bytes("Input");
-                let ct = key.public_key().encrypt(&msg, &label).unwrap();
+                let ct = key
+                    .public_key()
+                    .encrypt(&msg, rind::rsa::OaepLabel::new(&label))
+                    .unwrap();
                 assert_eq!(
-                    key.decrypt(ct.as_ref(), &label).unwrap().as_ref(),
+                    key.decrypt(ct.as_ref(), rind::rsa::OaepLabel::new(&label))
+                        .unwrap()
+                        .as_ref(),
                     msg,
                     "{test}"
                 );

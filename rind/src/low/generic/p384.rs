@@ -249,6 +249,7 @@ pub(crate) fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
 /// z := a^-1 mod b, for b = n_384, or zero if a is zero mod n_384
 ///
 /// `_t` is s2n-bignum's scratch space, which this does not need.
+#[expect(clippy::expect_used, reason = "`mid::p384` passes 6-word scalars")]
 pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64]) {
     assert_eq!(b, N);
     let a = reduce(
@@ -326,7 +327,7 @@ fn fs_pow(x: &Fs, e: &[u64; 6]) -> Fs {
     let mut acc = one;
     for i in (0..6).rev() {
         let word = e[i];
-        // Not `step_by(4).rev()`, which armv7 steps with an `ands` that keeps
+        // Not `step_by(4).rev()`, which 32-bit ARM steps with an `ands` that keeps
         // the reduction's secret carry: see UPSTREAM.md, "Memcheck blames a
         // public flag on a secret carry".
         for nibble in (0..16).rev() {
@@ -350,6 +351,7 @@ fn fe(x: &[u64; 6]) -> Fe {
     Fe(split(x))
 }
 
+#[expect(clippy::expect_used, reason = "`mid::p384` passes 6-word scalars")]
 fn fs(x: &[u64]) -> Fs {
     Fs(split(
         x.try_into().expect("`mid::p384` passes 6-word scalars"),
@@ -721,7 +723,7 @@ mod tests {
         #[test]
         fn point_select(table in prop::collection::vec(any::<u64>(), 288), index: u8) {
             let index = index % 20;
-            // Only armv7 selects Jacobian points, so check against the table.
+            // Only the portable backend selects Jacobian points, so check against the table.
             let mut ours = [0; 18];
             bignum_jac_point_select_p384(&mut ours, &table, into_secret(index));
             let theirs = match index {

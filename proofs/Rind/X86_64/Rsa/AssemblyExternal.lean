@@ -34,6 +34,10 @@ def low.x86_64.rsa_vg.Precompute.precompute (self : low.x86_64.rsa_vg.Precompute
     ok (false, Slice.from (List.replicate pre.length 0#u64)
       (by rw [List.length_replicate]; exact pre.length_ineq))
 
+/-- Whether the CRT runs the form for two 512-bit multipliers. -/
+opaque low.x86_64.rsa_ifma.IfmaCrt.takes_512
+  : low.x86_64.rsa_ifma.IfmaCrt → low.x86_64.cpu.HaveAvx512ForRsa → Result Bool
+
 opaque low.x86_64.rsa_ifma.IfmaCrt.call
   : low.x86_64.rsa_ifma.IfmaCrt → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
     Slice Std.U8 → Result (Bool × Slice Std.U8)

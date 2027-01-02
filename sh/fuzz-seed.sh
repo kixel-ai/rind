@@ -16,7 +16,7 @@ mkdir -p "$corpus"
 ecdsa=rind/src/high/ecdsa
 rsa=rind/src/high/rsa
 asn1=rind/src/high/asn1/testdata
-ring=rind-ring/tests/ring
+ring=thirdparty/vectors/ring
 
 # seed SELECTOR FILE...
 seed() {
@@ -53,16 +53,16 @@ seed 2 "$ecdsa/secp521r1.pkcs8.der"
 seed 3 "$ecdsa"/secp256r1*.der "$asn1/nistp256-sec1.bin"
 seed 4 "$ecdsa/secp384r1.der"
 seed 5 "$ecdsa/secp521r1.der"
-seed 9 "$ring/ecdsa_test_public_key_p256.der" "$asn1/spki-ec-nistp256.bin"
+seed 9 "$ring/tests/ecdsa_test_public_key_p256.der" "$asn1/spki-ec-nistp256.bin"
 seed 12 "$rsa"/*.pkcs8.der
 seed 13 "$rsa"/rsa{2048,2048-q-above-p,3072,4096,6144,8192}.der "$asn1/rsaprivatekey-1k.bin" \
-    "$ring/signature_rsa_example_private_key.der"
+    "$ring/src/rsa/signature_rsa_example_private_key.der"
 for selector in 14 15 16; do
     seed "$selector" "$rsa"/*.pub.der "$asn1/rsapublickey-1k.bin" "$asn1/spki-rsa-2k.bin" \
-        "$ring/rsa_test_public_key_2048.der"
+        "$ring/tests/rsa_test_public_key_2048.der"
 done
 seed 20 "$asn1"/ed25519-p8v*.bin
-seed 22 "$ring/ed25519_test_public_key.der"
+seed 22 "$ring/tests/ed25519_test_public_key.der"
 # An all-zero ML-KEM-768 encapsulation key passes the modulus check.
 { printf '\x17'; head -c 1184 /dev/zero; } >"$corpus/23-zero"
 # Agreement scalars of each curve's length, all 0x01 bytes, which each
@@ -137,7 +137,9 @@ wycheproof=thirdparty/vectors/wycheproof/testvectors_v1
 
 # verify SELECTOR FILE [SHA]: a seed for each test in the Wycheproof FILE, or
 # in its groups hashing with SHA: the selector byte, then the key and the
-# signature, each after its 16-bit length, then the message.
+# signature, each after its 16-bit length, then the message, after its context
+# and that one's 8-bit length for a selector that takes one. A context longer
+# than that length can say makes no seed.
 verify() {
     local selector=$1 file=$2 sha=${3:-} id seed
     zstd -dc "$wycheproof/$file.zst" | jq -r --arg selector "$(printf %02x "$selector")" --arg sha "$sha" '
@@ -146,7 +148,9 @@ verify() {
         .testGroups[] | select($sha == "" or .sha == $sha)
         | ((.publicKey | if type == "string" then . else .uncompressed // .pk end) // .publicKeyAsn // .keyAsn) as $key
         | .tests[]
-        | "\(.tcId) \($selector + ($key | hex16) + $key + (.sig | hex16) + .sig + .msg)"
+        | (.ctx // "") as $context | select(($context | length) <= 510)
+        | (if $selector < "26" then "" else ($context | hex16[2:]) + $context end) as $context
+        | "\(.tcId) \($selector + ($key | hex16) + $key + (.sig | hex16) + .sig + $context + .msg)"
     ' | while read -r id seed; do
         unhex <<<"$seed" >"$corpus/$selector-${file%_test.json}${sha:+-$sha}-$id"
     done
@@ -191,6 +195,43 @@ verify 28 rsa_pss_misc_test.json SHA-512
 verify 29 mldsa_44_verify_test.json
 verify 30 mldsa_65_verify_test.json
 verify 31 mldsa_87_verify_test.json
+verify 33 ecdsa_secp256r1_sha512_p1363_test.json
+verify 35 ecdsa_secp384r1_sha512_p1363_test.json
+verify 38 mldsa_44_verify_test.json
+verify 39 mldsa_65_verify_test.json
+verify 40 mldsa_87_verify_test.json
+
+# signed FIXED DER KEY LEN R S: the same signature of "rind" by the test KEY
+# under each curve's ECDSA with a hash Wycheproof has no fixed-width vectors
+# for, for the selector that takes it at a fixed width and the one that takes
+# it in DER. R and S are LEN bytes of hex and start with neither a zero byte
+# nor a set high bit, so each is a DER integer as it is.
+signed() {
+    local fixed=$1 der=$2 file=$ecdsa/$3.der len=$4 r=$5 s=$6 key int body
+    key=$(tail -c $((1 + 2 * len)) "$file" | od -An -v -tx1 | tr -d ' \n')
+    key=$(printf %04x $((1 + 2 * len)))$key
+    printf %02x%s%04x%s "$fixed" "$key" $((2 * len)) "$r$s" | { cat; printf %s 72696e64; } |
+        unhex >"$corpus/$fixed-$3-signed"
+    int=$(printf 02%02x "$len")
+    body=$int$r$int$s
+    len=$((${#body} / 2))
+    body=30$( ((len < 0x80)) || printf 81)$(printf %02x "$len")$body
+    printf %02x%s%04x%s "$der" "$key" $((${#body} / 2)) "$body" | { cat; printf %s 72696e64; } |
+        unhex >"$corpus/$der-$3-signed"
+}
+
+signed 32 2 secp256r1 32 \
+    45aff76dc9f1d36a8b1ac05cb1f9589d1779449111e2e0536134340b4050e366 \
+    63ccdbb339613e463c7436bb4b221833580e972ae41f7427ad992e056f60177f
+signed 34 4 secp384r1 48 \
+    255189dd836c886cf9dc769e8cb3aa6d40b78d89b531f9ee4fb790aea7a59adf108b2baecc2d405bac4adfffc753398c \
+    0cc347dd430def44500b0007b90ad3bcf1c1d2bc8639cedbab3bc691af0878f1a7f501c3aeed8d2f74e053a441f8c8ad
+signed 36 7 secp521r1 66 \
+    015dc86baaac68c1f7a387368e33a304c468e98df2a4486277893ee81a262cec34ba81f94b491859b3310efc5962363307ee309abf420864ddef74322dfc71b3e5c3 \
+    016d0316fe09e89c186e963d17d1475a3b89fa21a3c2a40f63a14545198b62c5ff923ad90479ed7eea19a95086ea9cef54282e6aaa0d3d7c5101ebbe885f13ba2f15
+signed 37 8 secp521r1 66 \
+    017282178aa452dab1819904197421a99386a8d2add1de331ff10f51ace6a0cfd6dcac94170258fae98e98fcca4b1c304d32f41b8f19171d41b2b1d744ecebf6d12a \
+    01ffe55638db5c4e8793e890daa750a627d0b5fb1d92fa102523f4435b73e6323d9fe2ade3eef773aff97a114316fe06989c6ba20d7159d1a01f8a42fdf10556d99b
 
 # dimpl key shares. Each input is a KeyShare whose Edit rewrites a fresh NIST
 # public key's SEC1 prefix from uncompressed 0x04 to hybrid form. The bytes

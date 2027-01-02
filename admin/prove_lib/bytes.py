@@ -22,14 +22,13 @@ INPUTS = (
     "admin/prove-bytes-test", "admin/test-hol-axioms", "admin/import-hacl", "admin/import-vg",
     "admin/import-vg-models", "admin/vg-unused.toml",
     "Cargo.toml", "rind/Cargo.toml", "rind/build.rs", "rind/src",
-    "proofs/hol-light/objects.txt", "proofs/hol-light/x86_64", "proofs/hol-light/armv7", "proofs/hol-light/common",
+    "proofs/hol-light/objects.txt", "proofs/hol-light/x86_64",
     "proofs/upstream-statements", "proofs/lean-toolchain",
     *(f"proofs/verified-garbage/{name}" for name in (
         "lakefile.toml", "lake-manifest.json", "RindIsa", "VerifiedGarbage", "VgOwned", "Cosim")),
     "proofs/Rind/*/Generated", "proofs/Rind/Aarch64/Release", "proofs/Rind/X86_64/Release",
-    *(f"proofs/Rind/{target}/*/*External.lean" for target in ("Aarch64", "Armv7", "X86_64")),
+    *(f"proofs/Rind/{target}/*/*External.lean" for target in ("Aarch64", "X86_64")),
     *(f"proofs/Rind/{target}/{name}" for target in ("Aarch64", "X86_64") for name in ("Abi", "Boundary")),
-    "proofs/Rind/X86_64/Rattle.lean",
 )
 
 
@@ -70,7 +69,8 @@ def main(options, cache=None):
     Vale's and aws-lc's are assembled here from their upstream's text, at the
     revision of their proofs, with the GNU assembler; mlkem-native's proofs list
     their bytes. With `--routine`, only that routine's code, on each target that
-    has it.
+    has it, and the axioms generated from its theorems, from cached statements.
+    With `--cached`, a full run needs those too.
     """
     # The VG listing imports these generated P-256 tables, and the key hashes them.
     run(["admin/import-vg-models", "--tables"])
@@ -108,14 +108,17 @@ def main(options, cache=None):
     run(["admin/prove-bytes", "check", DIR, *scope])
     if options.routine:
         host.release("scratch")
-        say(f"checked only {options.routine}; `admin/prove bytes` checks every routine, the Apple build and HOL Light's axioms")
+        host.hold("hol-axioms")
+        hol_axioms.check(cache, options.routine, cached=True)
+        host.release("hol-axioms")
+        say(f"checked only {options.routine}; `admin/prove bytes` checks every routine and axiom, and the Apple build")
         return
     run(["cargo", "test", "--locked", "--manifest-path", "admin/wrapper-abi/Cargo.toml"])
     run(["admin/prove-bytes-test", "--smoke", DIR])
     run(["admin/apple-bytes", "check"])
     host.release("scratch")
     host.hold("hol-axioms")
-    hol_axioms.check(cache)
+    hol_axioms.check(cache, cached=options.cached)
     host.release("hol-axioms")
 
 
@@ -129,8 +132,6 @@ def assemble_upstreams():
     run(["admin/upstream", "aws-lc-verification"])
     run(["admin/import-proof-quotes", "--check", "hacl-star", hacl])
     run(["admin/import-proof-quotes", "--check", "aws-lc-verification", UPSTREAM / "aws-lc-verification"])
-    run(["admin/upstream", "rattle"])
-    run(["admin/import-proof-quotes", "--check", "rattle", UPSTREAM / "rattle"])
     run(["admin/upstream", "aws-lc", revision])
     run(["admin/upstream", "mlkem-native"])
     run(["x86_64-linux-gnu-as", "-o", DIR / "vale.o", hacl / "dist/vale/aesgcm-x86_64-linux.S"])

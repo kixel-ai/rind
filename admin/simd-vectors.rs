@@ -56,18 +56,8 @@ macro_rules! imm8 {
 }
 
 #[target_feature(enable = "sse2")]
-fn shuffle<const I: i32>(a: __m128i) -> __m128i {
-    _mm_shuffle_epi32::<I>(a)
-}
-
-#[target_feature(enable = "sse2")]
 fn slli<const I: i32>(a: __m128i) -> __m128i {
     _mm_slli_si128::<I>(a)
-}
-
-#[target_feature(enable = "ssse3")]
-fn alignr<const I: i32>(a: __m128i, b: __m128i) -> __m128i {
-    _mm_alignr_epi8::<I>(a, b)
 }
 
 /// SplitMix64, from a fixed seed.
@@ -146,35 +136,15 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         }
     };
 
-    let binary: [(&str, Binary); 12] = [
+    let binary: [(&str, Binary); 5] = [
         ("sse2._mm_xor_si128", |a, b| unsafe { _mm_xor_si128(a, b) }),
-        // SAFETY: SSE2 is part of the x86_64 baseline.
-        ("sse2._mm_cmpgt_epi8", |a, b| unsafe {
-            _mm_cmpgt_epi8(a, b)
-        }),
         ("sse2._mm_and_si128", |a, b| unsafe { _mm_and_si128(a, b) }),
         ("sse2._mm_or_si128", |a, b| unsafe { _mm_or_si128(a, b) }),
-        ("sse2._mm_add_epi32", |a, b| unsafe { _mm_add_epi32(a, b) }),
         ("sse2._mm_unpackhi_epi64", |a, b| unsafe {
             _mm_unpackhi_epi64(a, b)
         }),
-        ("sse2._mm_unpacklo_epi64", |a, b| unsafe {
-            _mm_unpacklo_epi64(a, b)
-        }),
         ("ssse3._mm_shuffle_epi8", |a, b| unsafe {
             _mm_shuffle_epi8(a, b)
-        }),
-        ("aes._mm_aesenc_si128", |a, b| unsafe {
-            _mm_aesenc_si128(a, b)
-        }),
-        ("aes._mm_aesenclast_si128", |a, b| unsafe {
-            _mm_aesenclast_si128(a, b)
-        }),
-        ("aes._mm_aesdec_si128", |a, b| unsafe {
-            _mm_aesdec_si128(a, b)
-        }),
-        ("aes._mm_aesdeclast_si128", |a, b| unsafe {
-            _mm_aesdeclast_si128(a, b)
         }),
     ];
     for (name, f) in binary {
@@ -187,58 +157,18 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         }
     }
 
-    for &a in &inputs {
-        let r = unsafe { _mm_aesimc_si128(v(a)) };
-        guard(
-            format!("core.core_arch.x86.aes._mm_aesimc_si128 {}", q(v(a))),
-            q(r),
-        );
-    }
-
-    let unary: [(&str, [Unary; 256]); 2] = [
-        ("_mm_shuffle_epi32", imm8!(shuffle)),
-        ("_mm_slli_si128", imm8!(slli)),
-    ];
-    for (name, fs) in unary {
-        for (imm, f) in fs.iter().enumerate() {
-            for a in [inputs[1], inputs[2], rng.u128()] {
-                let r = unsafe { f(v(a)) };
-                guard(format!("{SSE2}.{name} ⟨{imm}#32⟩ {}", q(v(a))), q(r));
-            }
-        }
-    }
-    for (imm, f) in imm8!(alignr).iter().enumerate() {
-        let f: &Binary = f;
-        for (a, b) in [(inputs[1], inputs[1]), (rng.u128(), rng.u128())] {
-            let r = unsafe { f(v(a), v(b)) };
+    for (imm, f) in imm8!(slli).iter().enumerate() {
+        let f: &Unary = f;
+        for a in [inputs[1], inputs[2], rng.u128()] {
+            let r = unsafe { f(v(a)) };
             guard(
-                format!(
-                    "core.core_arch.x86.ssse3._mm_alignr_epi8 ⟨{imm}#32⟩ {} {}",
-                    q(v(a)),
-                    q(v(b))
-                ),
+                format!("{SSE2}._mm_slli_si128 ⟨{imm}#32⟩ {}", q(v(a))),
                 q(r),
             );
         }
     }
 
-    guard(
-        format!("{SSE2}._mm_setzero_si128"),
-        q(unsafe { _mm_setzero_si128() }),
-    );
     for &a in &inputs {
-        let b: [i8; 16] = unsafe { transmute(a) };
-        let r = unsafe {
-            _mm_setr_epi8(
-                b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12],
-                b[13], b[14], b[15],
-            )
-        };
-        let args: Vec<String> = b.iter().map(|x| format!("⟨{}#8⟩", *x as u8)).collect();
-        guard(format!("{SSE2}._mm_setr_epi8 {}", args.join(" ")), q(r));
-        // SAFETY: SSE2 is part of the x86_64 baseline.
-        let splat = unsafe { _mm_set1_epi8(b[0]) };
-        guard(format!("{SSE2}._mm_set1_epi8 ⟨{}#8⟩", b[0] as u8), q(splat));
         let (hi, lo) = ((a >> 64) as i64, a as i64);
         let r = unsafe { _mm_set_epi64x(hi, lo) };
         guard(
@@ -256,11 +186,6 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
             ),
             // SAFETY: SSE2 is part of the x86_64 baseline.
             q(unsafe { _mm_set_epi32(e3, e2, e1, e0) }),
-        );
-        let w = a as i32;
-        guard(
-            format!("{SSE2}._mm_set1_epi32 ⟨{}#32⟩", w as u32),
-            q(unsafe { _mm_set1_epi32(w) }),
         );
         let r = unsafe { _mm_cvtsi128_si64(v(a)) };
         guard(

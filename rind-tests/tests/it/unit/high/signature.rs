@@ -68,7 +68,10 @@ fn keys_shared_across_threads() {
     let (public, signature) = {
         let signer = ml_dsa::KeyPair::<MlDsa44>::generate().unwrap();
         let public = ml_dsa::PublicKey::<MlDsa44>::new(signer.public_key().as_ref()).unwrap();
-        (public, signer.sign(b"", b"message").unwrap())
+        (
+            public,
+            signer.sign(ml_dsa::Context::EMPTY, b"message").unwrap(),
+        )
     };
     std::thread::scope(|s| {
         for _ in 0..4 {
@@ -79,7 +82,9 @@ fn keys_shared_across_threads() {
                         .verify(b"message", ecdsa.as_ref())
                         .unwrap();
                     #[cfg(feature = "ml-dsa")]
-                    public.verify(b"", b"message", signature.as_ref()).unwrap();
+                    public
+                        .verify(ml_dsa::Context::EMPTY, b"message", signature.as_ref())
+                        .unwrap();
                 }
             });
         }
@@ -280,7 +285,7 @@ pub(crate) fn ed25519_seed_round_trips() {
     let pair = KeyPair::generate().unwrap();
     let seed = pair.to_seed();
     let public = pair.public_key();
-    let reloaded = KeyPair::from_seed_and_public_key(seed.as_ref(), public.as_ref()).unwrap();
+    let reloaded = KeyPair::from_seed_and_public_key(seed.as_bytes(), public).unwrap();
     assert_eq!(reloaded.to_pkcs8().as_ref(), pair.to_pkcs8().as_ref());
 }
 
@@ -364,22 +369,26 @@ fn public_keys_round_trip_through_spki() {
 #[test]
 fn post_quantum_clones_verify() {
     let key = ml_dsa::KeyPair::<MlDsa44>::generate().unwrap();
-    let signature = key.sign(b"", b"message").unwrap();
+    let signature = key.sign(ml_dsa::Context::EMPTY, b"message").unwrap();
     let copy = signature.clone();
     assert_eq!(copy.as_ref(), signature.as_ref());
     let public_key = key.public_key().clone();
     for _ in 0..2 {
-        public_key.verify(b"", b"message", copy.as_ref()).unwrap();
+        public_key
+            .verify(ml_dsa::Context::EMPTY, b"message", copy.as_ref())
+            .unwrap();
     }
     assert_eq!(public_key.as_ref(), key.public_key().as_ref());
     let clone = public_key.clone();
-    clone.verify(b"", b"message", signature.as_ref()).unwrap();
+    clone
+        .verify(ml_dsa::Context::EMPTY, b"message", signature.as_ref())
+        .unwrap();
 }
 
 /// Ed25519 and RSA signatures show as their bytes.
 #[test]
 fn signatures_debug_as_bytes() {
-    let key = ed25519::KeyPair::from_seed(&[7; 32]).unwrap();
+    let key = ed25519::KeyPair::from_seed(&[7; 32]);
     let signature = key.sign(b"message");
     assert_eq!(
         format!("{signature:?}"),
@@ -441,11 +450,12 @@ fn ml_dsa_streams_as<P: ParameterSet>(name: &str) {
             public.as_ref()
         )
     );
-    let context = [7; 256];
-    assert_eq!(rejected(pair.signer(&context)), Error::WrongLength);
-    assert_eq!(rejected(public.verifier(&context)), Error::WrongLength);
+    assert_eq!(ml_dsa::Context::EMPTY, ml_dsa::Context::new(b"").unwrap());
+    assert!(ml_dsa::Context::new(&[0; 255]).is_ok());
+    assert_eq!(ml_dsa::Context::new(&[0; 256]), Err(Error::WrongLength));
+    let context = ml_dsa::Context::new(&[7; 255]).unwrap();
 
-    let mut signer = pair.signer(&context[1..]).unwrap();
+    let mut signer = pair.signer(context);
     assert_eq!(
         format!("{signer:?}"),
         format!("Signer {{ algorithm: {name}, .. }}")
@@ -456,10 +466,10 @@ fn ml_dsa_streams_as<P: ParameterSet>(name: &str) {
     other.update(b"ing");
     let signature = signer.sign().unwrap();
     public
-        .verify(&context[1..], b"messing", other.sign().unwrap().as_ref())
+        .verify(context, b"messing", other.sign().unwrap().as_ref())
         .unwrap();
 
-    let mut verifier = public.verifier(&context[1..]).unwrap();
+    let mut verifier = public.verifier(context);
     assert_eq!(
         format!("{verifier:?}"),
         format!("Verifier {{ algorithm: {name}, .. }}")

@@ -20,11 +20,11 @@ checks.
 
 ## What the spike built
 
-Five benchmark entries carry a live `✓` today (`x25519-aarch64`,
+Five benchmark entries carried a live `✓` at the time of the spike (`x25519-aarch64`,
 `sha3-aarch64`, `sha3-x86-64`, `md5-any-architecture`, and
 `sha3-portable`). The last two are pure Rust with zero custom axioms; the
-first three reach exactly the six `[generated-hol-axiom]` entries in
-[`admin/foundation-sources.toml`](../admin/foundation-sources.toml):
+first three reached six generated HOL Light axioms (then tracked in the
+former foundation-sources table):
 
 - `aarch64`: `curve25519_x25519_spec_generated`,
   `curve25519_x25519base_spec_generated`, `bignum_eq_spec_generated`,
@@ -107,14 +107,10 @@ kernel-replayed theorems (each using only
 
 Rind's existing `#check_spec_boundary ... using possible` check
 ([`proofs/Rind/CallBoundary.lean`](../proofs/Rind/CallBoundary.lean))
-already requires a `rind.abi.Possible` theorem for every non-exempt
-`*Linked` calling rule (`copyrow` included)—blocking `#2552`-class bugs
-without `avxPresent` vacuity traps, `numBits` hypotheses, or theorem
-parameterization. The remaining 16 exempt `x86_64` constructors across six
-families (`exemptions` in `proofs/Rind/CallBoundary.lean`: `vaescbc`,
-`vpaes`, `vgchacha20`, `vgchacha20poly1305`, `vghmac`, and `vgpoly1305`)
-are tracked to completion in
-`quest/m1/foundations/abi-axiom-satisfiability.md`.
+already requires a `rind.abi.Possible` theorem for every `*Linked` calling
+rule (`copyrow` included), and no rule is exempt. That blocks `#2552`-class
+bugs without `avxPresent` vacuity traps, `numBits` hypotheses, or theorem
+parameterization.
 
 ## Measurements
 

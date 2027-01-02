@@ -126,6 +126,6 @@ theorem run {ops : List Op} (h : ops.foldlM (step c) k = some k') (hs : Ready c 
     exact ⟨p, q, cons hu hp, cons hv hq, eq⟩
 
 set_option maxRecDepth 16384 in
-theorem checked (c : Curve) : check c = true := by cases c <;> decide +kernel
+theorem checked (c : Curve) : check c = true := by cases c; decide +kernel
 
 end rind.aarch64.mix

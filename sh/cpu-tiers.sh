@@ -27,9 +27,8 @@ case "${host%%-*}" in
             # IFMA, and HMAC-SHA384's and HMAC-SHA512's keys through rind's
             # one-block compressions on a runner with AVX-512 FP16
             "RIND_CPU_DISABLE_avx512bw=1 RIND_CPU_DISABLE_avx512f=1 RIND_CPU_DISABLE_vaes=1 RIND_TEST_X86_AVX512_RSA=0 RIND_TEST_X86_FP16_VG_HMAC=0"
-            # s2n-bignum's mulx X25519 and the Ed25519 verification that
-            # follows, on a CPU with AVX-IFMA, which runs the re-encoded
-            # AVX-512 IFMA routines instead
+            # s2n-bignum's mulx X25519 on a CPU with AVX-IFMA, which runs the
+            # re-encoded AVX-512 IFMA routine instead
             "RIND_CPU_DISABLE_avxifma=1 RIND_TEST_X86_AVX_IFMA_CURVE25519=0"
             # s2n-bignum's _alt routines, and aws-lc's Montgomery
             # multiplication and RSAZ exponentiation, for CPUs with AVX2 but
@@ -42,7 +41,7 @@ case "${host%%-*}" in
             # Bulldozer and Jaguar; x86-cpu's Sandy Bridge run covers aws-lc's
             # AVX SHA routines, which Intel's cores run there
             "RIND_CPU_DISABLE_avx2=1 RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 RIND_TEST_X86_AVX2=0 RIND_TEST_X86_SSE41=1"
-            # rind's AES-GCM and GHASH intrinsics without VEX encoding, and
+            # rind's AES-GCM and GHASH assembly, SSE-encoded on every CPU, and
             # aws-lc's AES-NI CTR, for CPUs with AES-NI but without AVX, such
             # as Westmere and the Goldmont and Tremont Atoms
             "RIND_CPU_DISABLE_avx=1 RIND_TEST_X86_AVX=0 RIND_TEST_X86_AES_HARDWARE=1"

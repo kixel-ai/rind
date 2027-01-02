@@ -22,7 +22,7 @@ theorem curve25519_x25519_spec (res scalar point : Std.Array U64 4#usize) :
 
 /-- `CURVE25519_X25519BASE_BYTE_ALT_SUBROUTINE_CORRECT`, whose `tables`
 precondition holds because rind's copy of the constant table is s2n-bignum's,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/curve25519_x25519base_byte_alt.ml#L3876 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/curve25519_x25519base_byte_alt.ml#L3876 -/
 theorem curve25519_x25519base_spec (res scalar : Std.Array U64 4#usize) :
     low.aarch64.curve25519_x25519base.curve25519_x25519base res scalar ⦃ r =>
       wordsNat r.val = rfcx25519 (wordsNat scalar.val) 9 ⦄ :=
@@ -32,7 +32,7 @@ theorem curve25519_x25519base_spec (res scalar : Std.Array U64 4#usize) :
 
 /-- `EDWARDS25519_DECODE_ALT_SUBROUTINE_CORRECT`, whose 0 for a valid
 encoding the wrapper returns as `true`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/edwards25519_decode_alt.ml#L1703 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/edwards25519_decode_alt.ml#L1703 -/
 @[step]
 theorem edwards25519_decode_spec (z : Std.Array U64 8#usize) (c : Std.Array U8 32#usize) :
     low.aarch64.edwards25519_decode.edwards25519_decode z c ⦃ r =>
@@ -44,7 +44,7 @@ theorem edwards25519_decode_spec (z : Std.Array U64 8#usize) (c : Std.Array U8 3
 /-- `EDWARDS25519_SCALARMULBASE_ALT_SUBROUTINE_CORRECT`, whose `tables`
 preconditions hold because rind links s2n-bignum's constant table, which the
 routine addresses PC-relative,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/edwards25519_scalarmulbase_alt.ml#L3878 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/edwards25519_scalarmulbase_alt.ml#L3878 -/
 @[step]
 theorem edwards25519_scalarmulbase_spec (res : Std.Array U64 8#usize)
     (scalar : Std.Array U64 4#usize) :
@@ -53,7 +53,7 @@ theorem edwards25519_scalarmulbase_spec (res : Std.Array U64 8#usize)
   edwards25519_scalarmulbase_spec_generated res scalar
 
 /-- `BIGNUM_MADD_N25519_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_madd_n25519_alt.ml#L829 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/bignum_madd_n25519_alt.ml#L829 -/
 @[step]
 theorem bignum_madd_n25519_spec (z x y c : Std.Array U64 4#usize) :
     low.aarch64.bignum_madd_n25519.bignum_madd_n25519 z x y c ⦃ r =>
@@ -61,7 +61,7 @@ theorem bignum_madd_n25519_spec (z x y c : Std.Array U64 4#usize) :
   bignum_madd_n25519_spec_generated z x y c
 
 /-- `BIGNUM_MOD_N25519_SUBROUTINE_CORRECT`, for the slice's length as `k`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_mod_n25519.ml#L434 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/bignum_mod_n25519.ml#L434 -/
 @[step]
 theorem bignum_mod_n25519_spec (z : Std.Array U64 4#usize) (x : Slice U64) :
     low.aarch64.bignum_mod_n25519.bignum_mod_n25519 z x ⦃ r =>
@@ -69,7 +69,7 @@ theorem bignum_mod_n25519_spec (z : Std.Array U64 4#usize) (x : Slice U64) :
   bignum_mod_n25519_spec_generated z x
 
 /-- `BIGNUM_NEG_P25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_neg_p25519.ml#L90 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/bignum_neg_p25519.ml#L90 -/
 @[step]
 theorem bignum_neg_p25519_spec (z x : Std.Array U64 4#usize) :
     low.aarch64.bignum_neg_p25519.bignum_neg_p25519 z x ⦃ r =>
@@ -77,7 +77,7 @@ theorem bignum_neg_p25519_spec (z x : Std.Array U64 4#usize) :
   bignum_neg_p25519_spec_generated z x
 
 /-- `BIGNUM_MUL_P25519_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_mul_p25519_alt.ml#L281 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/bignum_mul_p25519_alt.ml#L281 -/
 @[step]
 theorem bignum_mul_p25519_spec (z x y : Std.Array U64 4#usize) :
     low.aarch64.bignum_mul_p25519.bignum_mul_p25519 z x y ⦃ r =>
@@ -85,7 +85,7 @@ theorem bignum_mul_p25519_spec (z x y : Std.Array U64 4#usize) :
   bignum_mul_p25519_spec_generated z x y
 
 /-- `EDWARDS25519_EPADD_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/edwards25519_epadd_alt.ml#L1872 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/edwards25519_epadd_alt.ml#L1872 -/
 @[step]
 theorem edwards25519_epadd_spec (p3 p1 p2 : Std.Array U64 16#usize) :
     low.aarch64.edwards25519_epadd.edwards25519_epadd p3 p1 p2 ⦃ r =>
@@ -97,7 +97,7 @@ theorem edwards25519_epadd_spec (p3 p1 p2 : Std.Array U64 16#usize) :
     exact (exProjective_xyzw (edReduced_of_xyz e.1)).2 e
 
 /-- `EDWARDS25519_EPDOUBLE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/edwards25519_epdouble_alt.ml#L1561 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/edwards25519_epdouble_alt.ml#L1561 -/
 @[step]
 theorem edwards25519_epdouble_spec (p3 : Std.Array U64 16#usize) (p1 : Std.Array U64 12#usize) :
     low.aarch64.edwards25519_epdouble.edwards25519_epdouble p3 p1 ⦃ r =>
@@ -107,7 +107,7 @@ theorem edwards25519_epdouble_spec (p3 : Std.Array U64 16#usize) (p1 : Std.Array
     exact (exProjective_xyzw (edReduced_of_xyz e.1)).2 e
 
 /-- `EDWARDS25519_PDOUBLE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/edwards25519_pdouble_alt.ml#L1458 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/edwards25519_pdouble_alt.ml#L1458 -/
 @[step]
 theorem edwards25519_pdouble_spec (p3 p1 : Std.Array U64 12#usize) :
     low.aarch64.edwards25519_pdouble.edwards25519_pdouble p3 p1 ⦃ r =>
@@ -124,11 +124,6 @@ def CurveIfma (o : Option low.aarch64.curve25519_ifma.Curve25519Ifma) : Prop :=
 /-- X25519 and Ed25519 run s2n-bignum's routines and rind's glue, as they do
 on every aarch64 CPU, which lacks the x86_64 AVX-512 IFMA routines. -/
 def NoCurveIfma : Prop := CurveIfma none
-
-/-- The check for x86_64's AVX-IFMA X25519 and Ed25519 verification returned
-`none`, as it does on every aarch64 CPU, so Ed25519 verification runs
-s2n-bignum's routines and rind's glue, as on x86_64 where `NoAvxIfma` holds. -/
-def NoAvxIfma : Prop := low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.check = ok none
 
 /-- `CurveIfma o` alone: x86_64's X25519 agreement also reads the AVX-IFMA
 check where `o` is `none`, but every aarch64 CPU runs s2n-bignum's ladder

@@ -7,6 +7,9 @@
 //! live on the heap too. The same allocator checks TLS append recovery from
 //! allocation failure.
 
+// The recording allocator and its threaded cache test require native threads.
+#![cfg(not(target_family = "wasm"))]
+
 use std::sync::Barrier;
 use std::thread;
 
@@ -276,6 +279,30 @@ fn pqdsa_from_raw_private_key() {
             signature::PqdsaKeyPair::from_raw_private_key(algorithm, &corrupted).unwrap_err();
         });
         assert_eq!(leaked, 0, "{algorithm:?}, refused");
+    }
+}
+
+/// An ECDSA scalar given in more or fewer bytes than its curve's, which is
+/// copied to that width.
+#[test]
+fn ecdsa_scalar_of_another_width() {
+    let mut scalar: [u8; 32] = distinct(13);
+    scalar[0] = 0;
+    let key = agreement::PrivateKey::from_private_key(&agreement::ECDH_P256, &scalar).unwrap();
+    let public_key = key.compute_public_key().unwrap();
+    let longer = [&[0; 8][..], &scalar].concat();
+    for given in [&scalar[1..], &longer] {
+        for (public_key, loads) in [(public_key.as_ref(), true), (&[4; 65], false)] {
+            let leaked = leaks(&scalar[1..], || {
+                let key = signature::EcdsaKeyPair::from_private_key_and_public_key(
+                    &signature::ECDSA_P256_SHA256_ASN1_SIGNING,
+                    given,
+                    public_key,
+                );
+                assert_eq!(key.is_ok(), loads);
+            });
+            assert_eq!(leaked, 0, "{} bytes, loads: {loads}", given.len());
+        }
     }
 }
 

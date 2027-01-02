@@ -8,7 +8,7 @@ use core::marker::PhantomData;
 /// that negotiates between them should prefer it.
 #[must_use]
 pub fn has_aes_hardware() -> bool {
-    #[cfg(any(rind_backend = "arm", rind_backend = "aarch64"))]
+    #[cfg(rind_backend = "aarch64")]
     return super::HaveCryptoExt::check().is_some();
     #[cfg(rind_backend = "x86_64")]
     return super::x86_64::cpu::HaveAesHardware::check().is_some();
@@ -32,9 +32,9 @@ pub fn has_aes_hardware() -> bool {
 /// found it off.
 ///
 /// ```
-/// use rind::aead::{AES_128_GCM, Key, Nonce};
+/// use rind::aead::{Aes128Gcm, Key, Nonce};
 ///
-/// let key = Key::new(&AES_128_GCM, &[0x42; 16]).unwrap();
+/// let key = Key::<Aes128Gcm>::new(&[0x42; 16]);
 /// let mut packets = [[0u8; 1200]; 4];
 ///
 /// let _dit = rind::cpu::Dit::hold();
@@ -42,7 +42,7 @@ pub fn has_aes_hardware() -> bool {
 ///     let mut nonce = [0u8; 12];
 ///     nonce[4..].copy_from_slice(&(number as u64).to_be_bytes());
 ///     let nonce = Nonce::assume_unique_for_key(nonce);
-///     key.seal_in_place_separate_tag(nonce, b"header", packet)
+///     key.seal_in_place_separate_tag(nonce, &[b"header"], packet)
 ///         .unwrap();
 /// }
 /// ```

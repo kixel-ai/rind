@@ -1,5 +1,7 @@
 module
 public import Rind.X86_64.Generated.VgCurve25519
+public import Rind.X86_64.VgCurve25519Audit
+public import Rind.X86_64.Abi.VgCurve25519
 public import Rind.VgCurve25519
 public import VerifiedGarbage.Spec.X25519.Contract
 public import VerifiedGarbage.Spec.Ed25519.KeyPair
@@ -146,9 +148,19 @@ namespace rind.x86_64
 
 open low.x86_64.curve25519_ifma (Curve25519Ifma)
 
-theorem vgLimbBytes_eq (a : Std.Array U64 4#usize) :
-    vgLimbBytes a = VG.Spec.Ed25519.encodeLE 32 (wordsNat a.val) := by
-  simp [vgLimbBytes, wordsNat, Nat.ofDigits_eq_foldr, List.foldr_map, Function.comp_def]
+/-- Four limbs in memory are RFC 7748's little-endian encoding of their number. -/
+theorem bytes_limbs (a : Std.Array U64 4#usize) :
+    abi.bytes a = VG.Spec.Ed25519.encodeLE 32 (wordsNat a.val) := by
+  let limbs := a.val.map fun x => x.bv.toLEBytes.map (@UScalar.mk .U8)
+  have each : ∀ c ∈ limbs, c.length = 8 := by simp [limbs, BitVec.toLEBytes_length]
+  have number : leNat limbs.flatten = wordsNat a.val := by
+    rw [leNat_flatten limbs each, wordsNat, List.map_map]
+    exact congrArg _ (List.map_congr_left fun x _ => leNat_toLEBytes x)
+  have len : limbs.flatten.length = 32 := by
+    rw [List.length_flatten, List.map_congr_left each, List.map_const', List.length_map, a.property]
+    rfl
+  rw [← number, encodeLE_eq, ← len, leBytesOf_leNat, bvs, List.map_flatten, List.map_map]
+  simp [abi.bytes, List.flatMap_def, Function.comp_def]
 
 @[step]
 theorem vg_x25519_exchange_spec (self : Curve25519Ifma) (res scalar point : Std.Array U64 4#usize) :
@@ -156,11 +168,12 @@ theorem vg_x25519_exchange_spec (self : Curve25519Ifma) (res scalar point : Std.
       VG.Spec.Ed25519.encodeLE 32 (wordsNat r.val) =
         VG.Spec.X25519.x25519 (VG.Spec.Ed25519.encodeLE 32 (wordsNat scalar.val))
           (VG.Spec.Ed25519.encodeLE 32 (wordsNat point.val)) ⦄ := by
-  apply WP.spec_mono (vg_x25519_exchange_ffi self res scalar point)
+  apply WP.spec_mono (vg_x25519_exchange_ffi vg_x25519_exchange_runs self res scalar point
+    (sysv_x86_64_call.vgcurve25519 (.vg_x25519_exchange self res scalar point)))
   rintro r ⟨o, s, p, tmp, m, m', v, hs, hp, ho, post⟩
   unfold vg_x25519_exchange_post at post
   rw [hs, hp, ho] at post
-  simp only [vgLimbBytes_eq] at post
+  simp only [bytes_limbs] at post
   exact post.1
 
 @[step]
@@ -168,11 +181,12 @@ theorem vg_x25519_base_spec (self : Curve25519Ifma) (res scalar : Std.Array U64 
     Curve25519Ifma.x25519_base self res scalar ⦃ r =>
       VG.Spec.Ed25519.encodeLE 32 (wordsNat r.val) =
         VG.Spec.X25519.x25519 (VG.Spec.Ed25519.encodeLE 32 (wordsNat scalar.val)) VG.Spec.X25519.basePoint ⦄ := by
-  apply WP.spec_mono (vg_x25519_base_ffi self res scalar)
+  apply WP.spec_mono (vg_x25519_base_ffi vg_x25519_base_runs self res scalar
+    (sysv_x86_64_call.vgcurve25519 (.vg_x25519_base self res scalar)))
   rintro r ⟨o, s, tmp, m, m', hs, ho, post⟩
   unfold vg_x25519_base_post at post
   rw [hs, ho] at post
-  simp only [vgLimbBytes_eq] at post
+  simp only [bytes_limbs] at post
   exact post
 
 @[step]
@@ -180,7 +194,8 @@ theorem vg_ed25519_key_pair_spec (self : Curve25519Ifma) (seed : Std.Array U8 32
     Curve25519Ifma.ed25519_key_pair self seed ⦃ r =>
       bvs r.1.val = VG.Spec.Sha512.sha512 (bvs seed.val) ∧
         bvs r.2.val = VG.Spec.Ed25519.publicKey (bvs seed.val) ⦄ := by
-  apply WP.spec_mono (vg_ed25519_key_pair_ffi self seed)
+  apply WP.spec_mono (vg_ed25519_key_pair_ffi vg_ed25519_key_pair_runs self seed
+    (sysv_x86_64_call.vgcurve25519 (.vg_ed25519_key_pair self seed)))
   rintro r ⟨p, d, s, tmp, m, m', hs, hd, hp, post⟩
   unfold vg_ed25519_key_pair_post at post
   rw [hs, hd, hp] at post
@@ -188,28 +203,29 @@ theorem vg_ed25519_key_pair_spec (self : Curve25519Ifma) (seed : Std.Array U8 32
 
 @[step]
 theorem vg_ed25519_sign_spec (self : Curve25519Ifma) (expanded : Std.Array U8 64#usize)
-    (pk : Std.Array U8 32#usize) (msg : Slice U8)
+    (pk : Std.Array U8 32#usize) (msg : Slice U8) (hm : msg.length < 2 ^ 63)
     (hpre : ∃ seed : List VG.Byte, seed.length = 32 ∧ bvs expanded.val = VG.Spec.Sha512.sha512 seed ∧
       bvs pk.val = VG.Spec.Ed25519.publicKey seed) :
     Curve25519Ifma.ed25519_sign self expanded pk msg ⦃ sig =>
       ∀ seed : List VG.Byte, seed.length = 32 → bvs expanded.val = VG.Spec.Sha512.sha512 seed →
         bvs sig.val = VG.Spec.Ed25519.sign seed (bvs msg.val) ⦄ := by
-  apply WP.spec_mono (vg_ed25519_sign_ffi self expanded pk msg (by
+  apply WP.spec_mono (vg_ed25519_sign_ffi vg_ed25519_sign_runs self expanded pk msg hm (by
     intro o d p a tmp n m hd hp
     unfold vg_ed25519_sign_pre
     rw [hd, hp]
-    exact hpre))
-  rintro r ⟨o, d, p, a, tmp, m, m', n, hn, hd, ha, ho, post⟩
+    exact hpre) (sysv_x86_64_call.vgcurve25519 (.vg_ed25519_sign self expanded pk msg hm)))
+  rintro r ⟨o, d, p, a, tmp, m, m', n, hn, hd, -, ha, ho, post⟩
   unfold vg_ed25519_sign_post at post
   rw [hn, hd, ha, ho] at post
   exact post
 
 @[step]
 theorem vg_ed25519_verify_spec (self : Curve25519Ifma) (pk : Std.Array U8 32#usize) (msg : Slice U8)
-    (sig : Std.Array U8 64#usize) :
+    (sig : Std.Array U8 64#usize) (hm : msg.length < 2 ^ 63) :
     Curve25519Ifma.ed25519_verify self pk msg sig ⦃ b =>
       b = VG.Spec.Ed25519.verify (bvs pk.val) (bvs msg.val) (bvs sig.val) ⦄ := by
-  apply WP.spec_mono (vg_ed25519_verify_ffi self pk msg sig)
+  apply WP.spec_mono (vg_ed25519_verify_ffi vg_ed25519_verify_runs self pk msg sig hm
+    (sysv_x86_64_call.vgcurve25519 (.vg_ed25519_verify self pk msg sig hm)))
   rintro r ⟨p, d, s, tmp, m, m', n, v, hn, hp, hd, hs, hr, post⟩
   unfold vg_ed25519_verify_post at post
   rw [hn, hp, hd, hs] at post

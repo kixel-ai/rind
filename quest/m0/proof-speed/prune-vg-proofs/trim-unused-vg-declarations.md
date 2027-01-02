@@ -4,9 +4,11 @@
 
 Remove unreachable declarations (up to ~8,557 declarations / ~86,810 lines across 1,079 kept modules measured after Slice 8 in [prune-vg-proofs](/quest/m0/proof-speed/prune-vg-proofs/README.md)) from `proofs/verified-garbage/VerifiedGarbage/`—choosing cleanly between scaling `admin/vg-unused.toml` vs taking ownership in `VgOwned/`—and record before/after module counts, `.lean` LOC, `.lake/build` `.olean` bytes, crates.io tarball size, and cold/warm `admin/prove lean` wall times.
 
-Non-goals: dropping active VG assembly routines (owned by [drop-aarch64-under-20pct](/quest/m0/proof-speed/prune-vg-proofs/drop-aarch64-under-20pct.md), [drop-x86-64-under-20pct](/quest/m0/proof-speed/prune-vg-proofs/drop-x86-64-under-20pct.md), and [measure-remaining-vg-routines](/quest/m0/proof-speed/prune-vg-proofs/measure-remaining-vg-routines.md)), trusting VG as an axiom, or weakening `admin/vg-bytes` / `admin/ledger` checks.
+Non-goals: dropping active VG assembly routines (AArch64 `<20%` completed in [PR #3176](https://github.com/kixel-ai/rind/pull/3176), x86_64 in [PR #3183](https://github.com/kixel-ai/rind/pull/3183), remaining owned by [measure-remaining-vg-routines](/quest/m0/proof-speed/prune-vg-proofs/measure-remaining-vg-routines.md)), trusting VG as an axiom, or weakening `admin/vg-bytes` / `admin/ledger` checks.
 
 ## Plan
+
+Amended 2027-01-01 (maintainer, `/quest-plan` vision backlog audit): ✅ gate this quest on [direct-armpilot-vg-pilot](/quest/m0/proof-speed/direct-armpilot-vg-pilot.md) so we do not invest `[M]` effort scaling `admin/vg-unused.toml` or `VgOwned/` pruning inside `VerifiedGarbage/` if the pilot proves we can retire `VerifiedGarbage/` outright (if the pilot recommends retiring `VerifiedGarbage/`, delete this quest via `quest rm` instead of executing it).
 
 1. **Identify unreachable declarations across kept `VerifiedGarbage/` modules:**
    - Walk compiled term references from every kept proof root (following Slice 8's methodology in [prune-vg-proofs](/quest/m0/proof-speed/prune-vg-proofs/README.md)) to list declarations no kept proof mentions.
@@ -22,10 +24,5 @@ Non-goals: dropping active VG assembly routines (owned by [drop-aarch64-under-20
 
 ## Required
 
-- [Drop already-measured <20% AArch64 VG routines and proofs](/quest/m0/proof-speed/prune-vg-proofs/drop-aarch64-under-20pct.md) - drop whole `<20%` AArch64 VG modules before pruning declarations inside kept modules
-- [Drop already-measured <20% x86_64 VG routines and proofs](/quest/m0/proof-speed/prune-vg-proofs/drop-x86-64-under-20pct.md) - drop whole `<20%` x86_64 VG modules before pruning declarations inside kept modules
 - [Measure remaining unmeasured VG routines and drop any under 20%](/quest/m0/proof-speed/prune-vg-proofs/measure-remaining-vg-routines.md) - settle which VG modules stay before pruning declarations inside them
-
-## Related
-
-- [Single-boundary MCDT for vendored VG Poly1305 and ChaCha20-Poly1305](/quest/m5/speed/x86-vg-mcdt-single-boundary.md) - removing `vg_mcdt_enter` severs the unused `Mcdt` proof module too
+- [Spike proving a kept VG kernel directly on ArmPilot without VerifiedGarbage/](/quest/m0/proof-speed/direct-armpilot-vg-pilot.md) - settle whether `VerifiedGarbage/` stays worth pruning or is retired via direct proofs first

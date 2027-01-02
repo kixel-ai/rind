@@ -1,6 +1,7 @@
 use alloc::boxed::Box;
+use core::marker::PhantomData;
 
-use rind::aead;
+use rind::aead::{self, Algorithm, quic::QuicAlgorithm};
 use rustls::crypto::cipher::{
     AeadKey, InboundOpaqueMessage, InboundPlainMessage, Iv, MessageDecrypter, MessageEncrypter,
     Nonce, OutboundOpaqueMessage, OutboundPlainMessage, PrefixedPayload, Tls13AeadAlgorithm,
@@ -10,11 +11,35 @@ use rustls::crypto::cipher::{
 use rustls::crypto::cipher::{KeyBlockShape, NONCE_LEN, Tls12AeadAlgorithm, make_tls12_aad};
 use rustls::{ConnectionTrafficSecrets, ContentType, ProtocolVersion};
 
-/// rustls derives `key` at the algorithm's key length.
-fn aead_key(algorithm: &'static aead::Algorithm, key: &AeadKey) -> aead::Key {
-    aead::Key::new(algorithm, key.as_ref())
-        .expect("rustls derives the key at the algorithm's key length")
+/// An AEAD that rustls negotiates.
+pub(crate) trait Suite: QuicAlgorithm {
+    /// rustls derives `key` at the algorithm's key length.
+    fn key_bytes(key: &AeadKey) -> &Self::KeyBytes;
+
+    fn traffic_secrets(key: AeadKey, iv: Iv) -> ConnectionTrafficSecrets;
 }
+
+macro_rules! suites {
+    ($($algorithm:ident: $secrets:ident;)*) => {$(
+        impl Suite for aead::$algorithm {
+            fn key_bytes(key: &AeadKey) -> &Self::KeyBytes {
+                key.as_ref()
+                    .try_into()
+                    .expect("rustls derives the key at the algorithm's key length")
+            }
+
+            fn traffic_secrets(key: AeadKey, iv: Iv) -> ConnectionTrafficSecrets {
+                ConnectionTrafficSecrets::$secrets { key, iv }
+            }
+        }
+    )*};
+}
+
+suites!(
+    Aes128Gcm: Aes128Gcm;
+    Aes256Gcm: Aes256Gcm;
+    ChaCha20Poly1305: Chacha20Poly1305;
+);
 
 /// The record nonce for `seq`, which never repeats under one key.
 fn nonce(iv: &Iv, seq: u64) -> aead::Nonce {
@@ -25,15 +50,15 @@ pub struct Chacha20Poly1305;
 
 impl Tls13AeadAlgorithm for Chacha20Poly1305 {
     fn encrypter(&self, key: AeadKey, iv: Iv) -> Box<dyn MessageEncrypter> {
-        Box::new(Tls13Cipher(aead_key(&aead::CHACHA20_POLY1305, &key), iv))
+        Box::new(Tls13Cipher::<aead::ChaCha20Poly1305>::new(&key, iv))
     }
 
     fn decrypter(&self, key: AeadKey, iv: Iv) -> Box<dyn MessageDecrypter> {
-        Box::new(Tls13Cipher(aead_key(&aead::CHACHA20_POLY1305, &key), iv))
+        Box::new(Tls13Cipher::<aead::ChaCha20Poly1305>::new(&key, iv))
     }
 
     fn key_len(&self) -> usize {
-        aead::CHACHA20_POLY1305.key_len()
+        aead::ChaCha20Poly1305::KEY_LEN
     }
 
     fn extract_keys(
@@ -41,29 +66,23 @@ impl Tls13AeadAlgorithm for Chacha20Poly1305 {
         key: AeadKey,
         iv: Iv,
     ) -> Result<ConnectionTrafficSecrets, UnsupportedOperationError> {
-        Ok(ConnectionTrafficSecrets::Chacha20Poly1305 { key, iv })
+        Ok(aead::ChaCha20Poly1305::traffic_secrets(key, iv))
     }
 }
 
 #[cfg(feature = "tls12")]
 impl Tls12AeadAlgorithm for Chacha20Poly1305 {
     fn encrypter(&self, key: AeadKey, iv: &[u8], _: &[u8]) -> Box<dyn MessageEncrypter> {
-        Box::new(ChaChaTls12Cipher(
-            aead_key(&aead::CHACHA20_POLY1305, &key),
-            Iv::copy(iv),
-        ))
+        Box::new(ChaChaTls12Cipher::new(&key, iv))
     }
 
     fn decrypter(&self, key: AeadKey, iv: &[u8]) -> Box<dyn MessageDecrypter> {
-        Box::new(ChaChaTls12Cipher(
-            aead_key(&aead::CHACHA20_POLY1305, &key),
-            Iv::copy(iv),
-        ))
+        Box::new(ChaChaTls12Cipher::new(&key, iv))
     }
 
     fn key_block_shape(&self) -> KeyBlockShape {
         KeyBlockShape {
-            enc_key_len: aead::CHACHA20_POLY1305.key_len(),
+            enc_key_len: aead::ChaCha20Poly1305::KEY_LEN,
             fixed_iv_len: 12,
             explicit_nonce_len: 0,
         }
@@ -77,17 +96,21 @@ impl Tls12AeadAlgorithm for Chacha20Poly1305 {
     ) -> Result<ConnectionTrafficSecrets, UnsupportedOperationError> {
         // This should always be true because KeyBlockShape and the Iv nonce len are in agreement.
         debug_assert_eq!(NONCE_LEN, iv.len());
-        Ok(ConnectionTrafficSecrets::Chacha20Poly1305 {
-            key,
-            iv: Iv::new(iv.try_into().map_err(|_| UnsupportedOperationError)?),
-        })
+        let iv = Iv::new(iv.try_into().map_err(|_| UnsupportedOperationError)?);
+        Ok(aead::ChaCha20Poly1305::traffic_secrets(key, iv))
     }
 }
 
 /// TLS 1.3 record protection, which is the same for every AEAD.
-struct Tls13Cipher(aead::Key, Iv);
+struct Tls13Cipher<A: Suite>(aead::Key<A>, Iv);
 
-impl MessageEncrypter for Tls13Cipher {
+impl<A: Suite> Tls13Cipher<A> {
+    fn new(key: &AeadKey, iv: Iv) -> Self {
+        Self(aead::Key::new(A::key_bytes(key)), iv)
+    }
+}
+
+impl<A: Suite> MessageEncrypter for Tls13Cipher<A> {
     fn encrypt(
         &mut self,
         m: OutboundPlainMessage<'_>,
@@ -102,7 +125,7 @@ impl MessageEncrypter for Tls13Cipher {
 
         let tag = self
             .0
-            .seal_in_place_separate_tag(nonce(&self.1, seq), &aad, payload.as_mut())
+            .seal_in_place_separate_tag(nonce(&self.1, seq), &[&aad], payload.as_mut())
             .map_err(|_| rustls::Error::EncryptError)?;
         payload.extend_from_slice(tag.as_ref());
 
@@ -122,7 +145,7 @@ impl MessageEncrypter for Tls13Cipher {
     }
 }
 
-impl MessageDecrypter for Tls13Cipher {
+impl<A: Suite> MessageDecrypter for Tls13Cipher<A> {
     fn decrypt<'a>(
         &mut self,
         mut m: InboundOpaqueMessage<'a>,
@@ -132,7 +155,7 @@ impl MessageDecrypter for Tls13Cipher {
         let aad = make_tls13_aad(payload.len());
         let plain_len = self
             .0
-            .open_in_place(nonce(&self.1, seq), &aad, payload)
+            .open_in_place(&Nonce::new(&self.1, seq).0, &[&aad], payload)
             .map_err(|_| rustls::Error::DecryptError)?
             .len();
 
@@ -142,7 +165,17 @@ impl MessageDecrypter for Tls13Cipher {
 }
 
 #[cfg(feature = "tls12")]
-struct ChaChaTls12Cipher(aead::Key, Iv);
+struct ChaChaTls12Cipher(aead::Key<aead::ChaCha20Poly1305>, Iv);
+
+#[cfg(feature = "tls12")]
+impl ChaChaTls12Cipher {
+    fn new(key: &AeadKey, iv: &[u8]) -> Self {
+        Self(
+            aead::Key::new(aead::ChaCha20Poly1305::key_bytes(key)),
+            Iv::copy(iv),
+        )
+    }
+}
 
 #[cfg(feature = "tls12")]
 impl MessageEncrypter for ChaChaTls12Cipher {
@@ -159,7 +192,7 @@ impl MessageEncrypter for ChaChaTls12Cipher {
 
         let tag = self
             .0
-            .seal_in_place_separate_tag(nonce(&self.1, seq), &aad, payload.as_mut())
+            .seal_in_place_separate_tag(nonce(&self.1, seq), &[&aad], payload.as_mut())
             .map_err(|_| rustls::Error::EncryptError)?;
         payload.extend_from_slice(tag.as_ref());
 
@@ -189,7 +222,7 @@ impl MessageDecrypter for ChaChaTls12Cipher {
             .ok_or(rustls::Error::DecryptError)?;
         let aad = make_tls12_aad(seq, m.typ, m.version, cipher_len);
         self.0
-            .open_in_place(nonce(&self.1, seq), &aad, &mut m.payload)
+            .open_in_place(&Nonce::new(&self.1, seq).0, &[&aad], &mut m.payload)
             .map_err(|_| rustls::Error::DecryptError)?;
 
         if cipher_len > MAX_FRAGMENT_LEN {
@@ -201,34 +234,26 @@ impl MessageDecrypter for ChaChaTls12Cipher {
     }
 }
 
-pub struct TlsAesGcm {
-    algorithm: &'static aead::Algorithm,
-    traffic_secrets: fn(AeadKey, Iv) -> ConnectionTrafficSecrets,
-}
+/// TLS record protection with the AES-GCM `A`.
+pub struct TlsAesGcm<A>(PhantomData<A>);
 
 /// TLS record protection with AES-128-GCM.
-pub static AES_128_GCM: TlsAesGcm = TlsAesGcm {
-    algorithm: &aead::AES_128_GCM,
-    traffic_secrets: |key, iv| ConnectionTrafficSecrets::Aes128Gcm { key, iv },
-};
+pub static AES_128_GCM: TlsAesGcm<aead::Aes128Gcm> = TlsAesGcm(PhantomData);
 
 /// TLS record protection with AES-256-GCM.
-pub static AES_256_GCM: TlsAesGcm = TlsAesGcm {
-    algorithm: &aead::AES_256_GCM,
-    traffic_secrets: |key, iv| ConnectionTrafficSecrets::Aes256Gcm { key, iv },
-};
+pub static AES_256_GCM: TlsAesGcm<aead::Aes256Gcm> = TlsAesGcm(PhantomData);
 
-impl Tls13AeadAlgorithm for TlsAesGcm {
+impl<A: Suite> Tls13AeadAlgorithm for TlsAesGcm<A> {
     fn encrypter(&self, key: AeadKey, iv: Iv) -> Box<dyn MessageEncrypter> {
-        Box::new(Tls13Cipher(aead_key(self.algorithm, &key), iv))
+        Box::new(Tls13Cipher::<A>::new(&key, iv))
     }
 
     fn decrypter(&self, key: AeadKey, iv: Iv) -> Box<dyn MessageDecrypter> {
-        Box::new(Tls13Cipher(aead_key(self.algorithm, &key), iv))
+        Box::new(Tls13Cipher::<A>::new(&key, iv))
     }
 
     fn key_len(&self) -> usize {
-        self.algorithm.key_len()
+        A::KEY_LEN
     }
 
     fn extract_keys(
@@ -236,12 +261,12 @@ impl Tls13AeadAlgorithm for TlsAesGcm {
         key: AeadKey,
         iv: Iv,
     ) -> Result<ConnectionTrafficSecrets, UnsupportedOperationError> {
-        Ok((self.traffic_secrets)(key, iv))
+        Ok(A::traffic_secrets(key, iv))
     }
 }
 
 #[cfg(feature = "tls12")]
-impl Tls12AeadAlgorithm for TlsAesGcm {
+impl<A: Suite> Tls12AeadAlgorithm for TlsAesGcm<A> {
     fn encrypter(
         &self,
         key: AeadKey,
@@ -249,12 +274,17 @@ impl Tls12AeadAlgorithm for TlsAesGcm {
         explicit: &[u8],
     ) -> Box<dyn MessageEncrypter> {
         let iv = gcm_iv(write_iv, explicit);
-        Box::new(GcmTls12MessageEncrypter(aead_key(self.algorithm, &key), iv))
+        let key = aead::Key::<A>::new(A::key_bytes(&key));
+        Box::new(GcmTls12MessageEncrypter(key, iv))
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "rustls passes the key block shape's 4-byte fixed_iv_len"
+    )]
     fn decrypter(&self, key: AeadKey, iv: &[u8]) -> Box<dyn MessageDecrypter> {
         Box::new(GcmTls12MessageDecrypter(
-            aead_key(self.algorithm, &key),
+            aead::Key::<A>::new(A::key_bytes(&key)),
             iv.try_into()
                 .expect("rustls passes the key block shape's 4-byte fixed_iv_len"),
         ))
@@ -262,7 +292,7 @@ impl Tls12AeadAlgorithm for TlsAesGcm {
 
     fn key_block_shape(&self) -> KeyBlockShape {
         KeyBlockShape {
-            enc_key_len: self.algorithm.key_len(),
+            enc_key_len: A::KEY_LEN,
             fixed_iv_len: 4,
             explicit_nonce_len: 8,
         }
@@ -274,15 +304,15 @@ impl Tls12AeadAlgorithm for TlsAesGcm {
         iv: &[u8],
         explicit: &[u8],
     ) -> Result<ConnectionTrafficSecrets, UnsupportedOperationError> {
-        Ok((self.traffic_secrets)(key, gcm_iv(iv, explicit)))
+        Ok(A::traffic_secrets(key, gcm_iv(iv, explicit)))
     }
 }
 
 #[cfg(feature = "tls12")]
-struct GcmTls12MessageDecrypter(aead::Key, [u8; 4]);
+struct GcmTls12MessageDecrypter<A: Suite>(aead::Key<A>, [u8; 4]);
 
 #[cfg(feature = "tls12")]
-impl MessageDecrypter for GcmTls12MessageDecrypter {
+impl<A: Suite> MessageDecrypter for GcmTls12MessageDecrypter<A> {
     fn decrypt<'a>(
         &mut self,
         mut msg: InboundOpaqueMessage<'a>,
@@ -301,8 +331,7 @@ impl MessageDecrypter for GcmTls12MessageDecrypter {
             let mut nonce = [0u8; 12];
             nonce[..4].copy_from_slice(&self.1);
             nonce[4..].copy_from_slice(explicit);
-            // The peer picks the explicit part; opening needs no uniqueness.
-            aead::Nonce::assume_unique_for_key(nonce)
+            nonce
         };
 
         let aad = make_tls12_aad(seq, msg.typ, msg.version, plain_len);
@@ -310,7 +339,7 @@ impl MessageDecrypter for GcmTls12MessageDecrypter {
         let payload = &mut msg.payload;
         let (_explicit_iv, sealed) = payload.split_at_mut(AESGCM_EXPLICIT_NONCE_LEN);
         self.0
-            .open_in_place(nonce, &aad, sealed)
+            .open_in_place(&nonce, &[&aad], sealed)
             .map_err(|_| rustls::Error::DecryptError)?;
 
         if plain_len > MAX_FRAGMENT_LEN {
@@ -327,10 +356,10 @@ impl MessageDecrypter for GcmTls12MessageDecrypter {
 }
 
 #[cfg(feature = "tls12")]
-struct GcmTls12MessageEncrypter(aead::Key, Iv);
+struct GcmTls12MessageEncrypter<A: Suite>(aead::Key<A>, Iv);
 
 #[cfg(feature = "tls12")]
-impl MessageEncrypter for GcmTls12MessageEncrypter {
+impl<A: Suite> MessageEncrypter for GcmTls12MessageEncrypter<A> {
     fn encrypt(
         &mut self,
         msg: OutboundPlainMessage<'_>,
@@ -348,7 +377,7 @@ impl MessageEncrypter for GcmTls12MessageEncrypter {
             .0
             .seal_in_place_separate_tag(
                 aead::Nonce::assume_unique_for_key(nonce.0),
-                &aad,
+                &[&aad],
                 payload
                     .as_mut()
                     .get_mut(AESGCM_EXPLICIT_NONCE_LEN..)
@@ -460,7 +489,7 @@ mod tests {
     fn test_aes_gcm_tls13() {
         fn test_aes_gcm_tls13(key_bits: usize) {
             let key_bytes = key_bits / 8;
-            let cipher = if key_bits == 128 {
+            let cipher: &dyn Tls13AeadAlgorithm = if key_bits == 128 {
                 &AES_128_GCM
             } else {
                 &AES_256_GCM
@@ -468,12 +497,9 @@ mod tests {
             assert_eq!(cipher.key_len(), key_bytes);
             let cipher_key = &random_bytes::<32>().unwrap();
             let cipher_iv = random_bytes::<12>().unwrap();
-            match Tls13AeadAlgorithm::extract_keys(
-                cipher,
-                AeadKey::from(*cipher_key),
-                Iv::from(cipher_iv),
-            )
-            .unwrap()
+            match cipher
+                .extract_keys(AeadKey::from(*cipher_key), Iv::from(cipher_iv))
+                .unwrap()
             {
                 ConnectionTrafficSecrets::Aes128Gcm { key, iv } => {
                     assert_eq!(key_bits, 128);
@@ -501,22 +527,18 @@ mod tests {
     fn test_aes_gcm_tls12() {
         fn test_aes_gcm_tls12(key_bits: usize) {
             let key_bytes = key_bits / 8;
-            let cipher = if key_bits == 128 {
+            let cipher: &dyn Tls12AeadAlgorithm = if key_bits == 128 {
                 &AES_128_GCM
             } else {
                 &AES_256_GCM
             };
-            assert_eq!(cipher.key_len(), key_bytes);
+            assert_eq!(cipher.key_block_shape().enc_key_len, key_bytes);
             let cipher_key = &random_bytes::<32>().unwrap();
             let cipher_iv = random_bytes::<4>().unwrap();
             let cipher_explicit = random_bytes::<8>().unwrap();
-            match Tls12AeadAlgorithm::extract_keys(
-                cipher,
-                AeadKey::from(*cipher_key),
-                &cipher_iv,
-                &cipher_explicit,
-            )
-            .unwrap()
+            match cipher
+                .extract_keys(AeadKey::from(*cipher_key), &cipher_iv, &cipher_explicit)
+                .unwrap()
             {
                 ConnectionTrafficSecrets::Aes128Gcm { key, iv } => {
                     assert_eq!(key_bits, 128);

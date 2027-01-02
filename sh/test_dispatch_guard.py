@@ -12,7 +12,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from test_prove_nightly import ROOT, evaluate, parsed
+try:
+    from test_prove_nightly import ROOT, evaluate, parsed
+except ModuleNotFoundError:
+    from sh.test_prove_nightly import ROOT, evaluate, parsed
 
 FILES = sorted((ROOT / ".github/workflows").glob("*.yml"))
 FILTERS = {"jobs": "binsec", "benches": "sha2", "targets": "keys"}
@@ -131,12 +134,21 @@ class Guard(unittest.TestCase):
                         context(name, ref=MAIN, all=False), context(name, ref=MAIN, all=True),
                         {**context(name, ref=MAIN, all=False), "github.repository": "o/r"}):
                 self.assertEqual(self.ran(workflow, ctx), whole, (name, ctx))
-            named = self.ran(workflow, context(name, all=False, **{filter: "lean" if name == "prove" else FILTERS[filter]}))
-            self.assertEqual(named, {"prove": {"lean"}, "ctgrind": {"binsec"}}.get(name, whole))
+            selected = "lean" if name == "prove" else FILTERS[filter]
+            if name == "prove":
+                # Targeted Lean dispatches are deliberately refused off main.
+                results = simulate(workflow, context(name, all=False, jobs="lean"))
+                self.assertEqual(results["select"], "failure")
+                named = set()
+            else:
+                named = self.ran(workflow, context(name, all=False, **{filter: selected}))
+            self.assertEqual(named, {"prove": set(), "ctgrind": {"binsec"}}.get(name, whole))
             # A call sees its caller's name and event, and no dispatch input.
             call = parsed(".github/workflows/weekly.yml")["jobs"][name]["with"]
             for event, ref in (("schedule", MAIN), ("workflow_dispatch", BRANCH), ("push", BRANCH)):
                 expected = whole if name != "bench" or event != "schedule" else whole - {"legacy"} | {"gate"}
+                if name == "ctgrind":
+                    expected = whole - {"build"}  # nightly.yml's.
                 self.assertEqual(self.ran(workflow, context("weekly", event, ref, **call)), expected, (name, event))
 
     def test_prove_on_push(self):
@@ -155,10 +167,16 @@ class Guard(unittest.TestCase):
             others = [context(name, run=2, all=False), context(name, run=2, all=True),
                       context(name, run=2, all=False, **{filter: FILTERS[filter]}), context("weekly", run=2, called=True)]
             self.assertNotIn(refused, [group(workflow, ctx) for ctx in others], name)
-            # Whole runs of one ref still replace each other.
-            for ref in (BRANCH, MAIN):
-                self.assertEqual(*(group(workflow, context(name, ref=ref, run=r, all=True)) for r in (1, 2)))
-            self.assertEqual(*(group(workflow, context(name, ref=MAIN, run=r, all=a)) for r, a in ((1, True), (2, False))))
+            # Branch runs of one selection replace each other. Main and called
+            # runs have per-run keys so they never queue behind or cancel one
+            # another, even when their selected jobs are identical.
+            self.assertEqual(*(group(workflow, context(name, ref=BRANCH, run=r, all=True)) for r in (1, 2)))
+            if name == "prove":
+                self.assertNotEqual(*(group(workflow, context(name, ref=MAIN, run=r, all=True)) for r in (1, 2)))
+                self.assertNotEqual(*(group(workflow, context(name, ref=MAIN, run=r, all=a)) for r, a in ((1, True), (2, False))))
+            else:
+                self.assertEqual(*(group(workflow, context(name, ref=MAIN, run=r, all=True)) for r in (1, 2)))
+                self.assertEqual(*(group(workflow, context(name, ref=MAIN, run=r, all=a)) for r, a in ((1, True), (2, False))))
 
     def test_message(self):
         for name, (workflow, filter) in GUARDED.items():
@@ -167,6 +185,20 @@ class Guard(unittest.TestCase):
             result = subprocess.run(["bash", "-e", "-c", step["run"]], capture_output=True, text=True)
             self.assertEqual(result.returncode, 1)
             self.assertRegex(result.stdout, rf"^::error::{name} .*-f {filter}='.*-f all=true")
+
+    def test_prove_refuses_targeted_lean_off_main(self):
+        workflow = GUARDED["prove"][0]
+        step = next(s for s in workflow["jobs"]["select"]["steps"] if s.get("name") == "Refuse a Lean dispatch off main")
+        self.assertIn("just prove lean --changed", step["run"])
+        self.assertIn("-f all=true", step["run"])
+        self.assertEqual(step["if"], "${{ !inputs.mode && github.ref != 'refs/heads/main' && !inputs.all && contains(format(' {0} ', inputs.jobs), ' lean ') }}")
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run(
+                ["bash", "-e", "-c", step["run"]],
+                env={**os.environ, "GITHUB_REF": BRANCH}, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("just prove lean --changed", result.stdout)
 
 
 class Check(unittest.TestCase):
@@ -198,7 +230,7 @@ class Check(unittest.TestCase):
             ("prove", "        if: ${{ !inputs.mode &&", "        if: ${{ !inputs.called &&", "no step of"),
             ("ctgrind", "name: ctgrind\n", "name: constant time\n", None),
             ("fuzz", "&& format('-{0}', github.run_id)", "&& 'x'", "a run it refuses can cancel another"),
-            ("ctgrind", "(needs.select.result == 'skipped' ||", "(!inputs.jobs ||", "build can run after select fails"),
+            ("ctgrind", "(needs.select.result == 'skipped' &&", "(!inputs.jobs &&", "build can run after select fails"),
         ]:
             status, errors = self.check(name, old, new)
             self.assertEqual(status, 1 if error else 0, (name, old, errors))

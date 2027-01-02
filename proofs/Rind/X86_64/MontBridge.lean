@@ -287,7 +287,7 @@ theorem Describes.power (h : Describes d z m n0 powerx5.frameLen (2 ^ 63)) (e : 
     PowerReady s z table i k := by
   have consts : d.constants s =
       [(s.vg.gpr .rsp + 8, .ref (i.bv % 32).toLEBytes), (incAddr s, .ref (le incWords) 64)] := by
-    rw [CallDesc.constants, pushed, statics]; rfl
+    rw [CallDesc.constants, pushed, statics]; simp [Prod.map, incAddr]
   obtain ⟨tab, tabAligned, tabRd⟩ := e.ref rows
   obtain ⟨idx, -, idxRd⟩ := e.const (p := s.vg.gpr .rsp + 8) (b := (i.bv % 32).toLEBytes) (by rw [consts]; exact .head _)
   obtain ⟨inc, incAligned, incRd⟩ := e.const (p := incAddr s) (b := le incWords) (by rw [consts]; exact .tail _ (.head _))

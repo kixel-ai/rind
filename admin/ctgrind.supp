@@ -1,21 +1,5 @@
 # Memcheck findings in dependencies that rind cannot fix in its own code.
 
-# On armv7 without NEON, memcheck reports aws-lc's integer SHA-512 at the
-# `beq` at sha512_block_data_order_nohw+460, which reads only the Z flag of
-# `tst r14,#1` (the K512 pointer) at +456. That `tst` takes its carry from the
-# `adds` of secret words before it, and memcheck counts that carry against the
-# condition when a superblock boundary falls between the two, as the caller's
-# code layout decides. Run 41557470707 (kixel-ai/rind#254) found no report at
-# the default layout. With one instruction per superblock it flagged only the
-# readers of tests on round constants and pointers, even the `bne` after
-# `teq r1,r2`, which compares two public pointers.
-# See UPSTREAM.md, "Memcheck blames a public flag on a secret carry".
-{
-   aws-lc-sha512-armv4-nohw-flags
-   Memcheck:Cond
-   fun:rind_*_sha512_block_data_order_nohw
-}
-
 # rind-object-store reads PEM keys as rustls-pki-types does, a line at a
 # time: `next_section` finds each line's end, its boundaries, its whitespace,
 # and its padding, comparing secret base64 characters with public delimiters.
@@ -62,15 +46,6 @@
    Memcheck:Cond
    fun:validate_last_block<*
 }
-# On armv7 release Valgrind names this inlined frame UnknownInlinedFun.
-# Match only base64ct 1.8.3's final comparison under the unpadded decoder:
-# the loop XORs and ORs every byte, then cmp/beq tests the aggregate.
-{
-   base64ct-last-block-validity-armv7
-   Memcheck:Cond
-   src:*encoding.rs:326
-   fun:decode<base64ct::alphabet::standard::Base64Unpadded,*
-}
 {
    base64ct-last-block-ascii
    Memcheck:Cond
@@ -111,7 +86,7 @@
    rind-rcgen-pem-whitespace-strip
    Memcheck:Cond
    ...
-   fun:*strip_whitespace*
+   fun:*10rind_rcgen3pem*strip_whitespace*
 }
 {
    rind-rcgen-pem-char-boundary

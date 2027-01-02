@@ -23,7 +23,7 @@ Split non-breaking component accessors and `rsa::Plaintext` zeroization into par
    - Enforce `modulus_len_bits() >= 2048` inside `rsa::KeyPair::new`, moving 2047-bit loading (`rsaEncryption` only, matching `ring 0.17.14`), `prime_bits()`, and `VerificationAlgorithm::floor_in_bytes()` into `rind::rsa::legacy` for `rind-ring`, and exposing a separate `rind::rsa::legacy` permissive `id-RSAES-OAEP` PKCS#8/SPKI loader used solely by `rind-aws-lc-rs`. Delete redundant `modulus_bits() < 2048` checks in `rind-rustls`, `rind-rcgen`, `rind-jsonwebtoken`, `rind-object-store`, and `rind-aws-lc-rs`.
    - Document the `id-RSAES-OAEP` signing rejection in `rind`'s rustdoc and `docs/migrating/guide.md`, and add unit tests verifying both strict rejection on `rind::rsa::{KeyPair, PublicKey}` and upstream parity on `rind-aws-lc-rs`.
 2. **Proofs & validation:**
-   - Re-extract with Aeneas and update RSA / OAEP Lean proofs (`Rsa`, `RsaOaepApi`, `RsaOaepLoad`, `Der/Keys`) across x86_64, aarch64, armv7, and portable; verify with `just prove lean --changed`, `admin/ctgrind`, `admin/adapter-api`, and `just ci`.
+   - Re-extract with Aeneas and update RSA / OAEP Lean proofs (`Rsa`, `RsaApi`, `RsaLoad`, `OaepApi`, `OaepLoad`, `Der/Keys`) across x86_64, aarch64, and portable; verify with `just prove lean --changed`, `admin/ctgrind`, `admin/adapter-api`, and `just ci`.
    - Mark the PR as breaking (`feat!:`) per `docs/stability.md`.
 
 ## Hosts

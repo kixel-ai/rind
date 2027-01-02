@@ -222,12 +222,12 @@ theorem from_seed (h : Runs) (h3 : RunsSha3)
     (hc : CurveIfma o)
     (input : Slice U8) :
     ((∀ hl : input.length = 32, KeygenHalts (slice (expanded (toVec 32 input.val hl)) 0 32)) →
-      high.kem.DecapsulationKey.from_seed XWing.inst input ⦃ res =>
+      high.kem.DecapsulationKey.from_hpke_seed XWing.inst input ⦃ res =>
         if input.length = 32 then ∃ key seed, res = .Ok key ∧ seed.val = input.val ∧
           KeyAs DecapAs EkAs (cpuX25519Base o) key seed
         else res = .Err (.KeyRejected .WrongLength) ⦄) ∧
     (∀ hl : input.length = 32, ¬ KeygenHalts (slice (expanded (toVec 32 input.val hl)) 0 32) →
-      high.kem.DecapsulationKey.from_seed XWing.inst input ⦃ _ => False ⦄div) := by
+      high.kem.DecapsulationKey.from_hpke_seed XWing.inst input ⦃ _ => False ⦄div) := by
   constructor
   · intro hH
     apply XWing.from_seed_api DecapAs EkAs h h3 hc public_holds
@@ -369,7 +369,7 @@ never panics. -/
 theorem from_seed_panic_free (h : Runs) (h3 : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hvgKey : VgKeyPairChecks .ML_KEM_768)
     (hc : CurveIfma o) (input : Slice U8) :
-    PanicFree (high.kem.DecapsulationKey.from_seed XWing.inst input) := by
+    PanicFree (high.kem.DecapsulationKey.from_hpke_seed XWing.inst input) := by
   obtain ⟨h1, h2⟩ := from_seed (o := o) h h3 hmcdt hvgKey hc input
   refine Classical.byContradiction fun hpf => hpf (.of_spec (h1 ?_))
   intro hl

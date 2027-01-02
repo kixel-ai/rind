@@ -129,7 +129,7 @@ Each row compares time to Rind on matching inputs. Lower is better.
 | ML-DSA load + verify | 1.00× ? | 1.34× | 5.28× | - | - | 6.01× | 2.27× |
 | **Hashes and key derivation** | | | | | | | |
 | SHA-256 | 1.00× ? | 1.24× | 1.78× | 1.16× | 1.10× | 1.08× | 5.69× ✓ |
-| SHA-512 | 1.00× ? | 1.26× ◐ | 1.43× | 1.24× | 1.69× | 1.18× | 1.70× ✓ |
+| SHA-512 | 1.00× ✓¹²³⁵⁶ | 1.26× ◐ | 1.43× | 1.24× | 1.69× | 1.18× | 1.70× ✓ |
 | HMAC | 1.00× ? | 1.43× | 4.90× | 1.29× | 1.52× | 1.23× | 2.53× ◐ |
 | HKDF | 1.00× ? | 1.70× | 7.21× | 1.36× | - | 1.18× | 3.00× ◐ |
 | **Encrypted ClientHello and QUIC** | | | | | | | |
@@ -144,17 +144,19 @@ Each row compares time to Rind on matching inputs. Lower is better.
 | **Other algorithms** | | | | | | | |
 | ML-DSA verify (cached key) | 1.00× ? | 4.72× | 17.99× | - | - | 11.23× | 8.02× |
 | XChaCha20-Poly1305 | 1.00× ? | - | - | - | 1.86× | 3.12× | 2.64× ◐ |
-| SHA-3 | 1.00× ✓ | 1.05× | 1.30× | - | - | 1.19× | 1.12× |
+| SHA-3 | 1.00× ✓⁶ | 1.05× | 1.30× | - | - | 1.19× | 1.12× |
 | X-Wing | 1.00× ? | - | - | - | - | 5.07× | 3.68× |
 | Without a DIT guard | 1.00× ◐ | 1.10× ◐ | 1.70× | 1.13× | 1.20× ◐ | 1.92× | 3.21× ◐ |
 
-Functional correctness: ✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement
+Functional correctness: ✓ fully proven · ? open hypothesis or caveat · ◐ partly proven · `-` no measurement
+
+Footnotes: ¹ Arm Sail ISA · ² Cosimulated x86-64 ISA · ³ ABI call axiom · ⁵ Rind/forked HOL Light · ⁶ SIMD / Rust hand model — plain ✓ uses audited upstream foundations only. [Axioms & trust base](https://rind.kixel.me/foundations).
 
 ### Build tools, algorithms and proof coverage
 
 | Library | Build tools beyond rustc | Lacks, of the 18 algorithms benchmarked | Formally verified |
 |---|---|---|---|
-| rind | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | none | [aarch64: AES-GCM ? (some CPUs), ChaCha20-Poly1305 ?, XChaCha20-Poly1305 ?, SHA-256 ? (some CPUs), SHA-512 ?, SHA-3, HMAC ? (some CPUs), HKDF ? (some CPUs), X25519, Ed25519 ?, P-256 ?, P-384 ?, P-521 ?, RSA ? (some CPUs), ML-KEM ?, X-Wing ?, ML-DSA ?, HPKE ? (some CPUs); armv7: AES-GCM ?, ChaCha20-Poly1305 ?, XChaCha20-Poly1305 ?, SHA-256 ?, SHA-512 ?, SHA-3 ?, HMAC ?, HKDF ?, X25519 ?, Ed25519 ?, P-256 ?, P-384 ?, P-521 ?, RSA ?, ML-KEM ?, ML-DSA ?, HPKE ?; portable: AES-GCM ?, SHA-256 ?, SHA-512 ?, SHA-3, HMAC ?, HKDF ?, X25519 ?, Ed25519 ?, RSA ? (some operations), ML-KEM ?, X-Wing ?, ML-DSA ?; x86_64: AES-GCM ? (some CPUs), ChaCha20-Poly1305 ?, XChaCha20-Poly1305 ?, SHA-256 ?, SHA-512 ?, SHA-3, HMAC ?, HKDF ?, X25519 ?, Ed25519 ? (some CPUs), P-256 ?, P-384 ?, P-521 ?, RSA ? (some CPUs), ML-KEM ? (some CPUs), X-Wing ? (some CPUs), ML-DSA ?, HPKE ? (some CPUs)](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
+| rind | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | none | [aarch64: AES-GCM (some CPUs), ChaCha20-Poly1305, XChaCha20-Poly1305, SHA-256 (some CPUs), SHA-512, SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519, Ed25519, P-256, P-384, P-521, RSA (some CPUs), ML-KEM, X-Wing (some operations), ML-DSA (some operations), HPKE (some CPUs, some operations); portable: AES-GCM, SHA-256, SHA-512, SHA-3, HMAC, HKDF, X25519, Ed25519, RSA (some operations), ML-KEM, X-Wing (some operations), ML-DSA (some operations); x86_64: AES-GCM (some CPUs), ChaCha20-Poly1305, XChaCha20-Poly1305, SHA-256, SHA-512, SHA-3, HMAC, HKDF, X25519, Ed25519 (some CPUs), P-256, P-384, P-521, RSA (some CPUs), ML-KEM (some CPUs), X-Wing ? (some CPUs), ML-DSA (some operations), HPKE ? (some CPUs)](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
 | [aws-lc-rs](https://github.com/aws/aws-lc-rs) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, X-Wing, HPKE (aws-lc-rs has no public HPKE API) | [x86_64: SHA-512 (some CPUs)](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
 | [OpenSSL](https://github.com/openssl/openssl) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, X-Wing, HPKE (unbenchmarked for OpenSSL) | [none](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
 | [ring](https://github.com/briansmith/ring) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, SHA-3, P-521, ML-KEM, X-Wing, ML-DSA, HPKE | [none](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
@@ -171,7 +173,7 @@ The rustls rows run both peers in one process. Only dedicated hosts time simulta
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../benchmarks/overview-dark.svg">
-  <img alt="Time over the fastest library's, by operation, library, and host, with each proof's mark: ✓ fully proven, ? proven on unaudited foundations, ◐ partly proven" src="../benchmarks/overview.svg">
+  <img alt="Time over the fastest library's, by operation, library, and host, with each proof's mark: ✓ fully proven, ? proven with open hypotheses or caveats, ◐ partly proven" src="../benchmarks/overview.svg">
 </picture>
 
 ### `nixos`: AMD Ryzen 9 5900XT 16-Core Processor
@@ -202,7 +204,7 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | ChaCha20-Poly1305 seal, 32 B | **116 ns** ? | proven, unaudited | 133 ns | 279 ns | 120 ns | 234 ns | 1.28 µs | 225 ns ✓ |
 | ChaCha20-Poly1305 seal, 1350 B | **563 ns** ? | proven, unaudited | 568 ns | 800 ns | 565 ns | 1.16 µs | 2.09 µs | 2.49 µs ✓ |
 | ChaCha20-Poly1305 seal, 16 KB | 4.91 µs ? | proven, unaudited | **4.89 µs** | 5.44 µs | 4.90 µs | 10.51 µs | 10.33 µs | 27.86 µs ✓ |
-| X25519 | 25.38 µs ? | tested | 25.69 µs ◐ | 51.20 µs | 47.78 µs | **25.21 µs** ◐ | 52.27 µs | 66.62 µs ✓ |
+| X25519 | 25.38 µs ✓⁶ | tested | 25.69 µs ◐ | 51.20 µs | 47.78 µs | **25.21 µs** ◐ | 52.27 µs | 66.62 µs ✓ |
 | P-256 ECDH | **38.99 µs** ? | tested | 43.83 µs | 73.41 µs | 44.69 µs | 44.78 µs | 281.89 µs | 262.16 µs ✓ |
 | P-384 ECDH | **133.14 µs** ? | tested | 155.71 µs | 484.50 µs | 605.47 µs | 145.98 µs | 842.87 µs | - |
 | P-521 ECDH | **235.32 µs** ? | tested | 251.12 µs | 415.74 µs | - | - | 590.29 µs | - |
@@ -215,7 +217,7 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | ML-KEM-512 key generation | **4.78 µs** ? | proven, unaudited | 6.02 µs | - | - | - | - | 13.70 µs |
 | ML-KEM-512 encapsulate | **5.33 µs** ? | proven, unaudited | 6.49 µs | - | - | - | - | 11.89 µs |
 | ML-KEM-512 decapsulate | **4.66 µs** ? | proven, unaudited | 7.85 µs | - | - | - | - | 12.82 µs |
-| Ed25519 sign | **6.05 µs** ? | tested | 6.42 µs ◐ | 24.68 µs | 18.34 µs | 6.18 µs ◐ | 14.12 µs | 43.25 µs ✓ |
+| Ed25519 sign | **6.05 µs** ✓³⁵⁶ | tested | 6.42 µs ◐ | 24.68 µs | 18.34 µs | 6.18 µs ◐ | 14.12 µs | 43.25 µs ✓ |
 | Ed25519 verify | **21.11 µs** ? | no secret | 28.75 µs ◐ | 82.97 µs | 36.77 µs | 26.51 µs ◐ | 27.12 µs | 56.84 µs ✓ |
 | P-256 ECDSA sign | **8.99 µs** ? | tested | 12.77 µs | 17.76 µs | 13.65 µs | 11.20 µs | 69.53 µs | 261.94 µs ✓ |
 | P-256 ECDSA verify | **33.35 µs** ? | no secret | 40.78 µs | - | 41.77 µs | 42.86 µs | 230.68 µs | 510.58 µs ✓ |
@@ -248,28 +250,28 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | SHA-256, 64 B | **63 ns** ? | tested | 101 ns | 246 ns | 87 ns | 67 ns | 71 ns | 374 ns ✓ |
 | SHA-256, 1350 B | **606 ns** ? | tested | 653 ns | 799 ns | 646 ns | 624 ns | 633 ns | 3.81 µs ✓ |
 | SHA-256, 16 KB | **7.09 µs** ? | tested | 7.15 µs | 7.28 µs | 7.13 µs | 7.10 µs | 7.12 µs | 44.36 µs ✓ |
-| SHA-512, 64 B | **148 ns** ? | tested | 226 ns | 338 ns | 207 ns | 191 ns | 195 ns | 254 ns ✓ |
-| SHA-512, 1350 B | **1.31 µs** ? | tested | 1.89 µs | 1.52 µs | 1.88 µs | 1.86 µs | 1.77 µs | 2.59 µs ✓ |
-| SHA-512, 16 KB | **14.94 µs** ? | tested | 21.54 µs | 15.49 µs | 21.49 µs | 21.47 µs | 20.08 µs | 29.82 µs ✓ |
+| SHA-512, 64 B | **148 ns** ✓²³⁵⁶ | tested | 226 ns | 338 ns | 207 ns | 191 ns | 195 ns | 254 ns ✓ |
+| SHA-512, 1350 B | **1.31 µs** ✓²³⁵⁶ | tested | 1.89 µs | 1.52 µs | 1.88 µs | 1.86 µs | 1.77 µs | 2.59 µs ✓ |
+| SHA-512, 16 KB | **14.94 µs** ✓²³⁵⁶ | tested | 21.54 µs | 15.49 µs | 21.49 µs | 21.47 µs | 20.08 µs | 29.82 µs ✓ |
 | HMAC-SHA256, 64 B | **144 ns** ? | tested | 280 ns | 2.66 µs | 231 ns | 189 ns | 188 ns | 881 ns ✓ |
 | HMAC-SHA256, 1350 B | **695 ns** ? | tested | 836 ns | 3.20 µs | 790 ns | 740 ns | 748 ns | 4.35 µs ✓ |
-| HMAC-SHA384, 64 B | **531 ns** ? | tested | 836 ns | 3.14 µs | 779 ns | 754 ns | 752 ns | 962 ns |
-| HMAC-SHA384, 1350 B | **1.70 µs** ? | tested | 2.49 µs | 4.29 µs | 2.43 µs | 2.41 µs | 2.32 µs | 3.26 µs |
-| HMAC-SHA512, 64 B | **526 ns** ? | tested | 844 ns | 3.08 µs | 791 ns | 733 ns | 769 ns | 945 ns |
-| HMAC-SHA512, 1350 B | **1.70 µs** ? | tested | 2.52 µs | 4.29 µs | 2.44 µs | 2.40 µs | 2.33 µs | 3.26 µs |
+| HMAC-SHA384, 64 B | **531 ns** ✓²³⁵⁶ | tested | 836 ns | 3.14 µs | 779 ns | 754 ns | 752 ns | 962 ns |
+| HMAC-SHA384, 1350 B | **1.70 µs** ✓²³⁵⁶ | tested | 2.49 µs | 4.29 µs | 2.43 µs | 2.41 µs | 2.32 µs | 3.26 µs |
+| HMAC-SHA512, 64 B | **526 ns** ✓²³⁵⁶ | tested | 844 ns | 3.08 µs | 791 ns | 733 ns | 769 ns | 945 ns |
+| HMAC-SHA512, 1350 B | **1.70 µs** ✓²³⁵⁶ | tested | 2.52 µs | 4.29 µs | 2.44 µs | 2.40 µs | 2.33 µs | 3.26 µs |
 | HKDF-SHA256 extract and expand | **278 ns** ? | tested | 395 ns | 2.92 µs | 428 ns | - | 339 ns | 1.46 µs ✓ |
 | HKDF-SHA256 expand | **100 ns** ? | tested | 190 ns | 2.16 µs | 151 ns | - | 120 ns | 741 ns ✓ |
-| HKDF-SHA384 extract and expand | **1.11 µs** ? | tested | 1.59 µs | 3.87 µs | 1.57 µs | - | 1.49 µs | 1.92 µs |
-| HKDF-SHA384 expand | **320 ns** ? | tested | 799 ns | 2.65 µs | 425 ns | - | 400 ns | 979 ns |
-| HKDF-SHA512 extract and expand | **1.09 µs** ? | tested | 1.57 µs | 3.82 µs | 1.57 µs | - | 1.48 µs | 1.96 µs |
-| HKDF-SHA512 expand | **303 ns** ? | tested | 784 ns | 2.60 µs | 425 ns | - | 389 ns | 993 ns |
+| HKDF-SHA384 extract and expand | **1.11 µs** ✓²³⁵⁶ | tested | 1.59 µs | 3.87 µs | 1.57 µs | - | 1.49 µs | 1.92 µs |
+| HKDF-SHA384 expand | **320 ns** ✓²³⁵⁶ | tested | 799 ns | 2.65 µs | 425 ns | - | 400 ns | 979 ns |
+| HKDF-SHA512 extract and expand | **1.09 µs** ✓²³⁵⁶ | tested | 1.57 µs | 3.82 µs | 1.57 µs | - | 1.48 µs | 1.96 µs |
+| HKDF-SHA512 expand | **303 ns** ✓²³⁵⁶ | tested | 784 ns | 2.60 µs | 425 ns | - | 389 ns | 993 ns |
 | HPKE X25519 sender setup | **26.73 µs** | tested | - | - | - | - | 67.28 µs | 77.90 µs |
 | HPKE X25519 recipient setup | **21.01 µs** | tested | - | - | - | - | 54.73 µs | 74.00 µs |
 | HPKE AES-128-GCM seal, 1350 B | **198 ns** | tested | - | - | - | - | 580 ns | 4.23 µs |
 | HPKE AES-128-GCM open, 1350 B | **242 ns** | tested | - | - | - | - | 652 ns | 4.34 µs |
 | AES-128 header protection | **5 ns** ? | tested | 8 ns | - | 9 ns | - | - | - |
 | AES-256 header protection | **6 ns** ? | tested | 10 ns | - | 11 ns | - | - | - |
-| ChaCha20 header protection | 83 ns ? | tested | 87 ns | - | **83 ns** | - | - | - |
+| ChaCha20 header protection | 83 ns ✓⁴⁶ | tested | 87 ns | - | **83 ns** | - | - | - |
 | full handshake, X25519MLKEM768 | **218.72 µs** | unchecked | 322.76 µs | 686.47 µs | - | 263.42 µs | - | - |
 | full handshake, X25519 | **191.15 µs** | unchecked | 278.53 µs | 585.21 µs | 304.72 µs | 227.04 µs | - | - |
 | full handshake, P-256 | **219.21 µs** | unchecked | 317.12 µs | 640.37 µs | 299.09 µs | 267.17 µs | - | - |
@@ -299,12 +301,12 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | XChaCha20-Poly1305 seal, 32 B | **238 ns** ? | proven, unaudited | - | - | - | 361 ns | 1.40 µs | 348 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | **685 ns** ? | proven, unaudited | - | - | - | 1.28 µs | 2.24 µs | 2.60 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | **5.02 µs** ? | proven, unaudited | - | - | - | 10.60 µs | 10.59 µs | 27.64 µs ◐ |
-| SHA3-256, 64 B | **250 ns** ✓ | proven, unaudited | 291 ns | 440 ns | - | - | 293 ns | 291 ns |
-| SHA3-256, 1350 B | **2.24 µs** ✓ | proven, unaudited | 2.26 µs | 2.43 µs | - | - | 2.76 µs | 2.64 µs |
-| SHA3-256, 16 KB | 26.69 µs ✓ | proven, unaudited | **26.54 µs** | 27.29 µs | - | - | 33.18 µs | 31.64 µs |
-| SHA3-512, 64 B | **249 ns** ✓ | proven, unaudited | 291 ns | 444 ns | - | - | 296 ns | 288 ns |
-| SHA3-512, 1350 B | **4.19 µs** ✓ | proven, unaudited | 4.22 µs | 4.36 µs | - | - | 5.20 µs | 5.15 µs |
-| SHA3-512, 16 KB | 49.63 µs ✓ | proven, unaudited | 50.13 µs | **48.48 µs** | - | - | 62.16 µs | 61.95 µs |
+| SHA3-256, 64 B | **250 ns** ✓⁶ | proven, unaudited | 291 ns | 440 ns | - | - | 293 ns | 291 ns |
+| SHA3-256, 1350 B | **2.24 µs** ✓⁶ | proven, unaudited | 2.26 µs | 2.43 µs | - | - | 2.76 µs | 2.64 µs |
+| SHA3-256, 16 KB | 26.69 µs ✓⁶ | proven, unaudited | **26.54 µs** | 27.29 µs | - | - | 33.18 µs | 31.64 µs |
+| SHA3-512, 64 B | **249 ns** ✓⁶ | proven, unaudited | 291 ns | 444 ns | - | - | 296 ns | 288 ns |
+| SHA3-512, 1350 B | **4.19 µs** ✓⁶ | proven, unaudited | 4.22 µs | 4.36 µs | - | - | 5.20 µs | 5.15 µs |
+| SHA3-512, 16 KB | 49.63 µs ✓⁶ | proven, unaudited | 50.13 µs | **48.48 µs** | - | - | 62.16 µs | 61.95 µs |
 | X-Wing key generation | **13.09 µs** ? | proven, unaudited | - | - | - | - | 76.17 µs | 53.85 µs |
 | X-Wing encapsulate | **31.74 µs** ? | proven, unaudited | - | - | - | - | 124.94 µs | 83.97 µs |
 | X-Wing decapsulate | **25.39 µs** ? | proven, unaudited | - | - | - | - | 206.25 µs | 102.24 µs |
@@ -352,7 +354,7 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | ML-KEM-512 key generation | **3.45 µs** ? | proven, unaudited | 5.79 µs | - | - | - | - | 11.52 µs |
 | ML-KEM-512 encapsulate | **3.86 µs** ? | proven, unaudited | 6.27 µs | - | - | - | - | 9.90 µs |
 | ML-KEM-512 decapsulate | **3.24 µs** ? | proven, unaudited | 6.00 µs | - | - | - | - | 10.30 µs |
-| Ed25519 sign | **4.31 µs** ? | tested | 4.56 µs ◐ | 13.80 µs | 13.32 µs | 4.42 µs ◐ | 9.47 µs | 29.04 µs ✓ |
+| Ed25519 sign | **4.31 µs** ✓³⁵⁶ | tested | 4.56 µs ◐ | 13.80 µs | 13.32 µs | 4.42 µs ◐ | 9.47 µs | 29.04 µs ✓ |
 | Ed25519 verify | **13.78 µs** ? | no secret | 21.82 µs ◐ | 45.26 µs | 26.51 µs | 19.58 µs ◐ | 22.00 µs | 43.56 µs ✓ |
 | P-256 ECDSA sign | **6.38 µs** ? | tested | 12.53 µs | 14.41 µs | 12.35 µs | 8.88 µs | 31.73 µs | 111.32 µs ✓ |
 | P-256 ECDSA verify | **24.65 µs** ? | no secret | 30.28 µs | - | 33.88 µs | 33.16 µs | 104.72 µs | 270.85 µs ✓ |
@@ -385,28 +387,28 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | SHA-256, 64 B | **27 ns** ? | tested | 59 ns | 161 ns | 63 ns | 41 ns | 40 ns | 234 ns ✓ |
 | SHA-256, 1350 B | **275 ns** ? | tested | 312 ns | 415 ns | 305 ns | 297 ns | 297 ns | 2.57 µs ✓ |
 | SHA-256, 16 KB | **3.25 µs** ? | tested | 3.29 µs | 3.40 µs | 3.28 µs | 3.27 µs | 3.27 µs | 29.70 µs ✓ |
-| SHA-512, 64 B | **113 ns** ? | tested | 140 ns ✓ | 231 ns | 142 ns | 149 ns | 124 ns | 162 ns ✓ |
-| SHA-512, 1350 B | **1.08 µs** ? | tested | 1.27 µs ✓ | 1.19 µs | 1.26 µs | 1.51 µs | 1.25 µs | 1.66 µs ✓ |
-| SHA-512, 16 KB | **12.47 µs** ? | tested | 14.32 µs ✓ | 12.50 µs | 14.32 µs | 17.82 µs | 14.67 µs | 20.08 µs ✓ |
+| SHA-512, 64 B | **113 ns** ✓²³⁵⁶ | tested | 140 ns ✓ | 231 ns | 142 ns | 149 ns | 124 ns | 162 ns ✓ |
+| SHA-512, 1350 B | **1.08 µs** ✓²³⁵⁶ | tested | 1.27 µs ✓ | 1.19 µs | 1.26 µs | 1.51 µs | 1.25 µs | 1.66 µs ✓ |
+| SHA-512, 16 KB | **12.47 µs** ✓²³⁵⁶ | tested | 14.32 µs ✓ | 12.50 µs | 14.32 µs | 17.82 µs | 14.67 µs | 20.08 µs ✓ |
 | HMAC-SHA256, 64 B | **75 ns** ? | tested | 191 ns | 1.57 µs | 147 ns | 118 ns | 130 ns | 522 ns ✓ |
 | HMAC-SHA256, 1350 B | **328 ns** ? | tested | 439 ns | 1.81 µs | 403 ns | 372 ns | 383 ns | 2.60 µs ✓ |
-| HMAC-SHA384, 64 B | **423 ns** ? | tested | 542 ns | 1.92 µs | 537 ns | 573 ns | 473 ns | 603 ns |
-| HMAC-SHA384, 1350 B | **1.39 µs** ? | tested | 1.66 µs | 2.89 µs | 1.66 µs | 1.93 µs | 1.56 µs | 2.07 µs |
-| HMAC-SHA512, 64 B | **415 ns** ? | tested | 545 ns | 1.91 µs | 544 ns | 561 ns | 472 ns | 626 ns |
-| HMAC-SHA512, 1350 B | **1.38 µs** ? | tested | 1.67 µs | 2.86 µs | 1.66 µs | 1.91 µs | 1.57 µs | 2.10 µs |
+| HMAC-SHA384, 64 B | **423 ns** ✓²³⁵⁶ | tested | 542 ns | 1.92 µs | 537 ns | 573 ns | 473 ns | 603 ns |
+| HMAC-SHA384, 1350 B | **1.39 µs** ✓²³⁵⁶ | tested | 1.66 µs | 2.89 µs | 1.66 µs | 1.93 µs | 1.56 µs | 2.07 µs |
+| HMAC-SHA512, 64 B | **415 ns** ✓²³⁵⁶ | tested | 545 ns | 1.91 µs | 544 ns | 561 ns | 472 ns | 626 ns |
+| HMAC-SHA512, 1350 B | **1.38 µs** ✓²³⁵⁶ | tested | 1.67 µs | 2.86 µs | 1.66 µs | 1.91 µs | 1.57 µs | 2.10 µs |
 | HKDF-SHA256 extract and expand | **161 ns** ? | tested | 287 ns | 1.76 µs | 303 ns | - | 230 ns | 965 ns ✓ |
 | HKDF-SHA256 expand | **45 ns** ? | tested | 128 ns | 1.28 µs | 123 ns | - | 90 ns | 465 ns ✓ |
-| HKDF-SHA384 extract and expand | **888 ns** ? | tested | 1.05 µs | 2.46 µs | 1.09 µs | - | 964 ns | 1.30 µs |
-| HKDF-SHA384 expand | **244 ns** ? | tested | 504 ns | 1.62 µs | 299 ns | - | 256 ns | 648 ns |
-| HKDF-SHA512 extract and expand | **871 ns** ? | tested | 1.05 µs | 2.45 µs | 1.10 µs | - | 958 ns | 1.31 µs |
-| HKDF-SHA512 expand | **235 ns** ? | tested | 506 ns | 1.61 µs | 301 ns | - | 265 ns | 651 ns |
+| HKDF-SHA384 extract and expand | **888 ns** ✓²³⁵⁶ | tested | 1.05 µs | 2.46 µs | 1.09 µs | - | 964 ns | 1.30 µs |
+| HKDF-SHA384 expand | **244 ns** ✓²³⁵⁶ | tested | 504 ns | 1.62 µs | 299 ns | - | 256 ns | 648 ns |
+| HKDF-SHA512 extract and expand | **871 ns** ✓²³⁵⁶ | tested | 1.05 µs | 2.45 µs | 1.10 µs | - | 958 ns | 1.31 µs |
+| HKDF-SHA512 expand | **235 ns** ✓²³⁵⁶ | tested | 506 ns | 1.61 µs | 301 ns | - | 265 ns | 651 ns |
 | HPKE X25519 sender setup | **17.54 µs** | tested | - | - | - | - | 46.74 µs | 50.53 µs |
 | HPKE X25519 recipient setup | **13.50 µs** | tested | - | - | - | - | 37.03 µs | 48.23 µs |
 | HPKE AES-128-GCM seal, 1350 B | **104 ns** | tested | - | - | - | - | 360 ns | 2.06 µs |
 | HPKE AES-128-GCM open, 1350 B | **146 ns** | tested | - | - | - | - | 398 ns | 2.12 µs |
 | AES-128 header protection | **2 ns** ? | tested | 4 ns | - | 4 ns | - | - | - |
 | AES-256 header protection | **2 ns** ? | tested | 6 ns | - | 6 ns | - | - | - |
-| ChaCha20 header protection | **60 ns** ? | tested | 69 ns | - | 61 ns | - | - | - |
+| ChaCha20 header protection | **60 ns** ✓⁴⁶ | tested | 69 ns | - | 61 ns | - | - | - |
 | full handshake, X25519MLKEM768 | **158.08 µs** | unchecked | 241.00 µs | 444.30 µs | - | 192.29 µs | - | - |
 | full handshake, X25519 | **130.03 µs** | unchecked | 208.97 µs | 373.00 µs | 225.42 µs | 165.25 µs | - | - |
 | full handshake, P-256 | **153.41 µs** | unchecked | 233.32 µs | 407.53 µs | 223.51 µs | 196.27 µs | - | - |
@@ -436,12 +438,12 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | XChaCha20-Poly1305 seal, 32 B | **182 ns** ? | proven, unaudited | - | - | - | 264 ns | 1.18 µs | 247 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | **541 ns** ? | proven, unaudited | - | - | - | 992 ns | 1.79 µs | 1.86 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | **4.19 µs** ? | proven, unaudited | - | - | - | 8.53 µs | 8.21 µs | 19.95 µs ◐ |
-| SHA3-256, 64 B | 183 ns ✓ | proven, unaudited | 191 ns | 313 ns | - | - | **176 ns** | 189 ns |
-| SHA3-256, 1350 B | 1.60 µs ✓ | proven, unaudited | 1.60 µs | 1.74 µs | - | - | 1.62 µs | **1.59 µs** |
-| SHA3-256, 16 KB | 19.00 µs ✓ | proven, unaudited | **18.95 µs** | 19.39 µs | - | - | 19.63 µs | 19.17 µs |
-| SHA3-512, 64 B | **174 ns** ✓ | proven, unaudited | 192 ns | 312 ns | - | - | 179 ns | 176 ns |
-| SHA3-512, 1350 B | **2.93 µs** ✓ | proven, unaudited | 2.97 µs | 3.12 µs | - | - | 3.07 µs | 3.07 µs |
-| SHA3-512, 16 KB | **34.97 µs** ✓ | proven, unaudited | 35.05 µs | 35.68 µs | - | - | 36.76 µs | 36.31 µs |
+| SHA3-256, 64 B | 183 ns ✓⁶ | proven, unaudited | 191 ns | 313 ns | - | - | **176 ns** | 189 ns |
+| SHA3-256, 1350 B | 1.60 µs ✓⁶ | proven, unaudited | 1.60 µs | 1.74 µs | - | - | 1.62 µs | **1.59 µs** |
+| SHA3-256, 16 KB | 19.00 µs ✓⁶ | proven, unaudited | **18.95 µs** | 19.39 µs | - | - | 19.63 µs | 19.17 µs |
+| SHA3-512, 64 B | **174 ns** ✓⁶ | proven, unaudited | 192 ns | 312 ns | - | - | 179 ns | 176 ns |
+| SHA3-512, 1350 B | **2.93 µs** ✓⁶ | proven, unaudited | 2.97 µs | 3.12 µs | - | - | 3.07 µs | 3.07 µs |
+| SHA3-512, 16 KB | **34.97 µs** ✓⁶ | proven, unaudited | 35.05 µs | 35.68 µs | - | - | 36.76 µs | 36.31 µs |
 | X-Wing key generation | **9.41 µs** ? | proven, unaudited | - | - | - | - | 50.09 µs | 37.17 µs |
 | X-Wing encapsulate | **21.29 µs** ? | proven, unaudited | - | - | - | - | 77.96 µs | 57.53 µs |
 | X-Wing decapsulate | **16.45 µs** ? | proven, unaudited | - | - | - | - | 130.00 µs | 73.31 µs |
@@ -481,7 +483,7 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | ML-KEM-512 key generation | **5.65 µs** ? | proven, unaudited | 7.55 µs | - | - | - | - | 11.12 µs |
 | ML-KEM-512 encapsulate | **6.42 µs** ? | proven, unaudited | 7.98 µs | - | - | - | - | 10.77 µs |
 | ML-KEM-512 decapsulate | **5.51 µs** ? | proven, unaudited | 7.97 µs | - | - | - | - | 11.63 µs |
-| Ed25519 sign | **7.80 µs** ? | tested | 12.49 µs ◐ | 18.17 µs | 22.08 µs | 8.00 µs ◐ | 20.13 µs | 55.01 µs ✓ |
+| Ed25519 sign | **7.80 µs** ✓³⁵⁶ | tested | 12.49 µs ◐ | 18.17 µs | 22.08 µs | 8.00 µs ◐ | 20.13 µs | 55.01 µs ✓ |
 | Ed25519 verify | **26.72 µs** ? | no secret | 41.39 µs ◐ | 57.89 µs | 60.47 µs | 36.48 µs ◐ | 36.97 µs | 78.09 µs ✓ |
 | P-256 ECDSA sign | **10.04 µs** ? | tested | 18.73 µs | 20.74 µs | 17.45 µs | 13.16 µs | 41.86 µs | 146.28 µs ✓ |
 | P-256 ECDSA verify | **39.87 µs** ? | no secret | 55.12 µs | - | 53.27 µs | 59.07 µs | 134.67 µs | 358.15 µs ✓ |
@@ -514,28 +516,28 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | SHA-256, 64 B | **31 ns** ? | tested | 67 ns | 193 ns | 55 ns | 47 ns | 43 ns | 302 ns ✓ |
 | SHA-256, 1350 B | **334 ns** ? | tested | 362 ns | 488 ns | 362 ns | 350 ns | 345 ns | 3.22 µs ✓ |
 | SHA-256, 16 KB | 3.85 µs ? | tested | 3.84 µs | 3.98 µs | **3.84 µs** | 3.89 µs | 3.87 µs | 37.56 µs ✓ |
-| SHA-512, 64 B | **129 ns** ? | tested | 1.56 µs ✓ | 285 ns | 1.57 µs | 211 ns | 144 ns | 188 ns ✓ |
-| SHA-512, 1350 B | **1.22 µs** ? | tested | 16.88 µs ✓ | 1.37 µs | 16.98 µs | 2.06 µs | 1.49 µs | 1.96 µs ✓ |
-| SHA-512, 16 KB | **13.95 µs** ? | tested | 198.79 µs ✓ | 14.18 µs | 217.31 µs | 23.72 µs | 17.31 µs | 22.84 µs ✓ |
+| SHA-512, 64 B | **129 ns** ✓²³⁵⁶ | tested | 1.56 µs ✓ | 285 ns | 1.57 µs | 211 ns | 144 ns | 188 ns ✓ |
+| SHA-512, 1350 B | **1.22 µs** ✓²³⁵⁶ | tested | 16.88 µs ✓ | 1.37 µs | 16.98 µs | 2.06 µs | 1.49 µs | 1.96 µs ✓ |
+| SHA-512, 16 KB | **13.95 µs** ✓²³⁵⁶ | tested | 198.79 µs ✓ | 14.18 µs | 217.31 µs | 23.72 µs | 17.31 µs | 22.84 µs ✓ |
 | HMAC-SHA256, 64 B | **92 ns** ? | tested | 231 ns | 2.09 µs | 156 ns | 119 ns | 134 ns | 740 ns ✓ |
 | HMAC-SHA256, 1350 B | **392 ns** ? | tested | 529 ns | 2.39 µs | 451 ns | 417 ns | 434 ns | 3.67 µs ✓ |
-| HMAC-SHA384, 64 B | **491 ns** ? | tested | 6.33 µs | 2.58 µs | 6.21 µs | 835 ns | 548 ns | 718 ns |
-| HMAC-SHA384, 1350 B | **1.57 µs** ? | tested | 21.58 µs | 3.65 µs | 21.43 µs | 2.69 µs | 1.90 µs | 2.49 µs |
-| HMAC-SHA512, 64 B | **491 ns** ? | tested | 6.28 µs | 2.58 µs | 6.22 µs | 832 ns | 551 ns | 724 ns |
-| HMAC-SHA512, 1350 B | **1.58 µs** ? | tested | 21.57 µs | 3.66 µs | 21.76 µs | 2.70 µs | 1.90 µs | 2.51 µs |
+| HMAC-SHA384, 64 B | **491 ns** ✓²³⁵⁶ | tested | 6.33 µs | 2.58 µs | 6.21 µs | 835 ns | 548 ns | 718 ns |
+| HMAC-SHA384, 1350 B | **1.57 µs** ✓²³⁵⁶ | tested | 21.58 µs | 3.65 µs | 21.43 µs | 2.69 µs | 1.90 µs | 2.49 µs |
+| HMAC-SHA512, 64 B | **491 ns** ✓²³⁵⁶ | tested | 6.28 µs | 2.58 µs | 6.22 µs | 832 ns | 551 ns | 724 ns |
+| HMAC-SHA512, 1350 B | **1.58 µs** ✓²³⁵⁶ | tested | 21.57 µs | 3.66 µs | 21.76 µs | 2.70 µs | 1.90 µs | 2.51 µs |
 | HKDF-SHA256 extract and expand | **197 ns** ? | tested | 310 ns | 2.31 µs | 302 ns | - | 246 ns | 1.21 µs ✓ |
 | HKDF-SHA256 expand | **62 ns** ? | tested | 139 ns | 1.67 µs | 103 ns | - | 81 ns | 610 ns ✓ |
-| HKDF-SHA384 extract and expand | **1.01 µs** ? | tested | 12.55 µs | 3.19 µs | 12.50 µs | - | 1.10 µs | 1.46 µs |
-| HKDF-SHA384 expand | **269 ns** ? | tested | 6.87 µs | 2.17 µs | 3.17 µs | - | 292 ns | 736 ns |
-| HKDF-SHA512 extract and expand | **998 ns** ? | tested | 12.47 µs | 3.19 µs | 12.51 µs | - | 1.10 µs | 1.46 µs |
-| HKDF-SHA512 expand | **262 ns** ? | tested | 6.28 µs | 2.14 µs | 3.14 µs | - | 288 ns | 737 ns |
+| HKDF-SHA384 extract and expand | **1.01 µs** ✓²³⁵⁶ | tested | 12.55 µs | 3.19 µs | 12.50 µs | - | 1.10 µs | 1.46 µs |
+| HKDF-SHA384 expand | **269 ns** ✓²³⁵⁶ | tested | 6.87 µs | 2.17 µs | 3.17 µs | - | 292 ns | 736 ns |
+| HKDF-SHA512 extract and expand | **998 ns** ✓²³⁵⁶ | tested | 12.47 µs | 3.19 µs | 12.51 µs | - | 1.10 µs | 1.46 µs |
+| HKDF-SHA512 expand | **262 ns** ✓²³⁵⁶ | tested | 6.28 µs | 2.14 µs | 3.14 µs | - | 288 ns | 737 ns |
 | HPKE X25519 sender setup | **26.64 µs** | tested | - | - | - | - | 107.89 µs | 113.46 µs |
 | HPKE X25519 recipient setup | **19.00 µs** | tested | - | - | - | - | 88.31 µs | 108.66 µs |
 | HPKE AES-128-GCM seal, 1350 B | **246 ns** | tested | - | - | - | - | 475 ns | 3.17 µs |
 | HPKE AES-128-GCM open, 1350 B | **280 ns** | tested | - | - | - | - | 525 ns | 3.34 µs |
 | AES-128 header protection | 5 ns ? | tested | **4 ns** | - | 6 ns | - | - | - |
 | AES-256 header protection | **5 ns** ? | tested | 5 ns | - | 6 ns | - | - | - |
-| ChaCha20 header protection | **81 ns** ? | tested | 93 ns | - | 83 ns | - | - | - |
+| ChaCha20 header protection | **81 ns** ✓⁴⁶ | tested | 93 ns | - | 83 ns | - | - | - |
 | full handshake, X25519MLKEM768 | **239.60 µs** | unchecked | 932.16 µs | 676.78 µs | - | 332.32 µs | - | - |
 | full handshake, X25519 | **215.41 µs** | unchecked | 747.31 µs | 577.48 µs | 687.09 µs | 289.07 µs | - | - |
 | full handshake, P-256 | **245.10 µs** | unchecked | 809.49 µs | 619.55 µs | 635.68 µs | 343.79 µs | - | - |
@@ -565,12 +567,12 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | XChaCha20-Poly1305 seal, 32 B | **264 ns** ? | proven, unaudited | - | - | - | 304 ns | 776 ns | 323 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | **831 ns** ? | proven, unaudited | - | - | - | 1.34 µs | 1.78 µs | 2.53 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | **6.41 µs** ? | proven, unaudited | - | - | - | 12.57 µs | 12.10 µs | 27.20 µs ◐ |
-| SHA3-256, 64 B | **208 ns** ✓ | proven, unaudited | 236 ns | 383 ns | - | - | 227 ns | 229 ns |
-| SHA3-256, 1350 B | **1.90 µs** ✓ | proven, unaudited | 1.93 µs | 2.09 µs | - | - | 2.17 µs | 2.09 µs |
-| SHA3-256, 16 KB | **22.72 µs** ✓ | proven, unaudited | 22.84 µs | 23.55 µs | - | - | 26.74 µs | 25.02 µs |
-| SHA3-512, 64 B | **211 ns** ✓ | proven, unaudited | 237 ns | 382 ns | - | - | 227 ns | 226 ns |
-| SHA3-512, 1350 B | **3.59 µs** ✓ | proven, unaudited | 3.61 µs | 3.73 µs | - | - | 4.10 µs | 4.26 µs |
-| SHA3-512, 16 KB | **42.10 µs** ✓ | proven, unaudited | 42.74 µs | 42.50 µs | - | - | 49.01 µs | 50.41 µs |
+| SHA3-256, 64 B | **208 ns** ✓⁶ | proven, unaudited | 236 ns | 383 ns | - | - | 227 ns | 229 ns |
+| SHA3-256, 1350 B | **1.90 µs** ✓⁶ | proven, unaudited | 1.93 µs | 2.09 µs | - | - | 2.17 µs | 2.09 µs |
+| SHA3-256, 16 KB | **22.72 µs** ✓⁶ | proven, unaudited | 22.84 µs | 23.55 µs | - | - | 26.74 µs | 25.02 µs |
+| SHA3-512, 64 B | **211 ns** ✓⁶ | proven, unaudited | 237 ns | 382 ns | - | - | 227 ns | 226 ns |
+| SHA3-512, 1350 B | **3.59 µs** ✓⁶ | proven, unaudited | 3.61 µs | 3.73 µs | - | - | 4.10 µs | 4.26 µs |
+| SHA3-512, 16 KB | **42.10 µs** ✓⁶ | proven, unaudited | 42.74 µs | 42.50 µs | - | - | 49.01 µs | 50.41 µs |
 | X-Wing key generation | **16.91 µs** ? | proven, unaudited | - | - | - | - | 63.91 µs | 66.97 µs |
 | X-Wing encapsulate | **35.22 µs** ? | proven, unaudited | - | - | - | - | 136.65 µs | 119.75 µs |
 | X-Wing decapsulate | **24.84 µs** ? | proven, unaudited | - | - | - | - | 189.82 µs | 136.13 µs |
@@ -653,28 +655,28 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | SHA-256, 64 B | **42 ns** ? | tested | 83 ns | 194 ns | 64 ns | 60 ns | 56 ns | 213 ns ✓ |
 | SHA-256, 1350 B | **531 ns** ? | tested | 561 ns | 672 ns | 551 ns | 540 ns | 540 ns | 2.26 µs ✓ |
 | SHA-256, 16 KB | **6.14 µs** ? | tested | 6.19 µs | 6.30 µs | 6.18 µs | 6.17 µs | 6.16 µs | 26.33 µs ✓ |
-| SHA-512, 64 B | **103 ns** ? | tested | 146 ns | 243 ns | 143 ns | 151 ns | 117 ns | 138 ns ✓ |
-| SHA-512, 1350 B | **934 ns** ? | tested | 1.29 µs | 1.09 µs | 1.29 µs | 1.49 µs | 1.10 µs | 1.45 µs ✓ |
-| SHA-512, 16 KB | **10.71 µs** ? | tested | 14.66 µs | 10.88 µs | 14.67 µs | 17.24 µs | 12.54 µs | 16.55 µs ✓ |
+| SHA-512, 64 B | **103 ns** ✓²³⁵⁶ | tested | 146 ns | 243 ns | 143 ns | 151 ns | 117 ns | 138 ns ✓ |
+| SHA-512, 1350 B | **934 ns** ✓²³⁵⁶ | tested | 1.29 µs | 1.09 µs | 1.29 µs | 1.49 µs | 1.10 µs | 1.45 µs ✓ |
+| SHA-512, 16 KB | **10.71 µs** ✓²³⁵⁶ | tested | 14.66 µs | 10.88 µs | 14.67 µs | 17.24 µs | 12.54 µs | 16.55 µs ✓ |
 | HMAC-SHA256, 64 B | **118 ns** ? | tested | 218 ns | 1.85 µs | 185 ns | 144 ns | 170 ns | 599 ns ✓ |
 | HMAC-SHA256, 1350 B | **602 ns** ? | tested | 720 ns | 2.32 µs | 669 ns | 629 ns | 653 ns | 2.93 µs ✓ |
-| HMAC-SHA384, 64 B | **377 ns** ? | tested | 580 ns | 2.15 µs | 538 ns | 590 ns | 443 ns | 600 ns |
-| HMAC-SHA384, 1350 B | **1.21 µs** ? | tested | 1.78 µs | 2.98 µs | 1.68 µs | 1.92 µs | 1.42 µs | 1.80 µs |
-| HMAC-SHA512, 64 B | **377 ns** ? | tested | 558 ns | 2.13 µs | 542 ns | 584 ns | 442 ns | 534 ns |
-| HMAC-SHA512, 1350 B | **1.21 µs** ? | tested | 1.70 µs | 2.96 µs | 1.68 µs | 1.90 µs | 1.42 µs | 1.80 µs |
+| HMAC-SHA384, 64 B | **377 ns** ✓²³⁵⁶ | tested | 580 ns | 2.15 µs | 538 ns | 590 ns | 443 ns | 600 ns |
+| HMAC-SHA384, 1350 B | **1.21 µs** ✓²³⁵⁶ | tested | 1.78 µs | 2.98 µs | 1.68 µs | 1.92 µs | 1.42 µs | 1.80 µs |
+| HMAC-SHA512, 64 B | **377 ns** ✓²³⁵⁶ | tested | 558 ns | 2.13 µs | 542 ns | 584 ns | 442 ns | 534 ns |
+| HMAC-SHA512, 1350 B | **1.21 µs** ✓²³⁵⁶ | tested | 1.70 µs | 2.96 µs | 1.68 µs | 1.90 µs | 1.42 µs | 1.80 µs |
 | HKDF-SHA256 extract and expand | **251 ns** ? | tested | 332 ns | 2.04 µs | 371 ns | - | 311 ns | 912 ns ✓ |
 | HKDF-SHA256 expand | **80 ns** ? | tested | 149 ns | 1.49 µs | 121 ns | - | 95 ns | 487 ns ✓ |
-| HKDF-SHA384 extract and expand | **803 ns** ? | tested | 1.08 µs | 2.66 µs | 1.12 µs | - | 893 ns | 1.09 µs |
-| HKDF-SHA384 expand | **218 ns** ? | tested | 524 ns | 1.83 µs | 298 ns | - | 234 ns | 606 ns |
-| HKDF-SHA512 extract and expand | **788 ns** ? | tested | 1.09 µs | 2.66 µs | 1.11 µs | - | 893 ns | 1.26 µs |
-| HKDF-SHA512 expand | **211 ns** ? | tested | 547 ns | 1.81 µs | 299 ns | - | 238 ns | 611 ns |
+| HKDF-SHA384 extract and expand | **803 ns** ✓²³⁵⁶ | tested | 1.08 µs | 2.66 µs | 1.12 µs | - | 893 ns | 1.09 µs |
+| HKDF-SHA384 expand | **218 ns** ✓²³⁵⁶ | tested | 524 ns | 1.83 µs | 298 ns | - | 234 ns | 606 ns |
+| HKDF-SHA512 extract and expand | **788 ns** ✓²³⁵⁶ | tested | 1.09 µs | 2.66 µs | 1.11 µs | - | 893 ns | 1.26 µs |
+| HKDF-SHA512 expand | **211 ns** ✓²³⁵⁶ | tested | 547 ns | 1.81 µs | 299 ns | - | 238 ns | 611 ns |
 | HPKE X25519 sender setup | **12.91 µs** | tested | - | - | - | - | 47.25 µs | 51.80 µs |
 | HPKE X25519 recipient setup | **10.61 µs** | tested | - | - | - | - | 37.53 µs | 49.23 µs |
 | HPKE AES-128-GCM seal, 1350 B | **99 ns** | tested | - | - | - | - | 428 ns | 2.60 µs |
 | HPKE AES-128-GCM open, 1350 B | **127 ns** | tested | - | - | - | - | 497 ns | 2.71 µs |
 | AES-128 header protection | **3 ns** ? | tested | 4 ns | - | 6 ns | - | - | - |
 | AES-256 header protection | **3 ns** ? | tested | 6 ns | - | 8 ns | - | - | - |
-| ChaCha20 header protection | **55 ns** ? | tested | 62 ns | - | 55 ns | - | - | - |
+| ChaCha20 header protection | **55 ns** ✓⁴⁶ | tested | 62 ns | - | 55 ns | - | - | - |
 | full handshake, X25519MLKEM768 | **124.00 µs** | unchecked | 215.36 µs | 431.02 µs | - | 179.29 µs | - | - |
 | full handshake, X25519 | **105.37 µs** | unchecked | 176.39 µs | 359.02 µs | 200.24 µs | 160.02 µs | - | - |
 | full handshake, P-256 | **131.16 µs** | unchecked | 199.75 µs | 384.79 µs | 193.17 µs | 192.79 µs | - | - |
@@ -704,12 +706,12 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | XChaCha20-Poly1305 seal, 32 B | **253 ns** ? | proven, unaudited | - | - | - | 476 ns | 1.14 µs | 264 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | **567 ns** ? | proven, unaudited | - | - | - | 1.36 µs | 2.12 µs | 1.76 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | **3.01 µs** ? | proven, unaudited | - | - | - | 9.42 µs | 11.41 µs | 18.41 µs ◐ |
-| SHA3-256, 64 B | **196 ns** ✓ | proven, unaudited | 216 ns | 341 ns | - | - | 215 ns | 206 ns |
-| SHA3-256, 1350 B | **1.76 µs** ✓ | proven, unaudited | 1.79 µs | 1.90 µs | - | - | 2.05 µs | 1.94 µs |
-| SHA3-256, 16 KB | 20.96 µs ✓ | proven, unaudited | 21.19 µs | **20.95 µs** | - | - | 24.55 µs | 23.17 µs |
-| SHA3-512, 64 B | **196 ns** ✓ | proven, unaudited | 219 ns | 340 ns | - | - | 215 ns | 219 ns |
-| SHA3-512, 1350 B | **3.31 µs** ✓ | proven, unaudited | 3.34 µs | 3.44 µs | - | - | 3.84 µs | 3.84 µs |
-| SHA3-512, 16 KB | 39.31 µs ✓ | proven, unaudited | 39.39 µs | **38.99 µs** | - | - | 45.91 µs | 45.78 µs |
+| SHA3-256, 64 B | **196 ns** ✓⁶ | proven, unaudited | 216 ns | 341 ns | - | - | 215 ns | 206 ns |
+| SHA3-256, 1350 B | **1.76 µs** ✓⁶ | proven, unaudited | 1.79 µs | 1.90 µs | - | - | 2.05 µs | 1.94 µs |
+| SHA3-256, 16 KB | 20.96 µs ✓⁶ | proven, unaudited | 21.19 µs | **20.95 µs** | - | - | 24.55 µs | 23.17 µs |
+| SHA3-512, 64 B | **196 ns** ✓⁶ | proven, unaudited | 219 ns | 340 ns | - | - | 215 ns | 219 ns |
+| SHA3-512, 1350 B | **3.31 µs** ✓⁶ | proven, unaudited | 3.34 µs | 3.44 µs | - | - | 3.84 µs | 3.84 µs |
+| SHA3-512, 16 KB | 39.31 µs ✓⁶ | proven, unaudited | 39.39 µs | **38.99 µs** | - | - | 45.91 µs | 45.78 µs |
 | X-Wing key generation | **7.19 µs** ? | proven, unaudited | - | - | - | - | 50.22 µs | 35.99 µs |
 | X-Wing encapsulate | **15.99 µs** ? | proven, unaudited | - | - | - | - | 78.97 µs | 57.44 µs |
 | X-Wing decapsulate | **13.96 µs** ? | proven, unaudited | - | - | - | - | 128.96 µs | 70.71 µs |
@@ -748,21 +750,21 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | ChaCha20-Poly1305 seal, 32 B | 131 ns ? | unchecked | 162 ns | 205 ns | **129 ns** | 181 ns | 375 ns | 163 ns ✓ |
 | ChaCha20-Poly1305 seal, 1350 B | **674 ns** ? | unchecked | 730 ns | 786 ns | 718 ns | 1.21 µs | 1.73 µs | 1.87 µs ✓ |
 | ChaCha20-Poly1305 seal, 16 KB | **5.13 µs** ? | unchecked | 7.23 µs | 6.97 µs | 7.22 µs | 12.89 µs | 14.09 µs | 20.90 µs ✓ |
-| X25519 | 15.65 µs ✓ | unchecked | 16.83 µs ◐ | 28.76 µs | 23.07 µs | **15.59 µs** ◐ | 26.63 µs | 33.55 µs ✓ |
+| X25519 | 15.65 µs ✓⁶ | unchecked | 16.83 µs ◐ | 28.76 µs | 23.07 µs | **15.59 µs** ◐ | 26.63 µs | 33.55 µs ✓ |
 | P-256 ECDH | **23.66 µs** ? | unchecked | 26.91 µs | 44.83 µs | 30.02 µs | 27.43 µs | 128.42 µs | 170.18 µs ✓ |
 | P-384 ECDH | **80.50 µs** ? | unchecked | 96.44 µs | 676.78 µs | 350.86 µs | 94.31 µs | 424.61 µs | - |
 | P-521 ECDH | **124.41 µs** ? | unchecked | 135.09 µs | 1.64 ms | - | - | 372.52 µs | - |
-| ML-KEM-768 key generation | 6.00 µs ? | unchecked | 7.59 µs | 16.57 µs | - | **6.00 µs** | 25.67 µs | 11.72 µs |
+| ML-KEM-768 key generation | 6.00 µs ✓¹³⁶ | unchecked | 7.59 µs | 16.57 µs | - | **6.00 µs** | 25.67 µs | 11.72 µs |
 | ML-KEM-768 encapsulate | **4.89 µs** ? | unchecked | 8.49 µs | 16.53 µs | - | 6.20 µs | 26.47 µs | 9.16 µs |
-| ML-KEM-768 decapsulate | **3.73 µs** ? | unchecked | 7.18 µs | 13.58 µs | - | 3.85 µs | 32.28 µs | 9.03 µs |
-| ML-KEM-1024 key generation | **8.51 µs** ? | unchecked | 10.00 µs | - | - | - | - | 17.29 µs |
-| ML-KEM-1024 encapsulate | **8.75 µs** ? | unchecked | 10.55 µs | - | - | - | - | 12.81 µs |
-| ML-KEM-1024 decapsulate | **4.95 µs** ? | unchecked | 10.23 µs | - | - | - | - | 12.83 µs |
-| ML-KEM-512 key generation | **3.90 µs** ? | unchecked | 5.44 µs | - | - | - | - | 6.37 µs |
-| ML-KEM-512 encapsulate | **4.14 µs** ? | unchecked | 5.91 µs | - | - | - | - | 5.29 µs |
-| ML-KEM-512 decapsulate | **2.87 µs** ? | unchecked | 4.69 µs | - | - | - | - | 5.04 µs |
-| Ed25519 sign | **3.61 µs** ? | unchecked | 3.81 µs ◐ | 13.27 µs | 6.51 µs | 3.87 µs ◐ | 7.70 µs | 20.00 µs ✓ |
-| Ed25519 verify | **11.98 µs** ? | no secret | 16.60 µs ◐ | 33.67 µs | 18.65 µs | 14.94 µs ◐ | 15.87 µs | 27.20 µs ✓ |
+| ML-KEM-768 decapsulate | **3.73 µs** ✓¹³⁶ | unchecked | 7.18 µs | 13.58 µs | - | 3.85 µs | 32.28 µs | 9.03 µs |
+| ML-KEM-1024 key generation | **8.51 µs** ✓¹³⁶ | unchecked | 10.00 µs | - | - | - | - | 17.29 µs |
+| ML-KEM-1024 encapsulate | **8.75 µs** ✓¹³⁶ | unchecked | 10.55 µs | - | - | - | - | 12.81 µs |
+| ML-KEM-1024 decapsulate | **4.95 µs** ✓¹³⁶ | unchecked | 10.23 µs | - | - | - | - | 12.83 µs |
+| ML-KEM-512 key generation | **3.90 µs** ✓¹³⁶ | unchecked | 5.44 µs | - | - | - | - | 6.37 µs |
+| ML-KEM-512 encapsulate | **4.14 µs** ✓¹³⁶ | unchecked | 5.91 µs | - | - | - | - | 5.29 µs |
+| ML-KEM-512 decapsulate | **2.87 µs** ✓¹³⁶ | unchecked | 4.69 µs | - | - | - | - | 5.04 µs |
+| Ed25519 sign | **3.61 µs** ✓¹³⁶ | unchecked | 3.81 µs ◐ | 13.27 µs | 6.51 µs | 3.87 µs ◐ | 7.70 µs | 20.00 µs ✓ |
+| Ed25519 verify | **11.98 µs** ✓¹³⁶ | no secret | 16.60 µs ◐ | 33.67 µs | 18.65 µs | 14.94 µs ◐ | 15.87 µs | 27.20 µs ✓ |
 | P-256 ECDSA sign | **6.14 µs** ? | unchecked | 10.83 µs | 11.18 µs | 10.34 µs | 7.99 µs | 33.14 µs | 103.10 µs ✓ |
 | P-256 ECDSA verify | **19.53 µs** ? | no secret | 25.09 µs | - | 26.88 µs | 24.85 µs | 99.52 µs | 258.70 µs ✓ |
 | P-256 ECDSA verify, DER signature | **19.52 µs** ? | no secret | 24.92 µs | 37.51 µs | 26.91 µs | - | 99.78 µs | - |
@@ -782,40 +784,40 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | P-384 ECDSA key load, SEC 1 | **12.03 µs** ? | unchecked | 26.15 µs | 337.17 µs | - | - | 175.69 µs | - |
 | RSA-2048 public key load, SPKI | 1.08 µs | no secret | - | - | - | - | - | - |
 | RSA-2048 key pair load, PKCS#8 | 7.65 µs | unchecked | - | - | - | - | - | - |
-| ML-DSA-44 key generation | **12.71 µs** ? | unchecked | 13.86 µs | 41.63 µs | - | - | 68.31 µs | 19.44 µs |
+| ML-DSA-44 key generation | **12.71 µs** ✓¹³⁴⁶ | unchecked | 13.86 µs | 41.63 µs | - | - | 68.31 µs | 19.44 µs |
 | ML-DSA-44 sign | **24.25 µs** ? | unchecked | 38.65 µs | 224.49 µs | - | - | 216.09 µs | 74.29 µs |
-| ML-DSA-65 key generation | **21.22 µs** ? | unchecked | 22.72 µs | 85.60 µs | - | - | 116.21 µs | 42.30 µs |
+| ML-DSA-65 key generation | **21.22 µs** ✓¹³⁴⁶ | unchecked | 22.72 µs | 85.60 µs | - | - | 116.21 µs | 42.30 µs |
 | ML-DSA-65 sign | **35.90 µs** ? | unchecked | 58.86 µs | 357.32 µs | - | - | 360.41 µs | 120.89 µs |
-| ML-DSA-87 key generation | **34.71 µs** ? | unchecked | 35.16 µs | 104.50 µs | - | - | 162.60 µs | 51.86 µs |
+| ML-DSA-87 key generation | **34.71 µs** ✓¹³⁴⁶ | unchecked | 35.16 µs | 104.50 µs | - | - | 162.60 µs | 51.86 µs |
 | ML-DSA-87 sign | **38.08 µs** ? | unchecked | 74.94 µs | 410.83 µs | - | - | 390.15 µs | 138.44 µs |
 | ML-DSA-44 load and verify | **11.19 µs** ? | no secret | 11.23 µs | 47.33 µs | - | - | 51.56 µs | 19.68 µs |
 | ML-DSA-65 load and verify | **18.07 µs** ? | no secret | 19.09 µs | 71.96 µs | - | - | 79.48 µs | 32.12 µs |
 | ML-DSA-87 load and verify | **30.24 µs** ? | no secret | 30.86 µs | 112.56 µs | - | - | 126.52 µs | 51.57 µs |
-| SHA-256, 64 B | 35 ns ? | unchecked | 71 ns | 138 ns | 44 ns | **33 ns** | 36 ns | 220 ns ✓ |
-| SHA-256, 1350 B | 412 ns ? | unchecked | 440 ns | 518 ns | 436 ns | 403 ns | **400 ns** | 2.42 µs ✓ |
-| SHA-256, 16 KB | 4.82 µs ? | unchecked | 4.77 µs | 4.93 µs | 4.83 µs | 4.73 µs | **4.72 µs** | 28.26 µs ✓ |
-| SHA-512, 64 B | **66 ns** ? | unchecked | 102 ns ◐ | 180 ns | 85 ns | 166 ns | 83 ns | 138 ns ✓ |
-| SHA-512, 1350 B | **628 ns** ? | unchecked | 774 ns ◐ | 851 ns | 727 ns | 1.81 µs | 718 ns | 1.51 µs ✓ |
-| SHA-512, 16 KB | **7.32 µs** ? | unchecked | 8.80 µs ◐ | 8.86 µs | 8.72 µs | 21.16 µs | 8.60 µs | 17.76 µs ✓ |
-| HMAC-SHA256, 64 B | **96 ns** ? | unchecked | 233 ns | 1.58 µs | 127 ns | 97 ns | 117 ns | 546 ns ✓ |
-| HMAC-SHA256, 1350 B | 484 ns ? | unchecked | 607 ns | 1.94 µs | 511 ns | **481 ns** | 501 ns | 2.75 µs ✓ |
-| HMAC-SHA384, 64 B | **249 ns** ? | unchecked | 380 ns | 1.72 µs | 296 ns | 672 ns | 284 ns | 546 ns |
-| HMAC-SHA384, 1350 B | **819 ns** ? | unchecked | 1.05 µs | 2.43 µs | 949 ns | 2.30 µs | 928 ns | 1.92 µs |
-| HMAC-SHA512, 64 B | **240 ns** ? | unchecked | 382 ns | 1.73 µs | 278 ns | 671 ns | 289 ns | 547 ns |
-| HMAC-SHA512, 1350 B | **810 ns** ? | unchecked | 1.05 µs | 2.41 µs | 924 ns | 2.31 µs | 935 ns | 1.92 µs |
-| HKDF-SHA256 extract and expand | 211 ns ? | unchecked | 305 ns | 1.78 µs | 251 ns | - | **207 ns** | 895 ns ✓ |
-| HKDF-SHA256 expand | 67 ns ? | unchecked | 144 ns | 1.26 µs | 89 ns | - | **67 ns** | 457 ns ✓ |
-| HKDF-SHA384 extract and expand | **547 ns** ? | unchecked | 634 ns | 2.14 µs | 605 ns | - | 596 ns | 1.18 µs |
-| HKDF-SHA384 expand | **149 ns** ? | unchecked | 309 ns | 1.48 µs | 186 ns | - | 172 ns | 564 ns |
-| HKDF-SHA512 extract and expand | **542 ns** ? | unchecked | 634 ns | 2.18 µs | 608 ns | - | 597 ns | 1.12 µs |
-| HKDF-SHA512 expand | **146 ns** ? | unchecked | 312 ns | 1.47 µs | 187 ns | - | 174 ns | 565 ns |
+| SHA-256, 64 B | 35 ns ✓¹³⁶ | unchecked | 71 ns | 138 ns | 44 ns | **33 ns** | 36 ns | 220 ns ✓ |
+| SHA-256, 1350 B | 412 ns ✓¹³⁶ | unchecked | 440 ns | 518 ns | 436 ns | 403 ns | **400 ns** | 2.42 µs ✓ |
+| SHA-256, 16 KB | 4.82 µs ✓¹³⁶ | unchecked | 4.77 µs | 4.93 µs | 4.83 µs | 4.73 µs | **4.72 µs** | 28.26 µs ✓ |
+| SHA-512, 64 B | **66 ns** ✓¹³⁶ | unchecked | 102 ns ◐ | 180 ns | 85 ns | 166 ns | 83 ns | 138 ns ✓ |
+| SHA-512, 1350 B | **628 ns** ✓¹³⁶ | unchecked | 774 ns ◐ | 851 ns | 727 ns | 1.81 µs | 718 ns | 1.51 µs ✓ |
+| SHA-512, 16 KB | **7.32 µs** ✓¹³⁶ | unchecked | 8.80 µs ◐ | 8.86 µs | 8.72 µs | 21.16 µs | 8.60 µs | 17.76 µs ✓ |
+| HMAC-SHA256, 64 B | **96 ns** ✓¹³⁶ | unchecked | 233 ns | 1.58 µs | 127 ns | 97 ns | 117 ns | 546 ns ✓ |
+| HMAC-SHA256, 1350 B | 484 ns ✓¹³⁶ | unchecked | 607 ns | 1.94 µs | 511 ns | **481 ns** | 501 ns | 2.75 µs ✓ |
+| HMAC-SHA384, 64 B | **249 ns** ✓¹³⁶ | unchecked | 380 ns | 1.72 µs | 296 ns | 672 ns | 284 ns | 546 ns |
+| HMAC-SHA384, 1350 B | **819 ns** ✓¹³⁶ | unchecked | 1.05 µs | 2.43 µs | 949 ns | 2.30 µs | 928 ns | 1.92 µs |
+| HMAC-SHA512, 64 B | **240 ns** ✓¹³⁶ | unchecked | 382 ns | 1.73 µs | 278 ns | 671 ns | 289 ns | 547 ns |
+| HMAC-SHA512, 1350 B | **810 ns** ✓¹³⁶ | unchecked | 1.05 µs | 2.41 µs | 924 ns | 2.31 µs | 935 ns | 1.92 µs |
+| HKDF-SHA256 extract and expand | 211 ns ✓¹³⁶ | unchecked | 305 ns | 1.78 µs | 251 ns | - | **207 ns** | 895 ns ✓ |
+| HKDF-SHA256 expand | 67 ns ✓¹³⁶ | unchecked | 144 ns | 1.26 µs | 89 ns | - | **67 ns** | 457 ns ✓ |
+| HKDF-SHA384 extract and expand | **547 ns** ✓¹³⁶ | unchecked | 634 ns | 2.14 µs | 605 ns | - | 596 ns | 1.18 µs |
+| HKDF-SHA384 expand | **149 ns** ✓¹³⁶ | unchecked | 309 ns | 1.48 µs | 186 ns | - | 172 ns | 564 ns |
+| HKDF-SHA512 extract and expand | **542 ns** ✓¹³⁶ | unchecked | 634 ns | 2.18 µs | 608 ns | - | 597 ns | 1.12 µs |
+| HKDF-SHA512 expand | **146 ns** ✓¹³⁶ | unchecked | 312 ns | 1.47 µs | 187 ns | - | 174 ns | 565 ns |
 | HPKE X25519 sender setup | **16.51 µs** | unchecked | - | - | - | - | 35.18 µs | 39.80 µs |
 | HPKE X25519 recipient setup | **12.42 µs** | unchecked | - | - | - | - | 26.72 µs | 37.24 µs |
 | HPKE AES-128-GCM seal, 1350 B | **168 ns** | unchecked | - | - | - | - | 229 ns | 662 ns |
 | HPKE AES-128-GCM open, 1350 B | **190 ns** | unchecked | - | - | - | - | 262 ns | 720 ns |
 | AES-128 header protection | **3 ns** ? | unchecked | 3 ns | - | 4 ns | - | - | - |
 | AES-256 header protection | **4 ns** ? | unchecked | 4 ns | - | 4 ns | - | - | - |
-| ChaCha20 header protection | **57 ns** ? | unchecked | 70 ns | - | 66 ns | - | - | - |
+| ChaCha20 header protection | **57 ns** ✓⁴⁶ | unchecked | 70 ns | - | 66 ns | - | - | - |
 | full handshake, X25519MLKEM768 | **138.96 µs** | unchecked | 202.49 µs | 372.28 µs | - | 163.96 µs | - | - |
 | full handshake, X25519 | **120.99 µs** | unchecked | 175.45 µs | 321.92 µs | 174.20 µs | 143.93 µs | - | - |
 | full handshake, P-256 | **137.91 µs** | unchecked | 196.02 µs | 347.73 µs | 187.79 µs | 169.58 µs | - | - |
@@ -845,22 +847,22 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | XChaCha20-Poly1305 seal, 32 B | **903 ns** ? | unchecked | - | - | - | 1.07 µs | 1.24 µs | 1.07 µs ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | **1.42 µs** ? | unchecked | - | - | - | 2.12 µs | 2.68 µs | 2.83 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | **5.89 µs** ? | unchecked | - | - | - | 13.58 µs | 15.66 µs | 21.89 µs ◐ |
-| SHA3-256, 64 B | 131 ns ✓ | unchecked | 164 ns | 279 ns | - | - | **125 ns** | 146 ns |
-| SHA3-256, 1350 B | 1.24 µs ✓ | unchecked | 1.28 µs | 1.36 µs | - | - | **1.22 µs** | 1.56 µs |
-| SHA3-256, 16 KB | 15.07 µs ✓ | unchecked | 15.12 µs | **14.63 µs** | - | - | 14.65 µs | 18.99 µs |
-| SHA3-512, 64 B | 133 ns ✓ | unchecked | 163 ns | 280 ns | - | - | **125 ns** | 154 ns |
-| SHA3-512, 1350 B | 2.36 µs ✓ | unchecked | 2.40 µs | 2.42 µs | - | - | **2.29 µs** | 2.37 µs |
-| SHA3-512, 16 KB | 28.37 µs ✓ | unchecked | 28.41 µs | **27.16 µs** | - | - | 27.39 µs | 28.04 µs |
-| X-Wing key generation | **9.65 µs** ? | unchecked | - | - | - | - | 32.38 µs | 28.67 µs |
+| SHA3-256, 64 B | 131 ns ✓⁶ | unchecked | 164 ns | 279 ns | - | - | **125 ns** | 146 ns |
+| SHA3-256, 1350 B | 1.24 µs ✓⁶ | unchecked | 1.28 µs | 1.36 µs | - | - | **1.22 µs** | 1.56 µs |
+| SHA3-256, 16 KB | 15.07 µs ✓⁶ | unchecked | 15.12 µs | **14.63 µs** | - | - | 14.65 µs | 18.99 µs |
+| SHA3-512, 64 B | 133 ns ✓⁶ | unchecked | 163 ns | 280 ns | - | - | **125 ns** | 154 ns |
+| SHA3-512, 1350 B | 2.36 µs ✓⁶ | unchecked | 2.40 µs | 2.42 µs | - | - | **2.29 µs** | 2.37 µs |
+| SHA3-512, 16 KB | 28.37 µs ✓⁶ | unchecked | 28.41 µs | **27.16 µs** | - | - | 27.39 µs | 28.04 µs |
+| X-Wing key generation | **9.65 µs** ✓⁴⁶ | unchecked | - | - | - | - | 32.38 µs | 28.67 µs |
 | X-Wing encapsulate | **20.04 µs** ? | unchecked | - | - | - | - | 52.60 µs | 43.85 µs |
 | X-Wing decapsulate | **15.27 µs** ? | unchecked | - | - | - | - | 80.40 µs | 50.07 µs |
 | AES-128-GCM seal, 32 B, without a DIT guard | 54 ns ? | unchecked | - | - | - | - | - | - |
 | AES-128-GCM seal, 1350 B, without a DIT guard | 184 ns ? | unchecked | - | - | - | - | - | - |
 | ChaCha20-Poly1305 seal, 32 B, without a DIT guard | 195 ns ? | unchecked | - | - | - | - | - | - |
 | ChaCha20-Poly1305 seal, 1350 B, without a DIT guard | **703 ns** ? | unchecked | - | - | - | - | - | - |
-| X25519, without a DIT guard | 15.67 µs ✓ | unchecked | - | - | - | - | - | - |
-| Ed25519 sign, without a DIT guard | **3.65 µs** ? | unchecked | - | - | - | - | - | - |
-| Ed25519 verify, without a DIT guard | **11.85 µs** ? | no secret | - | - | - | - | - | - |
+| X25519, without a DIT guard | 15.67 µs ✓⁶ | unchecked | - | - | - | - | - | - |
+| Ed25519 sign, without a DIT guard | **3.65 µs** ✓¹³⁶ | unchecked | - | - | - | - | - | - |
+| Ed25519 verify, without a DIT guard | **11.85 µs** ✓¹³⁶ | no secret | - | - | - | - | - | - |
 | P-256 ECDSA sign, without a DIT guard | **6.18 µs** ? | unchecked | - | - | - | - | - | - |
 | P-256 ECDSA verify, without a DIT guard | **19.48 µs** ? | no secret | - | - | - | - | - | - |
 | one record, AES-128-GCM, 64 B, without a DIT guard | 212 ns | unchecked | - | - | - | - | - | - |
@@ -947,9 +949,9 @@ Not timed on `azure-x64`: full handshake, X25519, every logical CPU, resumed han
 | SHA-256, 64 B | **71 ns** ? | tested | 132 ns | 277 ns | 110 ns | 103 ns | 91 ns | 398 ns ✓ |
 | SHA-256, 1350 B | **820 ns** ? | tested | 870 ns | 1.02 µs | 853 ns | 836 ns | 838 ns | 4.18 µs ✓ |
 | SHA-256, 16 KB | 9.51 µs ? | tested | 9.60 µs | 9.74 µs | 9.54 µs | 9.52 µs | **9.50 µs** | 48.17 µs ✓ |
-| SHA-512, 64 B | **200 ns** ? | tested | 238 ns ✓ | 393 ns | 240 ns | 275 ns | 230 ns | 266 ns ✓ |
-| SHA-512, 1350 B | **1.89 µs** ? | tested | 2.11 µs ✓ | 2.08 µs | 2.10 µs | 2.57 µs | 2.13 µs | 2.80 µs ✓ |
-| SHA-512, 16 KB | **21.83 µs** ? | tested | 24.23 µs ✓ | 22.03 µs | 24.14 µs | 29.33 µs | 24.64 µs | 34.00 µs ✓ |
+| SHA-512, 64 B | **200 ns** ✓²³⁵⁶ | tested | 238 ns ✓ | 393 ns | 240 ns | 275 ns | 230 ns | 266 ns ✓ |
+| SHA-512, 1350 B | **1.89 µs** ✓²³⁵⁶ | tested | 2.11 µs ✓ | 2.08 µs | 2.10 µs | 2.57 µs | 2.13 µs | 2.80 µs ✓ |
+| SHA-512, 16 KB | **21.83 µs** ✓²³⁵⁶ | tested | 24.23 µs ✓ | 22.03 µs | 24.14 µs | 29.33 µs | 24.64 µs | 34.00 µs ✓ |
 | HMAC-SHA256, 64 B | **185 ns** ? | tested | 328 ns | 2.68 µs | 309 ns | 235 ns | 298 ns | 955 ns ✓ |
 | HMAC-SHA256, 1350 B | **920 ns** ? | tested | 1.08 µs | 3.41 µs | 1.04 µs | 969 ns | 1.05 µs | 4.78 µs ✓ |
 | HMAC-SHA384, 64 B | **631 ns** ? | tested | 908 ns | 3.28 µs | 889 ns | 1.07 µs | 869 ns | 1.01 µs |
@@ -968,7 +970,7 @@ Not timed on `azure-x64`: full handshake, X25519, every logical CPU, resumed han
 | HPKE AES-128-GCM open, 1350 B | **211 ns** | tested | - | - | - | - | 671 ns | 3.80 µs |
 | AES-128 header protection | **5 ns** ? | tested | 10 ns | - | 11 ns | - | - | - |
 | AES-256 header protection | **5 ns** ? | tested | 12 ns | - | 13 ns | - | - | - |
-| ChaCha20 header protection | **97 ns** ? | tested | 115 ns | - | 97 ns | - | - | - |
+| ChaCha20 header protection | **97 ns** ✓⁴⁶ | tested | 115 ns | - | 97 ns | - | - | - |
 | full handshake, X25519MLKEM768 | **210.99 µs** | unchecked | 391.75 µs | 772.41 µs | - | 336.38 µs | - | - |
 | full handshake, X25519 | **186.15 µs** | unchecked | 332.24 µs | 661.31 µs | 395.99 µs | 286.07 µs | - | - |
 | full handshake, P-256 | **208.38 µs** | unchecked | 380.79 µs | 722.30 µs | 384.96 µs | 338.92 µs | - | - |
@@ -998,12 +1000,12 @@ Not timed on `azure-x64`: full handshake, X25519, every logical CPU, resumed han
 | XChaCha20-Poly1305 seal, 32 B | **300 ns** ? | proven, unaudited | - | - | - | 448 ns | 1.65 µs | 408 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | **795 ns** ? | proven, unaudited | - | - | - | 1.60 µs | 2.75 µs | 3.21 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | **4.72 µs** ? | proven, unaudited | - | - | - | 13.30 µs | 14.31 µs | 34.37 µs ◐ |
-| SHA3-256, 64 B | **301 ns** ✓ | proven, unaudited | 329 ns | 539 ns | - | - | 324 ns | 331 ns |
-| SHA3-256, 1350 B | **2.68 µs** ✓ | proven, unaudited | 2.78 µs | 3.02 µs | - | - | 3.09 µs | 3.03 µs |
-| SHA3-256, 16 KB | **32.45 µs** ✓ | proven, unaudited | 32.62 µs | 33.07 µs | - | - | 37.88 µs | 36.35 µs |
-| SHA3-512, 64 B | **296 ns** ✓ | proven, unaudited | 337 ns | 542 ns | - | - | 324 ns | 358 ns |
-| SHA3-512, 1350 B | **4.99 µs** ✓ | proven, unaudited | 5.14 µs | 5.41 µs | - | - | 5.84 µs | 6.39 µs |
-| SHA3-512, 16 KB | **59.08 µs** ✓ | proven, unaudited | 60.82 µs | 61.83 µs | - | - | 70.33 µs | 75.72 µs |
+| SHA3-256, 64 B | **301 ns** ✓⁶ | proven, unaudited | 329 ns | 539 ns | - | - | 324 ns | 331 ns |
+| SHA3-256, 1350 B | **2.68 µs** ✓⁶ | proven, unaudited | 2.78 µs | 3.02 µs | - | - | 3.09 µs | 3.03 µs |
+| SHA3-256, 16 KB | **32.45 µs** ✓⁶ | proven, unaudited | 32.62 µs | 33.07 µs | - | - | 37.88 µs | 36.35 µs |
+| SHA3-512, 64 B | **296 ns** ✓⁶ | proven, unaudited | 337 ns | 542 ns | - | - | 324 ns | 358 ns |
+| SHA3-512, 1350 B | **4.99 µs** ✓⁶ | proven, unaudited | 5.14 µs | 5.41 µs | - | - | 5.84 µs | 6.39 µs |
+| SHA3-512, 16 KB | **59.08 µs** ✓⁶ | proven, unaudited | 60.82 µs | 61.83 µs | - | - | 70.33 µs | 75.72 µs |
 | X-Wing key generation | **12.93 µs** ? | proven, unaudited | - | - | - | - | 77.24 µs | 56.32 µs |
 | X-Wing encapsulate | **27.89 µs** ? | proven, unaudited | - | - | - | - | 117.81 µs | 87.93 µs |
 | X-Wing decapsulate | **22.26 µs** ? | proven, unaudited | - | - | - | - | 197.09 µs | 111.09 µs |
@@ -1040,21 +1042,21 @@ Not timed on `azure-arm`: full handshake, X25519, every logical CPU, resumed han
 | ChaCha20-Poly1305 seal, 32 B | **183 ns** ? | proven, unaudited | 253 ns | 318 ns | 248 ns | 219 ns | 550 ns | 238 ns ✓ |
 | ChaCha20-Poly1305 seal, 1350 B | **979 ns** ? | proven, unaudited | 1.37 µs | 1.34 µs | 1.36 µs | 1.96 µs | 3.35 µs | 2.65 µs ✓ |
 | ChaCha20-Poly1305 seal, 16 KB | **9.23 µs** ? | proven, unaudited | 13.53 µs | 11.56 µs | 13.53 µs | 20.97 µs | 27.57 µs | 29.62 µs ✓ |
-| X25519 | 29.40 µs ✓ | proven, unaudited | 30.03 µs ◐ | 53.37 µs | 45.47 µs | **29.33 µs** ◐ | 51.64 µs | 70.64 µs ✓ |
+| X25519 | 29.40 µs ✓⁶ | proven, unaudited | 30.03 µs ◐ | 53.37 µs | 45.47 µs | **29.33 µs** ◐ | 51.64 µs | 70.64 µs ✓ |
 | P-256 ECDH | **42.42 µs** ? | tested | 46.70 µs | 72.83 µs | 48.33 µs | 51.25 µs | 295.34 µs | 263.35 µs ✓ |
 | P-384 ECDH | **153.86 µs** ? | tested | 181.87 µs | 1.17 ms | 564.31 µs | 181.09 µs | 860.53 µs | - |
 | P-521 ECDH | **251.63 µs** ? | tested | 269.59 µs | 2.87 ms | - | - | 636.06 µs | - |
-| ML-KEM-768 key generation | **8.88 µs** ? | proven, unaudited | 10.99 µs | 24.76 µs | - | 12.16 µs | 46.84 µs | 35.08 µs |
+| ML-KEM-768 key generation | **8.88 µs** ✓¹³⁶ | proven, unaudited | 10.99 µs | 24.76 µs | - | 12.16 µs | 46.84 µs | 35.08 µs |
 | ML-KEM-768 encapsulate | **9.82 µs** ? | proven, unaudited | 12.11 µs | 24.82 µs | - | 13.10 µs | 48.99 µs | 33.11 µs |
-| ML-KEM-768 decapsulate | **7.40 µs** ? | proven, unaudited | 13.26 µs | 21.17 µs | - | 9.09 µs | 62.92 µs | 35.54 µs |
-| ML-KEM-1024 key generation | **12.92 µs** ? | proven, unaudited | 15.86 µs | - | - | - | - | 48.50 µs |
-| ML-KEM-1024 encapsulate | **13.61 µs** ? | proven, unaudited | 16.88 µs | - | - | - | - | 44.22 µs |
-| ML-KEM-1024 decapsulate | **9.65 µs** ? | proven, unaudited | 19.07 µs | - | - | - | - | 50.35 µs |
-| ML-KEM-512 key generation | **5.52 µs** ? | proven, unaudited | 7.28 µs | - | - | - | - | 18.63 µs |
-| ML-KEM-512 encapsulate | **6.31 µs** ? | proven, unaudited | 7.79 µs | - | - | - | - | 17.79 µs |
-| ML-KEM-512 decapsulate | **5.93 µs** ? | proven, unaudited | 8.84 µs | - | - | - | - | 19.53 µs |
-| Ed25519 sign | **6.71 µs** ? | proven, unaudited | 6.95 µs ◐ | 20.04 µs | 15.63 µs | 6.96 µs ◐ | 13.76 µs | 47.38 µs ✓ |
-| Ed25519 verify | **23.15 µs** ? | no secret | 32.62 µs ◐ | 63.73 µs | 37.89 µs | 29.91 µs ◐ | 34.00 µs | 58.24 µs ✓ |
+| ML-KEM-768 decapsulate | **7.40 µs** ✓¹³⁶ | proven, unaudited | 13.26 µs | 21.17 µs | - | 9.09 µs | 62.92 µs | 35.54 µs |
+| ML-KEM-1024 key generation | **12.92 µs** ✓¹³⁶ | proven, unaudited | 15.86 µs | - | - | - | - | 48.50 µs |
+| ML-KEM-1024 encapsulate | **13.61 µs** ✓¹³⁶ | proven, unaudited | 16.88 µs | - | - | - | - | 44.22 µs |
+| ML-KEM-1024 decapsulate | **9.65 µs** ✓¹³⁶ | proven, unaudited | 19.07 µs | - | - | - | - | 50.35 µs |
+| ML-KEM-512 key generation | **5.52 µs** ✓¹³⁶ | proven, unaudited | 7.28 µs | - | - | - | - | 18.63 µs |
+| ML-KEM-512 encapsulate | **6.31 µs** ✓¹³⁶ | proven, unaudited | 7.79 µs | - | - | - | - | 17.79 µs |
+| ML-KEM-512 decapsulate | **5.93 µs** ✓¹³⁶ | proven, unaudited | 8.84 µs | - | - | - | - | 19.53 µs |
+| Ed25519 sign | **6.71 µs** ✓¹³⁶ | proven, unaudited | 6.95 µs ◐ | 20.04 µs | 15.63 µs | 6.96 µs ◐ | 13.76 µs | 47.38 µs ✓ |
+| Ed25519 verify | **23.15 µs** ✓¹³⁶ | no secret | 32.62 µs ◐ | 63.73 µs | 37.89 µs | 29.91 µs ◐ | 34.00 µs | 58.24 µs ✓ |
 | P-256 ECDSA sign | **9.42 µs** ? | tested | 15.09 µs | 18.50 µs | 16.09 µs | 14.64 µs | 70.47 µs | 187.47 µs ✓ |
 | P-256 ECDSA verify | **36.82 µs** ? | no secret | 40.98 µs | - | 44.44 µs | 45.52 µs | 248.26 µs | 459.64 µs ✓ |
 | P-256 ECDSA verify, DER signature | **36.84 µs** ? | no secret | 40.70 µs | 61.63 µs | 44.47 µs | - | 248.04 µs | - |
@@ -1074,40 +1076,40 @@ Not timed on `azure-arm`: full handshake, X25519, every logical CPU, resumed han
 | P-384 ECDSA key load, SEC 1 | **21.37 µs** ? | tested | 47.97 µs | 580.28 µs | - | - | 351.86 µs | - |
 | RSA-2048 public key load, SPKI | 1.55 µs | no secret | - | - | - | - | - | - |
 | RSA-2048 key pair load, PKCS#8 | 9.73 µs | tested | - | - | - | - | - | - |
-| ML-DSA-44 key generation | **22.12 µs** ? | tested | 23.84 µs | 71.48 µs | - | - | 144.30 µs | 56.24 µs |
+| ML-DSA-44 key generation | **22.12 µs** ✓¹³⁴⁶ | tested | 23.84 µs | 71.48 µs | - | - | 144.30 µs | 56.24 µs |
 | ML-DSA-44 sign | **51.77 µs** ? | proven, unaudited | 78.14 µs | 406.80 µs | - | - | 433.65 µs | 185.49 µs |
-| ML-DSA-65 key generation | **37.29 µs** ? | tested | 40.38 µs | 122.74 µs | - | - | 231.12 µs | 111.95 µs |
+| ML-DSA-65 key generation | **37.29 µs** ✓¹³⁴⁶ | tested | 40.38 µs | 122.74 µs | - | - | 231.12 µs | 111.95 µs |
 | ML-DSA-65 sign | **81.33 µs** ? | proven, unaudited | 118.84 µs | 625.72 µs | - | - | 600.12 µs | 291.96 µs |
-| ML-DSA-87 key generation | **58.71 µs** ? | tested | 65.93 µs | 174.08 µs | - | - | 335.03 µs | 166.36 µs |
+| ML-DSA-87 key generation | **58.71 µs** ✓¹³⁴⁶ | tested | 65.93 µs | 174.08 µs | - | - | 335.03 µs | 166.36 µs |
 | ML-DSA-87 sign | **91.11 µs** ? | proven, unaudited | 151.62 µs | 740.62 µs | - | - | 656.54 µs | 367.25 µs |
 | ML-DSA-44 load and verify | **19.86 µs** ? | no secret | 23.48 µs | 87.59 µs | - | - | 104.93 µs | 56.22 µs |
 | ML-DSA-65 load and verify | **32.47 µs** ? | no secret | 38.10 µs | 131.69 µs | - | - | 162.13 µs | 100.29 µs |
 | ML-DSA-87 load and verify | **51.89 µs** ? | no secret | 62.95 µs | 200.55 µs | - | - | 252.37 µs | 164.64 µs |
-| SHA-256, 64 B | 80 ns ? | proven, unaudited | 96 ns | 262 ns | 85 ns | **69 ns** | 71 ns | 294 ns ✓ |
-| SHA-256, 1350 B | **689 ns** ? | proven, unaudited | 723 ns | 889 ns | 731 ns | 882 ns | 796 ns | 3.15 µs ✓ |
-| SHA-256, 16 KB | **8.02 µs** ? | proven, unaudited | 8.07 µs | 8.23 µs | 8.05 µs | 10.44 µs | 9.32 µs | 36.73 µs ✓ |
-| SHA-512, 64 B | **116 ns** ? | proven, unaudited | 142 ns ◐ | 324 ns | 138 ns | 228 ns | 135 ns | 185 ns ✓ |
-| SHA-512, 1350 B | **1.10 µs** ? | proven, unaudited | 1.16 µs ◐ | 1.32 µs | 1.17 µs | 2.35 µs | 1.19 µs | 1.95 µs ✓ |
-| SHA-512, 16 KB | **12.65 µs** ? | proven, unaudited | 13.24 µs ◐ | 13.40 µs | 13.27 µs | 27.31 µs | 13.56 µs | 22.75 µs ✓ |
-| HMAC-SHA256, 64 B | **178 ns** ? | proven, unaudited | 303 ns | 2.47 µs | 223 ns | 180 ns | 237 ns | 715 ns ✓ |
-| HMAC-SHA256, 1350 B | **813 ns** ? | proven, unaudited | 940 ns | 3.09 µs | 864 ns | 995 ns | 966 ns | 3.58 µs ✓ |
-| HMAC-SHA384, 64 B | **437 ns** ? | proven, unaudited | 575 ns | 2.82 µs | 498 ns | 905 ns | 506 ns | 709 ns |
-| HMAC-SHA384, 1350 B | **1.42 µs** ? | proven, unaudited | 1.59 µs | 3.81 µs | 1.53 µs | 3.03 µs | 1.55 µs | 2.47 µs |
-| HMAC-SHA512, 64 B | **434 ns** ? | proven, unaudited | 571 ns | 2.82 µs | 493 ns | 903 ns | 512 ns | 709 ns |
-| HMAC-SHA512, 1350 B | **1.42 µs** ? | proven, unaudited | 1.59 µs | 3.85 µs | 1.52 µs | 3.03 µs | 1.56 µs | 2.47 µs |
-| HKDF-SHA256 extract and expand | **347 ns** ? | proven, unaudited | 468 ns | 2.82 µs | 433 ns | - | 374 ns | 1.18 µs ✓ |
-| HKDF-SHA256 expand | **109 ns** ? | proven, unaudited | 203 ns | 2.00 µs | 150 ns | - | 122 ns | 597 ns ✓ |
-| HKDF-SHA384 extract and expand | **922 ns** ? | proven, unaudited | 1.07 µs | 3.42 µs | 1.03 µs | - | 998 ns | 1.46 µs |
-| HKDF-SHA384 expand | **248 ns** ? | proven, unaudited | 500 ns | 2.34 µs | 294 ns | - | 272 ns | 735 ns |
-| HKDF-SHA512 extract and expand | **910 ns** ? | proven, unaudited | 1.06 µs | 3.45 µs | 1.03 µs | - | 1000 ns | 1.45 µs |
-| HKDF-SHA512 expand | **243 ns** ? | proven, unaudited | 498 ns | 2.32 µs | 294 ns | - | 275 ns | 735 ns |
+| SHA-256, 64 B | 80 ns ✓¹³⁶ | proven, unaudited | 96 ns | 262 ns | 85 ns | **69 ns** | 71 ns | 294 ns ✓ |
+| SHA-256, 1350 B | **689 ns** ✓¹³⁶ | proven, unaudited | 723 ns | 889 ns | 731 ns | 882 ns | 796 ns | 3.15 µs ✓ |
+| SHA-256, 16 KB | **8.02 µs** ✓¹³⁶ | proven, unaudited | 8.07 µs | 8.23 µs | 8.05 µs | 10.44 µs | 9.32 µs | 36.73 µs ✓ |
+| SHA-512, 64 B | **116 ns** ✓¹³⁶ | proven, unaudited | 142 ns ◐ | 324 ns | 138 ns | 228 ns | 135 ns | 185 ns ✓ |
+| SHA-512, 1350 B | **1.10 µs** ✓¹³⁶ | proven, unaudited | 1.16 µs ◐ | 1.32 µs | 1.17 µs | 2.35 µs | 1.19 µs | 1.95 µs ✓ |
+| SHA-512, 16 KB | **12.65 µs** ✓¹³⁶ | proven, unaudited | 13.24 µs ◐ | 13.40 µs | 13.27 µs | 27.31 µs | 13.56 µs | 22.75 µs ✓ |
+| HMAC-SHA256, 64 B | **178 ns** ✓¹³⁶ | proven, unaudited | 303 ns | 2.47 µs | 223 ns | 180 ns | 237 ns | 715 ns ✓ |
+| HMAC-SHA256, 1350 B | **813 ns** ✓¹³⁶ | proven, unaudited | 940 ns | 3.09 µs | 864 ns | 995 ns | 966 ns | 3.58 µs ✓ |
+| HMAC-SHA384, 64 B | **437 ns** ✓¹³⁶ | proven, unaudited | 575 ns | 2.82 µs | 498 ns | 905 ns | 506 ns | 709 ns |
+| HMAC-SHA384, 1350 B | **1.42 µs** ✓¹³⁶ | proven, unaudited | 1.59 µs | 3.81 µs | 1.53 µs | 3.03 µs | 1.55 µs | 2.47 µs |
+| HMAC-SHA512, 64 B | **434 ns** ✓¹³⁶ | proven, unaudited | 571 ns | 2.82 µs | 493 ns | 903 ns | 512 ns | 709 ns |
+| HMAC-SHA512, 1350 B | **1.42 µs** ✓¹³⁶ | proven, unaudited | 1.59 µs | 3.85 µs | 1.52 µs | 3.03 µs | 1.56 µs | 2.47 µs |
+| HKDF-SHA256 extract and expand | **347 ns** ✓¹³⁶ | proven, unaudited | 468 ns | 2.82 µs | 433 ns | - | 374 ns | 1.18 µs ✓ |
+| HKDF-SHA256 expand | **109 ns** ✓¹³⁶ | proven, unaudited | 203 ns | 2.00 µs | 150 ns | - | 122 ns | 597 ns ✓ |
+| HKDF-SHA384 extract and expand | **922 ns** ✓¹³⁶ | proven, unaudited | 1.07 µs | 3.42 µs | 1.03 µs | - | 998 ns | 1.46 µs |
+| HKDF-SHA384 expand | **248 ns** ✓¹³⁶ | proven, unaudited | 500 ns | 2.34 µs | 294 ns | - | 272 ns | 735 ns |
+| HKDF-SHA512 extract and expand | **910 ns** ✓¹³⁶ | proven, unaudited | 1.06 µs | 3.45 µs | 1.03 µs | - | 1000 ns | 1.45 µs |
+| HKDF-SHA512 expand | **243 ns** ✓¹³⁶ | proven, unaudited | 498 ns | 2.32 µs | 294 ns | - | 275 ns | 735 ns |
 | HPKE X25519 sender setup | **31.14 µs** | tested | - | - | - | - | 66.85 µs | 79.66 µs |
 | HPKE X25519 recipient setup | **24.62 µs** | tested | - | - | - | - | 53.41 µs | 76.30 µs |
 | HPKE AES-128-GCM seal, 1350 B | **395 ns** | tested | - | - | - | - | 555 ns | 5.49 µs |
 | HPKE AES-128-GCM open, 1350 B | **447 ns** | tested | - | - | - | - | 602 ns | 5.64 µs |
 | AES-128 header protection | **7 ns** ? | proven, unaudited | 8 ns | - | 12 ns | - | - | - |
 | AES-256 header protection | **7 ns** ? | proven, unaudited | 8 ns | - | 13 ns | - | - | - |
-| ChaCha20 header protection | **80 ns** ? | tested | 101 ns | - | 92 ns | - | - | - |
+| ChaCha20 header protection | **80 ns** ✓⁴⁶ | tested | 101 ns | - | 92 ns | - | - | - |
 | full handshake, X25519MLKEM768 | **237.12 µs** | unchecked | 301.47 µs | 611.27 µs | - | 281.34 µs | - | - |
 | full handshake, X25519 | **206.31 µs** | unchecked | 258.71 µs | 528.99 µs | 284.59 µs | 242.58 µs | - | - |
 | full handshake, P-256 | **232.75 µs** | unchecked | 292.47 µs | 566.89 µs | 290.23 µs | 286.56 µs | - | - |
@@ -1137,22 +1139,22 @@ Not timed on `azure-arm`: full handshake, X25519, every logical CPU, resumed han
 | XChaCha20-Poly1305 seal, 32 B | **367 ns** ? | proven, unaudited | - | - | - | 400 ns | 724 ns | 407 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | **1.16 µs** ? | proven, unaudited | - | - | - | 2.10 µs | 3.57 µs | 2.83 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | **9.43 µs** ? | proven, unaudited | - | - | - | 20.70 µs | 28.27 µs | 29.80 µs ◐ |
-| SHA3-256, 64 B | **170 ns** ✓ | proven | 203 ns | 438 ns | - | - | 290 ns | 186 ns |
-| SHA3-256, 1350 B | **1.50 µs** ✓ | proven | 1.54 µs | 1.95 µs | - | - | 2.73 µs | 1.75 µs |
-| SHA3-256, 16 KB | **17.90 µs** ✓ | proven | 18.06 µs | 20.88 µs | - | - | 32.75 µs | 20.91 µs |
-| SHA3-512, 64 B | **172 ns** ✓ | proven | 203 ns | 432 ns | - | - | 294 ns | 174 ns |
-| SHA3-512, 1350 B | **2.82 µs** ✓ | proven | 2.85 µs | 3.44 µs | - | - | 5.13 µs | 3.13 µs |
-| SHA3-512, 16 KB | **33.39 µs** ✓ | proven | 33.51 µs | 38.47 µs | - | - | 61.28 µs | 37.36 µs |
-| X-Wing key generation | **15.61 µs** ? | proven, unaudited | - | - | - | - | 60.26 µs | 70.79 µs |
+| SHA3-256, 64 B | **170 ns** ✓⁶ | proven | 203 ns | 438 ns | - | - | 290 ns | 186 ns |
+| SHA3-256, 1350 B | **1.50 µs** ✓⁶ | proven | 1.54 µs | 1.95 µs | - | - | 2.73 µs | 1.75 µs |
+| SHA3-256, 16 KB | **17.90 µs** ✓⁶ | proven | 18.06 µs | 20.88 µs | - | - | 32.75 µs | 20.91 µs |
+| SHA3-512, 64 B | **172 ns** ✓⁶ | proven | 203 ns | 432 ns | - | - | 294 ns | 174 ns |
+| SHA3-512, 1350 B | **2.82 µs** ✓⁶ | proven | 2.85 µs | 3.44 µs | - | - | 5.13 µs | 3.13 µs |
+| SHA3-512, 16 KB | **33.39 µs** ✓⁶ | proven | 33.51 µs | 38.47 µs | - | - | 61.28 µs | 37.36 µs |
+| X-Wing key generation | **15.61 µs** ✓⁴⁶ | proven, unaudited | - | - | - | - | 60.26 µs | 70.79 µs |
 | X-Wing encapsulate | **39.46 µs** ? | proven, unaudited | - | - | - | - | 100.67 µs | 107.32 µs |
 | X-Wing decapsulate | **30.47 µs** ? | proven, unaudited | - | - | - | - | 159.18 µs | 138.39 µs |
 | AES-128-GCM seal, 32 B, without a DIT guard | **38 ns** ? | proven, unaudited | - | - | - | - | - | - |
 | AES-128-GCM seal, 1350 B, without a DIT guard | **373 ns** ? | proven, unaudited | - | - | - | - | - | - |
 | ChaCha20-Poly1305 seal, 32 B, without a DIT guard | **183 ns** ? | proven, unaudited | - | - | - | - | - | - |
 | ChaCha20-Poly1305 seal, 1350 B, without a DIT guard | **980 ns** ? | proven, unaudited | - | - | - | - | - | - |
-| X25519, without a DIT guard | 29.40 µs ✓ | proven, unaudited | - | - | - | - | - | - |
-| Ed25519 sign, without a DIT guard | **6.71 µs** ? | proven, unaudited | - | - | - | - | - | - |
-| Ed25519 verify, without a DIT guard | **23.02 µs** ? | no secret | - | - | - | - | - | - |
+| X25519, without a DIT guard | 29.40 µs ✓⁶ | proven, unaudited | - | - | - | - | - | - |
+| Ed25519 sign, without a DIT guard | **6.71 µs** ✓¹³⁶ | proven, unaudited | - | - | - | - | - | - |
+| Ed25519 verify, without a DIT guard | **23.02 µs** ✓¹³⁶ | no secret | - | - | - | - | - | - |
 | P-256 ECDSA sign, without a DIT guard | **9.44 µs** ? | tested | - | - | - | - | - | - |
 | P-256 ECDSA verify, without a DIT guard | **36.82 µs** ? | no secret | - | - | - | - | - | - |
 | one record, AES-128-GCM, 64 B, without a DIT guard | **251 ns** | unchecked | - | - | - | - | - | - |
@@ -1171,9 +1173,9 @@ No host has measured build cost yet.
 
 The weekly `bench` workflow times x86_64 on Azure’s Xeon 6973P-C and aarch64 on Azure’s Cobalt 200. Earlier snapshots and branch runs use GitHub-hosted runners. Each tier limits the CPU features available to the libraries as specified in `bench.yml`.
 
-The x86_64 tier uses every available feature. Its name includes the AES-GCM path (AVX-512 or VAES AVX2). The no IFMA tier disables AVX-512 IFMA. The no AVX-512 tier disables all of AVX-512 but keeps VAES and VPCLMULQDQ. The no ADX tier disables ADX and AVX-512 IFMA. The no AVX2 tier also disables AVX2, BMI2, SHA-NI, AVX-512, VAES, and VPCLMULQDQ. The no AVX tier also disables AVX. The no AES-NI tier also disables AES-NI, PCLMULQDQ, and SSE4.1. The SSE2 tier also disables SSSE3. The aarch64 tier uses the crypto extension. The no SHA-3 tier disables SHA-512, SHA-3, and SVE2. The no crypto tier also disables the crypto extension. The armv7 tiers use 32-bit mode on GitHub-hosted Arm runners because Cobalt 200 lacks AArch32. The armv7 NEON tier disables the crypto extension. The portable tier times rind’s portable backend (`--cfg rind_portable`) against aws-lc’s C code built without assembly. Ring has no such build.
+The x86_64 tier uses every available feature. Its name includes the AES-GCM path (AVX-512 or VAES AVX2). The no IFMA tier disables AVX-512 IFMA. The no AVX-512 tier disables all of AVX-512 but keeps VAES and VPCLMULQDQ. The no ADX tier disables ADX and AVX-512 IFMA. The no AVX2 tier also disables AVX2, BMI2, SHA-NI, AVX-512, VAES, and VPCLMULQDQ. The no AVX tier also disables AVX. The no AES-NI tier also disables AES-NI, PCLMULQDQ, and SSE4.1. The SSE2 tier also disables SSSE3. The aarch64 tier uses the crypto extension. The no SHA-3 tier disables SHA-512, SHA-3, and SVE2. The no crypto tier also disables the crypto extension. The portable tier times rind’s portable backend (`--cfg rind_portable`) against aws-lc’s C code built without assembly. Ring has no such build.
 
-Each cell divides rind’s time by the lowest time among aws-lc-rs, BoringSSL, ring and RustCrypto for that benchmark. Ring sits out tiers that deny a CPU feature. BoringSSL runs on native x86_64 and aarch64 only. RustCrypto runs on x86_64, aarch64 and armv7 for algorithms aws-lc-rs and ring lack. A blank means the tier has no comparable result.
+Each cell divides rind’s time by the lowest time among aws-lc-rs, BoringSSL, ring and RustCrypto for that benchmark. Ring sits out tiers that deny a CPU feature. BoringSSL runs on native x86_64 and aarch64 only. RustCrypto runs on x86_64 and aarch64 for algorithms aws-lc-rs and ring lack. A blank means the tier has no comparable result.
 
 From [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689), 2026-11-28 at [`e2049e9d`](https://github.com/kixel-ai/rind/commit/e2049e9de229f3d696e6ae2f8a4d2a6bb7c3ef6b), on AMD EPYC 7763 64-Core Processor, AMD EPYC 9V45 96-Core Processor, AMD EPYC 9V74 80-Core Processor, INTEL(R) XEON(R) PLATINUM 8573C, Intel(R) Xeon(R) 6975P-C, Neoverse-N2.
 
@@ -1182,354 +1184,354 @@ This weekly snapshot has no comparable threaded TLS handshake results.
 <details>
 <summary>Every benchmark</summary>
 
-| Benchmark | x86_64 VAES AVX2 | no IFMA | no AVX-512 | no ADX | no AVX2 | no AVX | no AES-NI | SSE2 | aarch64 | no SHA-3 | no crypto | armv7 | armv7 NEON | portable |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `aes128-cbc-decrypt/*/1200B` | 0.96 |  |  |  | 0.92 | 0.91 | 0.99 | 0.88 | 0.88 |  | 0.55 | 0.94 | 0.33 | 0.89 |
-| `aes128-cbc-decrypt/*/1350B` | 1.01 |  |  |  | 0.97 | 1.00 | 0.99 | 0.88 | 0.90 |  | 0.56 | 0.96 | 0.33 | 0.94 |
-| `aes128-cbc-decrypt/*/16KB` | 0.90 |  |  |  | 1.04 | 1.00 | 0.99 | 0.88 | 0.88 |  | 0.55 | 1.01 | 0.29 | 0.94 |
-| `aes128-cbc-decrypt/*/32B` | 1.25 |  |  |  | 1.29 | 1.11 | 0.95 | 0.86 | 0.75 |  | 0.68 | 0.58 | 1.01 | 0.43 |
-| `aes128-cbc-encrypt/*/1200B` | 0.99 |  |  |  | 0.93 | 0.98 | 0.87 | 0.82 | 0.95 |  | 0.96 | 0.91 | 1.09 | 0.51 |
-| `aes128-cbc-encrypt/*/1350B` | 0.98 |  |  |  | 0.93 | 0.98 | 0.87 | 0.83 | 0.95 |  | 0.96 | 0.92 | 1.09 | 0.51 |
-| `aes128-cbc-encrypt/*/16KB` | 1.00 |  |  |  | 1.00 | 1.00 | 0.87 | 0.83 | 0.99 |  | 0.97 | 0.98 | 1.09 | 0.50 |
-| `aes128-cbc-encrypt/*/32B` | 0.50 |  |  |  | 0.41 | 0.42 | 0.73 | 0.83 | 0.40 |  | 0.87 | 0.48 | 1.01 | 0.47 |
-| `aes128-cbc-key/*/decrypt` | 0.29 |  |  |  | 0.26 | 0.34 | 0.37 | 0.41 | 0.22 |  | 0.33 | 0.54 | 0.64 | 0.47 |
-| `aes128-ctr/*/1200B` | 0.79 |  |  |  | 0.78 | 0.80 | 1.01 | 0.98 | 0.79 |  | 0.99 | 0.53 | 0.35 | 1.04 |
-| `aes128-ctr/*/1350B` | 0.82 |  |  |  | 0.82 | 0.82 | 0.98 | 0.98 | 0.76 |  | 0.98 | 0.57 | 0.36 | 0.97 |
-| `aes128-ctr/*/16KB` | 0.97 |  |  |  | 0.96 | 0.98 | 1.01 | 0.99 | 0.92 |  | 1.00 | 0.93 | 0.32 | 1.10 |
-| `aes128-ctr/*/32B` | 0.38 |  |  |  | 0.37 | 0.38 | 0.70 | 0.86 | 0.44 |  | 0.64 | 0.08 | 0.52 | 0.42 |
-| `aes128-gcm-open/*/1200B` | 0.83 |  | 0.48 |  | 0.82 | 0.67 | 1.00 | 0.92 | 0.80 | 0.84 | 0.99 | 0.91 | 0.98 | 0.89 |
-| `aes128-gcm-open/*/1350B` | 0.83 |  | 0.49 |  | 0.84 | 0.66 | 1.01 | 0.92 | 0.81 | 0.83 | 0.99 | 0.93 | 0.99 | 0.87 |
-| `aes128-gcm-open/*/16KB` | 0.99 |  | 0.55 |  | 1.03 | 0.76 | 1.02 | 0.91 | 0.80 | 0.84 | 1.00 | 0.99 | 1.00 | 0.95 |
-| `aes128-gcm-open/*/32B` | 0.55 |  | 0.33 |  | 0.39 | 0.39 | 0.92 | 0.89 | 0.42 | 0.41 | 0.93 | 0.52 | 0.96 | 0.46 |
-| `aes128-gcm-open/*/quic-128B` | 0.70 |  | 0.40 |  | 0.42 | 0.42 | 1.01 | 0.92 | 0.63 | 0.62 | 0.99 | 0.66 | 0.87 | 0.71 |
-| `aes128-gcm-open/*/quic-256B` | 0.58 |  | 0.32 |  | 0.54 | 0.48 | 1.01 | 0.91 | 0.73 | 0.72 | 0.98 | 0.76 | 0.92 | 0.78 |
-| `aes128-gcm-open/*/quic-32B` | 0.51 |  | 0.29 |  | 0.33 | 0.33 | 0.97 | 0.88 | 0.41 | 0.41 | 0.92 | 0.54 | 0.96 | 0.47 |
-| `aes128-gcm-open/*/quic-512B` | 0.67 |  | 0.37 |  | 0.68 | 0.54 | 1.00 | 0.91 | 0.76 | 0.81 | 0.99 | 0.83 | 0.96 | 0.86 |
-| `aes128-gcm-open/*/quic-64B` | 0.60 |  | 0.32 |  | 0.34 | 0.39 | 0.98 | 0.90 | 0.53 | 0.52 | 0.95 | 0.60 | 0.97 | 0.51 |
-| `aes128-gcm/*/1200B` | 0.88 |  | 0.50 |  | 0.87 | 0.69 | 1.00 | 0.91 | 0.76 | 0.81 | 0.99 | 0.90 | 0.98 | 0.89 |
-| `aes128-gcm/*/1350B` | 0.83 |  | 0.51 |  | 0.87 | 0.70 | 1.00 | 0.92 | 0.75 | 0.82 | 0.99 | 0.92 | 0.99 | 0.87 |
-| `aes128-gcm/*/16KB` | 0.99 |  | 0.58 |  | 1.00 | 0.80 | 1.00 | 0.91 | 0.74 | 0.79 | 1.00 | 0.98 | 0.99 | 0.96 |
-| `aes128-gcm/*/32B` | 0.59 |  | 0.30 |  | 0.37 | 0.35 | 0.92 | 0.88 | 0.45 | 0.43 | 0.93 | 0.52 | 0.95 | 0.47 |
-| `aes128-gcm/*/key` | 0.93 |  | 0.79 |  | 0.85 | 1.05 | 0.99 | 0.89 | 0.91 | 0.91 | 0.93 | 0.82 | 1.08 | 0.61 |
-| `aes128-gcm/*/quic-128B` | 0.72 |  | 0.36 |  | 0.39 | 0.41 | 1.00 | 0.90 | 0.77 | 0.69 | 0.99 | 0.65 | 0.87 | 0.70 |
-| `aes128-gcm/*/quic-256B` | 0.64 |  | 0.36 |  | 0.68 | 0.49 | 1.01 | 0.92 | 0.75 | 0.78 | 0.99 | 0.75 | 0.92 | 0.79 |
-| `aes128-gcm/*/quic-32B` | 0.53 |  | 0.30 |  | 0.36 | 0.34 | 0.96 | 0.89 | 0.49 | 0.41 | 0.94 | 0.54 | 0.95 | 0.47 |
-| `aes128-gcm/*/quic-512B` | 0.73 |  | 0.38 |  | 0.77 | 0.58 | 1.01 | 0.92 | 0.75 | 0.80 | 0.99 | 0.82 | 0.96 | 0.86 |
-| `aes128-gcm/*/quic-64B` | 0.60 |  | 0.33 |  | 0.40 | 0.38 | 0.98 | 0.90 | 0.59 | 0.53 | 0.96 | 0.59 | 0.97 | 0.50 |
-| `aes128-kw-unwrap/*/16B` | 1.14 |  |  |  | 1.19 |  | 0.99 | 0.87 | 0.71 |  | 0.96 | 0.93 | 1.02 | 0.43 |
-| `aes128-kw-unwrap/*/32B` | 1.06 |  |  |  | 1.10 |  | 0.99 | 0.87 | 0.73 |  | 0.96 | 0.96 | 1.01 | 0.41 |
-| `aes128-kw-wrap/*/16B` | 0.75 |  |  |  | 0.94 |  | 1.02 | 0.86 | 0.72 |  | 0.98 | 0.93 | 1.06 | 0.44 |
-| `aes128-kw-wrap/*/32B` | 0.79 |  |  |  | 0.95 |  | 1.02 | 0.86 | 0.75 |  | 0.98 | 0.96 | 1.04 | 0.42 |
-| `aes128-kwp-unwrap/*/16B` | 1.09 |  |  |  | 1.11 |  | 0.98 | 0.86 | 0.77 |  | 0.96 | 0.93 | 1.02 | 0.42 |
-| `aes128-kwp-unwrap/*/32B` | 1.04 |  |  |  | 1.08 |  | 0.99 | 0.86 | 0.76 |  | 0.96 | 0.97 | 1.01 | 0.40 |
-| `aes128-kwp-wrap/*/16B` | 0.73 |  |  |  | 0.84 |  | 1.01 | 0.85 | 0.71 |  | 0.96 | 0.82 | 1.04 | 0.45 |
-| `aes128-kwp-wrap/*/32B` | 0.78 |  |  |  | 0.91 |  | 1.01 | 0.85 | 0.73 |  | 0.96 | 0.88 | 1.03 | 0.43 |
-| `aes192-cbc-decrypt/*/1200B` | 0.95 |  |  |  | 0.95 | 0.91 | 0.99 | 0.88 | 0.89 |  | 0.54 | 0.92 | 0.32 | 0.89 |
-| `aes192-cbc-decrypt/*/1350B` | 0.97 |  |  |  | 0.96 | 1.00 | 0.99 | 0.89 | 0.90 |  | 0.55 | 0.95 | 0.33 | 0.94 |
-| `aes192-cbc-decrypt/*/16KB` | 0.99 |  |  |  | 1.00 | 0.99 | 0.99 | 0.89 | 0.88 |  | 0.54 | 1.00 | 0.28 | 0.94 |
-| `aes192-cbc-decrypt/*/32B` | 1.10 |  |  |  | 1.28 | 1.11 | 0.97 | 0.87 | 0.77 |  | 0.68 | 0.57 | 1.01 | 0.43 |
-| `aes192-cbc-encrypt/*/1200B` | 0.98 |  |  |  | 0.92 | 0.98 | 0.90 | 0.84 | 0.97 |  | 0.97 | 0.92 | 1.08 | 0.49 |
-| `aes192-cbc-encrypt/*/1350B` | 0.98 |  |  |  | 0.92 | 0.98 | 0.89 | 0.84 | 0.97 |  | 0.97 | 0.94 | 1.08 | 0.49 |
-| `aes192-cbc-encrypt/*/16KB` | 1.00 |  |  |  | 0.98 | 1.00 | 0.89 | 0.84 | 1.01 |  | 0.97 | 0.99 | 1.08 | 0.50 |
-| `aes192-cbc-encrypt/*/32B` | 0.52 |  |  |  | 0.38 | 0.41 | 0.78 | 0.84 | 0.42 |  | 0.89 | 0.54 | 1.02 | 0.47 |
-| `aes192-cbc-key/*/decrypt` | 0.32 |  |  |  | 0.26 | 0.34 | 0.49 | 0.23 | 0.22 |  | 0.35 | 0.52 | 0.58 | 0.53 |
-| `aes192-ctr/*/1200B` | 0.80 |  |  |  | 0.80 | 0.80 | 1.01 | 0.96 | 0.82 |  | 0.99 | 0.52 | 0.34 | 1.02 |
-| `aes192-ctr/*/1350B` | 0.83 |  |  |  | 0.82 | 0.83 | 0.98 | 0.96 | 0.78 |  | 0.99 | 0.56 | 0.36 | 0.96 |
-| `aes192-ctr/*/16KB` | 0.97 |  |  |  | 0.97 | 0.98 | 0.99 | 0.97 | 0.91 |  | 1.00 | 0.87 | 0.32 | 1.09 |
-| `aes192-ctr/*/32B` | 0.40 |  |  |  | 0.39 | 0.40 | 0.72 | 0.85 | 0.46 |  | 0.68 | 0.09 | 0.57 | 0.42 |
-| `aes192-gcm-open/*/1200B` | 0.48 |  | 0.49 |  | 0.76 | 0.73 | 1.00 | 0.93 | 0.81 | 1.04 | 0.99 | 0.89 | 0.98 | 0.89 |
-| `aes192-gcm-open/*/1350B` | 0.51 |  | 0.50 |  | 0.76 | 0.72 | 1.00 | 0.93 | 0.81 | 1.05 | 0.99 | 0.91 | 0.99 | 0.86 |
-| `aes192-gcm-open/*/16KB` | 0.53 |  | 0.55 |  | 0.93 | 0.82 | 1.01 | 0.92 | 0.80 | 1.04 | 1.00 | 0.95 | 1.00 | 0.95 |
-| `aes192-gcm-open/*/32B` | 0.41 |  | 0.33 |  | 0.38 | 0.62 | 0.92 | 0.88 | 0.43 | 0.43 | 0.93 | 0.53 | 0.97 | 0.47 |
-| `aes192-gcm-open/*/quic-128B` | 0.44 |  | 0.37 |  | 0.38 | 0.57 | 0.99 | 0.90 | 0.64 | 0.64 | 0.99 | 0.68 | 0.87 | 0.69 |
-| `aes192-gcm-open/*/quic-256B` | 0.36 |  | 0.33 |  | 0.49 | 0.63 | 0.99 | 0.90 | 0.75 | 0.75 | 0.99 | 0.76 | 0.92 | 0.78 |
-| `aes192-gcm-open/*/quic-32B` | 0.37 |  | 0.29 |  | 0.28 | 0.52 | 0.97 | 0.88 | 0.39 | 0.39 | 0.94 | 0.54 | 0.96 | 0.46 |
-| `aes192-gcm-open/*/quic-512B` | 0.39 |  | 0.38 |  | 0.61 | 0.66 | 1.01 | 0.92 | 0.77 | 0.91 | 0.99 | 0.82 | 0.96 | 0.85 |
-| `aes192-gcm-open/*/quic-64B` | 0.43 |  | 0.34 |  | 0.37 | 0.57 | 0.99 | 0.89 | 0.52 | 0.53 | 0.95 | 0.61 | 0.98 | 0.49 |
-| `aes192-gcm/*/1200B` | 0.51 |  | 0.50 |  | 0.87 | 0.72 | 1.01 | 0.92 | 0.75 | 1.05 | 0.99 | 0.87 | 0.98 | 0.89 |
-| `aes192-gcm/*/1350B` | 0.53 |  | 0.52 |  | 0.86 | 0.77 | 1.01 | 0.93 | 0.76 | 1.05 | 1.00 | 0.89 | 0.99 | 0.86 |
-| `aes192-gcm/*/16KB` | 0.52 |  | 0.57 |  | 1.07 | 0.86 | 1.00 | 0.92 | 0.74 | 1.05 | 1.00 | 0.95 | 0.99 | 0.96 |
-| `aes192-gcm/*/32B` | 0.38 |  | 0.30 |  | 0.37 | 0.51 | 0.91 | 0.87 | 0.44 | 0.43 | 0.94 | 0.50 | 0.95 | 0.46 |
-| `aes192-gcm/*/key` | 0.87 |  | 0.75 |  | 0.85 | 1.07 | 1.07 | 0.70 | 0.91 | 0.91 | 0.96 | 0.82 | 1.08 | 0.63 |
-| `aes192-gcm/*/quic-128B` | 0.44 |  | 0.38 |  | 0.39 | 0.60 | 1.01 | 0.90 | 0.70 | 0.69 | 0.99 | 0.65 | 0.87 | 0.69 |
-| `aes192-gcm/*/quic-256B` | 0.40 |  | 0.37 |  | 0.52 | 0.66 | 1.01 | 0.90 | 0.71 | 0.81 | 1.00 | 0.73 | 0.92 | 0.78 |
-| `aes192-gcm/*/quic-32B` | 0.35 |  | 0.30 |  | 0.36 | 0.59 | 0.98 | 0.87 | 0.42 | 0.41 | 0.94 | 0.53 | 0.95 | 0.46 |
-| `aes192-gcm/*/quic-512B` | 0.42 |  | 0.37 |  | 0.64 | 0.65 | 1.01 | 0.90 | 0.73 | 0.89 | 0.99 | 0.80 | 0.96 | 0.85 |
-| `aes192-gcm/*/quic-64B` | 0.43 |  | 0.33 |  | 0.41 | 0.51 | 0.99 | 0.88 | 0.54 | 0.56 | 0.97 | 0.58 | 0.97 | 0.50 |
-| `aes256-cbc-decrypt/*/1200B` | 0.98 |  |  |  | 0.94 | 0.93 | 0.99 | 0.88 | 0.89 |  | 0.54 | 0.93 | 0.32 | 0.89 |
-| `aes256-cbc-decrypt/*/1350B` | 0.99 |  |  |  | 0.94 | 1.00 | 1.00 | 0.89 | 0.90 |  | 0.55 | 0.95 | 0.33 | 0.93 |
-| `aes256-cbc-decrypt/*/16KB` | 1.01 |  |  |  | 0.98 | 0.98 | 0.99 | 0.89 | 0.88 |  | 0.54 | 0.99 | 0.28 | 0.94 |
-| `aes256-cbc-decrypt/*/32B` | 1.10 |  |  |  | 1.25 | 1.08 | 0.97 | 0.86 | 0.96 |  | 0.68 | 0.59 | 1.01 | 0.42 |
-| `aes256-cbc-encrypt/*/1200B` | 0.99 |  |  |  | 0.94 | 0.98 | 0.91 | 0.84 | 0.97 |  | 0.97 | 0.94 | 1.07 | 0.50 |
-| `aes256-cbc-encrypt/*/1350B` | 0.99 |  |  |  | 0.96 | 0.98 | 0.90 | 0.84 | 0.97 |  | 0.97 | 0.95 | 1.07 | 0.50 |
-| `aes256-cbc-encrypt/*/16KB` | 1.00 |  |  |  | 1.00 | 1.00 | 0.91 | 0.85 | 1.00 |  | 0.98 | 1.00 | 1.07 | 0.51 |
-| `aes256-cbc-encrypt/*/32B` | 0.51 |  |  |  | 0.44 | 0.60 | 0.79 | 0.85 | 0.44 |  | 0.90 | 0.55 | 1.02 | 0.47 |
-| `aes256-cbc-key/*/decrypt` | 0.32 |  |  |  | 0.27 | 0.34 | 0.37 | 0.25 | 0.22 |  | 0.36 | 0.51 | 0.58 | 0.43 |
-| `aes256-ctr/*/1200B` | 0.82 |  |  |  | 0.83 | 0.82 | 1.00 | 0.95 | 0.83 |  | 0.99 | 0.60 | 0.34 | 1.01 |
-| `aes256-ctr/*/1350B` | 0.83 |  |  |  | 0.86 | 0.85 | 0.98 | 0.95 | 0.79 |  | 0.99 | 0.62 | 0.35 | 0.95 |
-| `aes256-ctr/*/16KB` | 0.98 |  |  |  | 0.99 | 0.98 | 1.01 | 0.96 | 0.92 |  | 1.00 | 0.95 | 0.31 | 1.07 |
-| `aes256-ctr/*/32B` | 0.42 |  |  |  | 0.42 | 0.41 | 0.74 | 0.86 | 0.49 |  | 0.71 | 0.09 | 0.60 | 0.42 |
-| `aes256-gcm-open/*/1200B` | 0.85 |  | 0.51 |  | 0.77 | 0.73 | 1.00 | 0.91 | 0.80 | 0.88 | 0.99 | 0.93 | 0.98 | 0.89 |
-| `aes256-gcm-open/*/1350B` | 0.85 |  | 0.51 |  | 0.76 | 0.74 | 1.01 | 0.92 | 0.81 | 0.85 | 0.99 | 0.94 | 0.99 | 0.87 |
-| `aes256-gcm-open/*/16KB` | 0.97 |  | 0.56 |  | 0.98 | 0.84 | 1.01 | 0.91 | 0.79 | 0.86 | 1.00 | 0.99 | 1.00 | 0.95 |
-| `aes256-gcm-open/*/32B` | 0.59 |  | 0.37 |  | 0.41 | 0.41 | 0.93 | 0.87 | 0.43 | 0.42 | 0.94 | 0.54 | 0.97 | 0.46 |
-| `aes256-gcm-open/*/quic-128B` | 0.75 |  | 0.44 |  | 0.46 | 0.44 | 1.00 | 0.90 | 0.64 | 0.65 | 0.99 | 0.69 | 0.87 | 0.67 |
-| `aes256-gcm-open/*/quic-256B` | 0.62 |  | 0.34 |  | 0.57 | 0.52 | 1.00 | 0.91 | 0.78 | 0.76 | 0.99 | 0.79 | 0.92 | 0.79 |
-| `aes256-gcm-open/*/quic-32B` | 0.55 |  | 0.31 |  | 0.35 | 0.35 | 0.98 | 0.88 | 0.43 | 0.40 | 0.94 | 0.55 | 0.96 | 0.49 |
-| `aes256-gcm-open/*/quic-512B` | 0.70 |  | 0.38 |  | 0.68 | 0.59 | 1.01 | 0.91 | 0.78 | 0.84 | 0.99 | 0.85 | 0.96 | 0.87 |
-| `aes256-gcm-open/*/quic-64B` | 0.71 |  | 0.35 |  | 0.38 | 0.41 | 0.99 | 0.89 | 0.54 | 0.54 | 0.96 | 0.62 | 0.97 | 0.49 |
-| `aes256-gcm/*/1200B` | 0.89 |  | 0.51 |  | 0.90 | 0.75 | 1.00 | 0.91 | 0.78 | 0.83 | 1.00 | 0.91 | 0.98 | 0.89 |
-| `aes256-gcm/*/1350B` | 0.84 |  | 0.53 |  | 0.90 | 0.75 | 1.00 | 0.92 | 0.77 | 0.83 | 1.00 | 0.93 | 0.99 | 0.87 |
-| `aes256-gcm/*/16KB` | 0.99 |  | 0.59 |  | 1.04 | 0.87 | 1.00 | 0.91 | 0.76 | 0.82 | 1.00 | 0.99 | 0.99 | 0.96 |
-| `aes256-gcm/*/32B` | 0.65 |  | 0.32 |  | 0.39 | 0.37 | 0.93 | 0.87 | 0.48 | 0.43 | 0.95 | 0.51 | 0.96 | 0.45 |
-| `aes256-gcm/*/key` | 0.91 |  | 0.72 |  | 0.76 | 0.91 | 0.97 | 0.68 | 0.90 | 0.88 | 0.97 | 0.83 | 1.10 | 0.57 |
-| `aes256-gcm/*/quic-128B` | 0.79 |  | 0.40 |  | 0.41 | 0.43 | 1.01 | 0.90 | 0.83 | 0.73 | 0.99 | 0.65 | 0.87 | 0.69 |
-| `aes256-gcm/*/quic-256B` | 0.68 |  | 0.37 |  | 0.70 | 0.53 | 1.01 | 0.90 | 0.78 | 0.78 | 0.99 | 0.76 | 0.92 | 0.78 |
-| `aes256-gcm/*/quic-32B` | 0.63 |  | 0.31 |  | 0.38 | 0.36 | 0.97 | 0.88 | 0.47 | 0.42 | 0.95 | 0.53 | 0.95 | 0.45 |
-| `aes256-gcm/*/quic-512B` | 0.75 |  | 0.40 |  | 0.83 | 0.62 | 1.02 | 0.91 | 0.77 | 0.79 | 0.99 | 0.83 | 0.96 | 0.85 |
-| `aes256-gcm/*/quic-64B` | 0.73 |  | 0.35 |  | 0.41 | 0.41 | 1.00 | 0.89 | 0.68 | 0.58 | 0.96 | 0.60 | 0.97 | 0.48 |
-| `aes256-kw-unwrap/*/16B` | 1.08 |  |  |  | 1.11 |  | 0.99 | 0.84 | 0.75 |  | 0.97 | 0.93 | 1.02 | 0.41 |
-| `aes256-kw-unwrap/*/32B` | 1.09 |  |  |  | 1.11 |  | 0.99 | 0.84 | 0.76 |  | 0.97 | 0.97 | 1.01 | 0.42 |
-| `aes256-kw-wrap/*/16B` | 0.84 |  |  |  | 0.80 |  | 0.99 | 0.83 | 0.74 |  | 0.98 | 0.93 | 1.05 | 0.44 |
-| `aes256-kw-wrap/*/32B` | 0.90 |  |  |  | 0.87 |  | 1.01 | 0.85 | 0.76 |  | 0.98 | 0.92 | 1.02 | 0.43 |
-| `aes256-kwp-unwrap/*/16B` | 1.06 |  |  |  | 1.02 |  | 0.99 | 0.84 | 0.78 |  | 0.98 | 0.95 | 1.02 | 0.40 |
-| `aes256-kwp-unwrap/*/32B` | 1.08 |  |  |  | 1.05 |  | 0.99 | 0.84 | 0.78 |  | 0.98 | 1.00 | 1.01 | 0.41 |
-| `aes256-kwp-wrap/*/16B` | 0.83 |  |  |  | 0.78 |  | 0.97 | 0.83 | 0.72 |  | 0.97 | 0.85 | 1.03 | 0.44 |
-| `aes256-kwp-wrap/*/32B` | 0.89 |  |  |  | 0.86 |  | 1.00 | 0.86 | 0.71 |  | 0.98 | 0.89 | 1.02 | 0.43 |
-| `chacha20poly1305-open/*/1200B` | 1.00 | 0.99 |  |  | 0.98 |  | 1.06 | 1.07 | 0.81 | 0.92 | 0.92 | 0.96 | 0.96 | 0.84 |
-| `chacha20poly1305-open/*/1350B` | 0.99 | 0.99 |  |  | 0.99 |  | 1.07 | 1.07 | 0.82 | 0.96 | 0.96 | 0.95 | 0.96 | 0.84 |
-| `chacha20poly1305-open/*/16KB` | 1.00 | 1.00 |  |  | 1.00 |  | 1.13 | 1.11 | 0.81 | 0.90 | 0.90 | 0.99 | 0.99 | 0.87 |
-| `chacha20poly1305-open/*/32B` | 0.96 | 0.96 |  |  | 0.97 |  | 0.75 | 0.76 | 0.91 | 0.97 | 0.97 | 0.87 | 0.88 | 0.71 |
-| `chacha20poly1305-open/*/quic-128B` | 0.98 | 0.99 |  |  | 0.98 |  | 0.89 | 0.89 | 0.89 | 0.98 | 0.98 | 0.83 | 0.86 | 0.76 |
-| `chacha20poly1305-open/*/quic-256B` | 0.99 | 0.98 |  |  | 0.99 |  | 0.92 | 0.96 | 0.62 | 0.74 | 0.74 | 0.90 | 0.91 | 0.76 |
-| `chacha20poly1305-open/*/quic-512B` | 0.98 | 0.98 |  |  | 1.02 |  | 1.00 | 1.03 | 0.70 | 0.75 | 0.75 | 0.95 | 0.94 | 0.81 |
-| `chacha20poly1305/*/1200B` | 1.00 | 0.97 |  |  | 0.98 |  | 1.05 | 1.04 | 0.83 | 0.99 | 0.99 | 0.96 | 0.96 | 0.87 |
-| `chacha20poly1305/*/1350B` | 1.00 | 0.98 |  |  | 0.98 |  | 1.05 | 1.05 | 0.79 | 0.97 | 0.97 | 0.95 | 0.95 | 0.88 |
-| `chacha20poly1305/*/16KB` | 1.00 | 1.00 |  |  | 0.99 |  | 1.13 | 1.11 | 0.80 | 0.89 | 0.89 | 0.99 | 0.99 | 0.90 |
-| `chacha20poly1305/*/32B` | 0.98 | 0.91 |  |  | 0.95 |  | 0.71 | 0.71 | 0.93 | 0.96 | 0.96 | 0.86 | 0.85 | 0.73 |
-| `chacha20poly1305/*/quic-128B` | 0.97 | 0.91 |  |  | 0.98 |  | 0.84 | 0.83 | 0.91 | 0.96 | 0.96 | 0.83 | 0.83 | 0.76 |
-| `chacha20poly1305/*/quic-256B` | 1.01 | 0.92 |  |  | 0.98 |  | 0.87 | 0.93 | 0.76 | 0.96 | 0.97 | 0.90 | 0.88 | 0.78 |
-| `chacha20poly1305/*/quic-512B` | 0.97 | 0.96 |  |  | 1.00 |  | 0.97 | 1.00 | 0.85 | 0.99 | 0.98 | 0.94 | 0.93 | 0.81 |
-| `ed25519-keygen/*` | 1.01 |  |  | 0.98 | 1.01 |  |  |  | 0.79 |  | 0.76 | 0.70 | 0.70 | 0.59 |
-| `ed25519-sign/*` | 0.93 |  |  | 0.94 | 0.94 |  |  |  | 0.73 |  | 0.73 | 0.68 | 0.69 | 0.67 |
-| `ed25519-verify/*` | 0.72 |  |  | 0.60 | 0.72 |  |  |  | 0.82 |  | 0.66 | 0.82 | 0.59 | 0.61 |
-| `hkdf-sha1/expand-aes-256-gcm-key/*` | 0.59 |  |  |  | 0.58 |  |  |  | 0.60 | 0.60 | 0.69 | 0.57 | 0.72 | 0.62 |
-| `hkdf-sha1/expand/*` | 0.54 |  |  |  | 0.56 |  |  |  | 0.51 | 0.51 | 0.58 | 0.48 | 0.52 | 0.63 |
-| `hkdf-sha1/extract-expand/*` | 0.64 |  |  |  | 0.76 |  |  |  | 0.66 | 0.66 | 0.81 | 0.61 | 0.70 | 0.94 |
-| `hkdf-sha256/expand-aes-256-gcm-key/*` | 0.68 |  |  |  | 0.51 |  |  |  | 0.74 | 0.57 | 0.60 | 0.50 | 0.64 | 0.54 |
-| `hkdf-sha256/expand/*` | 0.61 |  |  |  | 0.47 |  |  |  | 0.69 | 0.43 | 0.47 | 0.35 | 0.40 | 0.40 |
-| `hkdf-sha256/extract-expand/*` | 0.65 |  |  |  | 0.84 |  |  |  | 0.77 | 0.63 | 0.85 | 0.58 | 0.76 | 0.82 |
-| `hkdf-sha384/expand-aes-256-gcm-key/*` | 0.74 |  |  |  | 0.50 |  |  |  | 0.82 | 0.53 | 0.60 | 0.74 | 0.60 | 0.53 |
-| `hkdf-sha384/expand/*` | 0.70 |  |  |  | 0.47 |  |  |  | 0.84 | 0.48 | 0.48 | 0.98 | 0.49 | 0.46 |
-| `hkdf-sha384/extract-expand/*` | 0.69 |  |  |  | 0.87 |  |  |  | 0.87 | 0.90 | 0.90 | 1.01 | 0.95 | 0.89 |
-| `hkdf-sha512/expand-aes-256-gcm-key/*` | 0.75 |  |  |  | 0.49 |  |  |  | 0.79 | 0.52 | 0.59 | 0.73 | 0.60 | 0.52 |
-| `hkdf-sha512/expand/*` | 0.68 |  |  |  | 0.47 |  |  |  | 0.81 | 0.47 | 0.47 | 0.98 | 0.48 | 0.46 |
-| `hkdf-sha512/extract-expand/*` | 0.69 |  |  |  | 0.86 |  |  |  | 0.86 | 0.89 | 0.89 | 1.00 | 0.95 | 0.87 |
-| `hmac-sha1/*/1200B` | 0.77 |  |  |  | 0.87 |  |  |  | 0.80 | 0.80 | 0.91 | 0.61 | 0.78 | 1.15 |
-| `hmac-sha1/*/1350B` | 0.80 |  |  |  | 0.88 |  |  |  | 0.82 | 0.82 | 0.92 | 0.63 | 0.80 | 1.15 |
-| `hmac-sha1/*/16KB` | 0.98 |  |  |  | 0.98 |  |  |  | 0.99 | 0.99 | 0.99 | 0.94 | 0.95 | 1.30 |
-| `hmac-sha1/*/32B` | 0.41 |  |  |  | 0.62 |  |  |  | 0.46 | 0.48 | 0.66 | 0.36 | 0.50 | 0.89 |
-| `hmac-sha1/*/64B` | 0.48 |  |  |  | 0.64 |  |  |  | 0.50 | 0.51 | 0.71 | 0.38 | 0.54 | 0.95 |
-| `hmac-sha1/*/8KB` | 0.95 |  |  |  | 0.96 |  |  |  | 0.97 | 0.96 | 0.98 | 0.89 | 0.93 | 1.30 |
-| `hmac-sha1/*/reused-key/1200B` | 0.80 |  |  |  | 0.91 |  |  |  | 0.86 | 0.85 | 0.93 | 0.66 | 0.82 | 1.06 |
-| `hmac-sha1/*/reused-key/1350B` | 0.81 |  |  |  | 0.93 |  |  |  | 0.87 | 0.87 | 0.94 | 0.69 | 0.84 | 1.15 |
-| `hmac-sha1/*/reused-key/16KB` | 0.98 |  |  |  | 1.00 |  |  |  | 0.99 | 0.99 | 0.99 | 0.96 | 0.96 | 1.28 |
-| `hmac-sha1/*/reused-key/32B` | 0.27 |  |  |  | 0.59 |  |  |  | 0.43 | 0.42 | 0.61 | 0.26 | 0.41 | 0.80 |
-| `hmac-sha1/*/reused-key/64B` | 0.39 |  |  |  | 0.64 |  |  |  | 0.50 | 0.48 | 0.69 | 0.31 | 0.48 | 0.89 |
-| `hmac-sha1/*/reused-key/8KB` | 0.96 |  |  |  | 0.98 |  |  |  | 0.98 | 0.98 | 0.99 | 0.92 | 0.94 | 1.26 |
-| `hmac-sha256/*/1200B` | 0.88 |  |  |  | 0.93 |  |  |  | 0.92 | 0.79 | 0.95 | 0.64 | 0.82 | 0.90 |
-| `hmac-sha256/*/1350B` | 0.89 |  |  |  | 0.94 |  |  |  | 0.94 | 0.81 | 0.95 | 0.66 | 0.82 | 0.89 |
-| `hmac-sha256/*/16KB` | 0.99 |  |  |  | 0.98 |  |  |  | 0.99 | 0.97 | 0.99 | 0.94 | 0.91 | 0.90 |
-| `hmac-sha256/*/32B` | 0.58 |  |  |  | 0.76 |  |  |  | 0.73 | 0.43 | 0.77 | 0.35 | 0.58 | 0.74 |
-| `hmac-sha256/*/64B` | 0.64 |  |  |  | 0.80 |  |  |  | 0.76 | 0.48 | 0.81 | 0.39 | 0.62 | 0.85 |
-| `hmac-sha256/*/8KB` | 0.98 |  |  |  | 0.99 |  |  |  | 0.98 | 0.95 | 0.99 | 0.90 | 0.90 | 0.88 |
-| `hmac-sha256/*/reused-key/1200B` | 0.88 |  |  |  | 0.95 |  |  |  | 0.94 | 0.85 | 0.96 | 0.68 | 0.84 | 0.87 |
-| `hmac-sha256/*/reused-key/1350B` | 0.89 |  |  |  | 0.96 |  |  |  | 0.95 | 0.86 | 0.96 | 0.71 | 0.84 | 0.88 |
-| `hmac-sha256/*/reused-key/16KB` | 0.98 |  |  |  | 0.99 |  |  |  | 0.99 | 0.98 | 1.00 | 0.96 | 0.91 | 0.86 |
-| `hmac-sha256/*/reused-key/32B` | 0.41 |  |  |  | 0.73 |  |  |  | 0.66 | 0.41 | 0.72 | 0.26 | 0.49 | 0.70 |
-| `hmac-sha256/*/reused-key/64B` | 0.55 |  |  |  | 0.77 |  |  |  | 0.75 | 0.47 | 0.79 | 0.31 | 0.58 | 0.85 |
-| `hmac-sha256/*/reused-key/8KB` | 0.98 |  |  |  | 0.98 |  |  |  | 0.99 | 0.97 | 0.99 | 0.93 | 0.91 | 0.91 |
-| `hmac-sha384/*/1200B` | 0.69 |  |  |  | 0.93 |  |  |  | 0.93 | 0.93 | 0.93 | 1.00 | 0.95 | 0.87 |
-| `hmac-sha384/*/1350B` | 0.69 |  |  |  | 0.94 |  |  |  | 0.93 | 0.94 | 0.94 | 1.00 | 0.95 | 0.85 |
-| `hmac-sha384/*/16KB` | 0.69 |  |  |  | 1.02 |  |  |  | 0.97 | 0.99 | 0.99 | 1.00 | 0.99 | 0.89 |
-| `hmac-sha384/*/32B` | 0.68 |  |  |  | 0.84 |  |  |  | 0.84 | 0.82 | 0.81 | 0.98 | 0.85 | 0.74 |
-| `hmac-sha384/*/64B` | 0.68 |  |  |  | 0.80 |  |  |  | 0.84 | 0.81 | 0.81 | 0.99 | 0.85 | 0.78 |
-| `hmac-sha384/*/8KB` | 0.69 |  |  |  | 1.01 |  |  |  | 0.96 | 0.98 | 0.98 | 1.00 | 0.99 | 0.89 |
-| `hmac-sha384/*/reused-key/1200B` | 0.69 |  |  |  | 0.94 |  |  |  | 0.94 | 0.95 | 0.95 | 0.99 | 0.95 | 0.87 |
-| `hmac-sha384/*/reused-key/1350B` | 0.70 |  |  |  | 0.95 |  |  |  | 0.94 | 0.95 | 0.95 | 0.99 | 0.96 | 0.87 |
-| `hmac-sha384/*/reused-key/16KB` | 0.69 |  |  |  | 0.96 |  |  |  | 0.97 | 0.99 | 0.99 | 1.00 | 1.00 | 0.91 |
-| `hmac-sha384/*/reused-key/32B` | 0.67 |  |  |  | 0.74 |  |  |  | 0.77 | 0.77 | 0.77 | 0.92 | 0.79 | 0.77 |
-| `hmac-sha384/*/reused-key/64B` | 0.67 |  |  |  | 0.78 |  |  |  | 0.78 | 0.77 | 0.77 | 0.93 | 0.79 | 0.76 |
-| `hmac-sha384/*/reused-key/8KB` | 0.69 |  |  |  | 0.99 |  |  |  | 0.96 | 0.99 | 0.99 | 1.00 | 0.99 | 0.90 |
-| `jwt-eddsa-sign/*/load` | 0.97 |  |  |  | 0.98 |  |  |  | 0.74 |  | 0.74 | 0.69 | 0.69 | 0.67 |
-| `jwt-eddsa-sign/*/token` | 0.94 |  |  |  | 0.95 |  |  |  | 0.73 |  | 0.74 | 0.69 | 0.70 | 0.67 |
-| `jwt-eddsa-verify/*/load` | 61.45 |  |  |  | 98.86 |  |  |  | 52.39 |  | 52.39 | 145.69 | 131.41 | 107.89 |
-| `jwt-eddsa-verify/*/token` | 0.79 |  |  |  | 0.81 |  |  |  | 0.71 |  | 0.71 | 0.63 | 0.63 | 0.60 |
-| `jwt-es256-sign/*/load` | 0.75 |  |  |  | 0.82 |  |  |  | 0.92 |  | 0.92 | 0.33 | 0.36 | 0.48 |
-| `jwt-es256-sign/*/token` | 0.76 |  |  |  | 0.93 |  |  |  | 0.83 |  | 0.93 | 0.38 | 0.40 | 0.52 |
-| `jwt-es256-verify/*/load` | 5.75 |  |  |  | 7.44 |  |  |  | 4.11 |  | 4.20 | 10.76 | 9.10 | 8.31 |
-| `jwt-es256-verify/*/token` | 0.82 |  |  |  | 0.96 |  |  |  | 0.86 |  | 0.86 | 0.61 | 0.62 | 0.70 |
-| `jwt-es384-sign/*/load` | 0.49 |  |  |  | 0.68 |  |  |  | 0.44 |  | 0.45 | 0.30 | 0.31 | 0.53 |
-| `jwt-es384-sign/*/token` | 0.44 |  |  |  | 0.61 |  |  |  | 0.40 |  | 0.42 | 0.35 | 0.36 | 0.55 |
-| `jwt-es384-verify/*/load` | 6.70 |  |  |  | 7.57 |  |  |  | 4.84 |  | 4.85 | 18.25 | 14.98 | 9.38 |
-| `jwt-es384-verify/*/token` | 0.73 |  |  |  | 0.79 |  |  |  | 0.67 |  | 0.69 | 0.43 | 0.44 | 0.63 |
-| `jwt-hs256-sign/*/load` | 0.36 |  |  |  | 0.73 |  |  |  | 0.45 |  | 0.75 | 0.41 | 0.62 | 0.80 |
-| `jwt-hs256-sign/*/token` | 0.46 |  |  |  | 0.79 |  |  |  | 0.50 |  | 0.81 | 0.39 | 0.63 | 0.84 |
-| `jwt-hs256-verify/*/load` | 0.39 |  |  |  | 0.70 |  |  |  | 0.42 |  | 0.74 | 0.40 | 0.61 | 0.82 |
-| `jwt-hs256-verify/*/token` | 0.49 |  |  |  | 0.82 |  |  |  | 0.50 |  | 0.81 | 0.39 | 0.63 | 0.79 |
-| `jwt-rs256-sign/*/load` | 362.57 |  |  |  | 271.36 |  |  |  | 163.42 |  | 163.88 | 670.88 | 386.25 | 573.69 |
-| `jwt-rs256-sign/*/token` | 0.59 |  |  |  | 0.68 |  |  |  | 0.45 |  | 0.44 | 0.70 | 0.70 | 0.68 |
-| `jwt-rs256-verify/*/load` | 12.74 |  |  |  | 21.91 |  |  |  | 10.16 |  | 10.12 | 69.50 | 69.54 | 21.91 |
-| `jwt-rs256-verify/*/token` | 0.78 |  |  |  | 0.93 |  |  |  | 0.58 |  | 0.58 | 0.95 | 0.95 | 0.82 |
-| `mldsa44-keygen/*` | 0.91 |  |  |  | 1.06 |  |  |  | 0.66 | 0.86 | 0.85 | 0.85 | 0.80 | 0.97 |
-| `mldsa44-load-verify/*` | 0.87 |  |  |  | 0.84 |  |  |  | 0.63 | 0.79 | 0.79 | 0.74 | 0.71 | 0.86 |
-| `mldsa44-sign/*` | 0.51 |  |  |  | 0.59 |  |  |  | 0.44 | 0.58 | 0.57 | 0.64 | 0.55 | 0.56 |
-| `mldsa44-verify/*` | 0.29 |  |  |  | 0.32 |  |  |  | 0.20 | 0.22 | 0.22 | 0.24 | 0.23 | 0.28 |
-| `mldsa65-keygen/*` | 0.92 |  |  |  | 1.02 |  |  |  | 0.65 | 0.85 | 0.84 | 0.80 | 0.75 | 1.01 |
-| `mldsa65-load-verify/*` | 0.86 |  |  |  | 0.87 |  |  |  | 0.63 | 0.79 | 0.79 | 0.73 | 0.71 | 0.84 |
-| `mldsa65-sign/*` | 0.49 |  |  |  | 0.56 |  |  |  | 0.43 | 0.55 | 0.57 | 0.53 | 0.64 | 0.53 |
-| `mldsa65-verify/*` | 0.20 |  |  |  | 0.26 |  |  |  | 0.15 | 0.17 | 0.17 | 0.19 | 0.18 | 0.24 |
-| `mldsa87-keygen/*` | 0.92 |  |  |  | 1.04 |  |  |  | 0.64 | 0.82 | 0.82 | 0.78 | 0.74 | 1.03 |
-| `mldsa87-load-verify/*` | 0.88 |  |  |  | 0.90 |  |  |  | 0.63 | 0.77 | 0.77 | 0.72 | 0.68 | 0.85 |
-| `mldsa87-sign/*` | 0.42 |  |  |  | 0.51 |  |  |  | 0.38 | 0.45 | 0.46 | 0.51 | 0.50 | 0.47 |
-| `mldsa87-verify/*` | 0.18 |  |  |  | 0.23 |  |  |  | 0.13 | 0.13 | 0.13 | 0.15 | 0.14 | 0.21 |
-| `mlkem1024-decaps/*` | 0.53 |  | 0.51 |  | 0.51 |  |  |  | 0.34 | 0.40 | 0.40 | 0.33 | 0.32 | 0.36 |
-| `mlkem1024-encaps/*` | 0.97 |  | 0.98 |  | 0.88 |  |  |  | 0.65 | 0.78 | 0.79 | 0.66 | 0.67 | 0.63 |
-| `mlkem1024-keygen/*` | 1.04 |  | 1.05 |  | 0.99 |  |  |  | 0.71 | 0.88 | 0.86 | 0.65 | 0.68 | 0.74 |
-| `mlkem512-decaps/*` | 0.69 |  | 0.67 |  | 0.62 |  |  |  | 0.46 | 0.56 | 0.56 | 0.41 | 0.42 | 0.41 |
-| `mlkem512-encaps/*` | 0.98 |  | 0.92 |  | 0.83 |  |  |  | 0.67 | 0.81 | 0.77 | 0.63 | 0.62 | 0.53 |
-| `mlkem512-keygen/*` | 1.00 |  | 0.97 |  | 0.94 |  |  |  | 0.69 | 0.87 | 0.83 | 0.64 | 0.64 | 0.66 |
-| `mlkem768-combined/*` | 0.74 |  | 0.73 |  | 0.77 |  |  |  | 0.55 | 0.69 | 0.68 | 0.53 | 0.53 | 0.55 |
-| `mlkem768-decaps/*` | 0.56 |  | 0.53 |  | 0.55 |  |  |  | 0.37 | 0.46 | 0.46 | 0.35 | 0.36 | 0.37 |
-| `mlkem768-encaps/*` | 0.66 |  | 0.67 |  | 0.79 |  |  |  | 0.66 | 0.82 | 0.81 | 0.64 | 0.64 | 0.58 |
-| `mlkem768-keygen/*` | 1.01 |  | 0.99 |  | 0.95 |  |  |  | 0.66 | 0.87 | 0.84 | 0.65 | 0.64 | 0.69 |
-| `p256-ecdh-stored/*` | 0.89 |  |  | 0.96 | 0.95 |  |  |  | 0.71 |  | 0.71 | 0.54 | 0.55 | 0.65 |
-| `p256-ecdh/*` | 0.90 |  |  | 0.96 | 0.94 |  |  |  | 0.90 |  | 0.74 | 0.53 | 0.49 | 0.60 |
-| `p256-ecdsa-keygen/*` | 0.98 |  |  | 0.99 | 1.02 |  |  |  | 1.00 |  | 0.92 | 0.35 | 0.34 | 0.43 |
-| `p256-ecdsa-sign-digest/*` | 0.76 |  |  | 0.76 | 0.95 |  |  |  | 0.78 |  | 0.95 | 0.41 | 0.42 | 0.55 |
-| `p256-ecdsa-sign/*` | 0.75 |  |  | 0.75 | 0.99 |  |  |  | 0.78 |  | 0.94 | 0.42 | 0.41 | 0.56 |
-| `p256-ecdsa-verify-digest/*` | 0.83 |  |  | 0.98 | 0.91 |  |  |  | 0.88 |  | 0.88 | 0.56 | 0.56 | 0.63 |
-| `p256-ecdsa-verify-parsed/*` | 0.83 |  |  | 0.98 | 0.93 |  |  |  | 0.87 |  | 0.87 | 0.57 | 0.56 | 0.63 |
-| `p256-ecdsa-verify/*` | 0.82 |  |  | 1.08 | 0.97 |  |  |  | 0.86 |  | 0.86 | 0.63 | 0.63 | 0.70 |
-| `p256-keygen/*` | 0.94 |  |  | 0.95 | 0.98 |  |  |  | 0.96 |  | 0.89 | 0.35 | 0.33 | 0.42 |
-| `p384-ecdh-stored/*` | 0.97 |  |  | 0.98 | 1.00 |  |  |  | 0.83 |  | 0.83 | 0.38 | 0.38 | 0.59 |
-| `p384-ecdh/*` | 0.85 |  |  | 0.89 | 0.90 |  |  |  | 0.74 |  | 0.74 | 0.36 | 0.36 | 0.57 |
-| `p384-ecdsa-sign-digest/*` | 0.40 |  |  | 0.52 | 0.57 |  |  |  | 0.37 |  | 0.39 | 0.38 | 0.40 | 0.55 |
-| `p384-ecdsa-sign/*` | 0.40 |  |  | 0.52 | 0.58 |  |  |  | 0.37 |  | 0.39 | 0.38 | 0.40 | 0.56 |
-| `p384-ecdsa-verify-digest/*` | 0.75 |  |  | 0.79 | 0.75 |  |  |  | 0.63 |  | 0.63 | 0.39 | 0.39 | 0.56 |
-| `p384-ecdsa-verify-parsed/*` | 0.74 |  |  | 0.78 | 0.75 |  |  |  | 0.63 |  | 0.63 | 0.39 | 0.39 | 0.59 |
-| `p384-ecdsa-verify/*` | 0.74 |  |  | 0.83 | 0.81 |  |  |  | 0.68 |  | 0.68 | 0.42 | 0.43 | 0.61 |
-| `p384-keygen/*` | 0.50 |  |  | 0.61 | 0.72 |  |  |  | 0.46 |  | 0.45 | 0.30 | 0.31 | 0.51 |
-| `p521-ecdh-stored/*` | 0.99 |  |  | 0.99 | 1.01 |  |  |  | 0.67 |  | 0.67 | 0.84 | 0.84 | 1.03 |
-| `p521-ecdh/*` | 0.94 |  |  | 0.93 | 0.95 |  |  |  | 0.65 |  | 0.65 | 0.84 | 0.87 | 1.02 |
-| `p521-ecdsa-sign-digest/*` | 0.44 |  |  | 0.51 | 0.52 |  |  |  | 0.38 |  | 0.39 | 0.83 | 0.88 | 0.87 |
-| `p521-ecdsa-sign/*` | 0.44 |  |  | 0.50 | 0.52 |  |  |  | 0.38 |  | 0.39 | 0.83 | 0.87 | 0.87 |
-| `p521-ecdsa-verify-digest/*` | 0.69 |  |  | 0.76 | 0.75 |  |  |  | 0.52 |  | 0.52 | 0.82 | 0.82 | 0.91 |
-| `p521-ecdsa-verify-parsed/*` | 0.71 |  |  | 0.76 | 0.76 |  |  |  | 0.52 |  | 0.52 | 0.82 | 0.82 | 0.91 |
-| `p521-ecdsa-verify/*` | 0.74 |  |  | 0.80 | 0.79 |  |  |  | 0.55 |  | 0.55 | 0.91 | 0.90 | 0.99 |
-| `p521-keygen/*` | 0.76 |  |  | 0.80 | 0.84 |  |  |  | 0.59 |  | 0.59 | 0.85 | 0.94 | 0.98 |
-| `pbkdf2-sha1/*` | 0.79 |  |  |  | 0.88 |  |  |  | 0.73 |  | 0.90 | 0.81 | 0.84 | 1.04 |
-| `pbkdf2-sha256/*` | 0.78 |  |  |  | 0.93 |  |  |  | 0.76 |  | 0.92 | 0.81 | 0.86 | 0.85 |
-| `pbkdf2-sha384/*` | 0.67 |  |  |  | 0.92 |  |  |  | 0.87 |  | 0.95 | 1.01 | 1.01 | 0.87 |
-| `pbkdf2-sha512/*` | 0.68 |  |  |  | 0.91 |  |  |  | 0.86 |  | 0.93 | 1.00 | 1.00 | 0.86 |
-| `quic-header-protection/aes128/*` | 0.63 |  |  |  | 0.61 | 0.56 | 1.01 | 0.87 | 1.02 |  | 0.95 | 0.56 | 0.92 | 0.41 |
-| `quic-header-protection/aes256/*` | 0.64 |  |  |  | 0.74 | 0.52 | 1.01 | 0.86 | 0.97 |  | 1.00 | 0.60 | 0.93 | 0.43 |
-| `quic-header-protection/chacha20/*` | 1.02 |  |  |  | 0.88 | 0.90 | 0.95 | 0.95 | 0.89 |  | 0.83 | 0.67 | 0.65 | 0.90 |
-| `rsa1024-pkcs1-sha1-verify/*` | 0.74 |  |  | 0.77 | 0.78 |  |  |  | 0.81 |  | 0.52 | 0.97 | 0.96 | 0.79 |
-| `rsa2048-key-generation/*` | 0.83 |  |  | 0.72 | 0.51 |  |  |  | 0.40 |  | 0.47 | 1.30 | 0.54 | 0.75 |
-| `rsa2048-load/*` | 0.43 | 0.43 | 0.55 | 0.55 | 0.43 |  |  |  | 0.45 |  | 0.45 | 0.53 | 0.53 | 0.68 |
-| `rsa2048-oaep-sha256-decrypt/*` | 0.93 | 0.92 | 1.02 | 0.99 | 1.02 |  |  |  | 0.55 |  | 0.55 | 0.95 | 0.95 | 0.90 |
-| `rsa2048-oaep-sha256-encrypt/*` | 0.85 |  |  | 0.91 | 0.92 |  |  |  | 0.59 |  | 0.60 | 0.92 | 0.90 | 0.75 |
-| `rsa2048-pkcs1-sha256-sign/*` | 0.97 | 0.92 | 1.03 | 0.99 | 0.99 |  |  |  | 0.85 |  | 0.55 | 0.95 | 0.95 | 0.88 |
-| `rsa2048-pkcs1-sha256-verify-parsed/*` | 0.80 |  |  | 0.90 | 0.90 |  |  |  | 0.56 |  | 0.57 | 0.91 | 0.91 | 0.85 |
-| `rsa2048-pkcs1-sha256-verify/*` | 0.79 |  |  | 0.92 | 0.93 |  |  |  | 0.76 |  | 0.58 | 0.94 | 0.94 | 0.85 |
-| `rsa2048-pss-sha256-sign/*` | 0.94 | 0.93 | 1.03 | 0.99 | 0.99 |  |  |  | 0.86 |  | 0.55 | 0.95 | 0.95 | 0.88 |
-| `rsa2048-pss-sha256-verify/*` | 0.79 |  |  | 0.92 | 0.94 |  |  |  | 0.76 |  | 0.60 | 0.94 | 0.94 | 0.85 |
-| `rsa2056-pkcs1-sha256-sign/*` | 0.97 | 0.97 | 1.00 | 1.01 | 1.04 |  |  |  | 0.98 |  | 0.98 | 1.01 | 1.01 | 0.80 |
-| `rsa2056-pkcs1-sha256-verify/*` | 0.91 |  |  | 0.95 | 0.95 |  |  |  | 0.93 |  | 0.93 | 0.99 | 0.99 | 0.86 |
-| `rsa2560-pkcs1-sha256-sign/*` | 0.90 | 0.91 | 0.95 | 0.98 | 1.03 |  |  |  | 0.96 |  | 0.97 | 0.96 | 0.96 | 0.81 |
-| `rsa3072-key-generation/*` | 1.39 |  |  | 0.68 | 0.94 |  |  |  | 0.31 |  | 0.66 | 0.80 | 0.91 | 0.65 |
-| `rsa3072-pkcs1-sha256-sign/*` | 1.00 | 0.99 | 0.99 | 0.99 | 1.00 |  |  |  | 0.92 |  | 0.51 | 0.96 | 0.96 | 0.85 |
-| `rsa3072-pkcs1-sha256-verify/*` | 0.88 |  |  | 0.96 | 0.95 |  |  |  | 0.75 |  | 0.53 | 0.93 | 0.93 | 0.91 |
-| `rsa4096-key-generation/*` | 0.90 |  |  | 0.56 | 0.90 |  |  |  | 0.39 |  | 0.70 | 1.00 | 0.67 | 0.88 |
-| `rsa4096-pkcs1-sha256-sign/*` | 0.92 | 0.91 | 0.97 | 1.00 | 0.99 |  |  |  | 0.92 |  | 0.61 | 0.97 | 0.97 | 0.85 |
-| `rsa4096-pkcs1-sha256-verify/*` | 0.89 |  |  | 0.98 | 0.97 |  |  |  | 0.74 |  | 0.54 | 0.92 | 0.92 | 0.89 |
-| `rsa6144-pkcs1-sha256-sign/*` | 1.01 | 1.01 | 1.00 | 1.00 | 1.00 |  |  |  | 0.54 |  | 0.54 | 0.98 | 0.98 | 0.89 |
-| `rsa6144-pkcs1-sha256-verify/*` | 0.91 |  |  | 0.99 | 0.97 |  |  |  | 0.73 |  | 0.55 | 0.91 | 0.91 | 0.89 |
-| `rsa8192-load/*` | 0.45 | 0.45 | 0.68 | 0.56 | 0.60 |  |  |  | 0.48 |  | 0.48 | 0.49 | 0.49 | 0.80 |
-| `rsa8192-pkcs1-sha256-sign/*` | 1.01 | 1.01 | 0.99 | 1.00 | 0.99 |  |  |  | 0.55 |  | 0.55 | 0.98 | 0.98 | 0.87 |
-| `rsa8192-pkcs1-sha256-verify/*` | 0.91 |  |  | 0.99 | 0.97 |  |  |  | 0.73 |  | 0.55 | 0.90 | 0.90 | 0.83 |
-| `rustls-bulk/aes128-gcm/*` | 0.98 |  |  |  | 0.99 |  |  |  | 0.79 |  | 1.00 | 0.98 | 1.00 | 0.94 |
-| `rustls-bulk/aes256-gcm/*` | 0.98 |  |  |  | 0.99 |  |  |  | 0.81 |  | 1.00 | 0.99 | 1.00 | 0.96 |
-| `rustls-bulk/chacha20poly1305/*` | 1.00 |  |  |  | 1.01 |  |  |  | 0.83 |  | 0.92 | 0.99 | 0.99 | 0.86 |
-| `rustls-full-handshake-group/secp256r1/*` | 0.77 |  |  |  | 0.89 |  |  |  | 0.86 |  | 0.78 | 0.55 | 0.55 | 0.61 |
-| `rustls-full-handshake-group/secp384r1/*` | 0.77 |  |  |  | 0.91 |  |  |  | 0.77 |  | 0.78 | 0.43 | 0.43 | 0.59 |
-| `rustls-full-handshake-group/x25519/*` | 0.71 |  |  |  | 0.89 |  |  |  | 0.80 |  | 0.79 | 0.57 | 0.57 | 0.63 |
-| `rustls-full-handshake-group/x25519mlkem768/*` | 0.71 |  |  |  | 0.86 |  |  |  | 0.78 |  | 0.81 | 0.56 | 0.57 | 0.62 |
-| `rustls-full-handshake-key/ecdsa-p256/*` | 0.71 |  |  |  | 0.87 |  |  |  | 0.80 |  | 0.79 | 0.57 | 0.57 | 0.66 |
-| `rustls-full-handshake-key/ecdsa-p384/*` | 0.68 |  |  |  | 0.79 |  |  |  | 0.67 |  | 0.67 | 0.43 | 0.43 | 0.61 |
-| `rustls-full-handshake-key/ecdsa-p521/*` | 0.68 |  |  |  | 0.79 |  |  |  | 0.55 |  | 0.56 | 0.85 | 0.85 | 0.88 |
-| `rustls-full-handshake-key/ed25519/*` | 0.72 |  |  |  | 0.82 |  |  |  | 0.75 |  | 0.72 | 0.73 | 0.54 | 0.57 |
-| `rustls-full-handshake-key/rsa-2048/*` | 0.84 |  |  |  | 0.95 |  |  |  | 0.81 |  | 0.58 | 0.89 | 0.85 | 0.81 |
-| `rustls-full-handshake-key/rsa-3072/*` | 0.95 |  |  |  | 0.98 |  |  |  | 0.89 |  | 0.53 | 0.92 | 0.91 | 0.82 |
-| `rustls-full-handshake-key/rsa-4096/*` | 0.89 |  |  |  | 0.98 |  |  |  | 0.90 |  | 0.61 | 0.94 | 0.94 | 0.82 |
-| `rustls-records/aes128-gcm/*/1KB` | 0.91 |  |  |  | 0.86 |  |  |  | 0.82 |  | 0.99 | 0.93 | 0.98 | 0.87 |
-| `rustls-records/aes128-gcm/*/256B` | 0.84 |  |  |  | 0.71 |  |  |  | 0.83 |  | 0.99 | 0.87 | 0.93 | 0.75 |
-| `rustls-records/aes128-gcm/*/64B` | 0.85 |  |  |  | 0.61 |  |  |  | 0.76 |  | 0.98 | 0.80 | 0.98 | 0.57 |
-| `rustls-records/chacha20poly1305/*/1KB` | 0.98 |  |  |  | 0.98 |  |  |  | 0.85 |  | 0.95 | 0.96 | 0.96 | 0.84 |
-| `rustls-records/chacha20poly1305/*/256B` | 0.99 |  |  |  | 0.97 |  |  |  | 0.83 |  | 0.99 | 0.92 | 0.91 | 0.81 |
-| `rustls-records/chacha20poly1305/*/64B` | 0.95 |  |  |  | 0.96 |  |  |  | 0.93 |  | 0.96 | 0.88 | 0.87 | 0.79 |
-| `rustls-resumed-handshake/secp256r1/*` | 0.73 |  |  |  | 0.80 |  |  |  | 0.86 |  | 0.70 | 0.52 | 0.48 | 0.55 |
-| `rustls-resumed-handshake/secp384r1/*` | 0.74 |  |  |  | 0.86 |  |  |  | 0.73 |  | 0.73 | 0.36 | 0.37 | 0.56 |
-| `rustls-resumed-handshake/x25519/*` | 0.59 |  |  |  | 0.77 |  |  |  | 0.68 |  | 0.71 | 0.63 | 0.45 | 0.55 |
-| `rustls-resumed-handshake/x25519mlkem768/*` | 0.61 |  |  |  | 0.79 |  |  |  | 0.66 |  | 0.74 | 0.45 | 0.48 | 0.56 |
-| `sha1/*/1200B` | 0.96 |  |  |  | 0.95 | 0.97 |  | 0.97 | 0.96 |  | 0.97 | 0.91 | 0.91 | 1.15 |
-| `sha1/*/1350B` | 0.96 |  |  |  | 0.96 | 0.97 |  | 0.98 | 0.96 |  | 0.98 | 0.92 | 0.91 | 1.16 |
-| `sha1/*/16KB` | 1.00 |  |  |  | 0.99 | 1.00 |  | 0.99 | 1.00 |  | 1.00 | 1.00 | 0.93 | 1.26 |
-| `sha1/*/32B` | 0.63 |  |  |  | 0.73 | 0.75 |  | 0.86 | 0.58 |  | 0.68 | 0.58 | 0.67 | 0.93 |
-| `sha1/*/64B` | 0.72 |  |  |  | 0.80 | 0.83 |  | 0.89 | 0.65 |  | 0.80 | 0.66 | 0.74 | 1.02 |
-| `sha1/*/8KB` | 0.99 |  |  |  | 0.99 | 1.00 |  | 0.99 | 1.00 |  | 1.00 | 0.99 | 0.93 | 1.22 |
-| `sha256-updates/*/16B` | 0.89 |  |  |  | 0.98 | 0.97 |  | 0.99 | 0.91 | 0.91 | 0.96 | 0.74 | 0.81 | 0.93 |
-| `sha256-updates/*/1B` | 0.66 |  |  |  | 0.81 | 0.75 |  | 0.90 | 0.60 | 0.60 | 0.70 | 0.53 | 0.66 | 0.77 |
-| `sha256/*/1200B` | 0.95 |  |  |  | 0.99 | 0.98 |  | 0.98 | 1.00 | 0.94 | 0.98 | 0.92 | 0.90 | 0.87 |
-| `sha256/*/1350B` | 0.94 |  |  |  | 0.99 | 0.98 |  | 0.98 | 0.98 | 0.94 | 0.99 | 0.93 | 0.90 | 0.88 |
-| `sha256/*/16KB` | 0.99 |  |  |  | 0.99 | 1.00 |  | 0.99 | 1.00 | 1.00 | 1.00 | 0.99 | 0.92 | 0.90 |
-| `sha256/*/32B` | 0.50 |  |  |  | 0.80 | 0.80 |  | 0.84 | 0.72 | 0.56 | 0.78 | 0.59 | 0.73 | 0.68 |
-| `sha256/*/64B` | 0.73 |  |  |  | 0.88 | 0.87 |  | 0.91 | 0.83 | 0.67 | 0.87 | 0.71 | 0.79 | 0.76 |
-| `sha256/*/8KB` | 0.98 |  |  |  | 1.00 | 0.99 |  | 0.99 | 1.00 | 0.99 | 1.00 | 0.99 | 0.92 | 0.88 |
-| `sha3-256/*/1200B` | 0.98 |  |  |  | 0.98 |  |  |  | 0.47 | 0.86 | 0.86 | 0.63 | 0.63 | 0.94 |
-| `sha3-256/*/1350B` | 0.98 |  |  |  | 0.98 |  |  |  | 0.47 | 0.86 | 0.86 | 0.63 | 0.63 | 0.90 |
-| `sha3-256/*/16KB` | 1.00 |  |  |  | 0.99 |  |  |  | 0.47 | 0.88 | 0.88 | 0.64 | 0.63 | 0.91 |
-| `sha3-256/*/32B` | 0.85 |  |  |  | 0.89 |  |  |  | 0.45 | 0.75 | 0.75 | 0.60 | 0.60 | 0.82 |
-| `sha3-256/*/64B` | 0.85 |  |  |  | 0.89 |  |  |  | 0.46 | 0.75 | 0.75 | 0.60 | 0.60 | 0.84 |
-| `sha3-256/*/8KB` | 0.99 |  |  |  | 1.00 |  |  |  | 0.47 | 0.88 | 0.88 | 0.64 | 0.63 | 0.96 |
-| `sha3-384/*/1200B` | 0.99 |  |  |  | 0.99 |  |  |  | 0.47 | 0.86 | 0.86 | 0.63 | 0.63 | 0.92 |
-| `sha3-384/*/1350B` | 0.99 |  |  |  | 0.99 |  |  |  | 0.47 | 0.87 | 0.87 | 0.63 | 0.63 | 0.93 |
-| `sha3-384/*/16KB` | 1.01 |  |  |  | 0.99 |  |  |  | 0.47 | 0.88 | 0.88 | 0.64 | 0.63 | 0.90 |
-| `sha3-384/*/32B` | 0.84 |  |  |  | 0.89 |  |  |  | 0.45 | 0.75 | 0.75 | 0.60 | 0.60 | 0.81 |
-| `sha3-384/*/64B` | 0.84 |  |  |  | 0.88 |  |  |  | 0.46 | 0.76 | 0.76 | 0.60 | 0.60 | 0.81 |
-| `sha3-384/*/8KB` | 1.00 |  |  |  | 1.01 |  |  |  | 0.47 | 0.88 | 0.88 | 0.64 | 0.63 | 0.92 |
-| `sha3-512/*/1200B` | 0.99 |  |  |  | 0.99 |  |  |  | 0.47 | 0.87 | 0.87 | 0.64 | 0.63 | 0.94 |
-| `sha3-512/*/1350B` | 0.99 |  |  |  | 0.98 |  |  |  | 0.47 | 0.87 | 0.86 | 0.64 | 0.63 | 0.95 |
-| `sha3-512/*/16KB` | 0.78 |  |  |  | 1.00 |  |  |  | 0.47 | 0.88 | 0.88 | 0.64 | 0.63 | 0.94 |
-| `sha3-512/*/32B` | 0.85 |  |  |  | 0.87 |  |  |  | 0.45 | 0.75 | 0.75 | 0.61 | 0.60 | 0.81 |
-| `sha3-512/*/64B` | 0.85 |  |  |  | 0.87 |  |  |  | 0.46 | 0.75 | 0.75 | 0.61 | 0.60 | 0.83 |
-| `sha3-512/*/8KB` | 1.00 |  |  |  | 0.99 |  |  |  | 0.47 | 0.88 | 0.88 | 0.64 | 0.63 | 0.95 |
-| `sha512-256/*/1200B` | 0.70 |  |  |  | 0.96 | 0.99 |  | 0.98 | 0.95 | 0.98 | 0.98 | 1.00 | 0.99 | 0.95 |
-| `sha512-256/*/1350B` | 0.69 |  |  |  | 0.99 | 0.99 |  | 0.98 | 0.95 | 0.98 | 0.98 | 1.00 | 0.99 | 0.96 |
-| `sha512-256/*/16KB` | 0.70 |  |  |  | 1.00 | 1.00 |  | 1.00 | 0.97 | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 |
-| `sha512-256/*/32B` | 0.71 |  |  |  | 0.87 | 0.88 |  | 0.84 | 0.82 | 0.82 | 0.82 | 0.97 | 0.92 | 0.87 |
-| `sha512-256/*/64B` | 0.71 |  |  |  | 0.89 | 0.89 |  | 0.82 | 0.82 | 0.82 | 0.82 | 0.98 | 0.92 | 0.88 |
-| `sha512-256/*/8KB` | 0.69 |  |  |  | 1.00 | 1.00 |  | 1.00 | 0.97 | 1.00 | 1.00 | 1.00 | 1.00 | 0.94 |
-| `sha512/*/1200B` | 0.70 |  |  |  | 0.97 | 0.99 |  | 0.98 | 0.94 | 0.98 | 0.98 | 1.00 | 0.99 | 0.94 |
-| `sha512/*/1350B` | 0.69 |  |  |  | 0.98 | 0.99 |  | 0.98 | 0.95 | 0.98 | 0.98 | 1.00 | 0.99 | 0.96 |
-| `sha512/*/16KB` | 0.70 |  |  |  | 1.00 | 1.00 |  | 1.01 | 0.97 | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 |
-| `sha512/*/32B` | 0.68 |  |  |  | 0.86 | 0.86 |  | 0.80 | 0.81 | 0.81 | 0.81 | 0.96 | 0.90 | 0.89 |
-| `sha512/*/64B` | 0.69 |  |  |  | 0.88 | 0.86 |  | 0.87 | 0.81 | 0.81 | 0.81 | 0.97 | 0.91 | 0.90 |
-| `sha512/*/8KB` | 0.70 |  |  |  | 1.02 | 0.99 |  | 0.99 | 0.97 | 1.00 | 1.00 | 1.00 | 1.00 | 0.97 |
-| `x25519-ecdh-stored/*` | 0.99 |  |  | 0.99 | 0.99 |  |  |  | 0.82 |  | 0.82 | 0.43 | 0.42 | 0.70 |
-| `x25519-ecdh/*` | 0.99 |  |  | 1.00 | 0.99 |  |  |  | 0.81 |  | 0.80 | 0.79 | 0.49 | 0.68 |
-| `x25519-keygen/*` | 1.01 |  |  | 0.98 | 0.98 |  |  |  | 0.76 |  | 0.73 | 0.70 | 0.69 | 0.58 |
+| Benchmark | x86_64 VAES AVX2 | no IFMA | no AVX-512 | no ADX | no AVX2 | no AVX | no AES-NI | SSE2 | aarch64 | no SHA-3 | no crypto | portable |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `aes128-cbc-decrypt/*/1200B` | 0.96 |  |  |  | 0.92 | 0.91 | 0.99 | 0.88 | 0.88 |  | 0.55 | 0.89 |
+| `aes128-cbc-decrypt/*/1350B` | 1.01 |  |  |  | 0.97 | 1.00 | 0.99 | 0.88 | 0.90 |  | 0.56 | 0.94 |
+| `aes128-cbc-decrypt/*/16KB` | 0.90 |  |  |  | 1.04 | 1.00 | 0.99 | 0.88 | 0.88 |  | 0.55 | 0.94 |
+| `aes128-cbc-decrypt/*/32B` | 1.25 |  |  |  | 1.29 | 1.11 | 0.95 | 0.86 | 0.75 |  | 0.68 | 0.43 |
+| `aes128-cbc-encrypt/*/1200B` | 0.99 |  |  |  | 0.93 | 0.98 | 0.87 | 0.82 | 0.95 |  | 0.96 | 0.51 |
+| `aes128-cbc-encrypt/*/1350B` | 0.98 |  |  |  | 0.93 | 0.98 | 0.87 | 0.83 | 0.95 |  | 0.96 | 0.51 |
+| `aes128-cbc-encrypt/*/16KB` | 1.00 |  |  |  | 1.00 | 1.00 | 0.87 | 0.83 | 0.99 |  | 0.97 | 0.50 |
+| `aes128-cbc-encrypt/*/32B` | 0.50 |  |  |  | 0.41 | 0.42 | 0.73 | 0.83 | 0.40 |  | 0.87 | 0.47 |
+| `aes128-cbc-key/*/decrypt` | 0.29 |  |  |  | 0.26 | 0.34 | 0.37 | 0.41 | 0.22 |  | 0.33 | 0.47 |
+| `aes128-ctr/*/1200B` | 0.79 |  |  |  | 0.78 | 0.80 | 1.01 | 0.98 | 0.79 |  | 0.99 | 1.04 |
+| `aes128-ctr/*/1350B` | 0.82 |  |  |  | 0.82 | 0.82 | 0.98 | 0.98 | 0.76 |  | 0.98 | 0.97 |
+| `aes128-ctr/*/16KB` | 0.97 |  |  |  | 0.96 | 0.98 | 1.01 | 0.99 | 0.92 |  | 1.00 | 1.10 |
+| `aes128-ctr/*/32B` | 0.38 |  |  |  | 0.37 | 0.38 | 0.70 | 0.86 | 0.44 |  | 0.64 | 0.42 |
+| `aes128-gcm-open/*/1200B` | 0.83 |  | 0.48 |  | 0.82 | 0.67 | 1.00 | 0.92 | 0.80 | 0.84 | 0.99 | 0.89 |
+| `aes128-gcm-open/*/1350B` | 0.83 |  | 0.49 |  | 0.84 | 0.66 | 1.01 | 0.92 | 0.81 | 0.83 | 0.99 | 0.87 |
+| `aes128-gcm-open/*/16KB` | 0.99 |  | 0.55 |  | 1.03 | 0.76 | 1.02 | 0.91 | 0.80 | 0.84 | 1.00 | 0.95 |
+| `aes128-gcm-open/*/32B` | 0.55 |  | 0.33 |  | 0.39 | 0.39 | 0.92 | 0.89 | 0.42 | 0.41 | 0.93 | 0.46 |
+| `aes128-gcm-open/*/quic-128B` | 0.70 |  | 0.40 |  | 0.42 | 0.42 | 1.01 | 0.92 | 0.63 | 0.62 | 0.99 | 0.71 |
+| `aes128-gcm-open/*/quic-256B` | 0.58 |  | 0.32 |  | 0.54 | 0.48 | 1.01 | 0.91 | 0.73 | 0.72 | 0.98 | 0.78 |
+| `aes128-gcm-open/*/quic-32B` | 0.51 |  | 0.29 |  | 0.33 | 0.33 | 0.97 | 0.88 | 0.41 | 0.41 | 0.92 | 0.47 |
+| `aes128-gcm-open/*/quic-512B` | 0.67 |  | 0.37 |  | 0.68 | 0.54 | 1.00 | 0.91 | 0.76 | 0.81 | 0.99 | 0.86 |
+| `aes128-gcm-open/*/quic-64B` | 0.60 |  | 0.32 |  | 0.34 | 0.39 | 0.98 | 0.90 | 0.53 | 0.52 | 0.95 | 0.51 |
+| `aes128-gcm/*/1200B` | 0.88 |  | 0.50 |  | 0.87 | 0.69 | 1.00 | 0.91 | 0.76 | 0.81 | 0.99 | 0.89 |
+| `aes128-gcm/*/1350B` | 0.83 |  | 0.51 |  | 0.87 | 0.70 | 1.00 | 0.92 | 0.75 | 0.82 | 0.99 | 0.87 |
+| `aes128-gcm/*/16KB` | 0.99 |  | 0.58 |  | 1.00 | 0.80 | 1.00 | 0.91 | 0.74 | 0.79 | 1.00 | 0.96 |
+| `aes128-gcm/*/32B` | 0.59 |  | 0.30 |  | 0.37 | 0.35 | 0.92 | 0.88 | 0.45 | 0.43 | 0.93 | 0.47 |
+| `aes128-gcm/*/key` | 0.93 |  | 0.79 |  | 0.85 | 1.05 | 0.99 | 0.89 | 0.91 | 0.91 | 0.93 | 0.61 |
+| `aes128-gcm/*/quic-128B` | 0.72 |  | 0.36 |  | 0.39 | 0.41 | 1.00 | 0.90 | 0.77 | 0.69 | 0.99 | 0.70 |
+| `aes128-gcm/*/quic-256B` | 0.64 |  | 0.36 |  | 0.68 | 0.49 | 1.01 | 0.92 | 0.75 | 0.78 | 0.99 | 0.79 |
+| `aes128-gcm/*/quic-32B` | 0.53 |  | 0.30 |  | 0.36 | 0.34 | 0.96 | 0.89 | 0.49 | 0.41 | 0.94 | 0.47 |
+| `aes128-gcm/*/quic-512B` | 0.73 |  | 0.38 |  | 0.77 | 0.58 | 1.01 | 0.92 | 0.75 | 0.80 | 0.99 | 0.86 |
+| `aes128-gcm/*/quic-64B` | 0.60 |  | 0.33 |  | 0.40 | 0.38 | 0.98 | 0.90 | 0.59 | 0.53 | 0.96 | 0.50 |
+| `aes128-kw-unwrap/*/16B` | 1.14 |  |  |  | 1.19 |  | 0.99 | 0.87 | 0.71 |  | 0.96 | 0.43 |
+| `aes128-kw-unwrap/*/32B` | 1.06 |  |  |  | 1.10 |  | 0.99 | 0.87 | 0.73 |  | 0.96 | 0.41 |
+| `aes128-kw-wrap/*/16B` | 0.75 |  |  |  | 0.94 |  | 1.02 | 0.86 | 0.72 |  | 0.98 | 0.44 |
+| `aes128-kw-wrap/*/32B` | 0.79 |  |  |  | 0.95 |  | 1.02 | 0.86 | 0.75 |  | 0.98 | 0.42 |
+| `aes128-kwp-unwrap/*/16B` | 1.09 |  |  |  | 1.11 |  | 0.98 | 0.86 | 0.77 |  | 0.96 | 0.42 |
+| `aes128-kwp-unwrap/*/32B` | 1.04 |  |  |  | 1.08 |  | 0.99 | 0.86 | 0.76 |  | 0.96 | 0.40 |
+| `aes128-kwp-wrap/*/16B` | 0.73 |  |  |  | 0.84 |  | 1.01 | 0.85 | 0.71 |  | 0.96 | 0.45 |
+| `aes128-kwp-wrap/*/32B` | 0.78 |  |  |  | 0.91 |  | 1.01 | 0.85 | 0.73 |  | 0.96 | 0.43 |
+| `aes192-cbc-decrypt/*/1200B` | 0.95 |  |  |  | 0.95 | 0.91 | 0.99 | 0.88 | 0.89 |  | 0.54 | 0.89 |
+| `aes192-cbc-decrypt/*/1350B` | 0.97 |  |  |  | 0.96 | 1.00 | 0.99 | 0.89 | 0.90 |  | 0.55 | 0.94 |
+| `aes192-cbc-decrypt/*/16KB` | 0.99 |  |  |  | 1.00 | 0.99 | 0.99 | 0.89 | 0.88 |  | 0.54 | 0.94 |
+| `aes192-cbc-decrypt/*/32B` | 1.10 |  |  |  | 1.28 | 1.11 | 0.97 | 0.87 | 0.77 |  | 0.68 | 0.43 |
+| `aes192-cbc-encrypt/*/1200B` | 0.98 |  |  |  | 0.92 | 0.98 | 0.90 | 0.84 | 0.97 |  | 0.97 | 0.49 |
+| `aes192-cbc-encrypt/*/1350B` | 0.98 |  |  |  | 0.92 | 0.98 | 0.89 | 0.84 | 0.97 |  | 0.97 | 0.49 |
+| `aes192-cbc-encrypt/*/16KB` | 1.00 |  |  |  | 0.98 | 1.00 | 0.89 | 0.84 | 1.01 |  | 0.97 | 0.50 |
+| `aes192-cbc-encrypt/*/32B` | 0.52 |  |  |  | 0.38 | 0.41 | 0.78 | 0.84 | 0.42 |  | 0.89 | 0.47 |
+| `aes192-cbc-key/*/decrypt` | 0.32 |  |  |  | 0.26 | 0.34 | 0.49 | 0.23 | 0.22 |  | 0.35 | 0.53 |
+| `aes192-ctr/*/1200B` | 0.80 |  |  |  | 0.80 | 0.80 | 1.01 | 0.96 | 0.82 |  | 0.99 | 1.02 |
+| `aes192-ctr/*/1350B` | 0.83 |  |  |  | 0.82 | 0.83 | 0.98 | 0.96 | 0.78 |  | 0.99 | 0.96 |
+| `aes192-ctr/*/16KB` | 0.97 |  |  |  | 0.97 | 0.98 | 0.99 | 0.97 | 0.91 |  | 1.00 | 1.09 |
+| `aes192-ctr/*/32B` | 0.40 |  |  |  | 0.39 | 0.40 | 0.72 | 0.85 | 0.46 |  | 0.68 | 0.42 |
+| `aes192-gcm-open/*/1200B` | 0.48 |  | 0.49 |  | 0.76 | 0.73 | 1.00 | 0.93 | 0.81 | 1.04 | 0.99 | 0.89 |
+| `aes192-gcm-open/*/1350B` | 0.51 |  | 0.50 |  | 0.76 | 0.72 | 1.00 | 0.93 | 0.81 | 1.05 | 0.99 | 0.86 |
+| `aes192-gcm-open/*/16KB` | 0.53 |  | 0.55 |  | 0.93 | 0.82 | 1.01 | 0.92 | 0.80 | 1.04 | 1.00 | 0.95 |
+| `aes192-gcm-open/*/32B` | 0.41 |  | 0.33 |  | 0.38 | 0.62 | 0.92 | 0.88 | 0.43 | 0.43 | 0.93 | 0.47 |
+| `aes192-gcm-open/*/quic-128B` | 0.44 |  | 0.37 |  | 0.38 | 0.57 | 0.99 | 0.90 | 0.64 | 0.64 | 0.99 | 0.69 |
+| `aes192-gcm-open/*/quic-256B` | 0.36 |  | 0.33 |  | 0.49 | 0.63 | 0.99 | 0.90 | 0.75 | 0.75 | 0.99 | 0.78 |
+| `aes192-gcm-open/*/quic-32B` | 0.37 |  | 0.29 |  | 0.28 | 0.52 | 0.97 | 0.88 | 0.39 | 0.39 | 0.94 | 0.46 |
+| `aes192-gcm-open/*/quic-512B` | 0.39 |  | 0.38 |  | 0.61 | 0.66 | 1.01 | 0.92 | 0.77 | 0.91 | 0.99 | 0.85 |
+| `aes192-gcm-open/*/quic-64B` | 0.43 |  | 0.34 |  | 0.37 | 0.57 | 0.99 | 0.89 | 0.52 | 0.53 | 0.95 | 0.49 |
+| `aes192-gcm/*/1200B` | 0.51 |  | 0.50 |  | 0.87 | 0.72 | 1.01 | 0.92 | 0.75 | 1.05 | 0.99 | 0.89 |
+| `aes192-gcm/*/1350B` | 0.53 |  | 0.52 |  | 0.86 | 0.77 | 1.01 | 0.93 | 0.76 | 1.05 | 1.00 | 0.86 |
+| `aes192-gcm/*/16KB` | 0.52 |  | 0.57 |  | 1.07 | 0.86 | 1.00 | 0.92 | 0.74 | 1.05 | 1.00 | 0.96 |
+| `aes192-gcm/*/32B` | 0.38 |  | 0.30 |  | 0.37 | 0.51 | 0.91 | 0.87 | 0.44 | 0.43 | 0.94 | 0.46 |
+| `aes192-gcm/*/key` | 0.87 |  | 0.75 |  | 0.85 | 1.07 | 1.07 | 0.70 | 0.91 | 0.91 | 0.96 | 0.63 |
+| `aes192-gcm/*/quic-128B` | 0.44 |  | 0.38 |  | 0.39 | 0.60 | 1.01 | 0.90 | 0.70 | 0.69 | 0.99 | 0.69 |
+| `aes192-gcm/*/quic-256B` | 0.40 |  | 0.37 |  | 0.52 | 0.66 | 1.01 | 0.90 | 0.71 | 0.81 | 1.00 | 0.78 |
+| `aes192-gcm/*/quic-32B` | 0.35 |  | 0.30 |  | 0.36 | 0.59 | 0.98 | 0.87 | 0.42 | 0.41 | 0.94 | 0.46 |
+| `aes192-gcm/*/quic-512B` | 0.42 |  | 0.37 |  | 0.64 | 0.65 | 1.01 | 0.90 | 0.73 | 0.89 | 0.99 | 0.85 |
+| `aes192-gcm/*/quic-64B` | 0.43 |  | 0.33 |  | 0.41 | 0.51 | 0.99 | 0.88 | 0.54 | 0.56 | 0.97 | 0.50 |
+| `aes256-cbc-decrypt/*/1200B` | 0.98 |  |  |  | 0.94 | 0.93 | 0.99 | 0.88 | 0.89 |  | 0.54 | 0.89 |
+| `aes256-cbc-decrypt/*/1350B` | 0.99 |  |  |  | 0.94 | 1.00 | 1.00 | 0.89 | 0.90 |  | 0.55 | 0.93 |
+| `aes256-cbc-decrypt/*/16KB` | 1.01 |  |  |  | 0.98 | 0.98 | 0.99 | 0.89 | 0.88 |  | 0.54 | 0.94 |
+| `aes256-cbc-decrypt/*/32B` | 1.10 |  |  |  | 1.25 | 1.08 | 0.97 | 0.86 | 0.96 |  | 0.68 | 0.42 |
+| `aes256-cbc-encrypt/*/1200B` | 0.99 |  |  |  | 0.94 | 0.98 | 0.91 | 0.84 | 0.97 |  | 0.97 | 0.50 |
+| `aes256-cbc-encrypt/*/1350B` | 0.99 |  |  |  | 0.96 | 0.98 | 0.90 | 0.84 | 0.97 |  | 0.97 | 0.50 |
+| `aes256-cbc-encrypt/*/16KB` | 1.00 |  |  |  | 1.00 | 1.00 | 0.91 | 0.85 | 1.00 |  | 0.98 | 0.51 |
+| `aes256-cbc-encrypt/*/32B` | 0.51 |  |  |  | 0.44 | 0.60 | 0.79 | 0.85 | 0.44 |  | 0.90 | 0.47 |
+| `aes256-cbc-key/*/decrypt` | 0.32 |  |  |  | 0.27 | 0.34 | 0.37 | 0.25 | 0.22 |  | 0.36 | 0.43 |
+| `aes256-ctr/*/1200B` | 0.82 |  |  |  | 0.83 | 0.82 | 1.00 | 0.95 | 0.83 |  | 0.99 | 1.01 |
+| `aes256-ctr/*/1350B` | 0.83 |  |  |  | 0.86 | 0.85 | 0.98 | 0.95 | 0.79 |  | 0.99 | 0.95 |
+| `aes256-ctr/*/16KB` | 0.98 |  |  |  | 0.99 | 0.98 | 1.01 | 0.96 | 0.92 |  | 1.00 | 1.07 |
+| `aes256-ctr/*/32B` | 0.42 |  |  |  | 0.42 | 0.41 | 0.74 | 0.86 | 0.49 |  | 0.71 | 0.42 |
+| `aes256-gcm-open/*/1200B` | 0.85 |  | 0.51 |  | 0.77 | 0.73 | 1.00 | 0.91 | 0.80 | 0.88 | 0.99 | 0.89 |
+| `aes256-gcm-open/*/1350B` | 0.85 |  | 0.51 |  | 0.76 | 0.74 | 1.01 | 0.92 | 0.81 | 0.85 | 0.99 | 0.87 |
+| `aes256-gcm-open/*/16KB` | 0.97 |  | 0.56 |  | 0.98 | 0.84 | 1.01 | 0.91 | 0.79 | 0.86 | 1.00 | 0.95 |
+| `aes256-gcm-open/*/32B` | 0.59 |  | 0.37 |  | 0.41 | 0.41 | 0.93 | 0.87 | 0.43 | 0.42 | 0.94 | 0.46 |
+| `aes256-gcm-open/*/quic-128B` | 0.75 |  | 0.44 |  | 0.46 | 0.44 | 1.00 | 0.90 | 0.64 | 0.65 | 0.99 | 0.67 |
+| `aes256-gcm-open/*/quic-256B` | 0.62 |  | 0.34 |  | 0.57 | 0.52 | 1.00 | 0.91 | 0.78 | 0.76 | 0.99 | 0.79 |
+| `aes256-gcm-open/*/quic-32B` | 0.55 |  | 0.31 |  | 0.35 | 0.35 | 0.98 | 0.88 | 0.43 | 0.40 | 0.94 | 0.49 |
+| `aes256-gcm-open/*/quic-512B` | 0.70 |  | 0.38 |  | 0.68 | 0.59 | 1.01 | 0.91 | 0.78 | 0.84 | 0.99 | 0.87 |
+| `aes256-gcm-open/*/quic-64B` | 0.71 |  | 0.35 |  | 0.38 | 0.41 | 0.99 | 0.89 | 0.54 | 0.54 | 0.96 | 0.49 |
+| `aes256-gcm/*/1200B` | 0.89 |  | 0.51 |  | 0.90 | 0.75 | 1.00 | 0.91 | 0.78 | 0.83 | 1.00 | 0.89 |
+| `aes256-gcm/*/1350B` | 0.84 |  | 0.53 |  | 0.90 | 0.75 | 1.00 | 0.92 | 0.77 | 0.83 | 1.00 | 0.87 |
+| `aes256-gcm/*/16KB` | 0.99 |  | 0.59 |  | 1.04 | 0.87 | 1.00 | 0.91 | 0.76 | 0.82 | 1.00 | 0.96 |
+| `aes256-gcm/*/32B` | 0.65 |  | 0.32 |  | 0.39 | 0.37 | 0.93 | 0.87 | 0.48 | 0.43 | 0.95 | 0.45 |
+| `aes256-gcm/*/key` | 0.91 |  | 0.72 |  | 0.76 | 0.91 | 0.97 | 0.68 | 0.90 | 0.88 | 0.97 | 0.57 |
+| `aes256-gcm/*/quic-128B` | 0.79 |  | 0.40 |  | 0.41 | 0.43 | 1.01 | 0.90 | 0.83 | 0.73 | 0.99 | 0.69 |
+| `aes256-gcm/*/quic-256B` | 0.68 |  | 0.37 |  | 0.70 | 0.53 | 1.01 | 0.90 | 0.78 | 0.78 | 0.99 | 0.78 |
+| `aes256-gcm/*/quic-32B` | 0.63 |  | 0.31 |  | 0.38 | 0.36 | 0.97 | 0.88 | 0.47 | 0.42 | 0.95 | 0.45 |
+| `aes256-gcm/*/quic-512B` | 0.75 |  | 0.40 |  | 0.83 | 0.62 | 1.02 | 0.91 | 0.77 | 0.79 | 0.99 | 0.85 |
+| `aes256-gcm/*/quic-64B` | 0.73 |  | 0.35 |  | 0.41 | 0.41 | 1.00 | 0.89 | 0.68 | 0.58 | 0.96 | 0.48 |
+| `aes256-kw-unwrap/*/16B` | 1.08 |  |  |  | 1.11 |  | 0.99 | 0.84 | 0.75 |  | 0.97 | 0.41 |
+| `aes256-kw-unwrap/*/32B` | 1.09 |  |  |  | 1.11 |  | 0.99 | 0.84 | 0.76 |  | 0.97 | 0.42 |
+| `aes256-kw-wrap/*/16B` | 0.84 |  |  |  | 0.80 |  | 0.99 | 0.83 | 0.74 |  | 0.98 | 0.44 |
+| `aes256-kw-wrap/*/32B` | 0.90 |  |  |  | 0.87 |  | 1.01 | 0.85 | 0.76 |  | 0.98 | 0.43 |
+| `aes256-kwp-unwrap/*/16B` | 1.06 |  |  |  | 1.02 |  | 0.99 | 0.84 | 0.78 |  | 0.98 | 0.40 |
+| `aes256-kwp-unwrap/*/32B` | 1.08 |  |  |  | 1.05 |  | 0.99 | 0.84 | 0.78 |  | 0.98 | 0.41 |
+| `aes256-kwp-wrap/*/16B` | 0.83 |  |  |  | 0.78 |  | 0.97 | 0.83 | 0.72 |  | 0.97 | 0.44 |
+| `aes256-kwp-wrap/*/32B` | 0.89 |  |  |  | 0.86 |  | 1.00 | 0.86 | 0.71 |  | 0.98 | 0.43 |
+| `chacha20poly1305-open/*/1200B` | 1.00 | 0.99 |  |  | 0.98 |  | 1.06 | 1.07 | 0.81 | 0.92 | 0.92 | 0.84 |
+| `chacha20poly1305-open/*/1350B` | 0.99 | 0.99 |  |  | 0.99 |  | 1.07 | 1.07 | 0.82 | 0.96 | 0.96 | 0.84 |
+| `chacha20poly1305-open/*/16KB` | 1.00 | 1.00 |  |  | 1.00 |  | 1.13 | 1.11 | 0.81 | 0.90 | 0.90 | 0.87 |
+| `chacha20poly1305-open/*/32B` | 0.96 | 0.96 |  |  | 0.97 |  | 0.75 | 0.76 | 0.91 | 0.97 | 0.97 | 0.71 |
+| `chacha20poly1305-open/*/quic-128B` | 0.98 | 0.99 |  |  | 0.98 |  | 0.89 | 0.89 | 0.89 | 0.98 | 0.98 | 0.76 |
+| `chacha20poly1305-open/*/quic-256B` | 0.99 | 0.98 |  |  | 0.99 |  | 0.92 | 0.96 | 0.62 | 0.74 | 0.74 | 0.76 |
+| `chacha20poly1305-open/*/quic-512B` | 0.98 | 0.98 |  |  | 1.02 |  | 1.00 | 1.03 | 0.70 | 0.75 | 0.75 | 0.81 |
+| `chacha20poly1305/*/1200B` | 1.00 | 0.97 |  |  | 0.98 |  | 1.05 | 1.04 | 0.83 | 0.99 | 0.99 | 0.87 |
+| `chacha20poly1305/*/1350B` | 1.00 | 0.98 |  |  | 0.98 |  | 1.05 | 1.05 | 0.79 | 0.97 | 0.97 | 0.88 |
+| `chacha20poly1305/*/16KB` | 1.00 | 1.00 |  |  | 0.99 |  | 1.13 | 1.11 | 0.80 | 0.89 | 0.89 | 0.90 |
+| `chacha20poly1305/*/32B` | 0.98 | 0.91 |  |  | 0.95 |  | 0.71 | 0.71 | 0.93 | 0.96 | 0.96 | 0.73 |
+| `chacha20poly1305/*/quic-128B` | 0.97 | 0.91 |  |  | 0.98 |  | 0.84 | 0.83 | 0.91 | 0.96 | 0.96 | 0.76 |
+| `chacha20poly1305/*/quic-256B` | 1.01 | 0.92 |  |  | 0.98 |  | 0.87 | 0.93 | 0.76 | 0.96 | 0.97 | 0.78 |
+| `chacha20poly1305/*/quic-512B` | 0.97 | 0.96 |  |  | 1.00 |  | 0.97 | 1.00 | 0.85 | 0.99 | 0.98 | 0.81 |
+| `ed25519-keygen/*` | 1.01 |  |  | 0.98 | 1.01 |  |  |  | 0.79 |  | 0.76 | 0.59 |
+| `ed25519-sign/*` | 0.93 |  |  | 0.94 | 0.94 |  |  |  | 0.73 |  | 0.73 | 0.67 |
+| `ed25519-verify/*` | 0.72 |  |  | 0.60 | 0.72 |  |  |  | 0.82 |  | 0.66 | 0.61 |
+| `hkdf-sha1/expand-aes-256-gcm-key/*` | 0.59 |  |  |  | 0.58 |  |  |  | 0.60 | 0.60 | 0.69 | 0.62 |
+| `hkdf-sha1/expand/*` | 0.54 |  |  |  | 0.56 |  |  |  | 0.51 | 0.51 | 0.58 | 0.63 |
+| `hkdf-sha1/extract-expand/*` | 0.64 |  |  |  | 0.76 |  |  |  | 0.66 | 0.66 | 0.81 | 0.94 |
+| `hkdf-sha256/expand-aes-256-gcm-key/*` | 0.68 |  |  |  | 0.51 |  |  |  | 0.74 | 0.57 | 0.60 | 0.54 |
+| `hkdf-sha256/expand/*` | 0.61 |  |  |  | 0.47 |  |  |  | 0.69 | 0.43 | 0.47 | 0.40 |
+| `hkdf-sha256/extract-expand/*` | 0.65 |  |  |  | 0.84 |  |  |  | 0.77 | 0.63 | 0.85 | 0.82 |
+| `hkdf-sha384/expand-aes-256-gcm-key/*` | 0.74 |  |  |  | 0.50 |  |  |  | 0.82 | 0.53 | 0.60 | 0.53 |
+| `hkdf-sha384/expand/*` | 0.70 |  |  |  | 0.47 |  |  |  | 0.84 | 0.48 | 0.48 | 0.46 |
+| `hkdf-sha384/extract-expand/*` | 0.69 |  |  |  | 0.87 |  |  |  | 0.87 | 0.90 | 0.90 | 0.89 |
+| `hkdf-sha512/expand-aes-256-gcm-key/*` | 0.75 |  |  |  | 0.49 |  |  |  | 0.79 | 0.52 | 0.59 | 0.52 |
+| `hkdf-sha512/expand/*` | 0.68 |  |  |  | 0.47 |  |  |  | 0.81 | 0.47 | 0.47 | 0.46 |
+| `hkdf-sha512/extract-expand/*` | 0.69 |  |  |  | 0.86 |  |  |  | 0.86 | 0.89 | 0.89 | 0.87 |
+| `hmac-sha1/*/1200B` | 0.77 |  |  |  | 0.87 |  |  |  | 0.80 | 0.80 | 0.91 | 1.15 |
+| `hmac-sha1/*/1350B` | 0.80 |  |  |  | 0.88 |  |  |  | 0.82 | 0.82 | 0.92 | 1.15 |
+| `hmac-sha1/*/16KB` | 0.98 |  |  |  | 0.98 |  |  |  | 0.99 | 0.99 | 0.99 | 1.30 |
+| `hmac-sha1/*/32B` | 0.41 |  |  |  | 0.62 |  |  |  | 0.46 | 0.48 | 0.66 | 0.89 |
+| `hmac-sha1/*/64B` | 0.48 |  |  |  | 0.64 |  |  |  | 0.50 | 0.51 | 0.71 | 0.95 |
+| `hmac-sha1/*/8KB` | 0.95 |  |  |  | 0.96 |  |  |  | 0.97 | 0.96 | 0.98 | 1.30 |
+| `hmac-sha1/*/reused-key/1200B` | 0.80 |  |  |  | 0.91 |  |  |  | 0.86 | 0.85 | 0.93 | 1.06 |
+| `hmac-sha1/*/reused-key/1350B` | 0.81 |  |  |  | 0.93 |  |  |  | 0.87 | 0.87 | 0.94 | 1.15 |
+| `hmac-sha1/*/reused-key/16KB` | 0.98 |  |  |  | 1.00 |  |  |  | 0.99 | 0.99 | 0.99 | 1.28 |
+| `hmac-sha1/*/reused-key/32B` | 0.27 |  |  |  | 0.59 |  |  |  | 0.43 | 0.42 | 0.61 | 0.80 |
+| `hmac-sha1/*/reused-key/64B` | 0.39 |  |  |  | 0.64 |  |  |  | 0.50 | 0.48 | 0.69 | 0.89 |
+| `hmac-sha1/*/reused-key/8KB` | 0.96 |  |  |  | 0.98 |  |  |  | 0.98 | 0.98 | 0.99 | 1.26 |
+| `hmac-sha256/*/1200B` | 0.88 |  |  |  | 0.93 |  |  |  | 0.92 | 0.79 | 0.95 | 0.90 |
+| `hmac-sha256/*/1350B` | 0.89 |  |  |  | 0.94 |  |  |  | 0.94 | 0.81 | 0.95 | 0.89 |
+| `hmac-sha256/*/16KB` | 0.99 |  |  |  | 0.98 |  |  |  | 0.99 | 0.97 | 0.99 | 0.90 |
+| `hmac-sha256/*/32B` | 0.58 |  |  |  | 0.76 |  |  |  | 0.73 | 0.43 | 0.77 | 0.74 |
+| `hmac-sha256/*/64B` | 0.64 |  |  |  | 0.80 |  |  |  | 0.76 | 0.48 | 0.81 | 0.85 |
+| `hmac-sha256/*/8KB` | 0.98 |  |  |  | 0.99 |  |  |  | 0.98 | 0.95 | 0.99 | 0.88 |
+| `hmac-sha256/*/reused-key/1200B` | 0.88 |  |  |  | 0.95 |  |  |  | 0.94 | 0.85 | 0.96 | 0.87 |
+| `hmac-sha256/*/reused-key/1350B` | 0.89 |  |  |  | 0.96 |  |  |  | 0.95 | 0.86 | 0.96 | 0.88 |
+| `hmac-sha256/*/reused-key/16KB` | 0.98 |  |  |  | 0.99 |  |  |  | 0.99 | 0.98 | 1.00 | 0.86 |
+| `hmac-sha256/*/reused-key/32B` | 0.41 |  |  |  | 0.73 |  |  |  | 0.66 | 0.41 | 0.72 | 0.70 |
+| `hmac-sha256/*/reused-key/64B` | 0.55 |  |  |  | 0.77 |  |  |  | 0.75 | 0.47 | 0.79 | 0.85 |
+| `hmac-sha256/*/reused-key/8KB` | 0.98 |  |  |  | 0.98 |  |  |  | 0.99 | 0.97 | 0.99 | 0.91 |
+| `hmac-sha384/*/1200B` | 0.69 |  |  |  | 0.93 |  |  |  | 0.93 | 0.93 | 0.93 | 0.87 |
+| `hmac-sha384/*/1350B` | 0.69 |  |  |  | 0.94 |  |  |  | 0.93 | 0.94 | 0.94 | 0.85 |
+| `hmac-sha384/*/16KB` | 0.69 |  |  |  | 1.02 |  |  |  | 0.97 | 0.99 | 0.99 | 0.89 |
+| `hmac-sha384/*/32B` | 0.68 |  |  |  | 0.84 |  |  |  | 0.84 | 0.82 | 0.81 | 0.74 |
+| `hmac-sha384/*/64B` | 0.68 |  |  |  | 0.80 |  |  |  | 0.84 | 0.81 | 0.81 | 0.78 |
+| `hmac-sha384/*/8KB` | 0.69 |  |  |  | 1.01 |  |  |  | 0.96 | 0.98 | 0.98 | 0.89 |
+| `hmac-sha384/*/reused-key/1200B` | 0.69 |  |  |  | 0.94 |  |  |  | 0.94 | 0.95 | 0.95 | 0.87 |
+| `hmac-sha384/*/reused-key/1350B` | 0.70 |  |  |  | 0.95 |  |  |  | 0.94 | 0.95 | 0.95 | 0.87 |
+| `hmac-sha384/*/reused-key/16KB` | 0.69 |  |  |  | 0.96 |  |  |  | 0.97 | 0.99 | 0.99 | 0.91 |
+| `hmac-sha384/*/reused-key/32B` | 0.67 |  |  |  | 0.74 |  |  |  | 0.77 | 0.77 | 0.77 | 0.77 |
+| `hmac-sha384/*/reused-key/64B` | 0.67 |  |  |  | 0.78 |  |  |  | 0.78 | 0.77 | 0.77 | 0.76 |
+| `hmac-sha384/*/reused-key/8KB` | 0.69 |  |  |  | 0.99 |  |  |  | 0.96 | 0.99 | 0.99 | 0.90 |
+| `jwt-eddsa-sign/*/load` | 0.97 |  |  |  | 0.98 |  |  |  | 0.74 |  | 0.74 | 0.67 |
+| `jwt-eddsa-sign/*/token` | 0.94 |  |  |  | 0.95 |  |  |  | 0.73 |  | 0.74 | 0.67 |
+| `jwt-eddsa-verify/*/load` | 61.45 |  |  |  | 98.86 |  |  |  | 52.39 |  | 52.39 | 107.89 |
+| `jwt-eddsa-verify/*/token` | 0.79 |  |  |  | 0.81 |  |  |  | 0.71 |  | 0.71 | 0.60 |
+| `jwt-es256-sign/*/load` | 0.75 |  |  |  | 0.82 |  |  |  | 0.92 |  | 0.92 | 0.48 |
+| `jwt-es256-sign/*/token` | 0.76 |  |  |  | 0.93 |  |  |  | 0.83 |  | 0.93 | 0.52 |
+| `jwt-es256-verify/*/load` | 5.75 |  |  |  | 7.44 |  |  |  | 4.11 |  | 4.20 | 8.31 |
+| `jwt-es256-verify/*/token` | 0.82 |  |  |  | 0.96 |  |  |  | 0.86 |  | 0.86 | 0.70 |
+| `jwt-es384-sign/*/load` | 0.49 |  |  |  | 0.68 |  |  |  | 0.44 |  | 0.45 | 0.53 |
+| `jwt-es384-sign/*/token` | 0.44 |  |  |  | 0.61 |  |  |  | 0.40 |  | 0.42 | 0.55 |
+| `jwt-es384-verify/*/load` | 6.70 |  |  |  | 7.57 |  |  |  | 4.84 |  | 4.85 | 9.38 |
+| `jwt-es384-verify/*/token` | 0.73 |  |  |  | 0.79 |  |  |  | 0.67 |  | 0.69 | 0.63 |
+| `jwt-hs256-sign/*/load` | 0.36 |  |  |  | 0.73 |  |  |  | 0.45 |  | 0.75 | 0.80 |
+| `jwt-hs256-sign/*/token` | 0.46 |  |  |  | 0.79 |  |  |  | 0.50 |  | 0.81 | 0.84 |
+| `jwt-hs256-verify/*/load` | 0.39 |  |  |  | 0.70 |  |  |  | 0.42 |  | 0.74 | 0.82 |
+| `jwt-hs256-verify/*/token` | 0.49 |  |  |  | 0.82 |  |  |  | 0.50 |  | 0.81 | 0.79 |
+| `jwt-rs256-sign/*/load` | 362.57 |  |  |  | 271.36 |  |  |  | 163.42 |  | 163.88 | 573.69 |
+| `jwt-rs256-sign/*/token` | 0.59 |  |  |  | 0.68 |  |  |  | 0.45 |  | 0.44 | 0.68 |
+| `jwt-rs256-verify/*/load` | 12.74 |  |  |  | 21.91 |  |  |  | 10.16 |  | 10.12 | 21.91 |
+| `jwt-rs256-verify/*/token` | 0.78 |  |  |  | 0.93 |  |  |  | 0.58 |  | 0.58 | 0.82 |
+| `mldsa44-keygen/*` | 0.91 |  |  |  | 1.06 |  |  |  | 0.66 | 0.86 | 0.85 | 0.97 |
+| `mldsa44-load-verify/*` | 0.87 |  |  |  | 0.84 |  |  |  | 0.63 | 0.79 | 0.79 | 0.86 |
+| `mldsa44-sign/*` | 0.51 |  |  |  | 0.59 |  |  |  | 0.44 | 0.58 | 0.57 | 0.56 |
+| `mldsa44-verify/*` | 0.29 |  |  |  | 0.32 |  |  |  | 0.20 | 0.22 | 0.22 | 0.28 |
+| `mldsa65-keygen/*` | 0.92 |  |  |  | 1.02 |  |  |  | 0.65 | 0.85 | 0.84 | 1.01 |
+| `mldsa65-load-verify/*` | 0.86 |  |  |  | 0.87 |  |  |  | 0.63 | 0.79 | 0.79 | 0.84 |
+| `mldsa65-sign/*` | 0.49 |  |  |  | 0.56 |  |  |  | 0.43 | 0.55 | 0.57 | 0.53 |
+| `mldsa65-verify/*` | 0.20 |  |  |  | 0.26 |  |  |  | 0.15 | 0.17 | 0.17 | 0.24 |
+| `mldsa87-keygen/*` | 0.92 |  |  |  | 1.04 |  |  |  | 0.64 | 0.82 | 0.82 | 1.03 |
+| `mldsa87-load-verify/*` | 0.88 |  |  |  | 0.90 |  |  |  | 0.63 | 0.77 | 0.77 | 0.85 |
+| `mldsa87-sign/*` | 0.42 |  |  |  | 0.51 |  |  |  | 0.38 | 0.45 | 0.46 | 0.47 |
+| `mldsa87-verify/*` | 0.18 |  |  |  | 0.23 |  |  |  | 0.13 | 0.13 | 0.13 | 0.21 |
+| `mlkem1024-decaps/*` | 0.53 |  | 0.51 |  | 0.51 |  |  |  | 0.34 | 0.40 | 0.40 | 0.36 |
+| `mlkem1024-encaps/*` | 0.97 |  | 0.98 |  | 0.88 |  |  |  | 0.65 | 0.78 | 0.79 | 0.63 |
+| `mlkem1024-keygen/*` | 1.04 |  | 1.05 |  | 0.99 |  |  |  | 0.71 | 0.88 | 0.86 | 0.74 |
+| `mlkem512-decaps/*` | 0.69 |  | 0.67 |  | 0.62 |  |  |  | 0.46 | 0.56 | 0.56 | 0.41 |
+| `mlkem512-encaps/*` | 0.98 |  | 0.92 |  | 0.83 |  |  |  | 0.67 | 0.81 | 0.77 | 0.53 |
+| `mlkem512-keygen/*` | 1.00 |  | 0.97 |  | 0.94 |  |  |  | 0.69 | 0.87 | 0.83 | 0.66 |
+| `mlkem768-combined/*` | 0.74 |  | 0.73 |  | 0.77 |  |  |  | 0.55 | 0.69 | 0.68 | 0.55 |
+| `mlkem768-decaps/*` | 0.56 |  | 0.53 |  | 0.55 |  |  |  | 0.37 | 0.46 | 0.46 | 0.37 |
+| `mlkem768-encaps/*` | 0.66 |  | 0.67 |  | 0.79 |  |  |  | 0.66 | 0.82 | 0.81 | 0.58 |
+| `mlkem768-keygen/*` | 1.01 |  | 0.99 |  | 0.95 |  |  |  | 0.66 | 0.87 | 0.84 | 0.69 |
+| `p256-ecdh-stored/*` | 0.89 |  |  | 0.96 | 0.95 |  |  |  | 0.71 |  | 0.71 | 0.65 |
+| `p256-ecdh/*` | 0.90 |  |  | 0.96 | 0.94 |  |  |  | 0.90 |  | 0.74 | 0.60 |
+| `p256-ecdsa-keygen/*` | 0.98 |  |  | 0.99 | 1.02 |  |  |  | 1.00 |  | 0.92 | 0.43 |
+| `p256-ecdsa-sign-digest/*` | 0.76 |  |  | 0.76 | 0.95 |  |  |  | 0.78 |  | 0.95 | 0.55 |
+| `p256-ecdsa-sign/*` | 0.75 |  |  | 0.75 | 0.99 |  |  |  | 0.78 |  | 0.94 | 0.56 |
+| `p256-ecdsa-verify-digest/*` | 0.83 |  |  | 0.98 | 0.91 |  |  |  | 0.88 |  | 0.88 | 0.63 |
+| `p256-ecdsa-verify-parsed/*` | 0.83 |  |  | 0.98 | 0.93 |  |  |  | 0.87 |  | 0.87 | 0.63 |
+| `p256-ecdsa-verify/*` | 0.82 |  |  | 1.08 | 0.97 |  |  |  | 0.86 |  | 0.86 | 0.70 |
+| `p256-keygen/*` | 0.94 |  |  | 0.95 | 0.98 |  |  |  | 0.96 |  | 0.89 | 0.42 |
+| `p384-ecdh-stored/*` | 0.97 |  |  | 0.98 | 1.00 |  |  |  | 0.83 |  | 0.83 | 0.59 |
+| `p384-ecdh/*` | 0.85 |  |  | 0.89 | 0.90 |  |  |  | 0.74 |  | 0.74 | 0.57 |
+| `p384-ecdsa-sign-digest/*` | 0.40 |  |  | 0.52 | 0.57 |  |  |  | 0.37 |  | 0.39 | 0.55 |
+| `p384-ecdsa-sign/*` | 0.40 |  |  | 0.52 | 0.58 |  |  |  | 0.37 |  | 0.39 | 0.56 |
+| `p384-ecdsa-verify-digest/*` | 0.75 |  |  | 0.79 | 0.75 |  |  |  | 0.63 |  | 0.63 | 0.56 |
+| `p384-ecdsa-verify-parsed/*` | 0.74 |  |  | 0.78 | 0.75 |  |  |  | 0.63 |  | 0.63 | 0.59 |
+| `p384-ecdsa-verify/*` | 0.74 |  |  | 0.83 | 0.81 |  |  |  | 0.68 |  | 0.68 | 0.61 |
+| `p384-keygen/*` | 0.50 |  |  | 0.61 | 0.72 |  |  |  | 0.46 |  | 0.45 | 0.51 |
+| `p521-ecdh-stored/*` | 0.99 |  |  | 0.99 | 1.01 |  |  |  | 0.67 |  | 0.67 | 1.03 |
+| `p521-ecdh/*` | 0.94 |  |  | 0.93 | 0.95 |  |  |  | 0.65 |  | 0.65 | 1.02 |
+| `p521-ecdsa-sign-digest/*` | 0.44 |  |  | 0.51 | 0.52 |  |  |  | 0.38 |  | 0.39 | 0.87 |
+| `p521-ecdsa-sign/*` | 0.44 |  |  | 0.50 | 0.52 |  |  |  | 0.38 |  | 0.39 | 0.87 |
+| `p521-ecdsa-verify-digest/*` | 0.69 |  |  | 0.76 | 0.75 |  |  |  | 0.52 |  | 0.52 | 0.91 |
+| `p521-ecdsa-verify-parsed/*` | 0.71 |  |  | 0.76 | 0.76 |  |  |  | 0.52 |  | 0.52 | 0.91 |
+| `p521-ecdsa-verify/*` | 0.74 |  |  | 0.80 | 0.79 |  |  |  | 0.55 |  | 0.55 | 0.99 |
+| `p521-keygen/*` | 0.76 |  |  | 0.80 | 0.84 |  |  |  | 0.59 |  | 0.59 | 0.98 |
+| `pbkdf2-sha1/*` | 0.79 |  |  |  | 0.88 |  |  |  | 0.73 |  | 0.90 | 1.04 |
+| `pbkdf2-sha256/*` | 0.78 |  |  |  | 0.93 |  |  |  | 0.76 |  | 0.92 | 0.85 |
+| `pbkdf2-sha384/*` | 0.67 |  |  |  | 0.92 |  |  |  | 0.87 |  | 0.95 | 0.87 |
+| `pbkdf2-sha512/*` | 0.68 |  |  |  | 0.91 |  |  |  | 0.86 |  | 0.93 | 0.86 |
+| `quic-header-protection/aes128/*` | 0.63 |  |  |  | 0.61 | 0.56 | 1.01 | 0.87 | 1.02 |  | 0.95 | 0.41 |
+| `quic-header-protection/aes256/*` | 0.64 |  |  |  | 0.74 | 0.52 | 1.01 | 0.86 | 0.97 |  | 1.00 | 0.43 |
+| `quic-header-protection/chacha20/*` | 1.02 |  |  |  | 0.88 | 0.90 | 0.95 | 0.95 | 0.89 |  | 0.83 | 0.90 |
+| `rsa1024-pkcs1-sha1-verify/*` | 0.74 |  |  | 0.77 | 0.78 |  |  |  | 0.81 |  | 0.52 | 0.79 |
+| `rsa2048-key-generation/*` | 0.83 |  |  | 0.72 | 0.51 |  |  |  | 0.40 |  | 0.47 | 0.75 |
+| `rsa2048-load/*` | 0.43 | 0.43 | 0.55 | 0.55 | 0.43 |  |  |  | 0.45 |  | 0.45 | 0.68 |
+| `rsa2048-oaep-sha256-decrypt/*` | 0.93 | 0.92 | 1.02 | 0.99 | 1.02 |  |  |  | 0.55 |  | 0.55 | 0.90 |
+| `rsa2048-oaep-sha256-encrypt/*` | 0.85 |  |  | 0.91 | 0.92 |  |  |  | 0.59 |  | 0.60 | 0.75 |
+| `rsa2048-pkcs1-sha256-sign/*` | 0.97 | 0.92 | 1.03 | 0.99 | 0.99 |  |  |  | 0.85 |  | 0.55 | 0.88 |
+| `rsa2048-pkcs1-sha256-verify-parsed/*` | 0.80 |  |  | 0.90 | 0.90 |  |  |  | 0.56 |  | 0.57 | 0.85 |
+| `rsa2048-pkcs1-sha256-verify/*` | 0.79 |  |  | 0.92 | 0.93 |  |  |  | 0.76 |  | 0.58 | 0.85 |
+| `rsa2048-pss-sha256-sign/*` | 0.94 | 0.93 | 1.03 | 0.99 | 0.99 |  |  |  | 0.86 |  | 0.55 | 0.88 |
+| `rsa2048-pss-sha256-verify/*` | 0.79 |  |  | 0.92 | 0.94 |  |  |  | 0.76 |  | 0.60 | 0.85 |
+| `rsa2056-pkcs1-sha256-sign/*` | 0.97 | 0.97 | 1.00 | 1.01 | 1.04 |  |  |  | 0.98 |  | 0.98 | 0.80 |
+| `rsa2056-pkcs1-sha256-verify/*` | 0.91 |  |  | 0.95 | 0.95 |  |  |  | 0.93 |  | 0.93 | 0.86 |
+| `rsa2560-pkcs1-sha256-sign/*` | 0.90 | 0.91 | 0.95 | 0.98 | 1.03 |  |  |  | 0.96 |  | 0.97 | 0.81 |
+| `rsa3072-key-generation/*` | 1.39 |  |  | 0.68 | 0.94 |  |  |  | 0.31 |  | 0.66 | 0.65 |
+| `rsa3072-pkcs1-sha256-sign/*` | 1.00 | 0.99 | 0.99 | 0.99 | 1.00 |  |  |  | 0.92 |  | 0.51 | 0.85 |
+| `rsa3072-pkcs1-sha256-verify/*` | 0.88 |  |  | 0.96 | 0.95 |  |  |  | 0.75 |  | 0.53 | 0.91 |
+| `rsa4096-key-generation/*` | 0.90 |  |  | 0.56 | 0.90 |  |  |  | 0.39 |  | 0.70 | 0.88 |
+| `rsa4096-pkcs1-sha256-sign/*` | 0.92 | 0.91 | 0.97 | 1.00 | 0.99 |  |  |  | 0.92 |  | 0.61 | 0.85 |
+| `rsa4096-pkcs1-sha256-verify/*` | 0.89 |  |  | 0.98 | 0.97 |  |  |  | 0.74 |  | 0.54 | 0.89 |
+| `rsa6144-pkcs1-sha256-sign/*` | 1.01 | 1.01 | 1.00 | 1.00 | 1.00 |  |  |  | 0.54 |  | 0.54 | 0.89 |
+| `rsa6144-pkcs1-sha256-verify/*` | 0.91 |  |  | 0.99 | 0.97 |  |  |  | 0.73 |  | 0.55 | 0.89 |
+| `rsa8192-load/*` | 0.45 | 0.45 | 0.68 | 0.56 | 0.60 |  |  |  | 0.48 |  | 0.48 | 0.80 |
+| `rsa8192-pkcs1-sha256-sign/*` | 1.01 | 1.01 | 0.99 | 1.00 | 0.99 |  |  |  | 0.55 |  | 0.55 | 0.87 |
+| `rsa8192-pkcs1-sha256-verify/*` | 0.91 |  |  | 0.99 | 0.97 |  |  |  | 0.73 |  | 0.55 | 0.83 |
+| `rustls-bulk/aes128-gcm/*` | 0.98 |  |  |  | 0.99 |  |  |  | 0.79 |  | 1.00 | 0.94 |
+| `rustls-bulk/aes256-gcm/*` | 0.98 |  |  |  | 0.99 |  |  |  | 0.81 |  | 1.00 | 0.96 |
+| `rustls-bulk/chacha20poly1305/*` | 1.00 |  |  |  | 1.01 |  |  |  | 0.83 |  | 0.92 | 0.86 |
+| `rustls-full-handshake-group/secp256r1/*` | 0.77 |  |  |  | 0.89 |  |  |  | 0.86 |  | 0.78 | 0.61 |
+| `rustls-full-handshake-group/secp384r1/*` | 0.77 |  |  |  | 0.91 |  |  |  | 0.77 |  | 0.78 | 0.59 |
+| `rustls-full-handshake-group/x25519/*` | 0.71 |  |  |  | 0.89 |  |  |  | 0.80 |  | 0.79 | 0.63 |
+| `rustls-full-handshake-group/x25519mlkem768/*` | 0.71 |  |  |  | 0.86 |  |  |  | 0.78 |  | 0.81 | 0.62 |
+| `rustls-full-handshake-key/ecdsa-p256/*` | 0.71 |  |  |  | 0.87 |  |  |  | 0.80 |  | 0.79 | 0.66 |
+| `rustls-full-handshake-key/ecdsa-p384/*` | 0.68 |  |  |  | 0.79 |  |  |  | 0.67 |  | 0.67 | 0.61 |
+| `rustls-full-handshake-key/ecdsa-p521/*` | 0.68 |  |  |  | 0.79 |  |  |  | 0.55 |  | 0.56 | 0.88 |
+| `rustls-full-handshake-key/ed25519/*` | 0.72 |  |  |  | 0.82 |  |  |  | 0.75 |  | 0.72 | 0.57 |
+| `rustls-full-handshake-key/rsa-2048/*` | 0.84 |  |  |  | 0.95 |  |  |  | 0.81 |  | 0.58 | 0.81 |
+| `rustls-full-handshake-key/rsa-3072/*` | 0.95 |  |  |  | 0.98 |  |  |  | 0.89 |  | 0.53 | 0.82 |
+| `rustls-full-handshake-key/rsa-4096/*` | 0.89 |  |  |  | 0.98 |  |  |  | 0.90 |  | 0.61 | 0.82 |
+| `rustls-records/aes128-gcm/*/1KB` | 0.91 |  |  |  | 0.86 |  |  |  | 0.82 |  | 0.99 | 0.87 |
+| `rustls-records/aes128-gcm/*/256B` | 0.84 |  |  |  | 0.71 |  |  |  | 0.83 |  | 0.99 | 0.75 |
+| `rustls-records/aes128-gcm/*/64B` | 0.85 |  |  |  | 0.61 |  |  |  | 0.76 |  | 0.98 | 0.57 |
+| `rustls-records/chacha20poly1305/*/1KB` | 0.98 |  |  |  | 0.98 |  |  |  | 0.85 |  | 0.95 | 0.84 |
+| `rustls-records/chacha20poly1305/*/256B` | 0.99 |  |  |  | 0.97 |  |  |  | 0.83 |  | 0.99 | 0.81 |
+| `rustls-records/chacha20poly1305/*/64B` | 0.95 |  |  |  | 0.96 |  |  |  | 0.93 |  | 0.96 | 0.79 |
+| `rustls-resumed-handshake/secp256r1/*` | 0.73 |  |  |  | 0.80 |  |  |  | 0.86 |  | 0.70 | 0.55 |
+| `rustls-resumed-handshake/secp384r1/*` | 0.74 |  |  |  | 0.86 |  |  |  | 0.73 |  | 0.73 | 0.56 |
+| `rustls-resumed-handshake/x25519/*` | 0.59 |  |  |  | 0.77 |  |  |  | 0.68 |  | 0.71 | 0.55 |
+| `rustls-resumed-handshake/x25519mlkem768/*` | 0.61 |  |  |  | 0.79 |  |  |  | 0.66 |  | 0.74 | 0.56 |
+| `sha1/*/1200B` | 0.96 |  |  |  | 0.95 | 0.97 |  | 0.97 | 0.96 |  | 0.97 | 1.15 |
+| `sha1/*/1350B` | 0.96 |  |  |  | 0.96 | 0.97 |  | 0.98 | 0.96 |  | 0.98 | 1.16 |
+| `sha1/*/16KB` | 1.00 |  |  |  | 0.99 | 1.00 |  | 0.99 | 1.00 |  | 1.00 | 1.26 |
+| `sha1/*/32B` | 0.63 |  |  |  | 0.73 | 0.75 |  | 0.86 | 0.58 |  | 0.68 | 0.93 |
+| `sha1/*/64B` | 0.72 |  |  |  | 0.80 | 0.83 |  | 0.89 | 0.65 |  | 0.80 | 1.02 |
+| `sha1/*/8KB` | 0.99 |  |  |  | 0.99 | 1.00 |  | 0.99 | 1.00 |  | 1.00 | 1.22 |
+| `sha256-updates/*/16B` | 0.89 |  |  |  | 0.98 | 0.97 |  | 0.99 | 0.91 | 0.91 | 0.96 | 0.93 |
+| `sha256-updates/*/1B` | 0.66 |  |  |  | 0.81 | 0.75 |  | 0.90 | 0.60 | 0.60 | 0.70 | 0.77 |
+| `sha256/*/1200B` | 0.95 |  |  |  | 0.99 | 0.98 |  | 0.98 | 1.00 | 0.94 | 0.98 | 0.87 |
+| `sha256/*/1350B` | 0.94 |  |  |  | 0.99 | 0.98 |  | 0.98 | 0.98 | 0.94 | 0.99 | 0.88 |
+| `sha256/*/16KB` | 0.99 |  |  |  | 0.99 | 1.00 |  | 0.99 | 1.00 | 1.00 | 1.00 | 0.90 |
+| `sha256/*/32B` | 0.50 |  |  |  | 0.80 | 0.80 |  | 0.84 | 0.72 | 0.56 | 0.78 | 0.68 |
+| `sha256/*/64B` | 0.73 |  |  |  | 0.88 | 0.87 |  | 0.91 | 0.83 | 0.67 | 0.87 | 0.76 |
+| `sha256/*/8KB` | 0.98 |  |  |  | 1.00 | 0.99 |  | 0.99 | 1.00 | 0.99 | 1.00 | 0.88 |
+| `sha3-256/*/1200B` | 0.98 |  |  |  | 0.98 |  |  |  | 0.47 | 0.86 | 0.86 | 0.94 |
+| `sha3-256/*/1350B` | 0.98 |  |  |  | 0.98 |  |  |  | 0.47 | 0.86 | 0.86 | 0.90 |
+| `sha3-256/*/16KB` | 1.00 |  |  |  | 0.99 |  |  |  | 0.47 | 0.88 | 0.88 | 0.91 |
+| `sha3-256/*/32B` | 0.85 |  |  |  | 0.89 |  |  |  | 0.45 | 0.75 | 0.75 | 0.82 |
+| `sha3-256/*/64B` | 0.85 |  |  |  | 0.89 |  |  |  | 0.46 | 0.75 | 0.75 | 0.84 |
+| `sha3-256/*/8KB` | 0.99 |  |  |  | 1.00 |  |  |  | 0.47 | 0.88 | 0.88 | 0.96 |
+| `sha3-384/*/1200B` | 0.99 |  |  |  | 0.99 |  |  |  | 0.47 | 0.86 | 0.86 | 0.92 |
+| `sha3-384/*/1350B` | 0.99 |  |  |  | 0.99 |  |  |  | 0.47 | 0.87 | 0.87 | 0.93 |
+| `sha3-384/*/16KB` | 1.01 |  |  |  | 0.99 |  |  |  | 0.47 | 0.88 | 0.88 | 0.90 |
+| `sha3-384/*/32B` | 0.84 |  |  |  | 0.89 |  |  |  | 0.45 | 0.75 | 0.75 | 0.81 |
+| `sha3-384/*/64B` | 0.84 |  |  |  | 0.88 |  |  |  | 0.46 | 0.76 | 0.76 | 0.81 |
+| `sha3-384/*/8KB` | 1.00 |  |  |  | 1.01 |  |  |  | 0.47 | 0.88 | 0.88 | 0.92 |
+| `sha3-512/*/1200B` | 0.99 |  |  |  | 0.99 |  |  |  | 0.47 | 0.87 | 0.87 | 0.94 |
+| `sha3-512/*/1350B` | 0.99 |  |  |  | 0.98 |  |  |  | 0.47 | 0.87 | 0.86 | 0.95 |
+| `sha3-512/*/16KB` | 0.78 |  |  |  | 1.00 |  |  |  | 0.47 | 0.88 | 0.88 | 0.94 |
+| `sha3-512/*/32B` | 0.85 |  |  |  | 0.87 |  |  |  | 0.45 | 0.75 | 0.75 | 0.81 |
+| `sha3-512/*/64B` | 0.85 |  |  |  | 0.87 |  |  |  | 0.46 | 0.75 | 0.75 | 0.83 |
+| `sha3-512/*/8KB` | 1.00 |  |  |  | 0.99 |  |  |  | 0.47 | 0.88 | 0.88 | 0.95 |
+| `sha512-256/*/1200B` | 0.70 |  |  |  | 0.96 | 0.99 |  | 0.98 | 0.95 | 0.98 | 0.98 | 0.95 |
+| `sha512-256/*/1350B` | 0.69 |  |  |  | 0.99 | 0.99 |  | 0.98 | 0.95 | 0.98 | 0.98 | 0.96 |
+| `sha512-256/*/16KB` | 0.70 |  |  |  | 1.00 | 1.00 |  | 1.00 | 0.97 | 1.00 | 1.00 | 0.95 |
+| `sha512-256/*/32B` | 0.71 |  |  |  | 0.87 | 0.88 |  | 0.84 | 0.82 | 0.82 | 0.82 | 0.87 |
+| `sha512-256/*/64B` | 0.71 |  |  |  | 0.89 | 0.89 |  | 0.82 | 0.82 | 0.82 | 0.82 | 0.88 |
+| `sha512-256/*/8KB` | 0.69 |  |  |  | 1.00 | 1.00 |  | 1.00 | 0.97 | 1.00 | 1.00 | 0.94 |
+| `sha512/*/1200B` | 0.70 |  |  |  | 0.97 | 0.99 |  | 0.98 | 0.94 | 0.98 | 0.98 | 0.94 |
+| `sha512/*/1350B` | 0.69 |  |  |  | 0.98 | 0.99 |  | 0.98 | 0.95 | 0.98 | 0.98 | 0.96 |
+| `sha512/*/16KB` | 0.70 |  |  |  | 1.00 | 1.00 |  | 1.01 | 0.97 | 1.00 | 1.00 | 0.95 |
+| `sha512/*/32B` | 0.68 |  |  |  | 0.86 | 0.86 |  | 0.80 | 0.81 | 0.81 | 0.81 | 0.89 |
+| `sha512/*/64B` | 0.69 |  |  |  | 0.88 | 0.86 |  | 0.87 | 0.81 | 0.81 | 0.81 | 0.90 |
+| `sha512/*/8KB` | 0.70 |  |  |  | 1.02 | 0.99 |  | 0.99 | 0.97 | 1.00 | 1.00 | 0.97 |
+| `x25519-ecdh-stored/*` | 0.99 |  |  | 0.99 | 0.99 |  |  |  | 0.82 |  | 0.82 | 0.70 |
+| `x25519-ecdh/*` | 0.99 |  |  | 1.00 | 0.99 |  |  |  | 0.81 |  | 0.80 | 0.68 |
+| `x25519-keygen/*` | 1.01 |  |  | 0.98 | 0.98 |  |  |  | 0.76 |  | 0.73 | 0.58 |
 
 </details>
 
@@ -1560,183 +1562,179 @@ The CPU tiers rank every weekly benchmark but these, so none of them is a gap, w
 
 ## Verified code
 
-The marks cover functional correctness, for every library alike. A ✓ means a published, machine-checked proof shows that all the code computing the operation, as that library runs it on that host, gives the specified result for every input: the cipher and its mode, the hash over every block with its padding, the whole scalar multiplication or exponentiation, and the glue around them, such as clamping, byte conversion, and point encoding. Randomness and the message hash a signature takes are left out, but not parsing a DER key container or decoding a DER signature. A ? means such a proof is unaudited: it rests on unaudited foundations—such as ungrounded LLM-generated instruction models or axioms, specifications Rind wrote itself rather than proved equal to audited ones, non-trivial hand-written Rust models, externally unaudited proof dependencies, or a precondition no proof discharges. A ◐ means a published proof covers a whole part of that code and not the rest, such as a proven routine under unproven glue, or proven glue over an unproven routine. A cell with none of these has no proof: proofs of memory safety alone, or of pieces such as field arithmetic under unproven point formulas, earn no mark. The coverage page explains each ? and ◐. [Browse Rind’s coverage](https://rind.kixel.me/verified) or [see what Rind’s proofs rest on](https://rind.kixel.me/rigor#foundations).
+The marks cover functional correctness, for every library alike. A ✓ means a published, machine-checked proof shows that all the code computing the operation, as that library runs it on that host, gives the specified result for every input: the cipher and its mode, the hash over every block with its padding, the whole scalar multiplication or exponentiation, and the glue around them, such as clamping, byte conversion, and point encoding. Randomness and the message hash a signature takes are left out, but not parsing a DER key container or decoding a DER signature. For Rind, every ✓ is kernel-replayed in Lean with zero `sorry` and zero open hypotheses, with every reached Lean axiom allowlisted in `proofs/allowed-axioms.jsonl` and published verbatim on rind.kixel.me; superscript footnotes (¹–⁶) disclose any non-upstream trust-base dependency (Arm Sail ISA, cosimulated x86-64 ISA, ABI call axioms, Rind-authored specs, Rind/forked HOL Light proofs, or SIMD/Rust hand models). A ? means a proof has an open/undischarged hypothesis, a historical coverage caveat, or (for other libraries) unaudited assumptions. A ◐ means a published proof covers a whole part of that code and not the rest, such as a proven routine under unproven glue, or proven glue over an unproven routine. A cell with none of these has no proof: proofs of memory safety alone, or of pieces such as field arithmetic under unproven point formulas, earn no mark. The coverage page explains each ? and ◐ and links every ✓ to its verbatim axioms. [Browse Rind’s coverage](https://rind.kixel.me/verified) or [see every axiom and trust-base footnote](https://rind.kixel.me/foundations).
+
+Trust-base footnotes on ✓: ¹ Arm Sail ISA · ² Cosimulated x86-64 ISA · ³ ABI call axiom · ⁴ Rind-authored spec · ⁵ Rind/forked HOL Light · ⁶ SIMD / Rust hand model (plain ✓ rests on audited upstream foundations only).
 
 Rind’s own ✓ also proves that its Rust never panics on an input the proof covers. It proves neither constant time nor that keys are wiped. Rind checks the object code its proofs are about in its Linux builds, and in its macOS ones where a proof covers macOS. No mark covers Windows, whose PE/COFF builds nothing checks against the proofs and whose AVX2 SHA-2 is other assembly. The coverage page also shows when Rind’s proofs last passed their scheduled recheck.
 
 | Mark | Library | Operations | Platform | Proof |
 |---|---|---|---|---|
-| ? | rind | `x25519-ecdh` | x86_64 without avxifma, avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519S2n.lean) · [Coverage](https://rind.kixel.me/verified#x25519-x86-64-s2n) |
-| ? | rind | `x25519-ecdh` | x86_64 with avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agreement.lean) · [Coverage](https://rind.kixel.me/verified#x25519-x86-64-avx512ifma) |
-| ? | rind | `x25519-ecdh` | x86_64 with avxifma without avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agreement.lean) · [Coverage](https://rind.kixel.me/verified#x25519-x86-64-avxifma) |
-| ? | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-verify-armv7) |
-| ? | rind | `rsa2048-load-spki` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean), copied to `Rind.Armv7.RsaDispatch` · [Coverage](https://rind.kixel.me/verified#rsa2048-load-spki-armv7) |
-| ? | rind | `rsa2048-pkcs1-sha256-sign` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-pkcs1-sha256-sign-armv7) |
-| ? | rind | `rsa2048-pss-sha256-sign` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-pss-sha256-sign-armv7) |
-| ? | rind | `rsa4096-pkcs1-sha256-sign` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#rsa4096-pkcs1-sha256-sign-armv7) |
-| ? | rind | `rsa2048-load-pkcs8` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaLoad.lean), copied to `Rind.Armv7.RsaLoad` · [Coverage](https://rind.kixel.me/verified#rsa2048-load-pkcs8-armv7) |
-| ? | rind | `rsa2048-pkcs1-sha256-verify` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-pkcs1-sha256-verify-x86-64) |
-| ? | rind | `rsa2048-pss-sha256-verify` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-pss-sha256-verify-x86-64) |
-| ? | rind | `rsa2048-pkcs1-sha256-sign` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-pkcs1-sha256-sign-x86-64-bmi2-adx) |
-| ? | rind | `rsa2048-pss-sha256-sign` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-pss-sha256-sign-x86-64-bmi2-adx) |
-| ? | rind | `rsa2048-load-spki` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-load-spki-x86-64) |
-| ? | rind | `rsa2048-load-pkcs8` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaLoad.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-load-pkcs8-x86-64-bmi2-adx) |
-| ? | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*` | x86_64 with sha, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha256Shaext.lean) · [Coverage](https://rind.kixel.me/verified#sha256-x86-64-sha) |
-| ? | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without sha | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ShaBlocks.lean) · [Coverage](https://rind.kixel.me/verified#sha256-x86-64-avx2) |
-| ✓ | rind | `x25519-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agreement.lean), copied to `Rind.Aarch64.X25519Agreement` · [Coverage](https://rind.kixel.me/verified/x25519-aarch64) |
-| ? | rind | `x25519-ecdh` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Curve25519.lean) · [Coverage](https://rind.kixel.me/verified#x25519-armv7) |
-| ? | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 with intel, avx, ssse3 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean) · [Coverage](https://rind.kixel.me/verified#sha512-x86-64-intel-avx) |
-| ? | rind | `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, avx512f, avx512vl, avx512fp16 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgHmac.lean) · [Coverage](https://rind.kixel.me/verified#hmac-sha384-512-x86-64-avx512fp16) |
-| ? | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean) · [Coverage](https://rind.kixel.me/verified#sha512-x86-64-avx2) |
-| ? | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*`, `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha2Proof.lean) · [Coverage](https://rind.kixel.me/verified#sha2-x86-64) |
-| ? | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | aarch64 with sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean), copied to `Rind.Aarch64.Sha512` · [Coverage](https://rind.kixel.me/verified#sha512-aarch64-sha3) |
-| ? | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | aarch64 without sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean), copied to `Rind.Aarch64.Sha512` · [Coverage](https://rind.kixel.me/verified#sha512-aarch64-no-sha3) |
-| ? | rind | `ed25519-sign`, `ed25519-verify` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519.lean) · [Coverage](https://rind.kixel.me/verified#ed25519-x86-64-no-avx2) |
-| ? | rind | `ed25519-sign` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519.lean) · [Coverage](https://rind.kixel.me/verified#ed25519-sign-x86-64-avx2) |
-| ? | rind | `ed25519-sign`, `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, adx, avx512f, avx512vl, avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Ifma.lean) · [Coverage](https://rind.kixel.me/verified#ed25519-x86-64-avx512ifma) |
-| ? | rind | `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) · [Coverage](https://rind.kixel.me/verified#ed25519-verify-x86-64-avx2) |
-| ? | rind | `ed25519-sign`, `ed25519-verify` | aarch64 with sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean), copied to `Rind.Aarch64.Ed25519Verify` · [Coverage](https://rind.kixel.me/verified#ed25519-aarch64-sha3) |
-| ? | rind | `ed25519-sign`, `ed25519-verify` | aarch64 without sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean), copied to `Rind.Aarch64.Ed25519Verify` · [Coverage](https://rind.kixel.me/verified#ed25519-aarch64-no-sha3) |
-| ? | rind | `ed25519-sign`, `ed25519-verify` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean), copied to `Rind.Armv7.Ed25519Verify` · [Coverage](https://rind.kixel.me/verified#ed25519-armv7) |
-| ? | rind | `ed25519-sign`, `ed25519-verify` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean), copied to `Rind.Portable.Edwards.Ed25519Verify`, `Rind.Portable.Edwards32.Ed25519Verify` · [Coverage](https://rind.kixel.me/verified#ed25519-portable) |
-| ? | rind | `p256-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Agreement.lean), copied to `Rind.Aarch64.P256Agreement` · [Coverage](https://rind.kixel.me/verified#p256-ecdh-aarch64) |
-| ? | rind | `p256-ecdsa-sign`, `p256-ecdsa-verify` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean), copied to `Rind.Aarch64.P256Signature` · [Coverage](https://rind.kixel.me/verified#p256-ecdsa-sign-aarch64) |
-| ? | rind | `p256-ecdsa-load-pkcs8`, `p256-ecdsa-load-sec1` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean), copied to `Rind.Aarch64.P256Signature` · [Coverage](https://rind.kixel.me/verified#p256-ecdsa-load-aarch64) |
-| ? | rind | `p256-ecdsa-verify-der` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean), copied to `Rind.Aarch64.P256Signature` · [Coverage](https://rind.kixel.me/verified#p256-ecdsa-verify-aarch64) |
-| ? | rind | `p256-ecdh` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Agreement.lean) · [Coverage](https://rind.kixel.me/verified#p256-ecdh-x86-64) |
-| ? | rind | `p256-ecdsa-sign`, `p256-ecdsa-verify` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean) · [Coverage](https://rind.kixel.me/verified#p256-ecdsa-sign-x86-64) |
-| ? | rind | `p256-ecdsa-load-pkcs8`, `p256-ecdsa-load-sec1` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean) · [Coverage](https://rind.kixel.me/verified#p256-ecdsa-load-x86-64) |
-| ? | rind | `p256-ecdsa-verify-der` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean) · [Coverage](https://rind.kixel.me/verified#p256-ecdsa-verify-x86-64) |
-| ? | rind | `p256-ecdh` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Checks/NistP256Witnesses.lean) · [Coverage](https://rind.kixel.me/verified#p256-ecdh-armv7) |
-| ? | rind | `p256-ecdsa-sign`, `p256-ecdsa-verify` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Checks/NistP256Witnesses.lean) · [Coverage](https://rind.kixel.me/verified#p256-ecdsa-sign-armv7) |
-| ? | rind | `p256-ecdsa-load-pkcs8`, `p256-ecdsa-load-sec1` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Checks/NistP256Witnesses.lean) · [Coverage](https://rind.kixel.me/verified#p256-ecdsa-load-armv7) |
-| ? | rind | `p256-ecdsa-verify-der` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Checks/NistP256Witnesses.lean) · [Coverage](https://rind.kixel.me/verified#p256-ecdsa-verify-armv7) |
-| ? | rind | `p384-ecdh` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Agreement.lean) · [Coverage](https://rind.kixel.me/verified#p384-ecdh-x86-64) |
-| ? | rind | `p384-ecdsa-sign`, `p384-ecdsa-verify` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean) · [Coverage](https://rind.kixel.me/verified#p384-ecdsa-sign-x86-64) |
-| ? | rind | `p384-ecdsa-load-pkcs8`, `p384-ecdsa-load-sec1` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean) · [Coverage](https://rind.kixel.me/verified#p384-ecdsa-load-x86-64) |
-| ? | rind | `p384-ecdsa-verify-der` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean) · [Coverage](https://rind.kixel.me/verified#p384-ecdsa-verify-x86-64) |
-| ? | rind | `p384-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Agreement.lean), copied to `Rind.Aarch64.P384Agreement` · [Coverage](https://rind.kixel.me/verified#p384-ecdh-aarch64) |
-| ? | rind | `p384-ecdsa-sign`, `p384-ecdsa-verify` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean), copied to `Rind.Aarch64.P384Signature` · [Coverage](https://rind.kixel.me/verified#p384-ecdsa-sign-aarch64) |
-| ? | rind | `p384-ecdsa-load-pkcs8`, `p384-ecdsa-load-sec1` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean), copied to `Rind.Aarch64.P384Signature` · [Coverage](https://rind.kixel.me/verified#p384-ecdsa-load-aarch64) |
-| ? | rind | `p384-ecdsa-verify-der` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean), copied to `Rind.Aarch64.P384Signature` · [Coverage](https://rind.kixel.me/verified#p384-ecdsa-verify-aarch64) |
-| ? | rind | `p384-ecdh` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Checks/NistP384Witnesses.lean) · [Coverage](https://rind.kixel.me/verified#p384-ecdh-armv7) |
-| ? | rind | `p384-ecdsa-sign`, `p384-ecdsa-verify` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Checks/NistP384Witnesses.lean) · [Coverage](https://rind.kixel.me/verified#p384-ecdsa-sign-armv7) |
-| ? | rind | `p384-ecdsa-load-pkcs8`, `p384-ecdsa-load-sec1` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Checks/NistP384Witnesses.lean) · [Coverage](https://rind.kixel.me/verified#p384-ecdsa-load-armv7) |
-| ? | rind | `p384-ecdsa-verify-der` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Checks/NistP384Witnesses.lean) · [Coverage](https://rind.kixel.me/verified#p384-ecdsa-verify-armv7) |
-| ? | rind | `p521-ecdh` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Agreement.lean) · [Coverage](https://rind.kixel.me/verified#p521-ecdh-x86-64) |
-| ? | rind | `p521-ecdsa-sign`, `p521-ecdsa-verify` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Signature.lean) · [Coverage](https://rind.kixel.me/verified#p521-ecdsa-sign-x86-64) |
-| ? | rind | `p521-ecdsa-verify-der` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Signature.lean) · [Coverage](https://rind.kixel.me/verified#p521-ecdsa-verify-x86-64) |
-| ? | rind | `p521-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Agreement.lean), copied to `Rind.Aarch64.P521Agreement` · [Coverage](https://rind.kixel.me/verified#p521-ecdh-aarch64) |
-| ? | rind | `p521-ecdsa-sign`, `p521-ecdsa-verify` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Signature.lean), copied to `Rind.Aarch64.P521Signature` · [Coverage](https://rind.kixel.me/verified#p521-ecdsa-sign-aarch64) |
-| ? | rind | `p521-ecdsa-verify-der` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Signature.lean), copied to `Rind.Aarch64.P521Signature` · [Coverage](https://rind.kixel.me/verified#p521-ecdsa-verify-aarch64) |
-| ? | rind | `p521-ecdh` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Checks/NistP521Witnesses.lean) · [Coverage](https://rind.kixel.me/verified#p521-ecdh-armv7) |
-| ? | rind | `p521-ecdsa-sign`, `p521-ecdsa-verify` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Checks/NistP521Witnesses.lean) · [Coverage](https://rind.kixel.me/verified#p521-ecdsa-sign-armv7) |
-| ? | rind | `p521-ecdsa-verify-der` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Checks/NistP521Witnesses.lean) · [Coverage](https://rind.kixel.me/verified#p521-ecdsa-verify-armv7) |
-| ? | rind | `sha1/*`, `hmac-sha1/*` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha1Sail.lean) · [Coverage](https://rind.kixel.me/verified#sha1-aarch64-linux) |
-| ? | rind | `sha256/*`, `sha256-updates/*`, `hmac-sha256/*`, `hkdf-sha256/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha256Hw.lean) · [Coverage](https://rind.kixel.me/verified#sha256-aarch64-sha2) |
-| ? | rind | `sha256/*`, `sha256-updates/*`, `hmac-sha256/*`, `hkdf-sha256/*` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha256Hw.lean) · [Coverage](https://rind.kixel.me/verified#sha256-aarch64-linux) |
-| ? | rind | `sha256/*`, `sha256-updates/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/DigestApi.lean), copied to `Rind.Armv7.DigestApi` · [Coverage](https://rind.kixel.me/verified#sha256-armv7) |
-| ? | rind | `sha1/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/DigestApi.lean), copied to `Rind.Armv7.DigestApi` · [Coverage](https://rind.kixel.me/verified#sha1-armv7) |
-| ✓ | rind | `md5/*` | any architecture | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Md5.lean), copied to `Rind.Aarch64.Md5`, `Rind.Armv7.Md5`, `Rind.Mcu.Md5`, `Rind.Portable.Md5` · [Coverage](https://rind.kixel.me/verified/md5-any-architecture) |
-| ? | rind | `hmac-sha1/*`, `hmac-sha256/*`, `hmac-sha384/*`, `hmac-sha512/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HmacApi.lean), copied to `Rind.Armv7.HmacApi` · [Coverage](https://rind.kixel.me/verified#hmac-armv7) |
-| ? | rind | `sha512/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean), copied to `Rind.Armv7.Sha512` · [Coverage](https://rind.kixel.me/verified#sha512-armv7) |
-| ? | rind | `hkdf-sha256/expand`, `hkdf-sha256/extract-expand`, `hkdf-sha384/expand`, `hkdf-sha384/extract-expand`, `hkdf-sha512/expand`, `hkdf-sha512/extract-expand` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hkdf.lean), copied to `Rind.Armv7.Hkdf` · [Coverage](https://rind.kixel.me/verified#hkdf-armv7) |
-| ✓ | rind | `sha3-256/*`, `sha3-512/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean) · [Coverage](https://rind.kixel.me/verified/sha-3-x86-64) |
-| ✓ | rind | `sha3-256/*`, `sha3-512/*` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean), copied to `Rind.Aarch64.Sha3` · [Coverage](https://rind.kixel.me/verified/sha-3-aarch64) |
-| ? | rind | `sha3-256/*`, `sha3-512/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean), copied to `Rind.Armv7.Sha3` · [Coverage](https://rind.kixel.me/verified#sha3-armv7) |
+| ✓⁶ | rind | `x25519-ecdh` | x86_64 without avxifma, avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519S2n.lean) · [Coverage](https://rind.kixel.me/verified/x25519-x86-64-s2n) |
+| ? | rind | `x25519-ecdh` | x86_64 with avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agreement.lean) · [Coverage](https://rind.kixel.me/verified#x25519-x86-64-avx512ifma-legacy) |
+| ✓²³⁶ | rind | `x25519-ecdh` | x86_64 with avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agreement.lean) · [Coverage](https://rind.kixel.me/verified/x25519-x86-64-avx512ifma) |
+| ? | rind | `x25519-ecdh` | x86_64 with avxifma without avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agreement.lean) · [Coverage](https://rind.kixel.me/verified#x25519-x86-64-avxifma-legacy) |
+| ✓²³⁶ | rind | `x25519-ecdh` | x86_64 with avxifma without avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agreement.lean) · [Coverage](https://rind.kixel.me/verified/x25519-x86-64-avxifma) |
+| ? | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify`, `rsa2048-load-spki` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaApi.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-verify-x86-64-legacy) |
+| ✓²³⁴⁵⁶ | rind | `rsa2048-pkcs1-sha256-verify` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaApi.lean) · [Coverage](https://rind.kixel.me/verified/rsa2048-pkcs1-sha256-verify-x86-64) |
+| ✓²³⁴⁵⁶ | rind | `rsa2048-pss-sha256-verify` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaApi.lean) · [Coverage](https://rind.kixel.me/verified/rsa2048-pss-sha256-verify-x86-64) |
+| ? | rind | `rsa2048-pkcs1-sha256-sign`, `rsa2048-pss-sha256-sign`, `rsa2048-load-pkcs8` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaApi.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-sign-x86-64-legacy) |
+| ✓²³⁴⁵⁶ | rind | `rsa2048-pkcs1-sha256-sign` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaApi.lean) · [Coverage](https://rind.kixel.me/verified/rsa2048-pkcs1-sha256-sign-x86-64-bmi2-adx) |
+| ✓²³⁴⁵⁶ | rind | `rsa2048-pss-sha256-sign` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaApi.lean) · [Coverage](https://rind.kixel.me/verified/rsa2048-pss-sha256-sign-x86-64-bmi2-adx) |
+| ✓²³⁴⁶ | rind | `rsa2048-load-spki` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaApi.lean) · [Coverage](https://rind.kixel.me/verified/rsa2048-load-spki-x86-64) |
+| ✓²³⁴⁶ | rind | `rsa2048-load-pkcs8` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaLoad.lean) · [Coverage](https://rind.kixel.me/verified/rsa2048-load-pkcs8-x86-64-bmi2-adx) |
+| ? | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*` | x86_64 with sha, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha256Shaext.lean) · [Coverage](https://rind.kixel.me/verified#sha256-x86-64-sha-legacy) |
+| ✓²³⁵⁶ | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*` | x86_64 with sha, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha256Shaext.lean) · [Coverage](https://rind.kixel.me/verified/sha256-x86-64-sha) |
+| ✓²³⁵⁶ | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, sse4.1 without sha | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ShaBlocks.lean) · [Coverage](https://rind.kixel.me/verified/sha256-x86-64-avx2) |
+| ✓⁶ | rind | `x25519-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agreement.lean), copied to `Rind.Aarch64.X25519Agreement` · [Coverage](https://rind.kixel.me/verified/x25519-aarch64) |
+| ✓²³⁵⁶ | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 with intel, avx, ssse3 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean) · [Coverage](https://rind.kixel.me/verified/sha512-x86-64-intel-avx) |
+| ? | rind | `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, avx512f, avx512vl, avx512fp16 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgHmac.lean) · [Coverage](https://rind.kixel.me/verified#hmac-sha384-512-x86-64-avx512fp16-legacy) |
+| ✓²³⁵⁶ | rind | `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, sse4.1, avx512f, avx512vl, avx512fp16 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgHmac.lean) · [Coverage](https://rind.kixel.me/verified/hmac-sha384-512-x86-64-avx512fp16) |
+| ✓²³⁵⁶ | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, sse4.1 without avx512fp16 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean) · [Coverage](https://rind.kixel.me/verified/sha512-x86-64-avx2) |
+| ✓²³⁵⁶ | rind | `sha512/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, sse4.1, avx512fp16 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean) · [Coverage](https://rind.kixel.me/verified/sha512-x86-64-avx512fp16) |
+| ✓²³⁵⁶ | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*`, `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha2Proof.lean) · [Coverage](https://rind.kixel.me/verified/sha2-x86-64) |
+| ✓¹³⁶ | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | aarch64 with sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean), copied to `Rind.Aarch64.Sha512` · [Coverage](https://rind.kixel.me/verified/sha512-aarch64-sha3) |
+| ✓¹³⁶ | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | aarch64 without sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean), copied to `Rind.Aarch64.Sha512` · [Coverage](https://rind.kixel.me/verified/sha512-aarch64-no-sha3) |
+| ✓³⁵⁶ | rind | `ed25519-sign`, `ed25519-verify` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519.lean) · [Coverage](https://rind.kixel.me/verified/ed25519-x86-64-no-avx2) |
+| ✓³⁵⁶ | rind | `ed25519-sign` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, sse4.1 without avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519.lean) · [Coverage](https://rind.kixel.me/verified/ed25519-sign-x86-64-avx2) |
+| ? | rind | `ed25519-sign`, `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, adx, avx512f, avx512vl, avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Ifma.lean) · [Coverage](https://rind.kixel.me/verified#ed25519-x86-64-avx512ifma-legacy) |
+| ✓²³⁶ | rind | `ed25519-sign`, `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, adx, avx512f, avx512vl, avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Ifma.lean) · [Coverage](https://rind.kixel.me/verified/ed25519-x86-64-avx512ifma) |
+| ? | rind | `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) · [Coverage](https://rind.kixel.me/verified#ed25519-verify-x86-64-avx2-legacy) |
+| ✓³⁵⁶ | rind | `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, sse4.1 without avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) · [Coverage](https://rind.kixel.me/verified/ed25519-verify-x86-64-avx2) |
+| ✓¹³⁶ | rind | `ed25519-sign`, `ed25519-verify` | aarch64 with sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean), copied to `Rind.Aarch64.Ed25519Verify` · [Coverage](https://rind.kixel.me/verified/ed25519-aarch64-sha3) |
+| ✓¹³⁶ | rind | `ed25519-sign`, `ed25519-verify` | aarch64 without sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean), copied to `Rind.Aarch64.Ed25519Verify` · [Coverage](https://rind.kixel.me/verified/ed25519-aarch64-no-sha3) |
+| ✓⁶ | rind | `ed25519-sign`, `ed25519-verify` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean), copied to `Rind.Portable.Edwards.Ed25519Verify`, `Rind.Portable.Edwards32.Ed25519Verify` · [Coverage](https://rind.kixel.me/verified/ed25519-portable) |
+| ? | rind | `p256-ecdh`, `p256-ecdsa-sign`, `p256-ecdsa-verify`, `p256-ecdsa-verify-der`, `p256-ecdsa-load-pkcs8`, `p256-ecdsa-load-sec1` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Agreement.lean), copied to `Rind.Aarch64.P256Agreement` · [Coverage](https://rind.kixel.me/verified#p256-aarch64-legacy) |
+| ✓⁶ | rind | `p256-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Agreement.lean), copied to `Rind.Aarch64.P256Agreement` · [Coverage](https://rind.kixel.me/verified/p256-ecdh-aarch64) |
+| ✓¹³⁶ | rind | `p256-ecdsa-sign`, `p256-ecdsa-verify` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean), copied to `Rind.Aarch64.P256Signature` · [Coverage](https://rind.kixel.me/verified/p256-ecdsa-sign-aarch64) |
+| ✓⁴⁶ | rind | `p256-ecdsa-load-pkcs8`, `p256-ecdsa-load-sec1` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean), copied to `Rind.Aarch64.P256Signature` · [Coverage](https://rind.kixel.me/verified/p256-ecdsa-load-aarch64) |
+| ✓¹³⁴⁶ | rind | `p256-ecdsa-verify-der` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean), copied to `Rind.Aarch64.P256Signature` · [Coverage](https://rind.kixel.me/verified/p256-ecdsa-verify-aarch64) |
+| ? | rind | `p256-ecdh` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Agreement.lean) · [Coverage](https://rind.kixel.me/verified#p256-ecdh-x86-64-legacy) |
+| ✓²³⁶ | rind | `p256-ecdh` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Agreement.lean) · [Coverage](https://rind.kixel.me/verified/p256-ecdh-x86-64) |
+| ? | rind | `p256-ecdsa-sign`, `p256-ecdsa-verify`, `p256-ecdsa-verify-der`, `p256-ecdsa-load-pkcs8`, `p256-ecdsa-load-sec1` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean) · [Coverage](https://rind.kixel.me/verified#p256-ecdsa-x86-64-legacy) |
+| ✓²³⁵⁶ | rind | `p256-ecdsa-sign`, `p256-ecdsa-verify` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean) · [Coverage](https://rind.kixel.me/verified/p256-ecdsa-sign-x86-64) |
+| ✓²³⁴⁶ | rind | `p256-ecdsa-load-pkcs8`, `p256-ecdsa-load-sec1` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean) · [Coverage](https://rind.kixel.me/verified/p256-ecdsa-load-x86-64) |
+| ✓²³⁴⁵⁶ | rind | `p256-ecdsa-verify-der` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean) · [Coverage](https://rind.kixel.me/verified/p256-ecdsa-verify-x86-64) |
+| ? | rind | `p384-ecdh`, `p384-ecdsa-sign`, `p384-ecdsa-verify`, `p384-ecdsa-verify-der`, `p384-ecdsa-load-pkcs8`, `p384-ecdsa-load-sec1` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Agreement.lean) · [Coverage](https://rind.kixel.me/verified#p384-x86-64-legacy) |
+| ✓²³⁶ | rind | `p384-ecdh` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Agreement.lean) · [Coverage](https://rind.kixel.me/verified/p384-ecdh-x86-64) |
+| ✓²³⁵⁶ | rind | `p384-ecdsa-sign`, `p384-ecdsa-verify` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean) · [Coverage](https://rind.kixel.me/verified/p384-ecdsa-sign-x86-64) |
+| ✓²³⁴⁶ | rind | `p384-ecdsa-load-pkcs8`, `p384-ecdsa-load-sec1` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean) · [Coverage](https://rind.kixel.me/verified/p384-ecdsa-load-x86-64) |
+| ✓²³⁴⁵⁶ | rind | `p384-ecdsa-verify-der` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean) · [Coverage](https://rind.kixel.me/verified/p384-ecdsa-verify-x86-64) |
+| ✓¹³⁶ | rind | `p384-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Agreement.lean), copied to `Rind.Aarch64.P384Agreement` · [Coverage](https://rind.kixel.me/verified/p384-ecdh-aarch64) |
+| ? | rind | `p384-ecdh`, `p384-ecdsa-sign`, `p384-ecdsa-verify`, `p384-ecdsa-verify-der`, `p384-ecdsa-load-pkcs8`, `p384-ecdsa-load-sec1` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean), copied to `Rind.Aarch64.P384Signature` · [Coverage](https://rind.kixel.me/verified#p384-aarch64-legacy) |
+| ✓¹³⁶ | rind | `p384-ecdsa-sign`, `p384-ecdsa-verify` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean), copied to `Rind.Aarch64.P384Signature` · [Coverage](https://rind.kixel.me/verified/p384-ecdsa-sign-aarch64) |
+| ✓¹³⁴⁶ | rind | `p384-ecdsa-load-pkcs8`, `p384-ecdsa-load-sec1` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean), copied to `Rind.Aarch64.P384Signature` · [Coverage](https://rind.kixel.me/verified/p384-ecdsa-load-aarch64) |
+| ✓¹³⁴⁶ | rind | `p384-ecdsa-verify-der` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean), copied to `Rind.Aarch64.P384Signature` · [Coverage](https://rind.kixel.me/verified/p384-ecdsa-verify-aarch64) |
+| ✓²³⁶ | rind | `p521-ecdh` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Agreement.lean) · [Coverage](https://rind.kixel.me/verified/p521-ecdh-x86-64) |
+| ? | rind | `p521-ecdh`, `p521-ecdsa-sign`, `p521-ecdsa-verify`, `p521-ecdsa-verify-der` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Signature.lean) · [Coverage](https://rind.kixel.me/verified#p521-x86-64-legacy) |
+| ✓²³⁵⁶ | rind | `p521-ecdsa-sign`, `p521-ecdsa-verify` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Signature.lean) · [Coverage](https://rind.kixel.me/verified/p521-ecdsa-sign-x86-64) |
+| ✓³⁴⁵⁶ | rind | `p521-ecdsa-verify-der` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Signature.lean) · [Coverage](https://rind.kixel.me/verified/p521-ecdsa-verify-x86-64) |
+| ✓¹³⁶ | rind | `p521-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Agreement.lean), copied to `Rind.Aarch64.P521Agreement` · [Coverage](https://rind.kixel.me/verified/p521-ecdh-aarch64) |
+| ? | rind | `p521-ecdh`, `p521-ecdsa-sign`, `p521-ecdsa-verify`, `p521-ecdsa-verify-der` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Signature.lean), copied to `Rind.Aarch64.P521Signature` · [Coverage](https://rind.kixel.me/verified#p521-aarch64-legacy) |
+| ✓¹³⁶ | rind | `p521-ecdsa-sign`, `p521-ecdsa-verify` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Signature.lean), copied to `Rind.Aarch64.P521Signature` · [Coverage](https://rind.kixel.me/verified/p521-ecdsa-sign-aarch64) |
+| ✓¹³⁴⁶ | rind | `p521-ecdsa-verify-der` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Signature.lean), copied to `Rind.Aarch64.P521Signature` · [Coverage](https://rind.kixel.me/verified/p521-ecdsa-verify-aarch64) |
+| ✓¹³⁶ | rind | `sha1/*`, `hmac-sha1/*` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha1Sail.lean) · [Coverage](https://rind.kixel.me/verified/sha1-aarch64-linux) |
+| ✓¹³⁶ | rind | `sha256/*`, `sha256-updates/*`, `hmac-sha256/*`, `hkdf-sha256/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha256Hw.lean) · [Coverage](https://rind.kixel.me/verified/sha256-aarch64-sha2) |
+| ✓¹³⁶ | rind | `sha256/*`, `sha256-updates/*`, `hmac-sha256/*`, `hkdf-sha256/*` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha256Hw.lean) · [Coverage](https://rind.kixel.me/verified/sha256-aarch64-linux) |
+| ✓⁶ | rind | `md5/*` | any architecture | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Md5.lean), copied to `Rind.Aarch64.Md5`, `Rind.Mcu.Md5`, `Rind.Portable.Md5` · [Coverage](https://rind.kixel.me/verified/md5-any-architecture) |
+| ✓⁶ | rind | `sha3-256/*`, `sha3-512/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean) · [Coverage](https://rind.kixel.me/verified/sha3-x86-64) |
+| ✓⁶ | rind | `sha3-256/*`, `sha3-512/*` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean), copied to `Rind.Aarch64.Sha3` · [Coverage](https://rind.kixel.me/verified/sha3-aarch64) |
 | ? | rind | `mldsa44-verify`, `mldsa44-load-verify`, `mldsa65-verify`, `mldsa65-load-verify`, `mldsa87-verify`, `mldsa87-load-verify` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaApi.lean), copied to `Rind.Aarch64.MlDsaApi` · [Coverage](https://rind.kixel.me/verified#mldsa-verify-aarch64) |
-| ? | rind | `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean), copied to `Rind.Aarch64.MlDsaKeyPair` · [Coverage](https://rind.kixel.me/verified#mldsa-keygen-aarch64) |
+| ✓¹³⁴⁶ | rind | `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean), copied to `Rind.Aarch64.MlDsaKeyPair` · [Coverage](https://rind.kixel.me/verified/mldsa-keygen-aarch64) |
 | ? | rind | `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaSignApi.lean), copied to `Rind.Aarch64.MlDsaSignApi` · [Coverage](https://rind.kixel.me/verified#mldsa-sign-aarch64) |
 | ? | rind | `mldsa44-verify`, `mldsa44-load-verify`, `mldsa65-verify`, `mldsa65-load-verify`, `mldsa87-verify`, `mldsa87-load-verify` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaApi.lean) · [Coverage](https://rind.kixel.me/verified#mldsa-verify-x86-64) |
-| ? | rind | `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean) · [Coverage](https://rind.kixel.me/verified#mldsa-keygen-x86-64) |
+| ? | rind | `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean) · [Coverage](https://rind.kixel.me/verified#mldsa-keygen-x86-64-legacy) |
+| ✓²³⁴⁶ | rind | `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean) · [Coverage](https://rind.kixel.me/verified/mldsa-keygen-x86-64) |
 | ? | rind | `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaSignApi.lean) · [Coverage](https://rind.kixel.me/verified#mldsa-sign-x86-64) |
 | ? | rind | `mldsa44-verify`, `mldsa44-load-verify`, `mldsa65-verify`, `mldsa65-load-verify`, `mldsa87-verify`, `mldsa87-load-verify` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaApi.lean), copied to `Rind.Portable.MlDsaApi` · [Coverage](https://rind.kixel.me/verified#mldsa-verify-portable) |
-| ? | rind | `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean), copied to `Rind.Portable.MlDsaKeyPair` · [Coverage](https://rind.kixel.me/verified#mldsa-keygen-portable) |
+| ✓⁴⁶ | rind | `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean), copied to `Rind.Portable.MlDsaKeyPair` · [Coverage](https://rind.kixel.me/verified/mldsa-keygen-portable) |
 | ? | rind | `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaSignApi.lean), copied to `Rind.Portable.MlDsaSignApi` · [Coverage](https://rind.kixel.me/verified#mldsa-sign-portable) |
 | ? | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without avx512vl | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#mlkem768-x86-64-no-avx512vl) |
 | ? | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, avx512vl | [Source](https://github.com/kixel-ai/rind/blob/8d9629f809f3b47edd6b14b6b7ee702439ead815/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#mlkem768-x86-64-avx512vl-legacy) |
-| ? | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#mlkem768-x86-64-avx2) |
-| ? | rind | `mlkem768-keygen`, `mlkem768-decaps` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean), copied to `Rind.Aarch64.MlKemApi` · [Coverage](https://rind.kixel.me/verified#mlkem768-aarch64) |
+| ? | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#mlkem768-x86-64-avx512vl-split-key-legacy) |
+| ✓²³⁶ | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified/mlkem768-x86-64-avx2) |
+| ✓¹³⁶ | rind | `mlkem768-keygen`, `mlkem768-decaps` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean), copied to `Rind.Aarch64.MlKemApi` · [Coverage](https://rind.kixel.me/verified/mlkem768-aarch64) |
 | ? | rind | `mlkem768-encaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#mlkem768-encaps-x86-64-avx2-legacy) |
-| ? | rind | `mlkem768-encaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#mlkem768-encaps-x86-64-avx2) |
-| ? | rind | `mlkem768-encaps` | aarch64 with sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean), copied to `Rind.Aarch64.MlKemApi` · [Coverage](https://rind.kixel.me/verified#mlkem768-encaps-aarch64-sha3) |
+| ✓²³⁶ | rind | `mlkem768-encaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified/mlkem768-encaps-x86-64-avx2) |
+| ? | rind | `mlkem768-encaps` | aarch64 with sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean), copied to `Rind.Aarch64.MlKemApi` · [Coverage](https://rind.kixel.me/verified#mlkem768-encaps-aarch64-sha3-legacy) |
+| ✓¹³⁶ | rind | `mlkem768-encaps` | aarch64 with sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean), copied to `Rind.Aarch64.MlKemApi` · [Coverage](https://rind.kixel.me/verified/mlkem768-encaps-aarch64-sha3) |
 | ? | rind | `mlkem768-encaps` | aarch64 without sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean), copied to `Rind.Aarch64.MlKemApi` · [Coverage](https://rind.kixel.me/verified#mlkem768-encaps-aarch64-no-sha3-legacy) |
-| ? | rind | `mlkem768-encaps` | aarch64 without sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean), copied to `Rind.Aarch64.MlKemApi` · [Coverage](https://rind.kixel.me/verified#mlkem768-encaps-aarch64-no-sha3) |
-| ? | rind | `mlkem512-keygen`, `mlkem512-decaps`, `mlkem1024-keygen`, `mlkem1024-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#mlkem512-1024-x86-64-avx2) |
+| ✓¹³⁶ | rind | `mlkem768-encaps` | aarch64 without sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean), copied to `Rind.Aarch64.MlKemApi` · [Coverage](https://rind.kixel.me/verified/mlkem768-encaps-aarch64-no-sha3) |
+| ? | rind | `mlkem512-keygen`, `mlkem512-decaps`, `mlkem1024-keygen`, `mlkem1024-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#mlkem512-1024-x86-64-avx2-legacy) |
+| ✓²³⁶ | rind | `mlkem512-keygen`, `mlkem512-decaps`, `mlkem1024-keygen`, `mlkem1024-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified/mlkem512-1024-x86-64-avx2) |
 | ? | rind | `mlkem512-encaps`, `mlkem1024-encaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#mlkem512-1024-encaps-x86-64-avx2-legacy) |
-| ? | rind | `mlkem512-encaps`, `mlkem1024-encaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#mlkem512-1024-encaps-x86-64-avx2) |
-| ? | rind | `mlkem512-keygen`, `mlkem512-decaps`, `mlkem1024-keygen`, `mlkem1024-decaps` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean), copied to `Rind.Aarch64.MlKemApi` · [Coverage](https://rind.kixel.me/verified#mlkem512-1024-aarch64) |
+| ✓²³⁶ | rind | `mlkem512-encaps`, `mlkem1024-encaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified/mlkem512-1024-encaps-x86-64-avx2) |
+| ✓¹³⁶ | rind | `mlkem512-keygen`, `mlkem512-decaps`, `mlkem1024-keygen`, `mlkem1024-decaps` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean), copied to `Rind.Aarch64.MlKemApi` · [Coverage](https://rind.kixel.me/verified/mlkem512-1024-aarch64) |
 | ? | rind | `mlkem512-encaps`, `mlkem1024-encaps` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean), copied to `Rind.Aarch64.MlKemApi` · [Coverage](https://rind.kixel.me/verified#mlkem512-1024-encaps-aarch64-legacy) |
-| ? | rind | `mlkem512-encaps`, `mlkem1024-encaps` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean), copied to `Rind.Aarch64.MlKemApi` · [Coverage](https://rind.kixel.me/verified#mlkem512-1024-encaps-aarch64) |
-| ? | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#mlkem768-x86-64-no-avx2) |
-| ? | rind | `mlkem768-encaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#mlkem768-encaps-x86-64-no-avx2) |
-| ? | rind | `mlkem512-keygen`, `mlkem512-decaps`, `mlkem1024-keygen`, `mlkem1024-decaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#mlkem512-1024-x86-64-no-avx2) |
+| ✓¹³⁶ | rind | `mlkem512-encaps`, `mlkem1024-encaps` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean), copied to `Rind.Aarch64.MlKemApi` · [Coverage](https://rind.kixel.me/verified/mlkem512-1024-encaps-aarch64) |
+| ✓²³⁶ | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified/mlkem768-x86-64-no-avx2) |
+| ✓²³⁶ | rind | `mlkem768-encaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified/mlkem768-encaps-x86-64-no-avx2) |
+| ✓²³⁶ | rind | `mlkem512-keygen`, `mlkem512-decaps`, `mlkem1024-keygen`, `mlkem1024-decaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified/mlkem512-1024-x86-64-no-avx2) |
 | ? | rind | `mlkem512-encaps`, `mlkem1024-encaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#mlkem512-1024-encaps-x86-64-no-avx2-legacy) |
-| ? | rind | `mlkem512-encaps`, `mlkem1024-encaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#mlkem512-1024-encaps-x86-64-no-avx2) |
+| ✓²³⁶ | rind | `mlkem512-encaps`, `mlkem1024-encaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified/mlkem512-1024-encaps-x86-64-no-avx2) |
 | ? | rind | `xwing-keygen` | x86_64 requiring mlkem768-keygen | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#xwing-keygen-x86-64) |
 | ? | rind | `xwing-encaps` | x86_64 requiring mlkem768-encaps and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#xwing-encaps-x86-64) |
 | ? | rind | `xwing-decaps` | x86_64 requiring mlkem768-decaps and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#xwing-decaps-x86-64) |
-| ? | rind | `xwing-keygen` | aarch64 requiring mlkem768-keygen | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean), copied to `Rind.Aarch64.XWingApi` · [Coverage](https://rind.kixel.me/verified#xwing-keygen-aarch64) |
+| ✓⁴⁶ | rind | `xwing-keygen` | aarch64 requiring mlkem768-keygen | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean), copied to `Rind.Aarch64.XWingApi` · [Coverage](https://rind.kixel.me/verified/xwing-keygen-aarch64) |
 | ? | rind | `xwing-encaps` | aarch64 requiring mlkem768-encaps and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean), copied to `Rind.Aarch64.XWingApi` · [Coverage](https://rind.kixel.me/verified#xwing-encaps-aarch64) |
 | ? | rind | `xwing-decaps` | aarch64 requiring mlkem768-decaps and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean), copied to `Rind.Aarch64.XWingApi` · [Coverage](https://rind.kixel.me/verified#xwing-decaps-aarch64) |
-| ? | rind | `quic-header-protection/chacha20` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaQuic.lean) · [Coverage](https://rind.kixel.me/verified#chacha20-quic-x86-64) |
-| ? | rind | `quic-header-protection/chacha20` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaQuic.lean), copied to `Rind.Aarch64.ChaChaApi.ChaChaQuic` · [Coverage](https://rind.kixel.me/verified#chacha20-quic-aarch64) |
-| ? | rind | `quic-header-protection/chacha20` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaQuic.lean), copied to `Rind.Armv7.ChaChaQuic` · [Coverage](https://rind.kixel.me/verified#chacha20-quic-armv7) |
-| ? | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 without ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.lean) · [Coverage](https://rind.kixel.me/verified#aes-quic-x86-64-no-ssse3) |
-| ? | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm/*`, `aes192-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 without ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified#aes-gcm-x86-64-no-ssse3) |
-| ? | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 with ssse3 without aes | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.lean) · [Coverage](https://rind.kixel.me/verified#aes-quic-x86-64-ssse3-no-aes) |
-| ? | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 with ssse3, aes without pclmulqdq | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.lean) · [Coverage](https://rind.kixel.me/verified#aes-quic-x86-64-ssse3-aes-no-pclmulqdq) |
-| ? | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 with ssse3, aes, pclmulqdq without sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.lean) · [Coverage](https://rind.kixel.me/verified#aes-quic-x86-64-ssse3-aes-pclmulqdq-no-sse4-1) |
-| ? | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm/*`, `aes192-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with ssse3 without aes | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified#aes-gcm-x86-64-ssse3-no-aes) |
-| ? | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm/*`, `aes192-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with ssse3, aes without pclmulqdq | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified#aes-gcm-x86-64-ssse3-aes-no-pclmulqdq) |
-| ? | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm/*`, `aes192-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with ssse3, aes, pclmulqdq without sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified#aes-gcm-x86-64-ssse3-aes-pclmulqdq-no-sse4-1) |
-| ? | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 with aes, pclmulqdq, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.lean) · [Coverage](https://rind.kixel.me/verified#aes-quic-x86-64-aes-pclmulqdq-ssse3-sse4-1) |
-| ? | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesKey.lean) · [Coverage](https://rind.kixel.me/verified#aes-quic-aarch64-aes-pmull-sha2) |
-| ? | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesKey.lean) · [Coverage](https://rind.kixel.me/verified#aes-quic-aarch64-linux) |
-| ? | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with aes, pclmulqdq, ssse3, sse4.1, avx, movbe without vaes | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean) · [Coverage](https://rind.kixel.me/verified#aes-gcm-x86-64-no-vaes) |
-| ? | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with aes, pclmulqdq, ssse3, sse4.1, avx, avx2, bmi2, movbe, vaes, vpclmulqdq | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmVaes.lean) · [Coverage](https://rind.kixel.me/verified#aes-gcm-x86-64-vpclmulqdq) |
-| ? | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with aes, pclmulqdq, ssse3, sse4.1 without avx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean) · [Coverage](https://rind.kixel.me/verified#aes-gcm-x86-64-no-avx) |
-| ? | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean), copied to `Rind.Aarch64.AesGcmApi` · [Coverage](https://rind.kixel.me/verified#aes-gcm-aarch64-aes-pmull-sha2) |
-| ? | rind | `aes192-gcm/*`, `aes192-gcm-open/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean), copied to `Rind.Aarch64.AesGcmApi` · [Coverage](https://rind.kixel.me/verified#aes192-gcm-aarch64-aes-pmull-sha2) |
-| ? | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm/*`, `aes192-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean), copied to `Rind.Aarch64.AesGcmApi` · [Coverage](https://rind.kixel.me/verified#aes-gcm-aarch64-linux) |
-| ? | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm/*`, `aes192-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/AesGcm.lean) · [Coverage](https://rind.kixel.me/verified#aes-gcm-armv7) |
-| ? | rind | `aes128-ctr/*`, `aes192-ctr/*`, `aes256-ctr/*`, `quic-header-protection/aes128`, `quic-header-protection/aes256` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/AesModes.lean) · [Coverage](https://rind.kixel.me/verified#aes-ctr-armv7) |
-| ? | rind | `aes128-cbc-key/*`, `aes192-cbc-key/*`, `aes256-cbc-key/*`, `aes128-cbc-encrypt/*`, `aes192-cbc-encrypt/*`, `aes256-cbc-encrypt/*`, `aes128-cbc-decrypt/*`, `aes192-cbc-decrypt/*`, `aes256-cbc-decrypt/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesModesApi.lean), copied to `Rind.Armv7.AesModesApi` · [Coverage](https://rind.kixel.me/verified#aes-cbc-armv7) |
-| ? | rind | `chacha20poly1305/*` | aarch64 with sve2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#chacha20poly1305-aarch64-sve2) |
-| ? | rind | `xchacha20poly1305/*` | aarch64 with sve2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#xchacha20poly1305-aarch64-sve2) |
-| ? | rind | `chacha20poly1305/*` | aarch64 without sve2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#chacha20poly1305-aarch64-no-sve2) |
-| ? | rind | `xchacha20poly1305/*` | aarch64 without sve2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#xchacha20poly1305-aarch64-no-sve2) |
-| ? | rind | `chacha20poly1305/1350B`, `chacha20poly1305/16KB` | x86_64 with avx, avx2, avx512f, avx512vl, avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#chacha20poly1305-x86-64-avx512ifma) |
-| ? | rind | `xchacha20poly1305/1350B`, `xchacha20poly1305/16KB` | x86_64 with avx, avx2, avx512f, avx512vl, avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#xchacha20poly1305-x86-64-avx512ifma) |
-| ? | rind | `chacha20poly1305/*` | x86_64 with sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#chacha20poly1305-x86-64-sse4-1) |
-| ? | rind | `xchacha20poly1305/*` | x86_64 with sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#xchacha20poly1305-x86-64-sse4-1) |
-| ? | rind | `chacha20poly1305/*` | x86_64 without sse4.1, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean) · [Coverage](https://rind.kixel.me/verified#chacha20poly1305-x86-64-no-sse4-1-no-ssse3) |
-| ? | rind | `xchacha20poly1305/*` | x86_64 without sse4.1, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean) · [Coverage](https://rind.kixel.me/verified#xchacha20poly1305-x86-64-no-sse4-1-no-ssse3) |
-| ? | rind | `chacha20poly1305/*` | x86_64 with ssse3 without sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean) · [Coverage](https://rind.kixel.me/verified#chacha20poly1305-x86-64-no-sse4-1-ssse3) |
-| ? | rind | `xchacha20poly1305/*` | x86_64 with ssse3 without sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean) · [Coverage](https://rind.kixel.me/verified#xchacha20poly1305-x86-64-no-sse4-1-ssse3) |
-| ? | rind | `chacha20poly1305/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#chacha20poly1305-armv7) |
-| ? | rind | `xchacha20poly1305/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/XChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#xchacha20poly1305-armv7) |
+| ✓⁴⁶ | rind | `quic-header-protection/chacha20` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaQuic.lean) · [Coverage](https://rind.kixel.me/verified/chacha20-quic-x86-64) |
+| ✓⁴⁶ | rind | `quic-header-protection/chacha20` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaQuic.lean), copied to `Rind.Aarch64.ChaChaQuic` · [Coverage](https://rind.kixel.me/verified/chacha20-quic-aarch64) |
+| ✓²³⁴⁶ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 without ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.lean) · [Coverage](https://rind.kixel.me/verified/aes-quic-x86-64-no-ssse3) |
+| ✓²³⁵⁶ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm/*`, `aes192-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 without ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified/aes-gcm-x86-64-no-ssse3) |
+| ✓²³⁴⁶ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 with ssse3 without aes | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.lean) · [Coverage](https://rind.kixel.me/verified/aes-quic-x86-64-ssse3-no-aes) |
+| ✓²³⁴⁶ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 with ssse3, aes without pclmulqdq | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.lean) · [Coverage](https://rind.kixel.me/verified/aes-quic-x86-64-ssse3-aes-no-pclmulqdq) |
+| ✓²³⁴⁶ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 with ssse3, aes, pclmulqdq without sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.lean) · [Coverage](https://rind.kixel.me/verified/aes-quic-x86-64-ssse3-aes-pclmulqdq-no-sse4-1) |
+| ✓²³⁵⁶ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm/*`, `aes192-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with ssse3 without aes | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified/aes-gcm-x86-64-ssse3-no-aes) |
+| ✓²³⁵⁶ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm/*`, `aes192-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with ssse3, aes without pclmulqdq | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified/aes-gcm-x86-64-ssse3-aes-no-pclmulqdq) |
+| ✓²³⁵⁶ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm/*`, `aes192-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with ssse3, aes, pclmulqdq without sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified/aes-gcm-x86-64-ssse3-aes-pclmulqdq-no-sse4-1) |
+| ? | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*`, `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 with aes, pclmulqdq, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.lean) · [Coverage](https://rind.kixel.me/verified#aes-x86-64-intrinsics-legacy) |
+| ✓²³⁴⁶ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 with aes, pclmulqdq, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.lean) · [Coverage](https://rind.kixel.me/verified/aes-quic-x86-64-aes-pclmulqdq-ssse3-sse4-1) |
+| ✓¹³⁴⁶ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesKey.lean) · [Coverage](https://rind.kixel.me/verified/aes-quic-aarch64-aes-pmull-sha2) |
+| ✓¹³⁴⁶ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesKey.lean) · [Coverage](https://rind.kixel.me/verified/aes-quic-aarch64-linux) |
+| ✓²³⁵⁶ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with aes, pclmulqdq, ssse3, sse4.1, avx, movbe without vaes | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean) · [Coverage](https://rind.kixel.me/verified/aes-gcm-x86-64-no-vaes) |
+| ? | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with aes, pclmulqdq, ssse3, sse4.1, avx, avx2, bmi2, movbe, vaes, vpclmulqdq | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmVaes.lean) · [Coverage](https://rind.kixel.me/verified#aes-gcm-x86-64-vpclmulqdq-legacy) |
+| ✓²³⁵⁶ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with aes, pclmulqdq, ssse3, sse4.1, avx, avx2, bmi2, movbe, vaes, vpclmulqdq | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmVaes.lean) · [Coverage](https://rind.kixel.me/verified/aes-gcm-x86-64-vpclmulqdq) |
+| ✓²³⁵⁶ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with aes, pclmulqdq, ssse3, sse4.1 without avx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean) · [Coverage](https://rind.kixel.me/verified/aes-gcm-x86-64-no-avx) |
+| ? | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*`, `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*`, `quic-header-protection/aes128`, `quic-header-protection/aes256` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean), copied to `Rind.Aarch64.AesGcmApi` · [Coverage](https://rind.kixel.me/verified#aes-aarch64-intrinsics-legacy) |
+| ✓¹³⁶ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean), copied to `Rind.Aarch64.AesGcmApi` · [Coverage](https://rind.kixel.me/verified/aes-gcm-aarch64-aes-pmull-sha2) |
+| ✓¹³⁶ | rind | `aes192-gcm/*`, `aes192-gcm-open/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean), copied to `Rind.Aarch64.AesGcmApi` · [Coverage](https://rind.kixel.me/verified/aes192-gcm-aarch64-aes-pmull-sha2) |
+| ✓¹³⁶ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm/*`, `aes192-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean), copied to `Rind.Aarch64.AesGcmApi` · [Coverage](https://rind.kixel.me/verified/aes-gcm-aarch64-linux) |
+| ? | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#chacha20poly1305-aarch64-legacy) |
+| ✓¹³⁶ | rind | `chacha20poly1305/*` | aarch64 with sve2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified/chacha20poly1305-aarch64-sve2) |
+| ✓¹³⁴⁶ | rind | `xchacha20poly1305/*` | aarch64 with sve2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified/xchacha20poly1305-aarch64-sve2) |
+| ✓¹³⁶ | rind | `chacha20poly1305/*` | aarch64 without sve2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified/chacha20poly1305-aarch64-no-sve2) |
+| ✓¹³⁴⁶ | rind | `xchacha20poly1305/*` | aarch64 without sve2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified/xchacha20poly1305-aarch64-no-sve2) |
+| ? | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#chacha20poly1305-x86-64-legacy) |
+| ✓²³⁶ | rind | `chacha20poly1305/1350B`, `chacha20poly1305/16KB` | x86_64 with avx, avx2, avx512f, avx512vl, avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified/chacha20poly1305-x86-64-avx512ifma) |
+| ✓²³⁴⁶ | rind | `xchacha20poly1305/1350B`, `xchacha20poly1305/16KB` | x86_64 with avx, avx2, avx512f, avx512vl, avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified/xchacha20poly1305-x86-64-avx512ifma) |
+| ✓²³⁶ | rind | `chacha20poly1305/*` | x86_64 with sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified/chacha20poly1305-x86-64-sse4-1) |
+| ✓²³⁴⁶ | rind | `xchacha20poly1305/*` | x86_64 with sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified/xchacha20poly1305-x86-64-sse4-1) |
+| ✓²³⁶ | rind | `chacha20poly1305/*` | x86_64 without sse4.1, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean) · [Coverage](https://rind.kixel.me/verified/chacha20poly1305-x86-64-no-sse4-1-no-ssse3) |
+| ✓²³⁴⁶ | rind | `xchacha20poly1305/*` | x86_64 without sse4.1, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean) · [Coverage](https://rind.kixel.me/verified/xchacha20poly1305-x86-64-no-sse4-1-no-ssse3) |
+| ✓²³⁶ | rind | `chacha20poly1305/*` | x86_64 with ssse3 without sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean) · [Coverage](https://rind.kixel.me/verified/chacha20poly1305-x86-64-no-sse4-1-ssse3) |
+| ✓²³⁴⁶ | rind | `xchacha20poly1305/*` | x86_64 with ssse3 without sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean) · [Coverage](https://rind.kixel.me/verified/xchacha20poly1305-x86-64-no-sse4-1-ssse3) |
 | ✓ | aws-lc-rs | `sha512/*` | x86_64 with intel, avx, ssse3 | [Source](https://github.com/awslabs/aws-lc-verification/blob/797302470c1703cbb1a3a6fa98daffef0bfd3d80/SAW/proof/SHA512/verify-SHA512-x86.saw) |
 | ◐ | aws-lc-rs | `sha512/*` | aarch64 with sha3 | [Source](https://github.com/awslabs/aws-lc-verification/blob/797302470c1703cbb1a3a6fa98daffef0bfd3d80/NSym/proof/proofs/SHA512/sha512_block_armv8_unbounded.ml#L138) |
-| ◐ | aws-lc-rs | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | x86_64 | [Source](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/curve25519_x25519.ml) |
-| ◐ | aws-lc-rs | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | aarch64 | [Source](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/curve25519_x25519_byte.ml) |
-| ✓ | rind | `sha3-256/*`, `sha3-512/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean), copied to `Rind.Portable.Sha3` · [Coverage](https://rind.kixel.me/verified/sha-3-portable) |
-| ? | rind | `mlkem512-keygen`, `mlkem512-encaps`, `mlkem512-decaps`, `mlkem768-keygen`, `mlkem768-encaps`, `mlkem768-decaps`, `mlkem1024-keygen`, `mlkem1024-encaps`, `mlkem1024-decaps` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/MlKem.lean) · [Coverage](https://rind.kixel.me/verified#mlkem-portable) |
-| ? | rind | `xwing-keygen` | portable requiring mlkem768-keygen and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean), copied to `Rind.Portable.XWingApi` · [Coverage](https://rind.kixel.me/verified#xwing-keygen-portable) |
+| ◐ | aws-lc-rs | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | x86_64 | [Source](https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/curve25519_x25519.ml) |
+| ◐ | aws-lc-rs | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | aarch64 | [Source](https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/curve25519_x25519_byte.ml) |
+| ✓⁶ | rind | `sha3-256/*`, `sha3-512/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean), copied to `Rind.Portable.Sha3` · [Coverage](https://rind.kixel.me/verified/sha3-portable) |
+| ✓⁶ | rind | `mlkem512-keygen`, `mlkem512-encaps`, `mlkem512-decaps`, `mlkem768-keygen`, `mlkem768-encaps`, `mlkem768-decaps`, `mlkem1024-keygen`, `mlkem1024-encaps`, `mlkem1024-decaps` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/MlKem.lean) · [Coverage](https://rind.kixel.me/verified/mlkem-portable) |
+| ✓⁴⁶ | rind | `xwing-keygen` | portable requiring mlkem768-keygen and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean), copied to `Rind.Portable.XWingApi` · [Coverage](https://rind.kixel.me/verified/xwing-keygen-portable) |
 | ? | rind | `xwing-encaps` | portable requiring mlkem768-encaps and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean), copied to `Rind.Portable.XWingApi` · [Coverage](https://rind.kixel.me/verified#xwing-encaps-portable) |
 | ? | rind | `xwing-decaps` | portable requiring mlkem768-decaps and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean), copied to `Rind.Portable.XWingApi` · [Coverage](https://rind.kixel.me/verified#xwing-decaps-portable) |
-| ? | rind | `sha1/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Sha1Compress.lean) · [Coverage](https://rind.kixel.me/verified#sha1-portable) |
-| ? | rind | `hmac-sha1/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Sha1Compress.lean) · [Coverage](https://rind.kixel.me/verified#hmac-sha1-portable) |
-| ? | rind | `sha256/*`, `sha512/*`, `hmac-sha256/*`, `hkdf-sha256/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Sha256Compress.lean) · [Coverage](https://rind.kixel.me/verified#sha2-portable) |
-| ? | rind | `quic-header-protection/chacha20` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaQuic.lean), copied to `Rind.Portable.ChaChaQuic` · [Coverage](https://rind.kixel.me/verified#chacha20-quic-portable) |
-| ? | rind | `aes128-gcm/*`, `aes192-gcm/*`, `aes256-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm-open/*`, `aes256-gcm-open/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean), copied to `Rind.Portable.AesGcmApi` · [Coverage](https://rind.kixel.me/verified#aes-gcm-portable) |
-| ? | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.lean), copied to `Rind.Portable.AesQuic` · [Coverage](https://rind.kixel.me/verified#aes-quic-portable) |
-| ? | rind | `aes128-ctr/*`, `aes192-ctr/*`, `aes256-ctr/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesModesApi.lean), copied to `Rind.Portable.AesModesApi` · [Coverage](https://rind.kixel.me/verified#aes-ctr-portable) |
-| ? | rind | `aes128-cbc-key/*`, `aes192-cbc-key/*`, `aes256-cbc-key/*`, `aes128-cbc-encrypt/*`, `aes192-cbc-encrypt/*`, `aes256-cbc-encrypt/*`, `aes128-cbc-decrypt/*`, `aes192-cbc-decrypt/*`, `aes256-cbc-decrypt/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesModesApi.lean), copied to `Rind.Portable.AesModesApi` · [Coverage](https://rind.kixel.me/verified#aes-cbc-portable) |
-| ? | rind | `aes128-kw-wrap/*`, `aes128-kw-unwrap/*`, `aes128-kwp-wrap/*`, `aes128-kwp-unwrap/*`, `aes256-kw-wrap/*`, `aes256-kw-unwrap/*`, `aes256-kwp-wrap/*`, `aes256-kwp-unwrap/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesKw.lean), copied to `Rind.Portable.AesKw` · [Coverage](https://rind.kixel.me/verified#aes-key-wrap-portable) |
-| ? | rind | `x25519-ecdh` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Curve25519/Ladder.lean) · [Coverage](https://rind.kixel.me/verified#x25519-portable) |
-| ◐ | graviola | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | x86_64 | [Source](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/curve25519_x25519.ml) |
-| ◐ | graviola | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | aarch64 | [Source](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/curve25519_x25519.ml) |
+| ✓⁶ | rind | `sha1/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Sha1Compress.lean) · [Coverage](https://rind.kixel.me/verified/sha1-portable) |
+| ✓⁶ | rind | `hmac-sha1/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Sha1Compress.lean) · [Coverage](https://rind.kixel.me/verified/hmac-sha1-portable) |
+| ✓⁶ | rind | `sha256/*`, `sha512/*`, `hmac-sha256/*`, `hkdf-sha256/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Sha256Compress.lean) · [Coverage](https://rind.kixel.me/verified/sha2-portable) |
+| ✓⁴⁶ | rind | `quic-header-protection/chacha20` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaQuic.lean), copied to `Rind.Portable.ChaChaQuic` · [Coverage](https://rind.kixel.me/verified/chacha20-quic-portable) |
+| ✓⁶ | rind | `aes128-gcm/*`, `aes192-gcm/*`, `aes256-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm-open/*`, `aes256-gcm-open/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean), copied to `Rind.Portable.AesGcmApi` · [Coverage](https://rind.kixel.me/verified/aes-gcm-portable) |
+| ✓⁴⁶ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.lean), copied to `Rind.Portable.AesQuic` · [Coverage](https://rind.kixel.me/verified/aes-quic-portable) |
+| ✓⁴⁶ | rind | `aes128-ctr/*`, `aes192-ctr/*`, `aes256-ctr/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesModesApi.lean), copied to `Rind.Portable.AesModesApi` · [Coverage](https://rind.kixel.me/verified/aes-ctr-portable) |
+| ✓⁴⁶ | rind | `aes128-cbc-key/*`, `aes192-cbc-key/*`, `aes256-cbc-key/*`, `aes128-cbc-encrypt/*`, `aes192-cbc-encrypt/*`, `aes256-cbc-encrypt/*`, `aes128-cbc-decrypt/*`, `aes192-cbc-decrypt/*`, `aes256-cbc-decrypt/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesModesApi.lean), copied to `Rind.Portable.AesModesApi` · [Coverage](https://rind.kixel.me/verified/aes-cbc-portable) |
+| ✓⁴⁶ | rind | `aes128-kw-wrap/*`, `aes128-kw-unwrap/*`, `aes128-kwp-wrap/*`, `aes128-kwp-unwrap/*`, `aes256-kw-wrap/*`, `aes256-kw-unwrap/*`, `aes256-kwp-wrap/*`, `aes256-kwp-unwrap/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesKw.lean), copied to `Rind.Portable.AesKw` · [Coverage](https://rind.kixel.me/verified/aes-key-wrap-portable) |
+| ✓⁶ | rind | `x25519-ecdh` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Curve25519/Ladder.lean) · [Coverage](https://rind.kixel.me/verified/x25519-portable) |
+| ◐ | graviola | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | x86_64 | [Source](https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/curve25519_x25519.ml) |
+| ◐ | graviola | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | aarch64 | [Source](https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/arm/proofs/curve25519_x25519.ml) |
 | ✓ | libcrux | `sha256/*`, `sha512/*` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/streaming/Hacl.Streaming.SHA2.fst) |
 | ✓ | libcrux | `hmac-sha256/64B`, `hmac-sha256/1350B` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/hmac/Hacl.HMAC.fst) |
 | ✓ | libcrux | `hkdf-sha256/*` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/hkdf/Hacl.HKDF.fst) |
@@ -1749,151 +1747,113 @@ Rind’s own ✓ also proves that its Rust never panics on an input the proof co
 | ? | rind | `hpke-x25519-setup-sender`, `hpke-x25519-setup-recipient` | x86_64 requiring x25519-ecdh, hkdf-sha256/extract-expand, hkdf-sha256/expand, and aes128-gcm/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HpkeHacl.lean) · [Coverage](https://rind.kixel.me/verified#hpke-x25519-setup-x86-64) |
 | ? | rind | `hpke-x25519-aes128-gcm-seal/1350B` | x86_64 requiring aes128-gcm/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean) · [Coverage](https://rind.kixel.me/verified#hpke-x25519-aes-gcm-seal-x86-64) |
 | ? | rind | `hpke-x25519-aes128-gcm-open/1350B` | x86_64 requiring aes128-gcm-open/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean) · [Coverage](https://rind.kixel.me/verified#hpke-x25519-aes-gcm-open-x86-64) |
-| ? | rind | `hpke-x25519-setup-sender`, `hpke-x25519-setup-recipient` | aarch64 requiring x25519-ecdh, hkdf-sha256/extract-expand, hkdf-sha256/expand, and aes128-gcm/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HpkeHacl.lean), copied to `Rind.Aarch64.HpkeHacl` · [Coverage](https://rind.kixel.me/verified#hpke-x25519-setup-aarch64) |
+| ✓¹³⁶ | rind | `hpke-x25519-setup-sender`, `hpke-x25519-setup-recipient` | aarch64 requiring x25519-ecdh, hkdf-sha256/extract-expand, hkdf-sha256/expand, and aes128-gcm/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HpkeHacl.lean), copied to `Rind.Aarch64.HpkeHacl` · [Coverage](https://rind.kixel.me/verified/hpke-x25519-setup-aarch64) |
 | ? | rind | `hpke-x25519-aes128-gcm-seal/1350B` | aarch64 requiring aes128-gcm/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean), copied to `Rind.Aarch64.Hpke` · [Coverage](https://rind.kixel.me/verified#hpke-x25519-aes-gcm-seal-aarch64) |
 | ? | rind | `hpke-x25519-aes128-gcm-open/1350B` | aarch64 requiring aes128-gcm-open/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean), copied to `Rind.Aarch64.Hpke` · [Coverage](https://rind.kixel.me/verified#hpke-x25519-aes-gcm-open-aarch64) |
-| ? | rind | `hpke-x25519-setup-sender`, `hpke-x25519-setup-recipient` | armv7 requiring x25519-ecdh, hkdf-sha256/extract-expand, hkdf-sha256/expand, and aes128-gcm/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HpkeSetup.lean), copied to `Rind.Armv7.HpkeSetup` · [Coverage](https://rind.kixel.me/verified#hpke-x25519-setup-armv7) |
-| ? | rind | `hpke-x25519-aes128-gcm-seal/1350B` | armv7 requiring aes128-gcm/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean), copied to `Rind.Armv7.Hpke` · [Coverage](https://rind.kixel.me/verified#hpke-x25519-aes-gcm-seal-armv7) |
-| ? | rind | `hpke-x25519-aes128-gcm-open/1350B` | armv7 requiring aes128-gcm-open/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean), copied to `Rind.Armv7.Hpke` · [Coverage](https://rind.kixel.me/verified#hpke-x25519-aes-gcm-open-armv7) |
-| ? | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean) · [Coverage](https://rind.kixel.me/verified#aes-gcm-sealer-x86-64) |
-| ? | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean), copied to `Rind.Aarch64.GcmSealer` · [Coverage](https://rind.kixel.me/verified#aes-gcm-sealer-aarch64-aes-pmull-sha2) |
-| ? | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean), copied to `Rind.Aarch64.GcmSealer` · [Coverage](https://rind.kixel.me/verified#aes-gcm-sealer-aarch64-linux) |
-| ? | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean), copied to `Rind.Armv7.GcmSealer` · [Coverage](https://rind.kixel.me/verified#aes-gcm-sealer-armv7) |
-| ? | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean), copied to `Rind.Portable.GcmSealer` · [Coverage](https://rind.kixel.me/verified#aes-gcm-sealer-portable) |
-| ? | rind | `rsa4096-pkcs1-sha256-sign` | x86_64 with bmi2, adx on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#rsa4096-pkcs1-sha256-sign-x86-64-bmi2-adx-linux) |
-| ? | rind | `chacha20poly1305-sealer/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealerApi.lean) · [Coverage](https://rind.kixel.me/verified#chacha20poly1305-sealer-x86-64) |
-| ? | rind | `chacha20poly1305-sealer/*` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealerApi.lean), copied to `Rind.Aarch64.ChaChaApi.ChaChaSealerApi` · [Coverage](https://rind.kixel.me/verified#chacha20poly1305-sealer-aarch64) |
-| ? | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-verify-aarch64-aes-pmull-sha2) |
-| ? | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-verify-aarch64-linux) |
-| ? | rind | `rsa2048-load-spki` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/VgRsaAudit.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-load-spki-aarch64) |
-| ? | rind | `rsa2048-pkcs1-sha256-sign` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-pkcs1-sha256-sign-aarch64-aes-pmull-sha2) |
-| ? | rind | `rsa2048-pss-sha256-sign` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-pss-sha256-sign-aarch64-aes-pmull-sha2) |
-| ? | rind | `rsa4096-pkcs1-sha256-sign` | aarch64 with aes, pmull, sha2 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#rsa4096-pkcs1-sha256-sign-aarch64-aes-pmull-sha2-linux) |
-| ? | rind | `rsa2048-oaep-sha256-encrypt` | aarch64 with aes, pmull, sha2 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-oaep-sha256-encrypt-aarch64-aes-pmull-sha2-linux) |
-| ? | rind | `rsa2048-oaep-sha256-decrypt` | aarch64 with aes, pmull, sha2 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-oaep-sha256-decrypt-aarch64-aes-pmull-sha2-linux) |
-| ? | rind | `rsa2048-load-pkcs8` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/VgRsaAudit.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-load-pkcs8-aarch64) |
-| ? | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify`, `rsa2048-load-spki` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#rsa2048-verify-portable) |
-| ? | rind | `mlkem512-keygen`, `mlkem512-encaps`, `mlkem512-decaps`, `mlkem768-keygen`, `mlkem768-encaps`, `mlkem768-decaps`, `mlkem1024-keygen`, `mlkem1024-encaps`, `mlkem1024-decaps` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/MlKem.lean), copied to `Rind.Armv7.MlKem` · [Coverage](https://rind.kixel.me/verified#mlkem-armv7) |
-| ? | rind | `mldsa44-verify`, `mldsa44-load-verify`, `mldsa65-verify`, `mldsa65-load-verify`, `mldsa87-verify`, `mldsa87-load-verify` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaApi.lean), copied to `Rind.Armv7.MlDsaApi` · [Coverage](https://rind.kixel.me/verified#mldsa-verify-armv7) |
-| ? | rind | `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean), copied to `Rind.Armv7.MlDsaKeyPair` · [Coverage](https://rind.kixel.me/verified#mldsa-keygen-armv7) |
-| ? | rind | `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaSignApi.lean), copied to `Rind.Armv7.MlDsaSignApi` · [Coverage](https://rind.kixel.me/verified#mldsa-sign-armv7) |
+| ✓²³⁵⁶ | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean) · [Coverage](https://rind.kixel.me/verified/aes-gcm-sealer-x86-64) |
+| ✓¹³⁶ | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean), copied to `Rind.Aarch64.GcmSealer` · [Coverage](https://rind.kixel.me/verified/aes-gcm-sealer-aarch64-aes-pmull-sha2) |
+| ✓¹³⁶ | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean), copied to `Rind.Aarch64.GcmSealer` · [Coverage](https://rind.kixel.me/verified/aes-gcm-sealer-aarch64-linux) |
+| ✓⁶ | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean), copied to `Rind.Portable.GcmSealer` · [Coverage](https://rind.kixel.me/verified/aes-gcm-sealer-portable) |
+| ? | rind | `rsa4096-pkcs1-sha256-sign` | x86_64 with bmi2, adx on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaApi.lean) · [Coverage](https://rind.kixel.me/verified#rsa4096-pkcs1-sha256-sign-x86-64-bmi2-adx-linux) |
+| ✓²³⁶ | rind | `chacha20poly1305-sealer/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealerApi.lean) · [Coverage](https://rind.kixel.me/verified/chacha20poly1305-sealer-x86-64) |
+| ✓¹³⁶ | rind | `chacha20poly1305-sealer/*` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealerApi.lean), copied to `Rind.Aarch64.ChaChaSealerApi` · [Coverage](https://rind.kixel.me/verified/chacha20poly1305-sealer-aarch64) |
+| ✓¹³⁴⁶ | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified/rsa2048-verify-aarch64-aes-pmull-sha2) |
+| ✓¹³⁴⁶ | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified/rsa2048-verify-aarch64-linux) |
+| ✓¹³⁴⁶ | rind | `rsa2048-load-spki` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/VgRsaAudit.lean) · [Coverage](https://rind.kixel.me/verified/rsa2048-load-spki-aarch64) |
+| ✓¹³⁴⁶ | rind | `rsa2048-pkcs1-sha256-sign` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified/rsa2048-pkcs1-sha256-sign-aarch64-aes-pmull-sha2) |
+| ✓¹³⁴⁶ | rind | `rsa2048-pss-sha256-sign` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified/rsa2048-pss-sha256-sign-aarch64-aes-pmull-sha2) |
+| ✓¹³⁴⁶ | rind | `rsa4096-pkcs1-sha256-sign` | aarch64 with aes, pmull, sha2 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified/rsa4096-pkcs1-sha256-sign-aarch64-aes-pmull-sha2-linux) |
+| ✓¹³⁴⁶ | rind | `rsa2048-oaep-sha256-encrypt` | aarch64 with aes, pmull, sha2 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified/rsa2048-oaep-sha256-encrypt-aarch64-aes-pmull-sha2-linux) |
+| ✓¹³⁴⁶ | rind | `rsa2048-oaep-sha256-decrypt` | aarch64 with aes, pmull, sha2 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified/rsa2048-oaep-sha256-decrypt-aarch64-aes-pmull-sha2-linux) |
+| ✓¹³⁴⁶ | rind | `rsa2048-load-pkcs8` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/VgRsaAudit.lean) · [Coverage](https://rind.kixel.me/verified/rsa2048-load-pkcs8-aarch64) |
+| ✓⁴⁶ | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify`, `rsa2048-load-spki` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Rsa.lean) · [Coverage](https://rind.kixel.me/verified/rsa2048-verify-portable) |
 
 ## What blocks a ✓
 
-Every unaudited foundation Rind's proofs rest on, by the benchmarked primitives it holds back on any of an architecture's hosts. A ✓ needs its row's whole list gone. A `module:name` is a specification no proof shows equal to an audited one or a hand model that computes on data, `unproven` an assumption no pinned theorem proves, and the rest are modules whose definitions a theorem's statement rests on, or whose axioms its proof uses. rustls's rows and those without a DIT guard are left out. `admin/lean_dependencies.py --reach` prints the path to each.
+Every remaining open hypothesis (`unproven: ...`), unpermitted axiom, or historical caveat keeping a benchmarked Rind primitive from a ✓ on any host. rustls's rows and those without a DIT guard are left out. `admin/lean_dependencies.py --reach` prints the dependency path to any blocker or trust footnote.
 
 ### x86_64
 
-✓ 6 of 104 (5.8%), and 0 of TLS 1.3's 59. 4 have no whole proof.
+✓ 10 of 104 (9.6%), and 3 of TLS 1.3's 59. 4 have no whole proof.
 
 | Blockers | TLS 1.3 rows | Rows | Rows nothing else blocks |
 |---|---|---|---|
-| `VerifiedGarbage.TCB.Mem` | 59 | 93 |  |
-| `VerifiedGarbage.TCB.Sig` | 59 | 77 |  |
-| `Rind.CallDesc`, `Rind.MemoryBytes` | 58 | 88 |  |
-| `Rind.Abi`, `Rind.X86_64.AsmLayout`, `RindIsa.X86_64` and 8 more | 56 | 87 |  |
-| `Rind.X86_64.SysV` | 56 | 85 |  |
-| `Rind.X86_64.Abi.Compare`, `Rind.X86_64.Generated.CompareLinked`, `RindIsa.X86_64.Compare` | 42 | 57 |  |
-| `Rind.X86_64.Generated.S2nBignum`, `Rind.X86_64.Kraken.Call` | 34 | 39 |  |
-| `Rind.Leakage`, `VerifiedGarbage.Impl.Scrub.X86_64`, `VerifiedGarbage.Impl.Scrub.X86_64.Fn` and 3 more | 29 | 34 |  |
-| `Rind.X86_64.Abi.Sha512`, `Rind.X86_64.Generated.Sha512Linked`, `Rind.X86_64.Release.Sha512Nohw` | 29 | 32 |  |
-| `Rind.X86_64.Abi.Sha256`, `Rind.X86_64.Abi.Sha256Nohw`, `Rind.X86_64.Generated.Sha256Linked` and 3 more | 29 | 31 |  |
-| `Rind.X86_64.Abi.VgHmac`, `Rind.X86_64.Generated.VgHmacLinked`, `VerifiedGarbage.Impl.MdStream.X86_64` and 8 more | 26 | 28 |  |
-| `Rind.X86_64.Abi.Sha1`, `Rind.X86_64.Generated.Sha1Linked`, `Rind.X86_64.Release.Sha1Nohw` | 24 | 24 |  |
+| `note: results before #2132 keyed HMAC with older builds of VG's routines, whose proofs rind has since replaced` | 12 | 12 | 12 |
+| `note: results before #2946 ran AES-NI counter mode through Rust's intrinsics, and those before #3080 could run VG's prepared AVX-512 AES-GCM, both since replaced` | 12 | 12 | 12 |
+| `note: results before #3107 stored the digest through Rust's intrinsics, outside the block its proof covers` | 9 | 9 | 9 |
+| `note: results before #2132 ran vg_ec_p384_public_key_adx and vg_ecdsa_p384_verify_adx on CPUs with BMI2 and ADX, which rind has since removed along with their proofs, and those before #3170 older s2n-bignum point routines` | 6 | 6 | 6 |
+| `note: results before #2132 ran older builds of VG's routines, whose proofs rind has since replaced` | 5 | 8 | 5 |
+| `note: results before #2132 ran older builds of VG's P-256 verification and public key derivation on CPUs with BMI2 and ADX, over routines rind has since removed` | 5 | 5 | 5 |
+| `note: results before #2132 could run older builds of VG's routines, whose proofs rind has since replaced` | 3 | 6 | 6 |
+| `note: results before #2820 ran rind's fork of s2n-bignum's mlkem_reduce, whose edited HOL Light proof these theorems no longer use` | 2 | 8 | 6 |
+| `note: results before ML-KEM-768's construction proof (#1299) used older routines and wrappers that this proof does not cover, and those before #2820 ran rind's fork of s2n-bignum's mlkem_reduce, whose edited HOL Light proof these theorems no longer use` | 1 | 2 | 1 |
+| `note: results before #3080 could run curve25519-dalek's AVX2 multi-scalar multiplication or rind's AVX-IFMA encoding of VG's verifier, which rind has since removed` | 1 | 1 |  |
+| `note: results before #3183 ran VG's vg_ecdh_p256_adx or vg_ecdh_p256_ifma for agreement on CPUs with BMI2 and ADX, which rind has since removed along with their proofs` | 1 | 1 | 1 |
+| `unproven: _private.Rind.ReuseCache.TypesExternal.0.rind.reuseCache.Contract.Owns` | 0 | 6 | 6 |
 
 <details>
 <summary>Every x86_64 operation without a ✓</summary>
 
 | Operation | Blockers |
 |---|---|
-| `aes128-gcm/32B`, `aes128-gcm/1350B`, `aes128-gcm/16KB`, `aes128-gcm-open/32B`, `aes128-gcm-open/1350B`, `aes128-gcm-open/16KB`, `aes256-gcm/32B`, `aes256-gcm/1350B`, `aes256-gcm/16KB`, `aes256-gcm-open/32B`, `aes256-gcm-open/1350B`, `aes256-gcm-open/16KB` | `Rind.Abi`, `Rind.BytesLayout`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.Compare`, `Rind.X86_64.Abi.Ghash`, `Rind.X86_64.Abi.GhashClmul`, `Rind.X86_64.Abi.Vpaes`, `Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make`, `Rind.X86_64.AesGcmModel`, `Rind.X86_64.AesOps.AssemblyExternal`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.CompareLinked`, `Rind.X86_64.Generated.GhashClmulLinked`, `Rind.X86_64.Generated.GhashLinked`, `Rind.X86_64.Generated.VgAesGcm`, `Rind.X86_64.GhashDispatch`, `Rind.X86_64.GhashModel`, `Rind.X86_64.Simd`, `Rind.X86_64.SimdTypes`, `Rind.X86_64.SysV`, `Rind.X86_64.VaesInitBinding`, `Rind.X86_64.VaesUpdate`, `Rind.X86_64.VgAesGcmModel`, `Rind.X86_64.VpaesBinding`, `Rind.X86_64.VpaesLayout`, `Rind.X86_64.VpaesModel`, `Rind.X86_64.VpaesScheduleLayout`, `RindIsa.X86_64`, `RindIsa.X86_64.Compare`, `RindIsa.X86_64.GhashClmul`, `RindIsa.X86_64.GhashSsse3`, `RindIsa.X86_64.Vpaes`, `VerifiedGarbage.Spec.Aes`, `VerifiedGarbage.Spec.Gcm`, `VerifiedGarbage.Spec.Gcm.Contiguous`, `VerifiedGarbage.Spec.Gcm.Contract`, `VerifiedGarbage.Spec.Gcm.Precomputed`, `VerifiedGarbage.Spec.Gcm.Prepared`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State`, `unproven: rind.x86_64.KeyReady`, `unproven: rind.x86_64.RunsVaesAesGcm` |
-| `chacha20poly1305/32B`, `chacha20poly1305/1350B`, `chacha20poly1305/16KB` | `Rind.Abi`, `Rind.CallDesc`, `Rind.ChaChaLeakage`, `Rind.Leakage`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.ChaCha20Poly1305`, `Rind.X86_64.Abi.Compare`, `Rind.X86_64.Abi.VgChaCha20Poly1305`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.ChaCha20Poly1305`, `Rind.X86_64.Generated.ChaCha20Poly1305Linked`, `Rind.X86_64.Generated.CompareLinked`, `Rind.X86_64.Generated.VgChaCha20Poly1305Linked`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.ChaCha20Poly1305`, `RindIsa.X86_64.Compare`, `RindIsa.X86_64.PolyHashAd`, `VerifiedGarbage.Impl.ChaCha20.X86_64`, `VerifiedGarbage.Impl.ChaCha20.X86_64.Avx2`, `VerifiedGarbage.Impl.ChaCha20.X86_64.Avx2Tail`, `VerifiedGarbage.Impl.ChaCha20.X86_64.Avx512`, `VerifiedGarbage.Impl.ChaCha20.X86_64.Avx512Tail`, `VerifiedGarbage.Impl.ChaCha20.X86_64.Avx512VL`, `VerifiedGarbage.Impl.ChaCha20.X86_64.Callee`, `VerifiedGarbage.Impl.ChaCha20.X86_64.Xor`, `VerifiedGarbage.Impl.ChaCha20.X86_64.XorBuf`, `VerifiedGarbage.Impl.ChaCha20Poly1305.X86_64`, `VerifiedGarbage.Impl.ChaCha20Poly1305.X86_64.Fn`, `VerifiedGarbage.Impl.ChaCha20Poly1305.X86_64.Shared`, `VerifiedGarbage.Impl.ChaCha20Poly1305.X86_64.Stitch`, `VerifiedGarbage.Impl.ForwardCall.X86_64`, `VerifiedGarbage.Impl.Mcdt.X86_64`, `VerifiedGarbage.Impl.Poly1305.X86_64`, `VerifiedGarbage.Impl.Poly1305.X86_64.Avx2`, `VerifiedGarbage.Impl.Poly1305.X86_64.Avx512`, `VerifiedGarbage.Impl.Poly1305.X86_64.Callee`, `VerifiedGarbage.Impl.Poly1305.X86_64.Ifma`, `VerifiedGarbage.Impl.Scrub.X86_64`, `VerifiedGarbage.Impl.Scrub.X86_64.Fn`, `VerifiedGarbage.Impl.StackScratch.X86_64`, `VerifiedGarbage.TCB.Artifact`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State`, `VerifiedGarbage.TCB.X86_64.Target` |
-| `x25519-ecdh` | `Rind.X86_64.Generated.VgCurve25519`, `VerifiedGarbage.Spec.Ed25519`, `VerifiedGarbage.Spec.X25519`, `VerifiedGarbage.Spec.X25519.Contract`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `note: nothing unaudited is left under its theorems, but the maintainer has not signed the definitions of rind's own that they rest on, and benchmarks/hol-replays.json has no record yet of s2n-bignum's x86_64 proofs running here` |
-| `p256-ecdh` | `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.Affine`, `Rind.X86_64.Abi.CopyRow`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.AffineLinked`, `Rind.X86_64.Generated.CopyRowLinked`, `Rind.X86_64.Generated.VgP256`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.Affine`, `RindIsa.X86_64.CopyRow`, `RindIsa.X86_64.Mul4x`, `VerifiedGarbage.Spec.EcKey`, `VerifiedGarbage.Spec.EcKey.Generic`, `VerifiedGarbage.Spec.EcKey.P256`, `VerifiedGarbage.Spec.Ecdh`, `VerifiedGarbage.Spec.Ecdh.Generic`, `VerifiedGarbage.Spec.P256`, `VerifiedGarbage.Spec.Weierstrass`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State` |
-| `p384-ecdh` | `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.CopyRow`, `Rind.X86_64.Abi.MixAdd`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.CopyRowLinked`, `Rind.X86_64.Generated.MixAddLinked`, `Rind.X86_64.Generated.VgP384`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.CopyRow`, `RindIsa.X86_64.MixAdd`, `RindIsa.X86_64.MixAddP256`, `RindIsa.X86_64.MixAddP384`, `VerifiedGarbage.Spec.EcKey`, `VerifiedGarbage.Spec.EcKey.Generic`, `VerifiedGarbage.Spec.EcKey.P384`, `VerifiedGarbage.Spec.P384`, `VerifiedGarbage.Spec.Weierstrass`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State` |
-| `mlkem768-keygen`, `mlkem768-decaps`, `mlkem1024-keygen`, `mlkem1024-decaps`, `mlkem512-keygen`, `mlkem512-decaps` | `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.Compare`, `Rind.X86_64.Abi.Keccak`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.CompareLinked`, `Rind.X86_64.Generated.KeccakLinked`, `Rind.X86_64.Generated.VgMlKem`, `Rind.X86_64.KeccakLanesExternal`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.Compare`, `RindIsa.X86_64.KeccakLanes`, `VerifiedGarbage.Spec.MlKem`, `VerifiedGarbage.Spec.MlKem.Contract`, `VerifiedGarbage.Spec.Sha3`, `VerifiedGarbage.Spec.Zeroize`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State` |
-| `mlkem768-encaps`, `mlkem1024-encaps`, `mlkem512-encaps` | `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.Keccak`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.KeccakLinked`, `Rind.X86_64.Generated.VgMlKem`, `Rind.X86_64.KeccakLanesExternal`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.KeccakLanes`, `VerifiedGarbage.Spec.MlKem`, `VerifiedGarbage.Spec.MlKem.Contract`, `VerifiedGarbage.Spec.MlKem.EncapsH`, `VerifiedGarbage.Spec.Sha3`, `VerifiedGarbage.Spec.Zeroize`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State` |
-| `ed25519-sign`, `ed25519-verify` | `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.Sha512`, `Rind.X86_64.Generated.S2nBignum`, `Rind.X86_64.Generated.Sha512Linked`, `Rind.X86_64.Generated.VgCurve25519`, `Rind.X86_64.Kraken.Call`, `Rind.X86_64.Release.Sha512Nohw`, `VerifiedGarbage.Spec.Ed25519`, `VerifiedGarbage.Spec.Ed25519.Contract`, `VerifiedGarbage.Spec.Ed25519.ExpandedSign`, `VerifiedGarbage.Spec.Ed25519.KeyPair`, `VerifiedGarbage.Spec.Sha512`, `VerifiedGarbage.Spec.X25519`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig` |
-| `p256-ecdsa-sign`, `p256-ecdsa-verify` | `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.Affine`, `Rind.X86_64.Abi.CopyRow`, `Rind.X86_64.Abi.MixAdd`, `Rind.X86_64.Abi.Sha256`, `Rind.X86_64.Abi.Sha256Nohw`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.AffineLinked`, `Rind.X86_64.Generated.CopyRowLinked`, `Rind.X86_64.Generated.MixAddLinked`, `Rind.X86_64.Generated.S2nBignum`, `Rind.X86_64.Generated.Sha256Linked`, `Rind.X86_64.Generated.Sha256NohwLinked`, `Rind.X86_64.Generated.VgP256`, `Rind.X86_64.Kraken.Call`, `Rind.X86_64.Release.Sha256Nohw`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.Affine`, `RindIsa.X86_64.CopyRow`, `RindIsa.X86_64.MixAdd`, `RindIsa.X86_64.MixAddP256`, `RindIsa.X86_64.MixAddP384`, `RindIsa.X86_64.Mul4x`, `RindIsa.X86_64.Sha2`, `VerifiedGarbage.Spec.EcKey`, `VerifiedGarbage.Spec.EcKey.Generic`, `VerifiedGarbage.Spec.EcKey.P256`, `VerifiedGarbage.Spec.Ecdsa`, `VerifiedGarbage.Spec.Ecdsa.Generic`, `VerifiedGarbage.Spec.Ecdsa.P256`, `VerifiedGarbage.Spec.Ecdsa.Verify`, `VerifiedGarbage.Spec.Ecdsa.Verify.Generic`, `VerifiedGarbage.Spec.P256`, `VerifiedGarbage.Spec.Weierstrass`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State` |
-| `p256-ecdsa-verify-der` | `Rind.Abi`, `Rind.CallDesc`, `Rind.Der.EcdsaSig`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.MixAdd`, `Rind.X86_64.Abi.Sha256`, `Rind.X86_64.Abi.Sha256Nohw`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.MixAddLinked`, `Rind.X86_64.Generated.S2nBignum`, `Rind.X86_64.Generated.Sha256Linked`, `Rind.X86_64.Generated.Sha256NohwLinked`, `Rind.X86_64.Generated.VgP256`, `Rind.X86_64.Kraken.Call`, `Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid`, `Rind.X86_64.Release.Sha256Nohw`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.MixAdd`, `RindIsa.X86_64.MixAddP256`, `RindIsa.X86_64.MixAddP384`, `RindIsa.X86_64.Sha2`, `VerifiedGarbage.Spec.EcKey`, `VerifiedGarbage.Spec.Ecdsa`, `VerifiedGarbage.Spec.Ecdsa.Generic`, `VerifiedGarbage.Spec.Ecdsa.P256`, `VerifiedGarbage.Spec.Ecdsa.Verify`, `VerifiedGarbage.Spec.Ecdsa.Verify.Generic`, `VerifiedGarbage.Spec.P256`, `VerifiedGarbage.Spec.Weierstrass`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State` |
-| `p384-ecdsa-sign`, `p384-ecdsa-verify` | `Rind.Abi`, `Rind.CallDesc`, `Rind.Leakage`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.CopyRow`, `Rind.X86_64.Abi.MixAdd`, `Rind.X86_64.Abi.Sha512`, `Rind.X86_64.Abi.VgHmac`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.CopyRowLinked`, `Rind.X86_64.Generated.MixAddLinked`, `Rind.X86_64.Generated.S2nBignum`, `Rind.X86_64.Generated.Sha512Linked`, `Rind.X86_64.Generated.VgHmacLinked`, `Rind.X86_64.Generated.VgP384`, `Rind.X86_64.Kraken.Call`, `Rind.X86_64.Release.Sha512Nohw`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.CopyRow`, `RindIsa.X86_64.MixAdd`, `RindIsa.X86_64.MixAddP256`, `RindIsa.X86_64.MixAddP384`, `VerifiedGarbage.Impl.MdStream.X86_64`, `VerifiedGarbage.Impl.Pbkdf2.Md.AnyKey.X86_64`, `VerifiedGarbage.Impl.Pbkdf2.Md.X86_64`, `VerifiedGarbage.Impl.Scrub.X86_64`, `VerifiedGarbage.Impl.Scrub.X86_64.Fn`, `VerifiedGarbage.Impl.Sha512.X86_64`, `VerifiedGarbage.Impl.Sha512.X86_64.Avx2`, `VerifiedGarbage.Impl.Sha512.X86_64.Avx2Rolled`, `VerifiedGarbage.Impl.Sha512.X86_64.Avx512`, `VerifiedGarbage.Impl.Sha512.X86_64.Stream`, `VerifiedGarbage.Impl.StackScratch.X86_64`, `VerifiedGarbage.Impl.Weave`, `VerifiedGarbage.Spec.EcKey`, `VerifiedGarbage.Spec.EcKey.Generic`, `VerifiedGarbage.Spec.EcKey.P384`, `VerifiedGarbage.Spec.Ecdsa`, `VerifiedGarbage.Spec.Ecdsa.Generic`, `VerifiedGarbage.Spec.Ecdsa.P384`, `VerifiedGarbage.Spec.Ecdsa.Verify`, `VerifiedGarbage.Spec.Ecdsa.Verify.Generic`, `VerifiedGarbage.Spec.P384`, `VerifiedGarbage.Spec.Weierstrass`, `VerifiedGarbage.TCB.Artifact`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State`, `VerifiedGarbage.TCB.X86_64.Target` |
-| `p384-ecdsa-verify-der` | `Rind.Abi`, `Rind.CallDesc`, `Rind.Der.EcdsaSig`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.MixAdd`, `Rind.X86_64.Abi.Sha512`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.MixAddLinked`, `Rind.X86_64.Generated.S2nBignum`, `Rind.X86_64.Generated.Sha512Linked`, `Rind.X86_64.Generated.VgP384`, `Rind.X86_64.Kraken.Call`, `Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid`, `Rind.X86_64.Release.Sha512Nohw`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.MixAdd`, `RindIsa.X86_64.MixAddP256`, `RindIsa.X86_64.MixAddP384`, `VerifiedGarbage.Spec.EcKey`, `VerifiedGarbage.Spec.Ecdsa`, `VerifiedGarbage.Spec.Ecdsa.Generic`, `VerifiedGarbage.Spec.Ecdsa.P384`, `VerifiedGarbage.Spec.Ecdsa.Verify`, `VerifiedGarbage.Spec.Ecdsa.Verify.Generic`, `VerifiedGarbage.Spec.P384`, `VerifiedGarbage.Spec.Weierstrass`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State` |
-| `rsa2048-pss-sha256-verify` | `Rind.Abi`, `Rind.CallDesc`, `Rind.Der.EcdsaSig`, `Rind.Der.Keys`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.Compare`, `Rind.X86_64.Abi.Mont`, `Rind.X86_64.Abi.MontNohw`, `Rind.X86_64.Abi.Sha256`, `Rind.X86_64.Abi.Sha256Nohw`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.CompareLinked`, `Rind.X86_64.Generated.MontLinked`, `Rind.X86_64.Generated.MontNohwLinked`, `Rind.X86_64.Generated.S2nBignum`, `Rind.X86_64.Generated.Sha256Linked`, `Rind.X86_64.Generated.Sha256NohwLinked`, `Rind.X86_64.Generated.VgRsa`, `Rind.X86_64.Kraken.Call`, `Rind.X86_64.Release.MontNohw`, `Rind.X86_64.Release.Sha256Nohw`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.Compare`, `RindIsa.X86_64.Mul4x`, `RindIsa.X86_64.Mul4xInternal`, `RindIsa.X86_64.Mulx4x`, `RindIsa.X86_64.Mulx4xInternal`, `RindIsa.X86_64.Post4x`, `RindIsa.X86_64.Postx4x`, `RindIsa.X86_64.Power5`, `RindIsa.X86_64.Powerx5`, `RindIsa.X86_64.Sha2`, `RindIsa.X86_64.Sqr8x`, `RindIsa.X86_64.Sqr8xMont`, `RindIsa.X86_64.Sqrx8x`, `RindIsa.X86_64.Sqrx8xMont`, `VerifiedGarbage.Spec.Rsa`, `VerifiedGarbage.Spec.Rsa.Contract`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State` |
-| `rsa2048-pkcs1-sha256-verify` | `Rind.Abi`, `Rind.CallDesc`, `Rind.Der.EcdsaSig`, `Rind.Der.Keys`, `Rind.Exec.Rsa:rind.spec.rsa.digestInfoSha256`, `Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode`, `Rind.MemoryBytes`, `Rind.Rsa:rind.spec.rsa.rsassaPkcs1v15Verify`, `Rind.X86_64.Abi.Mont`, `Rind.X86_64.Abi.MontNohw`, `Rind.X86_64.Abi.Sha256`, `Rind.X86_64.Abi.Sha256Nohw`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.MontLinked`, `Rind.X86_64.Generated.MontNohwLinked`, `Rind.X86_64.Generated.S2nBignum`, `Rind.X86_64.Generated.Sha256Linked`, `Rind.X86_64.Generated.Sha256NohwLinked`, `Rind.X86_64.Generated.VgRsa`, `Rind.X86_64.Kraken.Call`, `Rind.X86_64.Release.MontNohw`, `Rind.X86_64.Release.Sha256Nohw`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.Mul4x`, `RindIsa.X86_64.Mul4xInternal`, `RindIsa.X86_64.Mulx4x`, `RindIsa.X86_64.Mulx4xInternal`, `RindIsa.X86_64.Post4x`, `RindIsa.X86_64.Postx4x`, `RindIsa.X86_64.Power5`, `RindIsa.X86_64.Powerx5`, `RindIsa.X86_64.Sha2`, `RindIsa.X86_64.Sqr8x`, `RindIsa.X86_64.Sqr8xMont`, `RindIsa.X86_64.Sqrx8x`, `RindIsa.X86_64.Sqrx8xMont`, `VerifiedGarbage.Spec.Rsa`, `VerifiedGarbage.Spec.Rsa.Contract`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State` |
-| `p256-ecdsa-load-pkcs8`, `p256-ecdsa-load-sec1` | `Rind.Abi`, `Rind.CallDesc`, `Rind.Der.EcdsaSig`, `Rind.Der.Keys`, `Rind.Der.Oid`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.Affine`, `Rind.X86_64.Abi.CopyRow`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.AffineLinked`, `Rind.X86_64.Generated.CopyRowLinked`, `Rind.X86_64.Generated.VgP256`, `Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.Affine`, `RindIsa.X86_64.CopyRow`, `RindIsa.X86_64.Mul4x`, `VerifiedGarbage.Spec.EcKey`, `VerifiedGarbage.Spec.EcKey.Generic`, `VerifiedGarbage.Spec.EcKey.P256`, `VerifiedGarbage.Spec.P256`, `VerifiedGarbage.Spec.Weierstrass`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State` |
-| `p384-ecdsa-load-pkcs8`, `p384-ecdsa-load-sec1` | `Rind.Abi`, `Rind.CallDesc`, `Rind.Der.EcdsaSig`, `Rind.Der.Keys`, `Rind.Der.Oid`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.CopyRow`, `Rind.X86_64.Abi.MixAdd`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.CopyRowLinked`, `Rind.X86_64.Generated.MixAddLinked`, `Rind.X86_64.Generated.VgP384`, `Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.CopyRow`, `RindIsa.X86_64.MixAdd`, `RindIsa.X86_64.MixAddP256`, `RindIsa.X86_64.MixAddP384`, `VerifiedGarbage.Spec.EcKey`, `VerifiedGarbage.Spec.EcKey.Generic`, `VerifiedGarbage.Spec.EcKey.P384`, `VerifiedGarbage.Spec.P384`, `VerifiedGarbage.Spec.Weierstrass`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State` |
-| `sha256/64B`, `sha256/1350B`, `sha256/16KB`, `sha512/64B`, `sha512/1350B`, `sha512/16KB`, `hmac-sha256/64B`, `hmac-sha256/1350B`, `hmac-sha384/64B`, `hmac-sha384/1350B`, `hmac-sha512/64B`, `hmac-sha512/1350B`, `hkdf-sha256/extract-expand`, `hkdf-sha256/expand`, `hkdf-sha384/extract-expand`, `hkdf-sha384/expand`, `hkdf-sha512/extract-expand`, `hkdf-sha512/expand`, `hmac-sha256/reused-key/64B`, `hmac-sha256/reused-key/1350B`, `hmac-sha384/reused-key/64B`, `hmac-sha384/reused-key/1350B`, `hmac-sha512/reused-key/64B`, `hmac-sha512/reused-key/1350B` | `Rind.Abi`, `Rind.CallDesc`, `Rind.Leakage`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.Compare`, `Rind.X86_64.Abi.Sha1`, `Rind.X86_64.Abi.Sha256`, `Rind.X86_64.Abi.Sha256Nohw`, `Rind.X86_64.Abi.Sha512`, `Rind.X86_64.Abi.VgHmac`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.CompareLinked`, `Rind.X86_64.Generated.S2nBignum`, `Rind.X86_64.Generated.Sha1Linked`, `Rind.X86_64.Generated.Sha256Linked`, `Rind.X86_64.Generated.Sha256NohwLinked`, `Rind.X86_64.Generated.Sha512Linked`, `Rind.X86_64.Generated.VgHmacLinked`, `Rind.X86_64.Kraken.Call`, `Rind.X86_64.Release.Sha1Nohw`, `Rind.X86_64.Release.Sha256Nohw`, `Rind.X86_64.Release.Sha512Nohw`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.Compare`, `RindIsa.X86_64.Sha2`, `VerifiedGarbage.Impl.MdStream.X86_64`, `VerifiedGarbage.Impl.Pbkdf2.Md.AnyKey.X86_64`, `VerifiedGarbage.Impl.Pbkdf2.Md.X86_64`, `VerifiedGarbage.Impl.Scrub.X86_64`, `VerifiedGarbage.Impl.Scrub.X86_64.Fn`, `VerifiedGarbage.Impl.Sha512.X86_64`, `VerifiedGarbage.Impl.Sha512.X86_64.Avx2`, `VerifiedGarbage.Impl.Sha512.X86_64.Avx2Rolled`, `VerifiedGarbage.Impl.Sha512.X86_64.Avx512`, `VerifiedGarbage.Impl.Sha512.X86_64.Stream`, `VerifiedGarbage.Impl.StackScratch.X86_64`, `VerifiedGarbage.Impl.Weave`, `VerifiedGarbage.TCB.Artifact`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State`, `VerifiedGarbage.TCB.X86_64.Target` |
-| `p521-ecdh` | `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.CopyRow`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.CopyRowLinked`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.CopyRow`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State` |
-| `p521-ecdsa-sign`, `p521-ecdsa-verify` | `Rind.Abi`, `Rind.CallDesc`, `Rind.Leakage`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.CopyRow`, `Rind.X86_64.Abi.Sha512`, `Rind.X86_64.Abi.VgHmac`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.CopyRowLinked`, `Rind.X86_64.Generated.S2nBignum`, `Rind.X86_64.Generated.Sha512Linked`, `Rind.X86_64.Generated.VgHmacLinked`, `Rind.X86_64.Kraken.Call`, `Rind.X86_64.Release.Sha512Nohw`, `Rind.X86_64.SysV`, `Rind.X86_64.VgHmac`, `RindIsa.X86_64`, `RindIsa.X86_64.CopyRow`, `VerifiedGarbage.Impl.MdStream.X86_64`, `VerifiedGarbage.Impl.Pbkdf2.Md.AnyKey.X86_64`, `VerifiedGarbage.Impl.Pbkdf2.Md.X86_64`, `VerifiedGarbage.Impl.Scrub.X86_64`, `VerifiedGarbage.Impl.Scrub.X86_64.Fn`, `VerifiedGarbage.Impl.Sha512.X86_64`, `VerifiedGarbage.Impl.Sha512.X86_64.Avx2`, `VerifiedGarbage.Impl.Sha512.X86_64.Avx2Rolled`, `VerifiedGarbage.Impl.Sha512.X86_64.Avx512`, `VerifiedGarbage.Impl.Sha512.X86_64.Stream`, `VerifiedGarbage.Impl.StackScratch.X86_64`, `VerifiedGarbage.Impl.Weave`, `VerifiedGarbage.TCB.Artifact`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State`, `VerifiedGarbage.TCB.X86_64.Target` |
-| `p521-ecdsa-verify-der` | `Rind.CallDesc`, `Rind.Der.EcdsaSig`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.Sha512`, `Rind.X86_64.Generated.S2nBignum`, `Rind.X86_64.Generated.Sha512Linked`, `Rind.X86_64.Kraken.Call`, `Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid`, `Rind.X86_64.Release.Sha512Nohw`, `VerifiedGarbage.TCB.Mem` |
-| `rsa2048-pss-sha256-sign` | `Rind.Abi`, `Rind.CallDesc`, `Rind.Der.EcdsaSig`, `Rind.Der.Keys`, `Rind.MemoryBytes`, `Rind.RsaCrt:rind.spec.rsa.CrtRelations`, `Rind.X86_64.Abi.CopyRow`, `Rind.X86_64.Abi.Sha256`, `Rind.X86_64.Abi.Sha256Nohw`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.CopyRowLinked`, `Rind.X86_64.Generated.S2nBignum`, `Rind.X86_64.Generated.Sha256Linked`, `Rind.X86_64.Generated.Sha256NohwLinked`, `Rind.X86_64.Generated.VgRsa`, `Rind.X86_64.Kraken.Call`, `Rind.X86_64.Release.Sha256Nohw`, `Rind.X86_64.Rsa.FunsExternal`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.CopyRow`, `RindIsa.X86_64.Sha2`, `VerifiedGarbage.Spec.Rsa`, `VerifiedGarbage.Spec.Rsa.Contract`, `VerifiedGarbage.Spec.Rsa.PrivatePrecompute`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State` |
-| `rsa2048-pkcs1-sha256-sign` | `Rind.Abi`, `Rind.CallDesc`, `Rind.Der.EcdsaSig`, `Rind.Der.Keys`, `Rind.Exec.Rsa:rind.spec.rsa.digestInfoSha256`, `Rind.Exec.Rsa:rind.spec.rsa.digestInfoSha384`, `Rind.Exec.Rsa:rind.spec.rsa.digestInfoSha512`, `Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode`, `Rind.MemoryBytes`, `Rind.RsaCrt:rind.spec.rsa.CrtRelations`, `Rind.X86_64.Abi.CopyRow`, `Rind.X86_64.Abi.Sha256`, `Rind.X86_64.Abi.Sha256Nohw`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.CopyRowLinked`, `Rind.X86_64.Generated.S2nBignum`, `Rind.X86_64.Generated.Sha256Linked`, `Rind.X86_64.Generated.Sha256NohwLinked`, `Rind.X86_64.Generated.VgRsa`, `Rind.X86_64.Kraken.Call`, `Rind.X86_64.Release.Sha256Nohw`, `Rind.X86_64.Rsa.FunsExternal`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.CopyRow`, `RindIsa.X86_64.Sha2`, `VerifiedGarbage.Spec.Rsa`, `VerifiedGarbage.Spec.Rsa.Contract`, `VerifiedGarbage.Spec.Rsa.PrivatePrecompute`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State` |
-| `rsa2048-load-spki` | `Rind.Der.EcdsaSig`, `Rind.Der.Keys`, `Rind.Der.Oid`, `Rind.X86_64.Generated.VgRsa`, `VerifiedGarbage.Spec.Rsa`, `VerifiedGarbage.Spec.Rsa.Contract`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig` |
-| `rsa2048-load-pkcs8` | `Rind.Der.EcdsaSig`, `Rind.Der.Keys`, `Rind.Der.Oid`, `Rind.RsaCrt:rind.spec.rsa.CrtRelations`, `Rind.X86_64.Generated.VgRsa`, `VerifiedGarbage.Spec.Rsa`, `VerifiedGarbage.Spec.Rsa.Contract`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig` |
-| `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.MlDsaSpec`, `Rind.X86_64.Abi.Keccak`, `Rind.X86_64.Abi.MlDsa`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.KeccakLinked`, `Rind.X86_64.Generated.MlDsaLinked`, `Rind.X86_64.KeccakLanesExternal`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.KeccakLanes`, `RindIsa.X86_64.MlDsa`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State` |
-| `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.MlDsaRounding`, `Rind.MlDsaSpec`, `Rind.X86_64.Abi.Keccak`, `Rind.X86_64.Abi.MlDsa`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.KeccakLinked`, `Rind.X86_64.Generated.MlDsaLinked`, `Rind.X86_64.KeccakLanesExternal`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.KeccakLanes`, `RindIsa.X86_64.MlDsa`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State`, `unproven: rind.x86_64.MlDsaSignApi.Signs` |
-| `mldsa44-load-verify`, `mldsa65-load-verify`, `mldsa87-load-verify`, `mldsa44-verify`, `mldsa65-verify`, `mldsa87-verify` | `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.MlDsaRounding`, `Rind.MlDsaSpec`, `Rind.X86_64.Abi.Compare`, `Rind.X86_64.Abi.Keccak`, `Rind.X86_64.Abi.MlDsa`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.CompareLinked`, `Rind.X86_64.Generated.KeccakLinked`, `Rind.X86_64.Generated.MlDsaLinked`, `Rind.X86_64.KeccakLanesExternal`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.Compare`, `RindIsa.X86_64.KeccakLanes`, `RindIsa.X86_64.MlDsa`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State`, `unproven: _private.Rind.ReuseCache.TypesExternal.0.rind.reuseCache.Contract.Owns` |
-| `quic-header-protection/aes128`, `quic-header-protection/aes256` | `Rind.Abi`, `Rind.BytesLayout`, `Rind.Exec.Aes:rind.vale.aesHeaderMask`, `Rind.X86_64.Abi.Vpaes`, `Rind.X86_64.AesGcmModel`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Simd`, `Rind.X86_64.SimdTypes`, `Rind.X86_64.VpaesBinding`, `Rind.X86_64.VpaesLayout`, `Rind.X86_64.VpaesModel`, `Rind.X86_64.VpaesScheduleLayout`, `RindIsa.X86_64`, `RindIsa.X86_64.Vpaes`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State` |
-| `quic-header-protection/chacha20` | `Rind.Exec.ChaCha:rind.spec.chacha20.headerProtectionMask` |
-| `xchacha20poly1305/32B`, `xchacha20poly1305/1350B`, `xchacha20poly1305/16KB` | `Rind.Abi`, `Rind.CallDesc`, `Rind.ChaChaLeakage`, `Rind.Exec.ChaCha:rind.spec.chacha20.hchacha20`, `Rind.Exec.ChaCha:rind.spec.chacha20poly1305.xchacha`, `Rind.Leakage`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.ChaCha20Poly1305`, `Rind.X86_64.Abi.Compare`, `Rind.X86_64.Abi.VgChaCha20Poly1305`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.ChaCha20Poly1305`, `Rind.X86_64.Generated.ChaCha20Poly1305Linked`, `Rind.X86_64.Generated.CompareLinked`, `Rind.X86_64.Generated.VgChaCha20Poly1305Linked`, `Rind.X86_64.SysV`, `RindIsa.X86_64`, `RindIsa.X86_64.ChaCha20Poly1305`, `RindIsa.X86_64.Compare`, `RindIsa.X86_64.PolyHashAd`, `VerifiedGarbage.Impl.ChaCha20.X86_64`, `VerifiedGarbage.Impl.ChaCha20.X86_64.Avx2`, `VerifiedGarbage.Impl.ChaCha20.X86_64.Avx2Tail`, `VerifiedGarbage.Impl.ChaCha20.X86_64.Avx512`, `VerifiedGarbage.Impl.ChaCha20.X86_64.Avx512Tail`, `VerifiedGarbage.Impl.ChaCha20.X86_64.Avx512VL`, `VerifiedGarbage.Impl.ChaCha20.X86_64.Callee`, `VerifiedGarbage.Impl.ChaCha20.X86_64.Xor`, `VerifiedGarbage.Impl.ChaCha20.X86_64.XorBuf`, `VerifiedGarbage.Impl.ChaCha20Poly1305.X86_64`, `VerifiedGarbage.Impl.ChaCha20Poly1305.X86_64.Fn`, `VerifiedGarbage.Impl.ChaCha20Poly1305.X86_64.Shared`, `VerifiedGarbage.Impl.ChaCha20Poly1305.X86_64.Stitch`, `VerifiedGarbage.Impl.ForwardCall.X86_64`, `VerifiedGarbage.Impl.Mcdt.X86_64`, `VerifiedGarbage.Impl.Poly1305.X86_64`, `VerifiedGarbage.Impl.Poly1305.X86_64.Avx2`, `VerifiedGarbage.Impl.Poly1305.X86_64.Avx512`, `VerifiedGarbage.Impl.Poly1305.X86_64.Callee`, `VerifiedGarbage.Impl.Poly1305.X86_64.Ifma`, `VerifiedGarbage.Impl.Scrub.X86_64`, `VerifiedGarbage.Impl.Scrub.X86_64.Fn`, `VerifiedGarbage.Impl.StackScratch.X86_64`, `VerifiedGarbage.TCB.Artifact`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State`, `VerifiedGarbage.TCB.X86_64.Target` |
-| `xwing-keygen` | `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.Compare`, `Rind.X86_64.Abi.Keccak`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.CompareLinked`, `Rind.X86_64.Generated.KeccakLinked`, `Rind.X86_64.Generated.VgCurve25519`, `Rind.X86_64.Generated.VgMlKem`, `Rind.X86_64.KeccakLanesExternal`, `Rind.X86_64.SysV`, `Rind.X86_64.XWing.Funs`, `Rind.X86_64.XWing.Types`, `Rind.XWing:rind.spec.xwing`, `RindIsa.X86_64`, `RindIsa.X86_64.Compare`, `RindIsa.X86_64.KeccakLanes`, `VerifiedGarbage.Spec.Ed25519`, `VerifiedGarbage.Spec.MlKem`, `VerifiedGarbage.Spec.MlKem.Contract`, `VerifiedGarbage.Spec.Sha3`, `VerifiedGarbage.Spec.X25519`, `VerifiedGarbage.Spec.X25519.Contract`, `VerifiedGarbage.Spec.Zeroize`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State`, `unproven: rind.x86_64.MlKemLayout.KeyPairProbe` |
-| `xwing-encaps` | `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.Keccak`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.KeccakLinked`, `Rind.X86_64.Generated.VgCurve25519`, `Rind.X86_64.Generated.VgMlKem`, `Rind.X86_64.KeccakLanesExternal`, `Rind.X86_64.SysV`, `Rind.X86_64.XWing.Funs`, `Rind.X86_64.XWing.Types`, `Rind.XWing:rind.spec.xwing`, `RindIsa.X86_64`, `RindIsa.X86_64.KeccakLanes`, `VerifiedGarbage.Spec.Ed25519`, `VerifiedGarbage.Spec.MlKem`, `VerifiedGarbage.Spec.MlKem.Contract`, `VerifiedGarbage.Spec.MlKem.EncapsH`, `VerifiedGarbage.Spec.Sha3`, `VerifiedGarbage.Spec.X25519`, `VerifiedGarbage.Spec.X25519.Contract`, `VerifiedGarbage.Spec.Zeroize`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State`, `note: nothing unaudited is left under its theorems, but the maintainer has not signed the definitions of rind's own that they rest on, and benchmarks/hol-replays.json has no record yet of s2n-bignum's x86_64 proofs running here`, `unproven: a claim about rind.x86_64.mlkem.Array.Insts.RindMidMlkemFixedArray.filled and 24 more`, `unproven: rind.x86_64.MlKemLayout.EncapsProbe`, `unproven: rind.x86_64.XWing.EncapsAs` |
-| `xwing-decaps` | `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.X86_64.Abi.Compare`, `Rind.X86_64.Abi.Keccak`, `Rind.X86_64.AsmLayout`, `Rind.X86_64.Generated.CompareLinked`, `Rind.X86_64.Generated.KeccakLinked`, `Rind.X86_64.Generated.VgCurve25519`, `Rind.X86_64.Generated.VgMlKem`, `Rind.X86_64.KeccakLanesExternal`, `Rind.X86_64.SysV`, `Rind.X86_64.XWing.Funs`, `Rind.X86_64.XWing.Types`, `Rind.XWing:rind.spec.xwing`, `RindIsa.X86_64`, `RindIsa.X86_64.Compare`, `RindIsa.X86_64.KeccakLanes`, `VerifiedGarbage.Spec.Ed25519`, `VerifiedGarbage.Spec.MlKem`, `VerifiedGarbage.Spec.MlKem.Contract`, `VerifiedGarbage.Spec.Sha3`, `VerifiedGarbage.Spec.X25519`, `VerifiedGarbage.Spec.X25519.Contract`, `VerifiedGarbage.Spec.Zeroize`, `VerifiedGarbage.TCB.Code`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `VerifiedGarbage.TCB.X86_64.Avx`, `VerifiedGarbage.TCB.X86_64.Avx512`, `VerifiedGarbage.TCB.X86_64.Evex`, `VerifiedGarbage.TCB.X86_64.Gpr`, `VerifiedGarbage.TCB.X86_64.Isa`, `VerifiedGarbage.TCB.X86_64.Sse`, `VerifiedGarbage.TCB.X86_64.State`, `note: nothing unaudited is left under its theorems, but the maintainer has not signed the definitions of rind's own that they rest on, and benchmarks/hol-replays.json has no record yet of s2n-bignum's x86_64 proofs running here`, `unproven: rind.x86_64.MlKemLayout.KeyPairProbe`, `unproven: rind.x86_64.XWing.KeyAs` |
+| `aes128-gcm/32B`, `aes128-gcm/1350B`, `aes128-gcm/16KB`, `aes128-gcm-open/32B`, `aes128-gcm-open/1350B`, `aes128-gcm-open/16KB`, `aes256-gcm/32B`, `aes256-gcm/1350B`, `aes256-gcm/16KB`, `aes256-gcm-open/32B`, `aes256-gcm-open/1350B`, `aes256-gcm-open/16KB` | `note: results before #2946 ran AES-NI counter mode through Rust's intrinsics, and those before #3080 could run VG's prepared AVX-512 AES-GCM, both since replaced` |
+| `chacha20poly1305/32B`, `chacha20poly1305/1350B`, `chacha20poly1305/16KB`, `xchacha20poly1305/32B`, `xchacha20poly1305/1350B`, `xchacha20poly1305/16KB` | `note: results before #2132 could run older builds of VG's routines, whose proofs rind has since replaced` |
+| `x25519-ecdh`, `ed25519-sign`, `rsa2048-pss-sha256-verify`, `rsa2048-pkcs1-sha256-verify`, `rsa2048-load-spki` | `note: results before #2132 ran older builds of VG's routines, whose proofs rind has since replaced` |
+| `p256-ecdh` | `note: results before #3183 ran VG's vg_ecdh_p256_adx or vg_ecdh_p256_ifma for agreement on CPUs with BMI2 and ADX, which rind has since removed along with their proofs` |
+| `p384-ecdh`, `p384-ecdsa-sign`, `p384-ecdsa-verify`, `p384-ecdsa-verify-der`, `p384-ecdsa-load-pkcs8`, `p384-ecdsa-load-sec1` | `note: results before #2132 ran vg_ec_p384_public_key_adx and vg_ecdsa_p384_verify_adx on CPUs with BMI2 and ADX, which rind has since removed along with their proofs, and those before #3170 older s2n-bignum point routines` |
+| `mlkem768-keygen`, `mlkem768-decaps`, `mlkem1024-keygen`, `mlkem1024-decaps`, `mlkem512-keygen`, `mlkem512-decaps` | `note: results before #2820 ran rind's fork of s2n-bignum's mlkem_reduce, whose edited HOL Light proof these theorems no longer use` |
+| `mlkem768-encaps` | `note: results before ML-KEM-768's construction proof (#1299) used older routines and wrappers that this proof does not cover, and those before #2820 ran rind's fork of s2n-bignum's mlkem_reduce, whose edited HOL Light proof these theorems no longer use` |
+| `ed25519-verify` | `note: results before #2132 ran older builds of VG's routines, whose proofs rind has since replaced`, `note: results before #3080 could run curve25519-dalek's AVX2 multi-scalar multiplication or rind's AVX-IFMA encoding of VG's verifier, which rind has since removed` |
+| `p256-ecdsa-sign`, `p256-ecdsa-verify`, `p256-ecdsa-verify-der`, `p256-ecdsa-load-pkcs8`, `p256-ecdsa-load-sec1` | `note: results before #2132 ran older builds of VG's P-256 verification and public key derivation on CPUs with BMI2 and ADX, over routines rind has since removed` |
+| `sha256/64B`, `sha256/1350B`, `sha256/16KB`, `hmac-sha256/64B`, `hmac-sha256/1350B`, `hkdf-sha256/extract-expand`, `hkdf-sha256/expand`, `hmac-sha256/reused-key/64B`, `hmac-sha256/reused-key/1350B` | `note: results before #3107 stored the digest through Rust's intrinsics, outside the block its proof covers` |
+| `hmac-sha384/64B`, `hmac-sha384/1350B`, `hmac-sha512/64B`, `hmac-sha512/1350B`, `hkdf-sha384/extract-expand`, `hkdf-sha384/expand`, `hkdf-sha512/extract-expand`, `hkdf-sha512/expand`, `hmac-sha384/reused-key/64B`, `hmac-sha384/reused-key/1350B`, `hmac-sha512/reused-key/64B`, `hmac-sha512/reused-key/1350B` | `note: results before #2132 keyed HMAC with older builds of VG's routines, whose proofs rind has since replaced` |
+| `p521-ecdh`, `p521-ecdsa-sign`, `p521-ecdsa-verify`, `p521-ecdsa-verify-der` | `note: results before #2820 ran rind's edit of s2n-bignum's bignum_mul_p521, which its proof no longer covers` |
+| `mlkem1024-encaps`, `mlkem512-encaps` | `note: results before #1740 ran EncapKey::parse_mitigated sampling the matrix before checking the modulus, whose proof assumed FIPS 203's SampleNTT finishes (Halts in proofs/Rind/MlKemSample.lean), and those before #2820 ran rind's fork of s2n-bignum's mlkem_reduce, whose edited HOL Light proof these theorems no longer use` |
+| `rsa2048-pss-sha256-sign`, `rsa2048-pkcs1-sha256-sign`, `rsa2048-load-pkcs8` | `note: results before #2132 ran older builds of VG's routines, whose proofs rind has since replaced, and those before #2238 gathered powers through intrinsics` |
+| `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | `note: results before #2545 ran the eight-way Keccak-f through AVX-512 intrinsics, and those before #3170 an older s2n-bignum sha3_keccak4_f1600_alt` |
+| `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | `unproven: rind.x86_64.MlDsaSignApi.Signs` |
+| `mldsa44-load-verify`, `mldsa65-load-verify`, `mldsa87-load-verify`, `mldsa44-verify`, `mldsa65-verify`, `mldsa87-verify` | `unproven: _private.Rind.ReuseCache.TypesExternal.0.rind.reuseCache.Contract.Owns` |
+| `quic-header-protection/aes128`, `quic-header-protection/aes256` | `note: results before #2946 ran AES-NI or PCLMULQDQ through Rust's intrinsics, which proven assembly has since replaced` |
+| `xwing-keygen` | `note: results before #2820 ran rind's fork of s2n-bignum's mlkem_reduce, whose edited HOL Light proof these theorems no longer use`, `unproven: rind.x86_64.MlKemLayout.KeyPairProbe` |
+| `xwing-encaps` | `note: results before #2132 ran older builds of VG's routines, whose proofs rind has since replaced`, `note: results before ML-KEM-768's construction proof (#1299) used older routines and wrappers that this proof does not cover, and those before #2820 ran rind's fork of s2n-bignum's mlkem_reduce, whose edited HOL Light proof these theorems no longer use`, `unproven: a claim about rind.x86_64.mlkem.Array.Insts.RindMidMlkemFixedArray.filled and 24 more`, `unproven: rind.x86_64.MlKemLayout.EncapsProbe`, `unproven: rind.x86_64.XWing.EncapsAs` |
+| `xwing-decaps` | `note: results before #2132 ran older builds of VG's routines, whose proofs rind has since replaced`, `note: results before #2820 ran rind's fork of s2n-bignum's mlkem_reduce, whose edited HOL Light proof these theorems no longer use`, `unproven: rind.x86_64.MlKemLayout.KeyPairProbe`, `unproven: rind.x86_64.XWing.KeyAs` |
 | `hpke-x25519-setup-sender`, `hpke-x25519-setup-recipient`, `hpke-x25519-aes128-gcm-seal/1350B`, `hpke-x25519-aes128-gcm-open/1350B` | no whole proof |
 
 </details>
 
 ### aarch64
 
-✓ 7 of 104 (6.7%), and 1 of TLS 1.3's 59. 10 have no whole proof.
+✓ 46 of 104 (44.2%), and 29 of TLS 1.3's 59. 10 have no whole proof.
 
 | Blockers | TLS 1.3 rows | Rows | Rows nothing else blocks |
 |---|---|---|---|
-| `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute` and 6 more | 55 | 82 |  |
-| `Rind.Aarch64.Aapcs64Result` | 53 | 61 |  |
-| `Rind.Aarch64.Abi.Compare`, `Rind.Aarch64.Generated.CompareLinked`, `Rind.Aarch64.Release.Compare` | 41 | 56 |  |
-| `Rind.Aarch64.Abi.VgSha512`, `Rind.Aarch64.Generated.VgSha512Linked`, `Rind.Aarch64.Release.VgSha512` | 29 | 32 |  |
-| `Rind.Aarch64.Abi.Sha256`, `Rind.Aarch64.Generated.Sha256Linked`, `Rind.Aarch64.Release.Sha256` | 27 | 27 |  |
-| `Rind.Aarch64.Abi.Sha1`, `Rind.Aarch64.Generated.Sha1Linked`, `Rind.Aarch64.Release.Sha1` | 24 | 24 |  |
-| `Rind.Aarch64.Abi.Aes`, `Rind.Aarch64.Abi.Vpaes`, `Rind.Aarch64.Aes.AssemblyExternal` and 5 more | 12 | 14 |  |
-| `Rind.Aarch64.Abi.AesGcmShort`, `Rind.Aarch64.Abi.GhashNeon`, `Rind.Aarch64.Abi.GhashPmull` and 7 more | 12 | 12 |  |
-| `Rind.Aarch64.Release.VgCurves` | 12 | 12 |  |
-| `Rind.Aarch64.Abi.MixAdd`, `Rind.Aarch64.Generated.MixAddLinked`, `Rind.Aarch64.Release.MixAdd` | 9 | 9 |  |
-| `Rind.Der.EcdsaSig`, `Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid` | 6 | 7 |  |
-| `Rind.Aarch64.Abi.VgP256`, `Rind.Aarch64.Generated.VgP256Linked` | 6 | 6 |  |
+| `note: results before #2539 ran AES or PMULL GHASH through Rust's intrinsics, which proven assembly has since replaced` | 12 | 14 | 14 |
+| `note: results before #2132 ran older builds of VG's P-384 routines, and those before #3170 older s2n-bignum point routines` | 6 | 6 | 6 |
+| `note: results before #3176 ran accelerated P-256 assembly (vg_ec_p256_public_key, vg_ecdh_p256 and vg_ecdsa_p256_verify) that rind has since removed along with their proofs` | 6 | 6 | 6 |
+| `note: results before #2132 ran older builds of VG's routines, whose proofs rind has since replaced` | 3 | 6 | 6 |
+| `note: results before #2486 ran VG's vg_mlkem768_encaps_x2_sha3, which rind has since removed, or on Apple's cores before #2132 an older build of its successor` | 1 | 2 | 1 |
+| `unproven: _private.Rind.ReuseCache.TypesExternal.0.rind.reuseCache.Contract.Owns` | 0 | 6 | 6 |
+| `note: results before #2339 selected table points through Rust's NEON intrinsics, which proven assembly has since replaced` | 0 | 4 | 4 |
+| `unproven: rind.aarch64.MlDsaSignApi.Signs` | 0 | 3 | 3 |
+| `unproven: a claim about rind.aarch64.mlkem.Array.Insts.RindMidMlkemFixedArray.filled and 24 more`, `unproven: rind.aarch64.XWing.EncapsAs` | 0 | 1 |  |
+| `unproven: rind.aarch64.XWing.KeyAs` | 0 | 1 | 1 |
 
 <details>
 <summary>Every aarch64 operation without a ✓</summary>
 
 | Operation | Blockers |
 |---|---|
-| `aes128-gcm/32B`, `aes128-gcm/1350B`, `aes128-gcm/16KB`, `aes128-gcm-open/32B`, `aes128-gcm-open/1350B`, `aes128-gcm-open/16KB`, `aes256-gcm/32B`, `aes256-gcm/1350B`, `aes256-gcm/16KB`, `aes256-gcm-open/32B`, `aes256-gcm-open/1350B`, `aes256-gcm-open/16KB` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Aapcs64Result`, `Rind.Aarch64.Abi.Aes`, `Rind.Aarch64.Abi.AesGcmShort`, `Rind.Aarch64.Abi.Compare`, `Rind.Aarch64.Abi.GhashNeon`, `Rind.Aarch64.Abi.GhashPmull`, `Rind.Aarch64.Abi.Vpaes`, `Rind.Aarch64.Aes.AssemblyExternal`, `Rind.Aarch64.AesBlockLayout`, `Rind.Aarch64.Generated.AesGcmShortLinked`, `Rind.Aarch64.Generated.AesLinked`, `Rind.Aarch64.Generated.CompareLinked`, `Rind.Aarch64.Generated.GhashNeonLinked`, `Rind.Aarch64.Generated.GhashPmullLinked`, `Rind.Aarch64.Generated.VpaesLinked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.Aes`, `Rind.Aarch64.Release.AesGcmShort`, `Rind.Aarch64.Release.Compare`, `Rind.Aarch64.Release.GhashNeon`, `Rind.Aarch64.Release.GhashPmull`, `Rind.Aarch64.Release.Vpaes`, `Rind.Aarch64.VpaesKeyIs`, `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes` |
-| `chacha20poly1305/32B`, `chacha20poly1305/1350B`, `chacha20poly1305/16KB` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Aapcs64Result`, `Rind.Aarch64.Abi.ChaCha20Poly1305`, `Rind.Aarch64.Abi.Compare`, `Rind.Aarch64.Abi.VgChaCha20Poly1305`, `Rind.Aarch64.ChaCha20Poly1305`, `Rind.Aarch64.Generated.ChaCha20Poly1305Linked`, `Rind.Aarch64.Generated.CompareLinked`, `Rind.Aarch64.Generated.VgChaCha20Poly1305Linked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.ChaCha20Poly1305`, `Rind.Aarch64.Release.Compare`, `Rind.Aarch64.Release.VgChaCha20`, `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes` |
-| `p256-ecdh` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Aapcs64Result`, `Rind.Aarch64.Abi.VgP256`, `Rind.Aarch64.Generated.VgP256Linked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.VgCurves`, `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes` |
-| `p384-ecdh` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Aapcs64Result`, `Rind.Aarch64.Abi.MixAdd`, `Rind.Aarch64.Abi.VgP384`, `Rind.Aarch64.Generated.MixAddLinked`, `Rind.Aarch64.Generated.VgP384Linked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.MixAdd`, `Rind.Aarch64.Release.VgCurves`, `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes` |
-| `mlkem768-keygen`, `mlkem768-decaps`, `mlkem1024-keygen`, `mlkem1024-decaps`, `mlkem512-keygen`, `mlkem512-decaps` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Abi.Compare`, `Rind.Aarch64.Generated.CompareLinked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.Compare`, `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes` |
-| `mlkem768-encaps`, `mlkem1024-encaps`, `mlkem512-encaps` | `Rind.Aarch64.Generated.VgMlKem`, `VerifiedGarbage.Spec.MlKem`, `VerifiedGarbage.Spec.MlKem.Contract`, `VerifiedGarbage.Spec.MlKem.EncapsH`, `VerifiedGarbage.Spec.Sha3`, `VerifiedGarbage.Spec.Zeroize`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig` |
-| `ed25519-sign`, `ed25519-verify` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Aapcs64Result`, `Rind.Aarch64.Abi.VgSha512`, `Rind.Aarch64.Generated.VgSha512Linked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.VgSha512`, `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes` |
-| `p256-ecdsa-sign`, `p256-ecdsa-verify` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Aapcs64Result`, `Rind.Aarch64.Abi.MixAdd`, `Rind.Aarch64.Abi.Sha256`, `Rind.Aarch64.Abi.VgP256`, `Rind.Aarch64.Generated.MixAddLinked`, `Rind.Aarch64.Generated.Sha256Linked`, `Rind.Aarch64.Generated.VgP256Linked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.MixAdd`, `Rind.Aarch64.Release.Sha256`, `Rind.Aarch64.Release.VgCurves`, `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes` |
-| `p256-ecdsa-verify-der` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Aapcs64Result`, `Rind.Aarch64.Abi.MixAdd`, `Rind.Aarch64.Abi.Sha256`, `Rind.Aarch64.Abi.VgP256`, `Rind.Aarch64.Generated.MixAddLinked`, `Rind.Aarch64.Generated.Sha256Linked`, `Rind.Aarch64.Generated.VgP256Linked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.MixAdd`, `Rind.Aarch64.Release.Sha256`, `Rind.Aarch64.Release.VgCurves`, `Rind.Abi`, `Rind.CallDesc`, `Rind.Der.EcdsaSig`, `Rind.MemoryBytes`, `Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid` |
-| `p384-ecdsa-sign`, `p384-ecdsa-verify` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Aapcs64Result`, `Rind.Aarch64.Abi.MixAdd`, `Rind.Aarch64.Abi.VgP384`, `Rind.Aarch64.Abi.VgSha512`, `Rind.Aarch64.Generated.MixAddLinked`, `Rind.Aarch64.Generated.VgP384Linked`, `Rind.Aarch64.Generated.VgSha512Linked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.MixAdd`, `Rind.Aarch64.Release.VgCurves`, `Rind.Aarch64.Release.VgSha512`, `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes` |
-| `p384-ecdsa-verify-der` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Aapcs64Result`, `Rind.Aarch64.Abi.MixAdd`, `Rind.Aarch64.Abi.VgP384`, `Rind.Aarch64.Abi.VgSha512`, `Rind.Aarch64.Generated.MixAddLinked`, `Rind.Aarch64.Generated.VgP384Linked`, `Rind.Aarch64.Generated.VgSha512Linked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.MixAdd`, `Rind.Aarch64.Release.VgCurves`, `Rind.Aarch64.Release.VgSha512`, `Rind.Abi`, `Rind.CallDesc`, `Rind.Der.EcdsaSig`, `Rind.MemoryBytes`, `Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid` |
-| `p256-ecdsa-load-pkcs8`, `p256-ecdsa-load-sec1` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Aapcs64Result`, `Rind.Aarch64.Abi.VgP256`, `Rind.Aarch64.Generated.VgP256Linked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.VgCurves`, `Rind.Abi`, `Rind.CallDesc`, `Rind.Der.EcdsaSig`, `Rind.Der.Keys`, `Rind.Der.Oid`, `Rind.MemoryBytes`, `Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid` |
-| `p384-ecdsa-load-pkcs8`, `p384-ecdsa-load-sec1` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Aapcs64Result`, `Rind.Aarch64.Abi.MixAdd`, `Rind.Aarch64.Abi.VgP384`, `Rind.Aarch64.Generated.MixAddLinked`, `Rind.Aarch64.Generated.VgP384Linked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.MixAdd`, `Rind.Aarch64.Release.VgCurves`, `Rind.Abi`, `Rind.CallDesc`, `Rind.Der.EcdsaSig`, `Rind.Der.Keys`, `Rind.Der.Oid`, `Rind.MemoryBytes`, `Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid` |
-| `sha256/64B`, `sha256/1350B`, `sha256/16KB`, `sha512/64B`, `sha512/1350B`, `sha512/16KB`, `hmac-sha256/64B`, `hmac-sha256/1350B`, `hmac-sha384/64B`, `hmac-sha384/1350B`, `hmac-sha512/64B`, `hmac-sha512/1350B`, `hkdf-sha256/extract-expand`, `hkdf-sha256/expand`, `hkdf-sha384/extract-expand`, `hkdf-sha384/expand`, `hkdf-sha512/extract-expand`, `hkdf-sha512/expand`, `hmac-sha256/reused-key/64B`, `hmac-sha256/reused-key/1350B`, `hmac-sha384/reused-key/64B`, `hmac-sha384/reused-key/1350B`, `hmac-sha512/reused-key/64B`, `hmac-sha512/reused-key/1350B` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Aapcs64Result`, `Rind.Aarch64.Abi.Compare`, `Rind.Aarch64.Abi.Sha1`, `Rind.Aarch64.Abi.Sha256`, `Rind.Aarch64.Abi.VgSha512`, `Rind.Aarch64.Generated.CompareLinked`, `Rind.Aarch64.Generated.Sha1Linked`, `Rind.Aarch64.Generated.Sha256Linked`, `Rind.Aarch64.Generated.VgSha512Linked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.Compare`, `Rind.Aarch64.Release.Sha1`, `Rind.Aarch64.Release.Sha256`, `Rind.Aarch64.Release.VgSha512`, `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes` |
+| `aes128-gcm/32B`, `aes128-gcm/1350B`, `aes128-gcm/16KB`, `aes128-gcm-open/32B`, `aes128-gcm-open/1350B`, `aes128-gcm-open/16KB`, `aes256-gcm/32B`, `aes256-gcm/1350B`, `aes256-gcm/16KB`, `aes256-gcm-open/32B`, `aes256-gcm-open/1350B`, `aes256-gcm-open/16KB`, `quic-header-protection/aes128`, `quic-header-protection/aes256` | `note: results before #2539 ran AES or PMULL GHASH through Rust's intrinsics, which proven assembly has since replaced` |
+| `chacha20poly1305/32B`, `chacha20poly1305/1350B`, `chacha20poly1305/16KB`, `xchacha20poly1305/32B`, `xchacha20poly1305/1350B`, `xchacha20poly1305/16KB` | `note: results before #2132 ran older builds of VG's routines, whose proofs rind has since replaced` |
+| `p256-ecdh`, `p256-ecdsa-sign`, `p256-ecdsa-verify`, `p256-ecdsa-verify-der`, `p256-ecdsa-load-pkcs8`, `p256-ecdsa-load-sec1` | `note: results before #3176 ran accelerated P-256 assembly (vg_ec_p256_public_key, vg_ecdh_p256 and vg_ecdsa_p256_verify) that rind has since removed along with their proofs` |
+| `p384-ecdh`, `p384-ecdsa-sign`, `p384-ecdsa-verify`, `p384-ecdsa-verify-der`, `p384-ecdsa-load-pkcs8`, `p384-ecdsa-load-sec1` | `note: results before #2132 ran older builds of VG's P-384 routines, and those before #3170 older s2n-bignum point routines` |
+| `mlkem768-encaps` | `note: results before #2486 ran VG's vg_mlkem768_encaps_x2_sha3, which rind has since removed, or on Apple's cores before #2132 an older build of its successor` |
 | `rsa2048-pss-sha256-verify`, `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-sign`, `rsa2048-pkcs1-sha256-sign`, `rsa2048-load-spki`, `rsa2048-load-pkcs8`, `hpke-x25519-setup-sender`, `hpke-x25519-setup-recipient`, `hpke-x25519-aes128-gcm-seal/1350B`, `hpke-x25519-aes128-gcm-open/1350B` | no whole proof |
-| `p521-ecdh` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Abi.PointSelect`, `Rind.Aarch64.Generated.PointSelectLinked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.PointSelect`, `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes` |
-| `p521-ecdsa-sign`, `p521-ecdsa-verify` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Aapcs64Result`, `Rind.Aarch64.Abi.PointSelect`, `Rind.Aarch64.Abi.VgSha512`, `Rind.Aarch64.Generated.PointSelectLinked`, `Rind.Aarch64.Generated.VgSha512Linked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.PointSelect`, `Rind.Aarch64.Release.VgSha512`, `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes` |
-| `p521-ecdsa-verify-der` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Aapcs64Result`, `Rind.Aarch64.Abi.VgSha512`, `Rind.Aarch64.Generated.VgSha512Linked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.VgSha512`, `Rind.Abi`, `Rind.CallDesc`, `Rind.Der.EcdsaSig`, `Rind.MemoryBytes`, `Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid` |
-| `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Abi.MlDsa`, `Rind.Aarch64.Generated.MlDsaLinked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.MlDsa`, `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.MlDsaSpec` |
-| `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Abi.MlDsa`, `Rind.Aarch64.Generated.MlDsaLinked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.MlDsa`, `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.MlDsaRounding`, `Rind.MlDsaSpec`, `unproven: rind.aarch64.MlDsaSignApi.Signs` |
-| `mldsa44-load-verify`, `mldsa65-load-verify`, `mldsa87-load-verify`, `mldsa44-verify`, `mldsa65-verify`, `mldsa87-verify` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Abi.Compare`, `Rind.Aarch64.Abi.MlDsa`, `Rind.Aarch64.Generated.CompareLinked`, `Rind.Aarch64.Generated.MlDsaLinked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.Compare`, `Rind.Aarch64.Release.MlDsa`, `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.MlDsaRounding`, `Rind.MlDsaSpec`, `unproven: _private.Rind.ReuseCache.TypesExternal.0.rind.reuseCache.Contract.Owns` |
-| `quic-header-protection/aes128`, `quic-header-protection/aes256` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Aapcs64Result`, `Rind.Aarch64.Abi.Aes`, `Rind.Aarch64.Abi.Vpaes`, `Rind.Aarch64.Aes.AssemblyExternal`, `Rind.Aarch64.Generated.AesLinked`, `Rind.Aarch64.Generated.VpaesLinked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.Aes`, `Rind.Aarch64.Release.Vpaes`, `Rind.Aarch64.VpaesKeyIs`, `Rind.Abi`, `Rind.CallDesc`, `Rind.Exec.Aes:rind.vale.aesHeaderMask`, `Rind.MemoryBytes` |
-| `quic-header-protection/chacha20` | `Rind.Exec.ChaCha:rind.spec.chacha20.headerProtectionMask` |
-| `xchacha20poly1305/32B`, `xchacha20poly1305/1350B`, `xchacha20poly1305/16KB` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Aapcs64Result`, `Rind.Aarch64.Abi.ChaCha20Poly1305`, `Rind.Aarch64.Abi.Compare`, `Rind.Aarch64.Abi.VgChaCha20Poly1305`, `Rind.Aarch64.ChaCha20Poly1305`, `Rind.Aarch64.Generated.ChaCha20Poly1305Linked`, `Rind.Aarch64.Generated.CompareLinked`, `Rind.Aarch64.Generated.VgChaCha20Poly1305Linked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.ChaCha20Poly1305`, `Rind.Aarch64.Release.Compare`, `Rind.Aarch64.Release.VgChaCha20`, `Rind.Abi`, `Rind.CallDesc`, `Rind.Exec.ChaCha:rind.spec.chacha20.hchacha20`, `Rind.Exec.ChaCha:rind.spec.chacha20poly1305.xchacha`, `Rind.MemoryBytes` |
-| `xwing-keygen` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Abi.Compare`, `Rind.Aarch64.Generated.CompareLinked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.Compare`, `Rind.Aarch64.XWing.Funs`, `Rind.Aarch64.XWing.Types`, `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.XWing:rind.spec.xwing` |
-| `xwing-encaps` | `Rind.Aarch64.Generated.VgMlKem`, `Rind.Aarch64.XWing.Funs`, `Rind.Aarch64.XWing.Types`, `Rind.XWing:rind.spec.xwing`, `VerifiedGarbage.Spec.MlKem`, `VerifiedGarbage.Spec.MlKem.Contract`, `VerifiedGarbage.Spec.MlKem.EncapsH`, `VerifiedGarbage.Spec.Sha3`, `VerifiedGarbage.Spec.Zeroize`, `VerifiedGarbage.TCB.Mem`, `VerifiedGarbage.TCB.Sig`, `unproven: a claim about rind.aarch64.mlkem.Array.Insts.RindMidMlkemFixedArray.filled and 24 more`, `unproven: rind.aarch64.XWing.EncapsAs` |
-| `xwing-decaps` | `ArmPilot.EL0`, `ArmPilot.Generated.Decode`, `ArmPilot.Generated.Execute`, `ArmPilot.Step`, `Rind.Aarch64.Aapcs64`, `Rind.Aarch64.Abi.Compare`, `Rind.Aarch64.Generated.CompareLinked`, `Rind.Aarch64.Machine`, `Rind.Aarch64.Release.Compare`, `Rind.Aarch64.XWing.Funs`, `Rind.Aarch64.XWing.Types`, `Rind.Abi`, `Rind.CallDesc`, `Rind.MemoryBytes`, `Rind.XWing:rind.spec.xwing`, `unproven: rind.aarch64.XWing.KeyAs` |
+| `p521-ecdh`, `p521-ecdsa-sign`, `p521-ecdsa-verify`, `p521-ecdsa-verify-der` | `note: results before #2339 selected table points through Rust's NEON intrinsics, which proven assembly has since replaced` |
+| `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | `unproven: rind.aarch64.MlDsaSignApi.Signs` |
+| `mldsa44-load-verify`, `mldsa65-load-verify`, `mldsa87-load-verify`, `mldsa44-verify`, `mldsa65-verify`, `mldsa87-verify` | `unproven: _private.Rind.ReuseCache.TypesExternal.0.rind.reuseCache.Contract.Owns` |
+| `xwing-encaps` | `note: results before #2486 ran VG's vg_mlkem768_encaps_x2_sha3, which rind has since removed, or on Apple's cores before #2132 an older build of its successor`, `unproven: a claim about rind.aarch64.mlkem.Array.Insts.RindMidMlkemFixedArray.filled and 24 more`, `unproven: rind.aarch64.XWing.EncapsAs` |
+| `xwing-decaps` | `unproven: rind.aarch64.XWing.KeyAs` |
 
 </details>
 

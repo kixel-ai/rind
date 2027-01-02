@@ -1,5 +1,7 @@
 module
 public import Rind.X86_64.Generated.VgP384
+public import Rind.X86_64.VgP384Audit
+public import Rind.X86_64.Abi.VgP384
 public import Rind.VgP384
 
 -- quote: rind/src/low/x86_64/p384_vg.rs|    pub(crate) fn public_key(
@@ -61,23 +63,37 @@ theorem vg_p384_public_key_spec (self : low.x86_64.p384_vg.MulBase) (d : Std.Arr
       match VG.Spec.EcKey.publicKey C (ofBytes (vgBytes d)) with
       | some (.affine x y) => ∃ out, r = some out ∧ vgBytes out = VG.Spec.EcKey.encodePoint (.affine x y)
       | _ => r = none ⦄ := by
-  apply WP.spec_mono (vg_p384_public_key_ffi self d)
-  rintro r ⟨out, o, k, tmp, m, m', v, hd, ho, hr, post⟩
-  unfold vg_p384_public_key_post at post
-  rw [hd, ho] at post
-  cases h : VG.Spec.EcKey.publicKey C (ofBytes (vgBytes d)) with
-  | none => erw [h] at post; rw [hr, post.1]; rfl
-  | some q =>
-    cases q with
-    | infinity => erw [h] at post; rw [hr, post.1]; rfl
-    | affine x y => erw [h] at post; exact ⟨out, by rw [hr, post.1]; rfl, post.2⟩
+  by_cases h : ∃ t, low.x86_64.cpu.HaveAdxForVg.check = ok (some t)
+  · obtain ⟨t, ht⟩ := h
+    apply WP.spec_mono (vg_p384_public_key_avx2_ffi vg_p384_public_key_avx2_runs self d
+      (sysv_x86_64_call.vgp384 (VgP384Linked.vg_p384_public_key_avx2 t self d)))
+    rintro r ⟨out, o, k, tmp, m, m', v, hd, ho, hr, post⟩
+    unfold vg_p384_public_key_post at post
+    rw [hd, ho] at post
+    cases h : VG.Spec.EcKey.publicKey C (ofBytes (vgBytes d)) with
+    | none => erw [h] at post; rw [hr, post.1]; rfl
+    | some q =>
+      cases q with
+      | infinity => erw [h] at post; rw [hr, post.1]; rfl
+      | affine x y => erw [h] at post; exact ⟨out, by rw [hr, post.1]; rfl, post.2⟩
+  · apply WP.spec_mono (vg_p384_public_key_ffi vg_p384_public_key_runs self d
+      (sysv_x86_64_call.vgp384 (VgP384Linked.vg_p384_public_key h self d)))
+    rintro r ⟨out, o, k, tmp, m, m', v, hd, ho, hr, post⟩
+    unfold vg_p384_public_key_post at post
+    rw [hd, ho] at post
+    cases h : VG.Spec.EcKey.publicKey C (ofBytes (vgBytes d)) with
+    | none => erw [h] at post; rw [hr, post.1]; rfl
+    | some q =>
+      cases q with
+      | infinity => erw [h] at post; rw [hr, post.1]; rfl
+      | affine x y => erw [h] at post; exact ⟨out, by rw [hr, post.1]; rfl, post.2⟩
 
 @[step]
 theorem vg_p384_verify_spec (self : low.x86_64.p384_vg.Verify) (pub : Std.Array U8 97#usize)
     (e : Std.Array U8 48#usize) (sig : Std.Array U8 96#usize) :
     low.x86_64.p384_vg.Verify.ecdsa_verify self pub e sig ⦃ b =>
       b = VG.Spec.Ecdsa.verify C (vgBytes pub) (VG.Spec.Ecdsa.hashToInt C (vgBytes e)) (vgBytes sig) ⦄ := by
-  apply WP.spec_mono (vg_p384_verify_ffi self pub e sig)
+  apply WP.spec_mono (vg_p384_verify_ffi vg_p384_verify_runs self pub e sig (sysv_x86_64_call.vgp384 (VgP384Linked.vg_p384_verify self pub e sig)))
   rintro r ⟨pk, d, s, tmp, m, m', v, hp, hd, hs, hr, post⟩
   unfold vg_p384_verify_post at post
   erw [hp, hs, hd] at post

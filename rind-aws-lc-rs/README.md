@@ -107,9 +107,9 @@ These items are left out, so code using them fails to build:
 - Where aws-lc-rs takes a [`rand::SecureRandom`] to generate a key or sign, rind draws from the system random source itself, as [`rand::SystemRandom`], the only `SecureRandom`, does.
 - RSA and ECDSA `get` lookups return `None` for SHA-512/256 and SHA-3 where aws-lc-rs finds an algorithm. ECDSA lookups also return `None` for secp256k1 (`signature::EcdsaCurve::P256K1`).
 - `error::KeyRejected` shows rind's reason in `Display`. Its `description_()` uses aws-lc-rs's names. A malformed key of another algorithm, curve or size may be named for that difference where aws-lc-rs reports `InvalidEncoding`, `UnexpectedError` or `InconsistentComponents`. Unsupported DSA keys and DH public keys can give `InvalidEncoding` where aws-lc-rs reports `WrongAlgorithm`.
-- `EcdsaKeyPair::from_private_key_and_public_key` requires a scalar of the curve's full width. aws-lc-rs accepts the same integer encoded with fewer bytes or extra leading zeros.
 - `VerificationAlgorithm::verify_digest_sig` and `verify_digest` fail for RSA, as they do for Ed25519: rind verifies RSA only over a message it hashes itself.
-- An Ed25519 public key of small order verifies no signature, and a PKCS#8 v2 Ed25519 key whose public key does not match is refused.
+- An Ed25519 public key of small order verifies no signature. `signature::ParsedPublicKey::new` refuses it, and one that is not a point of the curve, where aws-lc-rs loads both.
+- A PKCS#8 v2 Ed25519 key whose public key does not match is refused.
 - ECDSA and ECDH key pairs whose curve is given by explicit parameters rather
   than its name are refused, which AWS-LC loads when they match a curve it knows.
 - A private key, or an Ed25519, RSA, or ML-DSA `SubjectPublicKeyInfo`, with bytes after it is refused, as is an RSA `SubjectPublicKeyInfo` with malformed algorithm parameters. aws-lc-rs loads them.
@@ -129,8 +129,8 @@ what else such a target needs.
 ## WebAssembly
 
 It builds for `wasm32-wasip2` and `wasm32-unknown-unknown`, the browser, for
-neither of which aws-lc-rs builds. In the browser, rind needs its JavaScript random source, `getrandom = { version = "0.4",
-features = ["wasm_js"] }`. [docs/platforms.md](https://github.com/kixel-ai/rind/blob/main/docs/platforms.md) lists what each adapter's
+neither of which aws-lc-rs builds. In the browser, rind needs its JavaScript random source, `rind = { version = "0.6",
+default-features = false, features = ["wasm_js"] }`. [docs/platforms.md](https://github.com/kixel-ai/rind/blob/main/docs/platforms.md) lists what each adapter's
 upstream needs there too, and why rind's constant-time checks do not cover wasm.
 
 License: Apache-2.0 OR ISC OR MIT-0

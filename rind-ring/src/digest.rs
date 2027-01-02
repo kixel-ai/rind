@@ -12,7 +12,6 @@ pub struct Algorithm {
     chaining_len: usize,
 }
 
-#[allow(non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AlgorithmId {
     SHA1,
@@ -189,12 +188,20 @@ pub struct Digest {
 
 impl Digest {
     /// Copies `value`, which rind made `algorithm`'s output length.
+    #[expect(
+        clippy::expect_used,
+        reason = "every output_len is at most MAX_OUTPUT_LEN"
+    )]
     pub(crate) fn new(algorithm: &'static Algorithm, value: &[u8]) -> Self {
         let mut digest = Self {
             value: [0; MAX_OUTPUT_LEN],
             algorithm,
         };
-        digest.value[..value.len()].copy_from_slice(value);
+        digest
+            .value
+            .get_mut(..value.len())
+            .expect("every output_len is at most MAX_OUTPUT_LEN")
+            .copy_from_slice(value);
         digest
     }
 
@@ -205,8 +212,14 @@ impl Digest {
 }
 
 impl AsRef<[u8]> for Digest {
+    #[expect(
+        clippy::expect_used,
+        reason = "every output_len is at most MAX_OUTPUT_LEN"
+    )]
     fn as_ref(&self) -> &[u8] {
-        &self.value[..self.algorithm.output_len()]
+        self.value
+            .get(..self.algorithm.output_len())
+            .expect("every output_len is at most MAX_OUTPUT_LEN")
     }
 }
 

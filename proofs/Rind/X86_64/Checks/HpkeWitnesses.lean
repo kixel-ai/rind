@@ -5,6 +5,7 @@ import Rind.X86_64.Abi.Compare
 import Rind.X86_64.Abi.Keccak
 import Rind.X86_64.Abi.Sha1
 import Rind.X86_64.Abi.Sha512
+import Rind.X86_64.Abi.VaesInit
 import Rind.X86_64.ChaCha20Poly1305Audit
 import Rind.X86_64.Generated.S2nBignum
 import Rind.X86_64.Generated.S2nMlKem
@@ -112,6 +113,8 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
 #check_witness rind.x86_64.kdf.exporter_export_spec using discharge_witness_hpkeExport with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.kdf.context_export_spec using discharge_witness_hpke_context_export_spec with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.kdf.sealing_step_spec using rind.x86_64.witness.hpke.sealing_step_spec
+#check_witness rind.x86_64.kdf.nonce_counter_new_spec using rind.x86_64.witness.hpke.nonce_counter_new_spec
+#check_witness rind.x86_64.kdf.nonce_counter_next_spec using rind.x86_64.witness.hpke.nonce_counter_next_spec
 #check_witness rind.x86_64.kdf.labeled_derive_seed_spec using rind.x86_64.witness.hpke.labeled_derive_seed_spec
 #check_witness rind.x86_64.kdf.sender_seal_spec using discharge_witness_hpke_sender_seal_spec with [
   sysv_x86_64_call.sha1, sysv_x86_64_call.vghmac,
@@ -166,7 +169,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_15,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_20,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_5,
-  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vgchacha20poly1305]
+  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vaesinit, sysv_x86_64_call.vgchacha20poly1305]
 #check_witness rind.x86_64.kdf.recipient_open_spec using discharge_witness_hpke_recipient_open_spec with [
   sysv_x86_64_call.sha1, sysv_x86_64_call.vghmac,
   compress_avx_spec,
@@ -220,7 +223,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_15,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_20,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_5,
-  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vgchacha20poly1305]
+  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vaesinit, sysv_x86_64_call.vgchacha20poly1305]
 #check_witness rind.x86_64.kdf.recipient_open_panic_free using discharge_witness_hpke_recipient_open_spec with [
   sysv_x86_64_call.sha1, sysv_x86_64_call.vghmac,
   compress_avx_spec,
@@ -274,7 +277,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_15,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_20,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_5,
-  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vgchacha20poly1305]
+  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vaesinit, sysv_x86_64_call.vgchacha20poly1305]
 #check_witness rind.x86_64.kdf.sender_seal_separate_spec using discharge_witness_hpke_sender_seal_separate_spec with [
   compress_avx_spec,
   integer.join_halves._native.bv_decide.ax_1_5,
@@ -327,6 +330,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   sysv_x86_64_call.sha256,
   sysv_x86_64_call.sha256nohw,
   sysv_x86_64_call.sha512,
+  sysv_x86_64_call.vaesinit,
   sysv_x86_64_call.vgchacha20poly1305,
   sysv_x86_64_call.vghmac,
   wide.distribute._native.bv_decide.ax_1_5,
@@ -386,13 +390,13 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   sysv_x86_64_call.sha256,
   sysv_x86_64_call.sha256nohw,
   sysv_x86_64_call.sha512,
+  sysv_x86_64_call.vaesinit,
   sysv_x86_64_call.vgchacha20poly1305,
   sysv_x86_64_call.vghmac,
   wide.distribute._native.bv_decide.ax_1_5,
   wide.extra_eq._native.bv_decide.ax_1_7,
   wide.mul_spec._native.bv_decide.ax_1_10,
   wide.mul_spec._native.bv_decide.ax_1_5]
-
 #check_witness rind.x86_64.kdf.exporter_schedule_spec using discharge_witness_hpkeExporterSchedule with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.kdf.schedule_spec using discharge_witness_hpkeSchedule with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.setup.sender_result using discharge_witness_hpke_sender_result with [sysv_x86_64_call.keccak,
@@ -413,8 +417,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
     mlkem_unpack_generated,
     sha3_keccak4_f1600_spec_generated,
     sha3_keccak_f1600_spec_generated,
-    vg_mlkem768_encaps_ffi,
-    vg_mlkem768_encaps_h_ffi]
+    sysv_x86_64_call.vgmlkem]
 #check_witness rind.x86_64.setup.recipient_result using discharge_witness_hpke_recipient_result with [sysv_x86_64_call.keccak,
   sysv_x86_64_call.vghmac,
   mlkem_basemul_k2_generated,
@@ -433,10 +436,10 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   mlkem_unpack_generated,
   sha3_keccak4_f1600_spec_generated,
   sha3_keccak_f1600_spec_generated,
-  vg_mlkem768_decaps_ffi, sysv_x86_64_call.compare]
+  sysv_x86_64_call.vgmlkem, sysv_x86_64_call.compare]
 #check_witness rind.x86_64.HpkeHacl.sender_x25519 using rind.x86_64.witness.hpke.sender_x25519
 #check_witness rind.x86_64.HpkeHacl.recipient_x25519 using rind.x86_64.witness.hpke.recipient_x25519 with [curve25519_x25519base_alt_spec_generated,
-  curve25519_x25519base_spec_generated, vg_x25519_base_ffi]
+  curve25519_x25519base_spec_generated]
 #check_witness rind.x86_64.setup.recipient_panic_free using rind.x86_64.witness.hpke.recipient_panic_free
 #check_witness rind.x86_64.setup.recipient_mismatch using rind.x86_64.witness.hpke.recipientMismatch
 #check_witness rind.x86_64.setup.x25519_parse using rind.x86_64.witness.hpke.x25519_parse
@@ -533,7 +536,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_15,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_20,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_5,
-  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vgchacha20poly1305]
+  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vaesinit, sysv_x86_64_call.vgchacha20poly1305]
 #check_witness rind.x86_64.setup.first_open using discharge_witness_hpke_first_open with [
   sysv_x86_64_call.sha1, sysv_x86_64_call.vghmac,
   compress_avx_spec,
@@ -587,7 +590,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_15,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_20,
   low.x86_64.aes_nohw.wbyte_gather._native.bv_decide.ax_1_5,
-  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vgchacha20poly1305]
+  sysv_x86_64_call.ghash, sysv_x86_64_call.sha512, sysv_x86_64_call.vaesinit, sysv_x86_64_call.vgchacha20poly1305]
 #check_witness rind.x86_64.setup.export_context using discharge_witness_hpke_export_context with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.setup.export_only using discharge_witness_hpke_export_only with [sysv_x86_64_call.vghmac]
 #check_witness rind.x86_64.constructors.generate_result using rind.x86_64.witness.hpke.generate_result
@@ -601,9 +604,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   curve25519_x25519base_alt_spec_generated,
   curve25519_x25519base_spec_generated,
   mlkem_tobytes_generated,
-  mlkem_tomont_generated,
-  vg_mlkem768_keygen_ffi,
-  vg_x25519_base_ffi]
+  mlkem_tomont_generated]
 #check_witness rind.x86_64.constructors.parse using rind.x86_64.witness.hpke.parse
 #check_witness rind.x86_64.constructors.from_bytes using rind.x86_64.witness.hpke.from_bytes with [
     bignum_add_p521_spec_generated,
@@ -675,12 +676,9 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
 #check_witness rind.x86_64.constructors.mlkem_decap_result using rind.x86_64.witness.hpke.mlkem_decap_result
 #check_witness rind.x86_64.constructors.xwing_encap_result using rind.x86_64.witness.hpke.xwing_encap_result with [
     mlkem_tobytes_generated,
-    mlkem_tomont_generated,
-    vg_mlkem768_keygen_ffi]
+    mlkem_tomont_generated]
 #check_witness rind.x86_64.constructors.xwing_decap using rind.x86_64.witness.hpke.xwing_decap with [
     curve25519_x25519base_alt_spec_generated,
     curve25519_x25519base_spec_generated,
     mlkem_tobytes_generated,
-    mlkem_tomont_generated,
-    vg_mlkem768_keygen_ffi,
-    vg_x25519_base_ffi]
+    mlkem_tomont_generated]

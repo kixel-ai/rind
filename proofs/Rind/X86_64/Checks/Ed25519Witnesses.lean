@@ -29,8 +29,5 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #check_witness rind.x86_64.ed25519_key_pair_verify_ifma using rind.x86_64.witness.edVerifyIfma
 #check_witness rind.x86_64.ed25519_public_key_new_ifma using rind.x86_64.witness.ed25519ParseIfma
 #check_witness rind.x86_64.ed25519_spki_ifma_panic_free using rind.x86_64.witness.ed25519ParseIfma
-#check_witness rind.x86_64.ed25519_public_key_new_avx_ifma using rind.x86_64.witness.ed25519ParseAvxIfma
-#check_witness rind.x86_64.ed25519_spki_avx_ifma_panic_free using rind.x86_64.witness.ed25519ParseAvxIfma
 #check_witness rind.x86_64.ed25519_verify_panic_free using rind.x86_64.witness.ed25519Parse
 #check_witness rind.x86_64.ed25519_verify_ifma_panic_free using rind.x86_64.witness.ed25519ParseIfma
-#check_witness rind.x86_64.ed25519_verify_avx_ifma_panic_free using rind.x86_64.witness.ed25519ParseAvxIfma

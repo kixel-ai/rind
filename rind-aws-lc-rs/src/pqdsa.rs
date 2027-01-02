@@ -112,6 +112,7 @@ impl PqdsaVerificationAlgorithm {
         context: &[u8],
         signature: &[u8],
     ) -> Result<(), Unspecified> {
+        let context = ml_dsa::Context::new(context).map_err(unspecified)?;
         // A key of another parameter set, or another algorithm, verifies
         // nothing here.
         match (self.id, key) {
@@ -290,13 +291,18 @@ impl PqdsaKeyPair {
         algorithm: &'static PqdsaSigningAlgorithm,
         seed: &[u8],
     ) -> Result<Self, KeyRejected> {
-        match seed.len().cmp(&algorithm.seed_len()) {
-            core::cmp::Ordering::Less => return Err(KeyRejected::too_small()),
-            core::cmp::Ordering::Greater => return Err(KeyRejected::too_large()),
-            core::cmp::Ordering::Equal => {}
-        }
-        let key = new_key!(algorithm.0.id, from_seed(seed))
-            .map_err(|error| KeyRejected::unspecified().because(error))?;
+        let seed = seed.try_into().map_err(|_| {
+            if seed.len() < algorithm.seed_len() {
+                KeyRejected::too_small()
+            } else {
+                KeyRejected::too_large()
+            }
+        })?;
+        let key = match algorithm.0.id {
+            AlgorithmID::ML_DSA_44 => Key::MlDsa44(Arc::new(ml_dsa::KeyPair::from_seed(seed))),
+            AlgorithmID::ML_DSA_65 => Key::MlDsa65(Arc::new(ml_dsa::KeyPair::from_seed(seed))),
+            AlgorithmID::ML_DSA_87 => Key::MlDsa87(Arc::new(ml_dsa::KeyPair::from_seed(seed))),
+        };
         Ok(Self::new(algorithm, key))
     }
 
@@ -354,6 +360,7 @@ impl PqdsaKeyPair {
         context: &[u8],
         signature: &mut [u8],
     ) -> Result<usize, Unspecified> {
+        let context = ml_dsa::Context::new(context).map_err(unspecified)?;
         let len = self.algorithm.signature_len();
         let out = signature.get_mut(..len).ok_or(Unspecified)?;
         with_key!(&self.key, k => {
@@ -398,6 +405,7 @@ impl fmt::Debug for PqdsaKeyPair {
 )]
 fn expanded_pkcs8(id: &AlgorithmID, key: &[u8]) -> Wiped<Vec<u8>> {
     /// A DER header with a two-byte length, which every ML-DSA key needs.
+    #[expect(clippy::expect_used, reason = "ML-DSA keys are under 64 KiB")]
     fn header(out: &mut Vec<u8>, tag: u8, len: usize) {
         let len = u16::try_from(len).expect("ML-DSA keys are under 64 KiB");
         out.push(tag);

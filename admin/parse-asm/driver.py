@@ -2,9 +2,7 @@ import contextlib
 import copy
 import os
 import re
-import string
 import subprocess
-from functools import reduce
 from io import StringIO
 
 from parse import Type, is_comment, register_from_token, tokenise
@@ -519,7 +517,7 @@ class FunctionState:
         self.hoisting = False
         self.past_hoist_end_marker = False
         self.several_exits = False
-        self.wide_vectors = False
+        self.needs_vector_exit = False
 
     def output(self):
         return self.spool
@@ -1098,6 +1096,13 @@ use crate::low::macros::*;
 
         self.visit_operands(operands)
         self.note_mnemonics(opcode, operands)
+        if self.function_state and opcode == self.arch.wide_vector_exit:
+            # Keccak x4 already clears the upper lanes before restoring rsp.
+            # A later wide register use would require another clear.
+            if self.function_state.several_exits or self.function_state.hoisting:
+                raise ValueError("wide-vector exit cannot be shared by several exits or a hoisted helper")
+            self.function_state.needs_vector_exit = False
+            self.function_state.clobbers.update(self.arch.wide_vector_exit_clobbers)
 
         operands_in = operands
         operands = operands.replace("{", "{{").replace("}", "}}")
@@ -1137,7 +1142,7 @@ use crate::low::macros::*;
             if actual_reg and self.function_state:
                 self.function_state.clobbers.add(actual_reg)
                 if self.arch.is_wide_vector(t):
-                    self.function_state.wide_vectors = True
+                    self.function_state.needs_vector_exit = True
 
     def on_label(self, contexts, label):
         if "WINDOWS_ABI" in contexts:
@@ -1244,9 +1249,8 @@ use crate::low::macros::*;
             self.on_asm([], self.arch.unconditional_jump, "hoist_finish")
             return
 
-        if self.function_state.wide_vectors:
+        if self.function_state.needs_vector_exit:
             self.on_asm([], self.arch.wide_vector_exit, "")
-            self.function_state.clobbers.update(self.arch.wide_vector_exit_clobbers)
 
         regs = list(zip(self.arch.fn_arg_regs, self.function_state.parameter_map)) + (
             [(self.arch.fn_ret_reg, self.function_state.return_map)]

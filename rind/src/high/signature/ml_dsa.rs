@@ -8,7 +8,7 @@ use core::panic::{RefUnwindSafe, UnwindSafe};
 
 use super::{Pkcs8, Spki};
 use crate::error::{Error, KeyFormatError};
-use crate::high::asn1::{self, Type, pkix};
+use crate::high::asn1::{self, Tag, der};
 use crate::high::{pkcs8, spki};
 use crate::low;
 use crate::mid::mldsa::{self, MlDsa44, MlDsa65, MlDsa87, Operations};
@@ -44,6 +44,35 @@ impl ParameterSet for MlDsa87 {
         name: "ML-DSA-87",
         oid: &asn1::oid::id_ml_dsa_87,
     };
+}
+
+/// An ML-DSA context string, whose length FIPS 204 limits to 255 bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Context<'a>(&'a [u8]);
+
+impl<'a> Context<'a> {
+    /// The empty context used by TLS and X.509.
+    pub const EMPTY: Self = Self(&[]);
+
+    /// Makes a context string, refusing one longer than FIPS 204 permits.
+    pub const fn new(bytes: &'a [u8]) -> Result<Self, Error> {
+        if bytes.len() > 255 {
+            Err(Error::WrongLength)
+        } else {
+            Ok(Self(bytes))
+        }
+    }
+
+    /// Returns the context string's bytes.
+    pub const fn as_bytes(&self) -> &'a [u8] {
+        self.0
+    }
+}
+
+impl AsRef<[u8]> for Context<'_> {
+    fn as_ref(&self) -> &[u8] {
+        self.0
+    }
 }
 
 /// An ML-DSA parameter set's name and its OID (RFC 9881).
@@ -93,22 +122,22 @@ impl<P: ParameterSet> PublicKey<P> {
 
     /// Verifies `signature` over `message` and `context`: pure ML-DSA (FIPS
     /// 204's `ML-DSA.Verify`). TLS and X.509 sign with the empty context.
-    ///
-    /// A `context` over 255 bytes verifies nothing, so it fails as a bad
-    /// signature does.
-    pub fn verify(&self, context: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error> {
-        self.0.verify(context, message, signature)
+    pub fn verify(
+        &self,
+        context: Context<'_>,
+        message: &[u8],
+        signature: &[u8],
+    ) -> Result<(), Error> {
+        self.0.verify(context.as_bytes(), message, signature)
     }
 
     /// Begins verifying a message under `context` that arrives in pieces,
     /// as [`Self::verify`] verifies one whole.
-    ///
-    /// A `context` over 255 bytes is [`Error::WrongLength`].
-    pub fn verifier(&self, context: &[u8]) -> Result<Verifier<'_, P>, Error> {
-        Ok(Verifier {
+    pub fn verifier(&self, context: Context<'_>) -> Verifier<'_, P> {
+        Verifier {
             key: self,
-            hasher: self.0.hasher(context)?,
-        })
+            hasher: self.0.hasher_validated(context.as_bytes()),
+        }
     }
 }
 
@@ -162,13 +191,54 @@ fn decode_spki<'a>(der: &'a [u8], oid: &asn1::ObjectId) -> Result<&'a [u8], Erro
     spki::decode(der, &[oid], None)
 }
 
+/// The `[0] IMPLICIT` tag of RFC 9881's seed form.
+const SEED: u8 = Tag::CONTEXT_SPECIFIC;
+
+/// RFC 9881's private key: its seed, its expanded key, or both.
+enum PrivateKey<'a> {
+    /// `seed [0] IMPLICIT OCTET STRING`, the form rind writes.
+    Seed(&'a [u8]),
+    /// `expandedKey OCTET STRING`.
+    Expanded(&'a [u8]),
+    /// `both SEQUENCE { seed, expandedKey }`.
+    Both { seed: &'a [u8], expanded: &'a [u8] },
+}
+
 /// The RFC 9881 private key and optional RFC 5958 public key.
 fn decode_pkcs8<'a>(
     der: &'a [u8],
     oid: &asn1::ObjectId,
-) -> Result<(pkix::MlDsaPrivateKey<'a>, Option<&'a [u8]>), Error> {
+) -> Result<(PrivateKey<'a>, Option<&'a [u8]>), Error> {
     let (private, public) = pkcs8::Key::decode(der, &[oid], None)?.into_parts();
-    Ok((asn1::decode_key(private)?, public))
+    match read_private_key(private) {
+        Ok(key) => Ok((key, public)),
+        Err(e) => Err(KeyFormatError::Asn1(e).into()),
+    }
+}
+
+fn read_private_key(input: &[u8]) -> Result<PrivateKey<'_>, asn1::Error> {
+    let (&tag, _) = input.split_first().ok_or(asn1::Error::UnexpectedEof)?;
+    match tag {
+        SEED => {
+            let (seed, rest) = der::read_tlv(SEED, input)?;
+            der::end(rest)?;
+            Ok(PrivateKey::Seed(seed))
+        }
+        Tag::OCTET_STRING => {
+            let (expanded, rest) = der::read_octet_string(input)?;
+            der::end(rest)?;
+            Ok(PrivateKey::Expanded(expanded))
+        }
+        Tag::SEQUENCE => {
+            let (body, after) = der::read_seq(input)?;
+            let (seed, rest) = der::read_octet_string(body)?;
+            let (expanded, rest) = der::read_octet_string(rest)?;
+            der::end(rest)?;
+            der::end(after)?;
+            Ok(PrivateKey::Both { seed, expanded })
+        }
+        _ => Err(asn1::Error::UnexpectedTag),
+    }
 }
 
 impl<P: ParameterSet> KeyPair<P> {
@@ -188,9 +258,13 @@ impl<P: ParameterSet> KeyPair<P> {
     }
 
     /// Expands a 32-byte seed, FIPS 204's `xi`, into its key pair.
-    pub fn from_seed(seed: &[u8]) -> Result<Self, Error> {
-        let seed = seed.try_into().map_err(|_| KeyFormatError::WrongLength)?;
-        Ok(Self::from_parts(mldsa::KeyPair::from_seed(seed)))
+    pub fn from_seed(seed: &[u8; 32]) -> Self {
+        Self::from_parts(mldsa::KeyPair::from_seed(seed))
+    }
+
+    fn from_pkcs8_seed(bytes: &[u8]) -> Result<Self, Error> {
+        let seed = bytes.try_into().map_err(|_| KeyFormatError::WrongLength)?;
+        Ok(Self::from_seed(seed))
     }
 
     /// Returns the private key's 32-byte seed, which [`Self::from_seed`]
@@ -219,14 +293,11 @@ impl<P: ParameterSet> KeyPair<P> {
         let _entry = low::Entry::new_secret();
         let (private_key, public_key) = decode_pkcs8(der, P::ALGORITHM.oid)?;
         let key = match private_key {
-            pkix::MlDsaPrivateKey::Seed(seed) => Self::from_seed(seed.as_octets())?,
-            pkix::MlDsaPrivateKey::ExpandedKey(key) => {
-                Self::from_parts(mldsa::KeyPair::from_secret_key(key.as_octets())?)
-            }
-            pkix::MlDsaPrivateKey::Both(both) => {
-                let key = Self::from_seed(both.seed.as_octets())?;
-                let expanded = key.pair.secret_key().as_ref();
-                if !low::ct::into_public(low::ct_equal(expanded, both.expandedKey.as_octets())) {
+            PrivateKey::Seed(seed) => Self::from_pkcs8_seed(seed)?,
+            PrivateKey::Expanded(key) => Self::from_parts(mldsa::KeyPair::from_secret_key(key)?),
+            PrivateKey::Both { seed, expanded } => {
+                let key = Self::from_pkcs8_seed(seed)?;
+                if !low::ct::into_public(low::ct_equal(key.pair.secret_key().as_ref(), expanded)) {
                     return Err(KeyFormatError::MismatchedMlDsaSeed.into());
                 }
                 key
@@ -243,17 +314,18 @@ impl<P: ParameterSet> KeyPair<P> {
     /// Encodes the private key as PKCS#8 v1 (RFC 9881): its seed, as aws-lc
     /// writes it, or its expanded form if it was loaded from that and has no
     /// seed.
+    #[expect(
+        clippy::expect_used,
+        reason = "the buffers are sized for the largest key"
+    )]
     pub fn to_pkcs8(&self) -> Pkcs8 {
         let _entry = low::Entry::new_secret();
-        let private_key = match self.pair.seed() {
-            Some(seed) => pkix::MlDsaPrivateKey::Seed(asn1::OctetString::new(seed)),
-            None => pkix::MlDsaPrivateKey::ExpandedKey(asn1::OctetString::new(
-                self.pair.secret_key().as_ref(),
-            )),
+        let (tag, private_key) = match self.pair.seed() {
+            Some(seed) => (SEED, &seed[..]),
+            None => (Tag::OCTET_STRING, self.pair.secret_key().as_ref()),
         };
         let mut private_key_buf = [0u8; MAX_PRIVATE_KEY_LEN];
-        let len = private_key
-            .encode(&mut private_key_buf, 0)
+        let len = der::write_tlv(&mut private_key_buf, 0, tag, private_key)
             .expect("sized for the largest key");
         #[expect(
             clippy::indexing_slicing,
@@ -281,21 +353,17 @@ impl<P: ParameterSet> KeyPair<P> {
 
     /// Signs `message` under `context`, with fresh randomness from the
     /// system random source. TLS and X.509 sign with the empty context.
-    ///
-    /// A `context` over 255 bytes is [`Error::WrongLength`].
-    pub fn sign(&self, context: &[u8], message: &[u8]) -> Result<Signature<P>, Error> {
-        Ok(Signature(self.pair.sign(context, message)?))
+    pub fn sign(&self, context: Context<'_>, message: &[u8]) -> Result<Signature<P>, Error> {
+        Ok(Signature(self.pair.sign(context.as_bytes(), message)?))
     }
 
     /// Begins signing a message under `context` that arrives in pieces, as
     /// [`Self::sign`] signs one whole.
-    ///
-    /// A `context` over 255 bytes is [`Error::WrongLength`].
-    pub fn signer(&self, context: &[u8]) -> Result<Signer<'_, P>, Error> {
-        Ok(Signer {
+    pub fn signer(&self, context: Context<'_>) -> Signer<'_, P> {
+        Signer {
             key: self,
-            hasher: self.public.0.hasher(context)?,
-        })
+            hasher: self.public.0.hasher_validated(context.as_bytes()),
+        }
     }
 }
 
@@ -337,6 +405,7 @@ impl<P: ParameterSet> Drop for KeyPair<P> {
 
 /// A signature under way by one ML-DSA key pair and context, over a message
 /// hashed as it arrives, so that one of any length costs constant memory.
+#[must_use = "an ML-DSA signer must be used to produce a signature"]
 pub struct Signer<'a, P: ParameterSet> {
     key: &'a KeyPair<P>,
     hasher: mldsa::MuHasher,
@@ -375,6 +444,7 @@ impl<P: ParameterSet> fmt::Debug for Signer<'_, P> {
 /// A verification under way by one ML-DSA public key and context, over a
 /// message hashed as it arrives, so that one of any length costs constant
 /// memory.
+#[must_use = "an ML-DSA verifier must be used to verify a signature"]
 pub struct Verifier<'a, P: ParameterSet> {
     key: &'a PublicKey<P>,
     hasher: mldsa::MuHasher,
@@ -467,6 +537,13 @@ impl AsRef<[u8]> for Seed {
     }
 }
 
+impl Seed {
+    /// Returns the seed's fixed-size bytes.
+    pub fn as_bytes(&self) -> &[u8; mldsa::SEED_LEN] {
+        &self.0
+    }
+}
+
 impl fmt::Debug for Seed {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_tuple("Seed").finish_non_exhaustive()
@@ -478,3 +555,6 @@ impl Drop for Seed {
         low::zeroise(&mut self.0);
     }
 }
+
+#[cfg(test)]
+mod test;

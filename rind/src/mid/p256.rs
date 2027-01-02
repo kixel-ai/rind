@@ -137,9 +137,6 @@ impl PrivateKey {
     /// Returns a [`SharedSecret`].  May return an error in fault conditions.
     pub(crate) fn diffie_hellman(&self, peer: &PublicKey) -> Result<SharedSecret, Error> {
         let _entry = low::Entry::new_secret();
-        if let Some(vg) = low::p256_vg::P256::check() {
-            return self.vg_diffie_hellman(vg, peer);
-        }
         let result = peer.point.multiply(&self.scalar);
         match low::ct::into_public(result.on_curve()) {
             true => Ok(SharedSecret(util::u64x4_to_big_endian(
@@ -165,20 +162,6 @@ impl PrivateKey {
         match AffineMontPoint::from_x962_uncompressed(&encoded) {
             Ok(_) => encoded,
             Err(_) => panic!("internal fault"),
-        }
-    }
-
-    /// [`Self::diffie_hellman`], on pyca/verified-garbage's routine, which
-    /// checks the peer's point again and fails only in fault conditions, as
-    /// `PublicKey` holds a point on the curve.
-    fn vg_diffie_hellman(
-        &self,
-        vg: low::p256_vg::P256,
-        peer: &PublicKey,
-    ) -> Result<SharedSecret, Error> {
-        match vg.ecdh(&self.scalar.as_bytes(), &peer.point.as_bytes_uncompressed()) {
-            Some(shared) => Ok(SharedSecret(shared)),
-            None => Err(Error::Fault),
         }
     }
 

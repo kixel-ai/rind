@@ -492,7 +492,7 @@ mod rsa2048_oaep_sha256_decrypt {
     fn ciphertext() -> Vec<u8> {
         private_key()
             .public_key()
-            .encrypt(&PLAINTEXT, b"")
+            .encrypt(&PLAINTEXT, rind::rsa::OaepLabel::EMPTY)
             .unwrap()
             .as_ref()
             .to_vec()
@@ -546,7 +546,10 @@ mod rsa2048_oaep_sha256_decrypt {
     #[bench(setup = rind_key)]
     fn rind(input: &Dit<(DecryptingKey, Vec<u8>)>) {
         let (key, ciphertext) = &**input;
-        black_box(key.decrypt(ciphertext, b"").unwrap());
+        let _ = black_box(
+            key.decrypt(ciphertext, rind::rsa::OaepLabel::EMPTY)
+                .unwrap(),
+        );
     }
 
     fn vg_decrypt(key: &verified_garbage::rsa::PrivateKey, ciphertext: &[u8]) -> Vec<u8> {
@@ -673,12 +676,20 @@ macro_rules! large_oaep {
             ));
             fn setup() -> Dit<(DecryptingKey, Vec<u8>)> {
                 let key = DecryptingKey::from_pkcs8(&OAEP_SHA256, DER).unwrap();
-                let ct = key.public_key().encrypt(&[0; 32], b"").unwrap();
+                let ct = key
+                    .public_key()
+                    .encrypt(&[0; 32], rind::rsa::OaepLabel::EMPTY)
+                    .unwrap();
                 Dit::hold((key, ct.as_ref().to_vec()))
             }
             #[swole::bench(setup = setup)]
             fn rind(input: &Dit<(DecryptingKey, Vec<u8>)>) {
-                black_box(input.0.decrypt(&input.1, b"").unwrap());
+                let _ = black_box(
+                    input
+                        .0
+                        .decrypt(&input.1, rind::rsa::OaepLabel::EMPTY)
+                        .unwrap(),
+                );
             }
         }
     };

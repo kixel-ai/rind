@@ -17,6 +17,10 @@ impl Algorithm {
         self.0
     }
 
+    #[expect(
+        clippy::unreachable,
+        reason = "only this module's statics make an Algorithm"
+    )]
     fn rind(&self) -> &'static rind::hkdf::Algorithm {
         // Each of this module's statics has a hash of its own output length.
         match self.len() {
@@ -107,7 +111,12 @@ impl Prk {
         len: L,
     ) -> Result<Okm<'a, L>, error::Unspecified> {
         let len_cached = len.len();
-        if len_cached > 255 * self.algorithm.len() {
+        if self
+            .algorithm
+            .len()
+            .checked_mul(255)
+            .is_none_or(|max| len_cached > max)
+        {
             return Err(error::Unspecified);
         }
         Ok(Okm {
@@ -134,10 +143,16 @@ impl fmt::Debug for Prk {
 }
 
 impl From<Okm<'_, Algorithm>> for Prk {
+    #[expect(
+        clippy::expect_used,
+        reason = "every output_len is at most MAX_OUTPUT_LEN"
+    )]
     fn from(okm: Okm<'_, Algorithm>) -> Self {
         let algorithm = *okm.len();
         let mut key = [0u8; digest::MAX_OUTPUT_LEN];
-        let key = &mut key[..algorithm.len()];
+        let key = key
+            .get_mut(..algorithm.len())
+            .expect("every output_len is at most MAX_OUTPUT_LEN");
         okm.fill_exact(key);
         Self::new_less_safe(algorithm, key)
     }
@@ -170,6 +185,10 @@ impl<L: KeyType> Okm<'_, L> {
     }
 
     /// Fills `out`, which the caller made exactly the length `L` says.
+    #[expect(
+        clippy::expect_used,
+        reason = "`expand` held the length to 255 hash outputs"
+    )]
     pub(crate) fn fill_exact(self, out: &mut [u8]) {
         self.fill(out)
             .expect("`expand` held the length to 255 hash outputs");

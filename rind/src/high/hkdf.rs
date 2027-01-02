@@ -5,6 +5,7 @@
 //! HKDF is standardized in [RFC 5869](https://datatracker.ietf.org/doc/html/rfc5869).
 
 use core::fmt;
+use core::marker::PhantomData;
 
 use super::digest::{MAX_OUTPUT_LEN, RawDigest};
 use super::hmac;
@@ -211,23 +212,48 @@ impl fmt::Debug for Prk {
 }
 
 // Charon can root a translation at a module, but not at an impl on a
-// reference. Aeneas calls every reference SharedStaticAlgorithm, so name
-// colliding impls explicitly. The portable proof omits AEAD while retaining header protection.
+// reference. Aeneas calls every reference SharedStaticAlgorithm, and names an
+// impl on `PhantomData` for no type it holds, so name colliding impls
+// explicitly. The portable proof omits AEAD while retaining header protection.
+//
+// An AEAD algorithm is a type with no values, which a key and a
+// header-protection key both take, so `PhantomData` of the key names what to
+// derive.
 mod aead_key {
     use super::*;
 
     #[cfg_attr(rind_kdf, aeneas::rename("AeadSealed"))]
-    impl sealed::Sealed for &'static aead::Algorithm {}
+    impl<A: aead::Algorithm> sealed::Sealed for PhantomData<aead::Key<A>> {}
     #[cfg_attr(rind_kdf, aeneas::rename("AeadKeyType"))]
-    impl KeyType for &'static aead::Algorithm {
-        type Output = aead::Key;
+    impl<A: aead::Algorithm> KeyType for PhantomData<aead::Key<A>> {
+        type Output = aead::Key<A>;
 
-        fn key_len(algorithm: &Self, _: Internal) -> usize {
-            aead::Algorithm::key_len(algorithm)
+        fn key_len(_: &Self, _: Internal) -> usize {
+            A::KEY_LEN
         }
 
         fn from_bytes(self, _: Internal, bytes: &[u8]) -> Self::Output {
-            aead::Key::new(self, bytes).expect("HKDF output is the algorithm's key length")
+            aead::Key::expand(bytes)
+        }
+    }
+
+    #[cfg_attr(rind_kdf, aeneas::rename("RandomizedSealed"))]
+    impl sealed::Sealed for PhantomData<aead::RandomizedNonceKey> {}
+    #[cfg_attr(rind_kdf, aeneas::rename("RandomizedKeyType"))]
+    impl KeyType for PhantomData<aead::RandomizedNonceKey> {
+        type Output = aead::RandomizedNonceKey;
+
+        fn key_len(_: &Self, _: Internal) -> usize {
+            32
+        }
+
+        #[expect(
+            clippy::expect_used,
+            reason = "HKDF fills the key_len bytes this type asks for"
+        )]
+        fn from_bytes(self, _: Internal, bytes: &[u8]) -> Self::Output {
+            let bytes = bytes.try_into().expect("HKDF output is `key_len` bytes");
+            aead::RandomizedNonceKey::new(bytes)
         }
     }
 }
@@ -236,17 +262,20 @@ mod keys {
     use super::*;
 
     #[cfg_attr(rind_kdf, aeneas::rename("QuicSealed"))]
-    impl sealed::Sealed for &'static aead::quic::Algorithm {}
-    impl KeyType for &'static aead::quic::Algorithm {
-        type Output = aead::quic::HeaderProtectionKey;
+    impl<A: aead::quic::QuicAlgorithm> sealed::Sealed
+        for PhantomData<aead::quic::HeaderProtectionKey<A>>
+    {
+    }
+    #[cfg_attr(rind_kdf, aeneas::rename("QuicKeyType"))]
+    impl<A: aead::quic::QuicAlgorithm> KeyType for PhantomData<aead::quic::HeaderProtectionKey<A>> {
+        type Output = aead::quic::HeaderProtectionKey<A>;
 
-        fn key_len(algorithm: &Self, _: Internal) -> usize {
-            aead::quic::Algorithm::key_len(algorithm)
+        fn key_len(_: &Self, _: Internal) -> usize {
+            A::KEY_LEN
         }
 
         fn from_bytes(self, _: Internal, bytes: &[u8]) -> Self::Output {
-            aead::quic::HeaderProtectionKey::new(self, bytes)
-                .expect("HKDF output is the algorithm's key length")
+            aead::quic::HeaderProtectionKey::expand(bytes)
         }
     }
 

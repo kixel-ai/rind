@@ -1,0 +1,1022 @@
+#!/usr/bin/env python3
+"""Tie each bounds argument in `rind`'s Rust to the Lean theorem that proves it.
+
+usage: admin/panic-guard check | fix | ratchet <base> | proofs <modules> <affected | --all>
+
+`rind` compiles with Clippy's `indexing_slicing` and `arithmetic_side_effects`
+on, so each place that may panic says in an `#[expect(..., reason = "...")]` why
+it cannot. `proofs/panic-guard.toml` lists every such site under `rind/src`
+with the functions Aeneas translates it in, and pins the theorems that prove
+those functions, and every public entry point, free of panics
+(`Rind/PanicFree.lean`):
+
+- `[[site]]`: one `expect`. It has no line number, so moving code changes
+  nothing. `functions` are the Rust functions that hold it, each with its
+  translations, such as `x86_64.rsa` for `Rind.X86_64.Rsa.Funs`, and `open` the
+  translations in which no theorem covers one of them yet. A site without
+  `functions` is in Rust that Aeneas does not translate, unless it is
+  `unchecked`, since no proof run has seen it where it is now.
+- `[[theorem]]`: that `function` never fails, as `statement` says: for every
+  input, under only the premises it lists. `{t}` stands for each of `targets`,
+  since most targets' proofs are copies of one another. `fixed` lists the
+  arguments that it does not take for every value, such as an algorithm.
+- `[[caller]]`: a translated function that calls one whose theorem has premises
+  and has no theorem itself, so nothing proves that it meets them.
+- `[[change]]`: why a pull request changed or dropped what `theorems` said on
+  main, written by hand anywhere in the file. One that is on main already
+  excuses nothing more, and can go. None excuses an entry point that is still in
+  the Rust from having a theorem in place of the one it lost.
+
+`check` compares the sites with the Rust, and the file with itself, in about a
+second. `proofs`, which `admin/prove lean` runs once Lean has built the proofs,
+compares everything with Aeneas's translation and the compiled theorems that
+`admin/panic-guard.lean` reads. It leaves what it found for `fix` to write.
+`ratchet` refuses, against the file at `<base>`, a new site that no theorem
+covers, a changed argument at one that none covers yet, a pinned claim that is
+gone or says something else without a `[[change]]`, and one in a module that is
+gone.
+"""
+
+from __future__ import annotations
+
+import collections
+import difflib
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tomllib
+from dataclasses import astuple, dataclass, field, replace
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = "rind/src"
+MANIFEST = "proofs/panic-guard.toml"
+OVERLAY = "proofs/.generated"
+# What the last `proofs` run found, for `fix`.
+FOUND = ".tmp/prove/panic-guard.json"
+LINTS = ("clippy::arithmetic_side_effects", "clippy::indexing_slicing")
+# The group that holds them, which an `expect` could name instead.
+GROUP = "clippy::restriction"
+
+
+class GuardError(Exception):
+    """What `main` prints before it fails."""
+
+
+# ------------------------------------------------------------------------ Rust
+
+TOKEN = re.compile(
+    r"""(?P<space>\s+|//[^\n]*)
+    |(?P<comment>/\*)
+    |(?P<raw>(?:br|cr|r)(?P<hashes>\#*)")
+    |(?P<string>(?:b|c)?"(?:[^"\\]|\\.)*")
+    |(?P<char>b?'(?:\\(?:x[0-9a-fA-F]{2}|u\{[^}]*\}|.)|[^\\'])')
+    |(?P<word>(?:'|\$|r\#)?\w+)
+    |(?P<mark>::|.)""",
+    re.X | re.S,
+)
+# An item's name, which a macro may take as an argument.
+NAME = re.compile(r"\$?[^\W\d]")
+NESTED = re.compile(r"/\*|\*/")
+CLOSE = {"(": ")", "[": "]", "{": "}"}
+# What may stand before an item's keyword.
+MODIFIERS = {"pub", "const", "async", "unsafe", "extern", "default", "safe"}
+ITEMS = {"fn", "const", "static", "struct", "enum", "union", "impl", "mod", "trait", "type", "use", "macro_rules"}
+
+
+@dataclass(frozen=True)
+class Token:
+    text: str
+    start: int
+
+
+def tokens(text: str) -> list[Token]:
+    """Rust's tokens, without comments and whitespace."""
+    found, pos = [], 0
+    while pos < len(text):
+        match = TOKEN.match(text, pos)
+        start, pos = pos, match.end()
+        if match["space"]:
+            continue
+        if match["comment"]:
+            depth = 1
+            while depth:
+                if not (edge := NESTED.search(text, pos)):
+                    raise GuardError("a block comment never ends")
+                depth += 1 if edge[0] == "/*" else -1
+                pos = edge.end()
+            continue
+        if match["raw"]:
+            end = '"' + match["hashes"]
+            at = text.find(end, pos)
+            if at < 0:
+                raise GuardError("a raw string never ends")
+            pos = at + len(end)
+        elif text[start] == '"' and not match["string"]:
+            raise GuardError("a string never ends")
+        # `r#expect` names what `expect` does.
+        found.append(Token(text[start:pos].removeprefix("r#") if match["word"] else text[start:pos], start))
+    return found
+
+
+def closing(toks: list[Token], at: int) -> int:
+    """Where the bracket that `toks[at]` opens closes."""
+    stack = []
+    for i in range(at, len(toks)):
+        if toks[i].text in CLOSE:
+            stack.append(CLOSE[toks[i].text])
+        elif toks[i].text in CLOSE.values():
+            if not stack or stack.pop() != toks[i].text:
+                raise GuardError("brackets do not match")
+            if not stack:
+                return i
+    raise GuardError("a bracket never closes")
+
+
+def arguments(toks: list[Token]) -> list[list[Token]]:
+    """What the commas outside any bracket separate."""
+    parts, i = [[]], 0
+    while i < len(toks):
+        end = closing(toks, i) if toks[i].text in CLOSE else i
+        if toks[i].text == ",":
+            parts.append([])
+        else:
+            parts[-1] += toks[i:end + 1]
+        i = end + 1
+    return [part for part in parts if part]
+
+
+def expects(attribute: list[Token]) -> list[tuple[str, tuple[str, ...], str]]:
+    """The level, panic lints and reason of each `expect` or `allow` in an
+    attribute's tokens, inside any `cfg_attr`."""
+    if len(attribute) < 2 or attribute[1].text != "(":
+        return []
+    level, parts = attribute[0].text, arguments(attribute[2:closing(attribute, 1)])
+    if level == "cfg_attr":
+        return [found for part in parts[1:] for found in expects(part)]
+    if level not in ("expect", "allow"):
+        return []
+    paths = ["".join(token.text for token in part) for part in parts]
+    lints = tuple(sorted({path for path in paths if path in (*LINTS, GROUP)}))
+    if not lints:
+        return []
+    reasons = [part[2].text for part in parts if len(part) == 3 and part[0].text == "reason" and part[1].text == "="]
+    if GROUP in lints:
+        raise GuardError(f"name the lints instead of {GROUP}, which hides the panic lints")
+    if len(reasons) != 1:
+        raise GuardError(f"an {level} of a panic lint needs one reason")
+    return [(level, lints, reasons[0])]
+
+
+@dataclass(frozen=True)
+class Site:
+    """An `expect` of a panic lint, or an `allow` on a whole module. Two in one
+    function may be equal."""
+
+    file: str
+    item: str
+    lints: tuple[str, ...]
+    reason: str
+
+    @property
+    def whole(self) -> bool:
+        """Whether this allows a panic lint in a whole module."""
+        return self.item.startswith("mod ")
+
+
+def item(toks: list[Token], at: int) -> tuple[str, str]:
+    """The keyword and name of the item at `toks[at]`, or nothing for a statement."""
+    words = [token.text for token in toks[at:at + 16]] + [""] * 2
+    i = 0
+    while words[i] in MODIFIERS and not (words[i] == "const" and words[i + 1] not in MODIFIERS | {"fn"}):
+        i += 1
+        if words[i] == "(" and ")" in words[i:]:
+            i = words.index(")", i) + 1
+        elif words[i].startswith('"'):
+            i += 1
+    if words[i] in ("impl", "trait"):
+        return words[i], ""
+    name = words[i + 2] if words[i + 1] == "mut" else words[i + 1]
+    return (words[i], name) if words[i] in ITEMS and NAME.match(name) else ("", "")
+
+
+def parse(text: str, file: str) -> list[tuple[Site, int]]:
+    """Every site of a file, with the line where what its `expect` is on starts."""
+    try:
+        toks = tokens(text)
+    except GuardError as error:
+        raise GuardError(f"{file}: {error}") from None
+    found = []
+    # The functions whose bodies are open, each with its body's depth, and the
+    # one whose signature is being read, with the depth it is at and how many `<`
+    # are open there: a `{` within them is a const argument, not the body.
+    depth, functions, pending, angles = 0, [], None, 0
+    i = 0
+    while i < len(toks):
+        word = toks[i].text
+        inner = word == "#" and i + 1 < len(toks) and toks[i + 1].text == "!"
+        opening = i + 1 + inner
+        if word == "#" and opening < len(toks) and toks[opening].text == "[":
+            line = text.count("\n", 0, toks[i].start) + 1
+            try:
+                end = closing(toks, opening)
+                sites = expects(toks[opening + 1:end])
+                if sites:
+                    # Whatever attributes follow, the item is after them.
+                    target = end + 1
+                    while target + 1 < len(toks) and toks[target].text == "#" and toks[target + 1].text == "[":
+                        target = closing(toks, target + 1) + 1
+                    kind, name = ("mod", "self") if inner else item(toks, target)
+                    if any((level == "allow") != (kind == "mod") or kind in ("impl", "trait") for level, _, _ in sites):
+                        raise GuardError("put an expect of a panic lint on the function or statement it is about; only a module may allow one")
+                    owner = f"{kind} {name}" if kind else f"fn {functions[-1][0]}" if functions else ""
+                    if not owner:
+                        raise GuardError("found no item that this expect is on")
+                    start = text.count("\n", 0, toks[min(target, len(toks) - 1)].start) + 1
+                    found += [(Site(file, owner, lints, reason), start) for _, lints, reason in sites]
+            except GuardError as error:
+                raise GuardError(f"{file}:{line}: {error}") from None
+            i = end + 1
+            continue
+        if word == "fn" and i + 1 < len(toks) and NAME.match(toks[i + 1].text):
+            pending, angles = (toks[i + 1].text, depth), 0
+        elif word == ";" and pending and pending[1] == depth:
+            # A trait's method without a body.
+            pending = None
+        elif word in "<>" and pending and pending[1] == depth:
+            # `->` closes nothing.
+            angles += 1 if word == "<" else -(toks[i - 1].text != "-")
+        elif word in CLOSE:
+            if word == "{" and pending and pending[1] == depth and not angles:
+                functions.append((pending[0], depth + 1))
+                pending = None
+            depth += 1
+        elif word in CLOSE.values():
+            if functions and functions[-1][1] == depth:
+                functions.pop()
+            depth -= 1
+        i += 1
+    return found
+
+
+def inventory(root: Path = ROOT) -> list[tuple[Site, int]]:
+    paths = sorted((root / SOURCE).rglob("*.rs"))
+    if not paths:
+        raise GuardError(f"no Rust in {SOURCE}")
+    # Only a file that names one of these can hold a site, and most do not.
+    named = [lint.rpartition("::")[2] for lint in (*LINTS, GROUP)]
+    texts = ((path, path.read_text(encoding="utf-8")) for path in paths)
+    return [site for path, text in texts if any(name in text for name in named) for site in parse(text, path.relative_to(root).as_posix())]
+
+
+# -------------------------------------------------------------------- manifest
+
+@dataclass(frozen=True)
+class Entry:
+    """A site and what the proofs say about it."""
+
+    site: Site
+    # The Rust functions that hold it, each with the translations that have it. A
+    # macro, or a module compiled twice, makes several of one source.
+    functions: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    # Whether it is new, or moved, since a proof run last looked.
+    unchecked: bool = False
+
+    def translated(self) -> set[tuple[str, str]]:
+        """Each of its functions, by Rust path and translation."""
+        return {(rust, name) for rust, names in self.functions for name in names}
+
+
+def entry(site: Site, functions: set[tuple[str, str]], unchecked: bool = False) -> Entry:
+    names = collections.defaultdict(list)
+    for rust, name in sorted(functions):
+        names[rust].append(name)
+    return Entry(site, tuple((rust, tuple(found)) for rust, found in names.items()), unchecked)
+
+
+@dataclass(frozen=True)
+class Theorem:
+    """A pinned claim, in one target's names."""
+
+    rust: str
+    translation: str
+    function: str
+    name: str
+    module: str
+    kind: str
+    fixed: tuple[str, ...]
+    premises: bool
+    statement: str
+
+    @property
+    def target(self) -> str:
+        return self.translation.split(".")[0]
+
+    @property
+    def shared(self) -> str:
+        """Its name, as its copies on the other targets share it."""
+        return generic(self.name, self.target)
+
+
+@dataclass(frozen=True)
+class Caller:
+    translation: str
+    function: str
+    caller: str
+
+
+@dataclass(frozen=True)
+class Change:
+    """Why the claims of some theorems are not what they were."""
+
+    theorems: tuple[str, ...]
+    reason: str
+
+
+@dataclass
+class Manifest:
+    sites: list[Entry]
+    theorems: list[Theorem]
+    callers: list[Caller]
+    changes: list[Change] = field(default_factory=list)
+
+    def __post_init__(self):
+        for entries in (self.sites, self.theorems, self.callers, self.changes):
+            entries.sort(key=astuple)
+        self.covered = {(theorem.rust, theorem.translation) for theorem in self.theorems}
+
+    def open(self, entry: Entry) -> list[str]:
+        """The translations in which no theorem covers a function that holds a site."""
+        return sorted({name for _, name in entry.translated() - self.covered})
+
+
+def camel(target: str) -> str:
+    return target[:1].upper() + target[1:]
+
+
+def generic(text: str, target: str) -> str:
+    """`text` with a placeholder for its target, as its copies share it."""
+    return re.sub(rf"\b(?:rind\.{target}|Rind\.{camel(target)})(?=\.|$)", lambda m: m[0].split(".")[0] + ".{t}", text)
+
+
+def specific(text: str, target: str) -> str:
+    return text.replace("rind.{t}", f"rind.{target}").replace("Rind.{t}", f"Rind.{camel(target)}")
+
+
+def toml(value) -> str:
+    if isinstance(value, dict):
+        return "{ " + ", ".join(f"{toml(key)} = {toml(found)}" for key, found in value.items()) + " }"
+    return json.dumps(value, ensure_ascii=False)
+
+
+def render(manifest: Manifest) -> str:
+    out = [
+        "# Generated by `admin/panic-guard fix`, whose header says what each entry means.",
+        "# Write only a `[[change]]` by hand, which says why a claim is not what it was on main.",
+        "version = 2",
+    ]
+
+    def table(name, fields):
+        out.extend(["", f"[[{name}]]"])
+        for key, value in fields:
+            if value:
+                out.append(f"{key} = {toml(value)}")
+
+    for change in manifest.changes:
+        table("change", [("theorems", list(change.theorems)), ("reason", change.reason)])
+    for found in manifest.sites:
+        site = found.site
+        table("site", [("file", site.file), ("item", site.item), ("lints", list(site.lints)), ("reason", site.reason),
+                       ("functions", {rust: list(names) for rust, names in found.functions}), ("open", manifest.open(found)),
+                       ("unchecked", found.unchecked)])
+    groups = collections.defaultdict(list)
+    for theorem in manifest.theorems:
+        t = theorem.target
+        family = ".".join(["{t}", *theorem.translation.split(".")[1:]])
+        shared = replace(theorem, translation=family, **{
+            key: generic(getattr(theorem, key), t) for key in ("function", "name", "module", "statement")
+        }, fixed=tuple(generic(value, t) for value in theorem.fixed))
+        groups[astuple(shared)].append(t)
+    for values, targets in sorted(groups.items()):
+        t = Theorem(*values)
+        table("theorem", [("name", t.name), ("module", t.module), ("targets", sorted(targets)), ("rust", t.rust),
+                          ("translation", t.translation), ("function", t.function), ("kind", t.kind), ("fixed", list(t.fixed)),
+                          ("premises", t.premises), ("statement", t.statement)])
+    groups = collections.defaultdict(list)
+    for call in manifest.callers:
+        t = call.translation.split(".")[0]
+        groups[generic(call.function, t), generic(call.caller, t), ".".join(call.translation.split(".")[1:])].append(t)
+    for (function, caller, family), targets in sorted(groups.items()):
+        table("caller", [("function", function), ("caller", caller), ("translation", ".".join(filter(None, ["{t}", family]))),
+                         ("targets", sorted(targets))])
+    return "\n".join(out) + "\n"
+
+
+def read(text: str, label: str = MANIFEST, edited: bool = False) -> Manifest:
+    """The entries of a manifest, which must be exactly what `render` writes of
+    them, or where a `[[change]]` may be `edited` in by hand, say the same."""
+    try:
+        data = tomllib.loads(text)
+        if data.get("version") != 2:
+            raise GuardError(f"{label}: expected version = 2")
+        sites = [entry(Site(e["file"], e["item"], tuple(e["lints"]), e["reason"]),
+                       {(rust, name) for rust, names in e.get("functions", {}).items() for name in names}, e.get("unchecked", False))
+                 for e in data.get("site", [])]
+        theorems = [Theorem(e.get("rust", ""), e["translation"].replace("{t}", t), specific(e["function"], t), specific(e["name"], t),
+                            specific(e["module"], t), e["kind"], tuple(specific(value, t) for value in e.get("fixed", ())),
+                            e.get("premises", False), specific(e["statement"], t))
+                    for e in data.get("theorem", []) for t in e["targets"]]
+        callers = [Caller(e["translation"].replace("{t}", t), specific(e["function"], t), specific(e["caller"], t))
+                   for e in data.get("caller", []) for t in e["targets"]]
+        reasons = [Change(tuple(sorted(e["theorems"])), e["reason"].strip()) for e in data.get("change", [])]
+    except (tomllib.TOMLDecodeError, KeyError, TypeError, AttributeError) as error:
+        raise GuardError(f"{label}: malformed: {error!r}") from None
+    if not all(change.theorems and change.reason for change in reasons):
+        raise GuardError(f"{label}: a [[change]] names its theorems and gives a reason")
+    manifest = Manifest(sites, theorems, callers, reasons)
+    rendered = render(manifest)
+    if edited and entries(data) == entries(tomllib.loads(rendered)):
+        return manifest
+    if rendered != text:
+        difference = changes(text, rendered)
+        raise GuardError(f"{label}: not as admin/panic-guard fix writes it. Run that, or if it says this too, take main's "
+                         f"file, run `just prove lean --changed` and then the fix\n{difference}")
+    return manifest
+
+
+def entries(data: dict) -> dict[str, list[str]]:
+    """What a manifest says but for its reasons, in any order."""
+    return {name: sorted(json.dumps(found, sort_keys=True) for found in tables) for name, tables in data.items() if isinstance(tables, list) and name != "change"}
+
+
+def committed(root: Path = ROOT) -> Manifest:
+    return read((root / MANIFEST).read_text(encoding="utf-8"))
+
+
+def changes(old: str, new: str, limit: int = 80) -> str:
+    lines = [line for line in difflib.unified_diff(old.splitlines(), new.splitlines(), "committed", "found", lineterm="", n=3)]
+    return "\n".join(lines[:limit] + ([f"... {len(lines) - limit} more lines"] if len(lines) > limit else []))
+
+
+def match(old: list[Entry], new: list[Site]) -> list[tuple[Site, Entry | None]]:
+    """Pair each site with the entry it was, if any: the same one, one that moved
+    to another function or file, or one with another reason. Each entry goes to
+    one site, so a copy is new."""
+    left = list(new)
+    entries = list(old)
+    pairs = []
+    for key in (astuple, lambda s: (s.lints, s.reason), lambda s: (s.file, s.item, s.lints), lambda s: (s.file, s.item, s.reason)):
+        available = collections.defaultdict(list)
+        for entry in entries:
+            available[key(entry.site)].append(entry)
+        rest = []
+        for site in left:
+            if available[key(site)]:
+                entry = available[key(site)].pop(0)
+                entries.remove(entry)
+                pairs.append((site, entry))
+            else:
+                rest.append(site)
+        left = rest
+    return pairs + [(site, None) for site in left]
+
+
+# ---------------------------------------------------------------- translations
+
+# A documented definition of a translation, what it says it is of, and where.
+DOCUMENTED = re.compile(r"^/-- (?P<doc>\[rind::(?:(?!-/).)*)-/\s*(?:@\[[^\n]*\]\s*)*(?:[a-z]+ )*?def\s+(?P<name>\S+)", re.M | re.S)
+ORIGIN = re.compile(rf"\[(?P<rust>.*?)\](?P<part>(?::[^\n]*)?)\n\s*Source: '(?P<file>[^']+)', lines (?P<first>\d+):\d+-(?P<last>\d+):\d+", re.S)
+
+
+@dataclass(frozen=True)
+class Definition:
+    """What Aeneas made of a Rust function, or of a loop in one."""
+
+    module: str
+    translation: str
+    name: str
+    rust: str
+    loop: bool
+    file: str
+    first: int
+    last: int
+
+
+def is_translation(module: str) -> bool:
+    last = module.rsplit(".", 1)[-1]
+    return module.startswith("Rind.") and last.startswith("Funs") and last != "FunsExternal"
+
+
+def translation_of(module: str) -> str:
+    """The name of what one module translates, since a few share a namespace."""
+    return module.removeprefix("Rind.").rsplit(".", 1)[0].lower()
+
+
+def definitions(module: str, root: Path = ROOT) -> list[Definition]:
+    """Read the Rust item that each definition of a translation says it is of."""
+    path = root / OVERLAY / (module.replace(".", "/") + ".lean")
+    text = path.read_text(encoding="utf-8")
+    if not (namespace := re.search(r"^namespace (rind(?:\.\S+)?)$", text, re.M)):
+        raise GuardError(f"{path}: no namespace")
+    translation = translation_of(module)
+    found = []
+    for made in DOCUMENTED.finditer(text):
+        origin = ORIGIN.match(made["doc"])
+        if not origin:
+            raise GuardError(f"{path}: cannot read what {made['name']} translates")
+        found.append(Definition(module, translation, f"{namespace[1]}.{made['name']}", origin["rust"], "loop" in origin["part"],
+                                origin["file"], int(origin["first"]), int(origin["last"])))
+    if not found:
+        raise GuardError(f"{path}: found no Rust functions")
+    return found
+
+
+def holders(site: Site, line: int, by_file: dict[str, list[Definition]]) -> set[tuple[str, str]]:
+    """The innermost Rust function around a site in each translation, or each of
+    those that one macro makes, by Rust path and translation."""
+    around = collections.defaultdict(list)
+    for made in by_file.get(site.file, ()):
+        if not site.whole and not made.loop and made.first <= line <= made.last:
+            around[made.translation].append(made)
+    return {(made.rust, made.translation) for found in around.values() for made in found
+            if made.last - made.first == min(other.last - other.first for other in found)}
+
+
+# ---------------------------------------------------------------------- proofs
+
+def refresh(manifest: Manifest, sites: list[tuple[Site, int]], scope: set[str], affected: set[str] | None,
+            translated: list[Definition], rows: list[dict]) -> Manifest:
+    """What `manifest` should say, given the compiled modules `scope`, of whose
+    translations the diff reaches `affected`, or all where that is None. What
+    lies outside them stays."""
+    by_file, by_name = collections.defaultdict(list), {}
+    for definition in translated:
+        by_file[definition.file].append(definition)
+        by_name[definition.name] = definition
+    present = {definition.translation for definition in translated}
+
+    found_sites = []
+    for (site, line), old in pair(manifest.sites, sites):
+        # A new site, or one that moved, is in a file that the diff changes, so
+        # every translation that has it is in the scope.
+        settled = old and not old.unchecked and (old.site.file, old.site.item) == (site.file, site.item)
+        kept = {(rust, name) for rust, name in (old.translated() if settled else ()) if name not in present and affected is not None}
+        found_sites.append(entry(site, kept | holders(site, line, by_file)))
+
+    if unread := sorted(row["unread"] for row in rows if "unread" in row and ".witness." not in row["unread"]):
+        raise GuardError("no claim of panic freedom in the statement of " + ", ".join(unread))
+    needed = {function for found in found_sites for function in found.translated()}
+    claims = collections.defaultdict(list)
+    for row in rows:
+        if "theorem" not in row or row["circular"]:
+            continue
+        origin = by_name.get(row["function"])
+        # A hand model of Rust that Aeneas cannot translate has no origin.
+        theorem = Theorem(origin.rust if origin else "", origin.translation if origin else row["module"].split(".")[1].lower(), row["function"],
+                          row["theorem"], row["module"], row["kind"], tuple(row["fixed"]), row["premises"], normal(row["statement"]))
+        if theorem not in claims[row["function"]]:
+            claims[row["function"]].append(theorem)
+
+    theorems = [theorem for theorem in manifest.theorems if theorem.module not in scope and affected is not None]
+    pinned = {(theorem.module, theorem.name, theorem.function, theorem.fixed) for theorem in manifest.theorems}
+    names = {(theorem.name, theorem.function) for theorem in manifest.theorems}
+    for function, found in claims.items():
+        theorems += [theorem for theorem in found if theorem.kind == "PanicFree"]
+        origin = by_name.get(function)
+        if not origin or (origin.rust, origin.translation) not in needed:
+            continue
+        # A pinned theorem stays as long as it holds, so what this chooses does
+        # not depend on the scope. Where none is, take one that leaves every
+        # argument open, or else one for each that any theorem fixes. An entry
+        # point's own counts.
+        kept = [theorem for theorem in found if (theorem.module, theorem.name, function, theorem.fixed) in pinned]
+        theorems += kept
+        have = {theorem.fixed for theorem in kept} | {theorem.fixed for theorem in theorems if theorem.function == function}
+        best = {}
+        for theorem in sorted(found, key=lambda t: (t.kind != "PanicFree", (t.name, function) not in names, len(t.statement), astuple(t))):
+            best.setdefault(theorem.fixed, theorem)
+        for theorem in [best[()]] if () in best else best.values():
+            if () not in have and theorem.fixed not in have:
+                theorems += [other for other in found if (other.module, other.name, other.fixed) == (theorem.module, theorem.name, theorem.fixed)]
+    theorems = list(dict.fromkeys(theorems))
+
+    # Where the diff leaves a translation alone, some proofs about it may be out
+    # of the scope, so this knows only the calls that a proof in it is about, and
+    # leaves the rest to the full run.
+    checked = {definition.translation for definition in translated if affected is None or definition.module in affected}
+    claimed = {name for row in rows for name in row.get("claimed", ())}
+    conditional = {theorem.function: theorem.translation for theorem in theorems if theorem.premises and (theorem.rust, theorem.translation) in needed}
+    before = {theorem.function for theorem in manifest.theorems if theorem.premises}
+    callers = [call for call in manifest.callers if call.translation not in checked and affected is not None
+               and call.caller not in claimed and call.function in conditional]
+    whole = {(definition.translation, definition.rust): definition.name for definition in translated if not definition.loop}
+    for row in rows:
+        if "caller" not in row or row["function"] not in conditional or conditional[row["function"]] not in checked and row["function"] in before:
+            continue
+        # A loop is part of the function whose theorem covers it.
+        caller, called = by_name.get(row["caller"]), by_name.get(row["function"])
+        name = whole.get((caller.translation, caller.rust), row["caller"]) if caller else row["caller"]
+        if name not in claimed and not (caller and called and (caller.translation, caller.rust) == (called.translation, called.rust)):
+            callers.append(Caller(conditional[row["function"]], row["function"], name))
+    return Manifest(found_sites, theorems, list(dict.fromkeys(callers)), manifest.changes)
+
+
+def reads(old: str | None, new: str | None, translations) -> set[str]:
+    """The modules that show whether what differs between two manifests is so, or
+    all that a manifest reads where there is no older one."""
+    before, now = (read(text) if text else Manifest([], [], []) for text in (old, new))
+    names = {name for found in {*before.sites} ^ {*now.sites} for _, name in found.translated()}
+    names |= {call.translation for call in {*before.callers} ^ {*now.callers}}
+    return {theorem.module for theorem in {*now.theorems} - {*before.theorems}} | {
+        module for module in translations if is_translation(module) and translation_of(module) in names}
+
+
+def pair(old: list[Entry], sites: list[tuple[Site, int]]):
+    """`match`, keeping each site's line."""
+    lines = collections.defaultdict(list)
+    for site, line in sites:
+        lines[site].append(line)
+    for site, entry in match(old, [site for site, _ in sites]):
+        yield (site, lines[site].pop(0)), entry
+
+
+def normal(statement: str) -> str:
+    return re.sub(r"\s+", " ", statement).replace("Aeneas.Std.", "")
+
+
+# What the reader must say of each theorem of admin/panic-guard-fixture.lean: its
+# claims, each with its function, kind and statement, and "circular" where the
+# claim is no evidence. A theorem without any is one it must not credit, and
+# `loops_dspec`, of a call that runs forever, must not appear at all.
+ANY = "∀ (n : Usize), PanicFree (f n)"
+FIXTURE = {
+    "direct_panic_free": [("f", "PanicFree", ANY)],
+    "private_panic_free": [("f", "PanicFree", ANY)],
+    "bounded_panic_free": [("f", "PanicFree", "∀ (n : Usize), ↑n < 4 → PanicFree (f n)")],
+    "alias_panic_free": [("f", "PanicFree", "∀ (n : Usize), 2 < ↑n → PanicFree (f n)")],
+    "variable_panic_free": [("f", "PanicFree", "∀ (n : Usize), ↑n < 5 → PanicFree (f n)")],
+    "Dotted.named_panic_free": [("g", "PanicFree", "∀ (n : Usize), PanicFree (g n 4#usize)", "4#usize")],
+    "partial_panic_free": [("f", "PanicFree", "∀ (n : Usize), PanicFree (f (even n))", "rind.x86_64.even n")],
+    "twice_panic_free": [("g", "PanicFree", "∀ (n : Usize), PanicFree (g n n)", "n")],
+    "method_panic_free": [("Aeneas.Std.bind", "PanicFree", "∀ (k : Key) (n : Usize), PanicFree do let m ← f n Key.use k m", "rind.x86_64.f n")],
+    "f_spec": [("f", "spec", ANY)],
+    "f_dspec": [("f", "spec", ANY)],
+    "nested_panic_free": [("f", "PanicFree", ANY), ("f", "spec", ANY),
+                          ("g", "PanicFree", "∀ (n r : Usize), f n = Result.ok r → ∀ (m : Usize), m = r → PanicFree (g m r)")],
+    "circular_panic_free": [("f", "PanicFree", "∀ (n : Usize), PanicFree (f n) → PanicFree (f n)", "circular")],
+    "hidden_panic_free": [("f", "PanicFree", "∀ (n : Usize), Returns → PanicFree (f n)", "circular")],
+    "either_panic_free": [],
+    "negated_panic_free": [],
+    "premise_panic_free": [],
+    "weakened_panic_free": [],
+}
+
+
+def fixture(report, lean, directory: Path, root: Path):
+    """Test admin/panic-guard.lean on theorems whose claims are known."""
+    module, short = "PanicGuardFixture", lambda name: name.replace("rind.x86_64.", "").replace("rind.PanicFree", "PanicFree")
+    lean([f"--root={root / 'admin'}", "-o", directory / f"{module}.olean", root / "admin/panic-guard-fixture.lean"], proofs=True)
+    (directory / "fixture-functions").write_text("rind.x86_64.f\nrind.x86_64.g\nrind.x86_64.loops\n")
+    found = {}
+    for row in report(directory / "fixture-functions", [module]):
+        if "unread" in row:
+            found[short(row["unread"])] = []
+        elif "theorem" in row:
+            found.setdefault(short(row["theorem"]), []).append(
+                (short(row["function"]), row["kind"], short(normal(row["statement"])), *row["fixed"], *["circular"] * row["circular"]))
+    if found != FIXTURE:
+        wrong = [f"{name}: {found.get(name)}, not {FIXTURE.get(name)}" for name in sorted({*found, *FIXTURE}) if found.get(name) != FIXTURE.get(name)]
+        raise GuardError("admin/panic-guard.lean misreads its fixture\n" + "\n".join(wrong))
+
+
+def proofs(scope: list[str], affected: set[str] | None, root: Path = ROOT):
+    """Compare the manifest with the compiled proofs of `scope`."""
+    from prove_lib import host, lake
+
+    (root / FOUND).unlink(missing_ok=True)
+    modules = sorted(module for module in scope if re.match(r"Rind\.(?:Der|ReuseCache|X86_64|Aarch64|Portable|Mcu)\b", module))
+    translated = [definition for module in modules if is_translation(module) for definition in definitions(module, root)]
+    text = (root / MANIFEST).read_text(encoding="utf-8")
+    manifest, sites = standing(read(text), root), inventory(root)
+    by_file = collections.defaultdict(list)
+    for definition in translated:
+        by_file[definition.file].append(definition)
+    held = {function for site, line in sites for function in holders(site, line, by_file)}
+    directory = host.fresh(root / host.OUT / "panic-guard")
+    (directory / "functions").write_text("".join(f"{d.name}\n" for d in translated if not d.loop and (d.rust, d.translation) in held))
+
+    def report(functions, names, label="fixture"):
+        listed = directory / f"{label}-modules"
+        listed.write_text("".join(f"{name}\n" for name in names))
+        # `lake env` adds Lake's build to where the fixture's module is.
+        out = lake.lean(["-j", host.jobs_fitting(1, 4, 16), "--run", root / "admin/panic-guard.lean", functions, f"@{listed}"],
+                        capture=True, proofs=True, env=os.environ | {"LEAN_PATH": str(directory)})
+        return [json.loads(line) for line in out.splitlines()]
+
+    fixture(report, lake.lean, directory, root)
+    # Two translations may share global names, which no one process imports.
+    groups = dict(enumerate(report("--groups", modules, "all") if modules else ()))
+    read_by = {}
+    host.each(host.jobs_fitting(3, 0), groups, lambda i: read_by.update({i: report(directory / "functions", groups[i], f"group-{i}")}))
+    rows = [row for i in groups for row in read_by[i]]
+    found = render(refresh(manifest, sites, set(modules), affected, translated, rows))
+    (root / FOUND).write_text(json.dumps({"read": state(root), "found": found}))
+    if found != text:
+        raise GuardError(f"{MANIFEST} does not say what the proofs do; read the difference, then run admin/panic-guard fix\n{changes(text, found)}")
+    print(f"panic-guard: {len(manifest.sites)} sites agree with {len(modules)} compiled modules", file=sys.stderr)
+
+
+# ---------------------------------------------------------------------- checks
+
+def copies(root: Path):
+    """What `proofs/copies.toml` makes, whose reader nothing else here needs."""
+    sys.path.insert(0, str(ROOT / "admin"))
+    import lean_copies
+
+    return lean_copies.Manifest(root)
+
+
+def gone(manifest: Manifest, root: Path) -> set[str]:
+    """The modules of pinned theorems that are neither written nor generated."""
+    made = copies(root)
+    return {module for module in {theorem.module for theorem in manifest.theorems} if not made.exists(module)}
+
+
+def standing(manifest: Manifest, root: Path) -> Manifest:
+    """`manifest` without the claims of modules that are gone, which no scope of
+    a proof run would have."""
+    lost = gone(manifest, root)
+    theorems = [theorem for theorem in manifest.theorems if theorem.module not in lost]
+    conditional = {theorem.function for theorem in theorems if theorem.premises}
+    return replace(manifest, theorems=theorems, callers=[call for call in manifest.callers if call.function in conditional]) if lost else manifest
+
+
+def state(root: Path) -> str:
+    """A digest of the manifest and the Rust and proofs it is about."""
+    found = hashlib.sha256()
+    for path in [root / MANIFEST, root / "proofs/copies.toml", *sorted((root / SOURCE).rglob("*.rs")), *sorted((root / "proofs/Rind").rglob("*.lean"))]:
+        if path.is_file():
+            found.update(f"{path.relative_to(root)}\0{hashlib.sha256(path.read_bytes()).hexdigest()}\n".encode())
+    return found.hexdigest()
+
+
+def check(root: Path = ROOT) -> Manifest:
+    """Compare the manifest with the Rust, which needs no translation."""
+    manifest = committed(root)
+    here, listed = (collections.Counter(sites) for sites in ([site for site, _ in inventory(root)], [entry.site for entry in manifest.sites]))
+    if here != listed:
+        lines = [f"not listed: {site.file} ({site.item}): {site.reason}" for site in sorted((here - listed).elements(), key=astuple)]
+        lines += [f"gone from the Rust: {site.file} ({site.item}): {site.reason}" for site in sorted((listed - here).elements(), key=astuple)]
+        raise GuardError(f"{MANIFEST} is out of date; run admin/panic-guard fix\n" + "\n".join(lines))
+    if unchecked := [f"{found.site.file} ({found.site.item}): {found.site.reason}" for found in manifest.sites if found.unchecked]:
+        raise GuardError("only a proof run knows what covers these, so run `just prove lean --changed`, then admin/panic-guard fix\n" + "\n".join(unchecked))
+    return manifest
+
+
+def fix(root: Path = ROOT):
+    """Write what the last `proofs` run found, if nothing changed since, or else
+    keep the entries of sites that at most changed their reason, mark those that
+    are new or moved for a proof run to look at, and drop the claims of modules
+    that are gone."""
+    path = root / MANIFEST
+    text = path.read_text(encoding="utf-8")
+    if (root / FOUND).is_file():
+        found = json.loads((root / FOUND).read_text())
+        if found.get("read") == state(root):
+            text = found["found"]
+    manifest = standing(read(text, edited=True), root)
+    sites = []
+    for site, old in match(manifest.sites, [site for site, _ in inventory(root)]):
+        moved = not old or (old.site.file, old.site.item) != (site.file, site.item)
+        sites.append(replace(old or Entry(site), site=site, unchecked=not site.whole and (moved or old.unchecked)))
+    path.write_text(render(replace(manifest, sites=sites)), encoding="utf-8")
+    check(root)
+
+
+def weaker(base: Manifest, now: Manifest, root: Path = ROOT) -> list[str]:
+    """What `now` may not do to what `base` says."""
+    errors, sites = [], collections.defaultdict(list)
+    for found in now.sites:
+        sites[found.site].append(found)
+    for site, old in match(base.sites, [found.site for found in now.sites]):
+        found = sites[site].pop(0)
+        missing, where = now.open(found), f"{site.file} ({site.item}): {site.reason}"
+        if old is None:
+            if site.whole:
+                errors.append(f"new allow of a panic lint in a whole module, which hides what needs a proof: {where}")
+            elif missing:
+                errors.append(f"new expect that no theorem covers in {', '.join(missing)}: {where}")
+            elif not found.functions and not site.file.startswith(f"{SOURCE}/low/"):
+                errors.append(f"new expect, outside rind::low, in Rust that Aeneas does not translate: {where}")
+            continue
+        # Where nothing proves a site, its reason is all the evidence there is.
+        bare = missing or not found.functions and not site.file.startswith(f"{SOURCE}/low/")
+        if bare and (site.reason != old.site.reason or not {*site.lints} <= {*old.site.lints}):
+            errors.append(f"changed what an expect that no theorem covers says: {where}")
+        if old.functions and not found.functions:
+            errors.append(f"Aeneas no longer translates this expect: {where}")
+        # A translation the base did not have may start without a proof, but only
+        # of the same site. One that moved may be another that shares a reason.
+        had, moved = {name for _, name in old.translated()}, (site.file, site.item) != (old.site.file, old.site.item)
+        if lost := [name for name in missing if (moved or name in had) and name not in base.open(old)]:
+            errors.append(f"no theorem covers this expect any more in {', '.join(lost)}: {where}" if {*lost} <= had else
+                          f"new expect that no theorem covers in {', '.join(lost)}: {where}")
+        low = f"{SOURCE}/low/"
+        if not found.functions and not old.functions and old.site.file.startswith(low) and not site.file.startswith(low):
+            errors.append(f"new expect, outside rind::low, in Rust that Aeneas does not translate: {where}")
+
+    def said(theorem):
+        return theorem.function, theorem.fixed, theorem.statement
+
+    # An entry point's claim counts for itself, and any other while its function
+    # holds a site.
+    kept = {said(theorem) for theorem in now.theorems}
+    needed = {function for found in now.sites for function in found.translated()}
+    lost = {theorem for theorem in base.theorems if said(theorem) not in kept and (theorem.kind == "PanicFree" or (theorem.rust, theorem.translation) in needed)}
+    # No reason stands in for a proof that an entry point still needs, but a new
+    # theorem about it does.
+    before = {said(theorem) for theorem in base.theorems}
+    fresh = [theorem for theorem in now.theorems if theorem.kind == "PanicFree" and said(theorem) not in before]
+    bare = [theorem for theorem in lost if theorem.kind == "PanicFree"]
+    rust = Rust(root) if bare else None
+    if bare := sorted({theorem.shared for theorem in bare if not any(rust.replaces(new, theorem) for new in fresh) and rust.has(theorem)}):
+        errors.append(f"these theorems are gone, and nothing says of the entry points, which are still there, what they did: {', '.join(bare)}")
+    excused = {name for change in now.changes if change not in base.changes for name in change.theorems}
+    if left := sorted({theorem.shared for theorem in lost} - excused - set(bare)):
+        errors.append(f"these theorems are gone or say something else. Once you know that they cover no fewer inputs, or why they have to, say so in {MANIFEST}:\n"
+                      f"[[change]]\ntheorems = {toml(left)}\nreason = \"\"")
+    return errors
+
+
+class Rust:
+    """What is in the source, to tell whether an entry point is gone from it."""
+
+    def __init__(self, root: Path):
+        self.words, self.files = set(), {}
+        for path in (root / SOURCE).rglob("*.rs"):
+            toks = [token.text for token in tokens(path.read_text(encoding="utf-8"))]
+            self.words |= {*toks}
+            parts = path.relative_to(root / SOURCE).with_suffix("").parts
+            self.files[parts[:-1] if parts[-1] in ("mod", "lib") else parts] = functions(toks)
+        self.proofs = "\n".join(path.read_text(encoding="utf-8") for path in (root / "proofs/Rind").rglob("*.lean"))
+
+    def has(self, theorem: Theorem) -> bool:
+        """Whether what a theorem is about may still be there. Where it cannot
+        tell, such as for an `impl` that a macro writes, it says yes."""
+        constants = {name for name in map(last, about(theorem, theorem.statement)) if re.fullmatch(r"[A-Z][A-Z0-9_]+", name)}
+        if constants - self.words:
+            return False
+        path = theorem.rust or theorem.function
+        if not theorem.rust and not re.search(r"\.(?:high|mid|low)\.", path):
+            # A hand model, or a `do` block of several calls.
+            return not path.startswith("rind.") or bool(re.search(rf"\bdef\s+(?:\S+\.)?{re.escape(last(path))}\b", self.proofs))
+        owner, name = item_of(theorem)
+        return (not owner or owner in self.words) and any(defines(found, owner, name) for found in self.files.values())
+
+    def stays(self, theorem: Theorem) -> bool:
+        """Whether the module that a theorem's function was in still has one of
+        its type and name."""
+        path = re.split(r"::|\.", (theorem.rust or theorem.function).partition("{")[0])
+        start = next((i for i, part in enumerate(path) if part in ("high", "mid", "low")), 1)
+        # A module inside a file is in the nearest file above it.
+        for end in range(len(path), start - 1, -1):
+            if (found := self.files.get(tuple(path[start:end]))) is not None:
+                return defines(found, *item_of(theorem))
+        return False
+
+    def replaces(self, new: Theorem, old: Theorem) -> bool:
+        """Whether `new` is about the entry point that `old` was: the same one, or
+        one of the same type and name that moved with its theorem and left none
+        behind."""
+        if new.target != old.target:
+            return False
+        if old.function.startswith("rind."):
+            named = new.name == old.name
+            same = new.function == old.function or (
+                named and new.function.startswith("rind.") and item_of(new) == item_of(old) and not self.stays(old))
+            # Under its own name, it may start to fix some, as it may add a premise.
+            return same and (new.fixed in (old.fixed, ()) or named and not old.fixed)
+        # A `do` block's function is `Aeneas.Std.bind`, which says nothing of what
+        # it calls. What it claims does, by names that may have left the Rust. A
+        # premise may go.
+        was, now = ({split(name, ".") for name in about(theorem, theorem.statement.rpartition(".PanicFree")[2])} for theorem in (old, new))
+        return (new.name, new.function) == (old.name, old.function) and {call for call in was if call[1] in self.words} <= now
+
+
+def defines(found: set[tuple[frozenset[str], str]], owner: str, name: str) -> bool:
+    """Whether what `functions` found has one of this name on this type, or on
+    one that a macro takes, or on none where there is no `owner`."""
+    return any(other == name and (owner in header or any(word.startswith("$") for word in header) if owner else not header) for header, other in found)
+
+
+def about(theorem: Theorem, text: str) -> list[str]:
+    """The translated Rust that part of a theorem's statement names."""
+    return re.findall(rf"rind\.{theorem.target}\.[\w.]*\b(?:high|mid|low)\.[\w.]+", text)
+
+
+def item_of(theorem: Theorem) -> tuple[str, str]:
+    """The type, if any, and name of the function that a theorem is about."""
+    return split(theorem.rust or theorem.function, "::" if theorem.rust else ".")
+
+
+def split(path: str, separator: str) -> tuple[str, str]:
+    """The type, if any, and name at the end of a path."""
+    owner, _, name = path.rpartition(separator)
+    if owner.endswith("}"):
+        owner = owner[owner.index("{") + 1:-1].rpartition(" for ")[2]
+    owner = re.split(r"::|\.", owner.partition("<")[0])[-1]
+    return owner if owner[:1].isupper() else "", name
+
+
+def functions(toks: list[str]) -> set[tuple[frozenset[str], str]]:
+    """Each `fn`, with the words of the header of the `impl` or `trait` it is in."""
+    found, depth, owners = set(), 0, []
+    i = 0
+    while i < len(toks):
+        # Elsewhere, `impl` is a type.
+        if toks[i] in ("impl", "trait") and (not i or toks[i - 1] in ("{", "}", ";", "]", ")", "unsafe", "pub")) and (body := opening(toks, i)):
+            owners.append((depth, frozenset(toks[i + 1:body])))
+            i = body
+        if toks[i] == "{":
+            depth += 1
+        elif toks[i] == "}":
+            depth -= 1
+            if owners and owners[-1][0] == depth:
+                owners.pop()
+        elif toks[i] == "fn" and i + 1 < len(toks):
+            found.add((owners[-1][1] if owners else frozenset(), toks[i + 1]))
+        i += 1
+    return found
+
+
+def opening(toks: list[str], at: int) -> int | None:
+    """Where the body of the `impl` or `trait` at `at` opens: at the first `{`
+    that is not in a `<...>`, which holds only const arguments."""
+    angles = depth = 0
+    for i in range(at, len(toks)):
+        if toks[i] == "{" and not angles:
+            return i
+        if toks[i] in "{}":
+            depth += 1 if toks[i] == "{" else -1
+        elif toks[i] in "<>" and not depth:
+            # `->` closes nothing.
+            angles += 1 if toks[i] == "<" else -(toks[i - 1] != "-")
+    return None
+
+
+def last(name: str) -> str:
+    return name.rsplit(".", 1)[-1]
+
+
+def ratchet(base: str, root: Path = ROOT):
+    now = check(root)
+    if lost := gone(now, root):
+        raise GuardError(f"{MANIFEST} pins theorems of modules that are gone, so run admin/panic-guard fix: {', '.join(sorted(lost))}")
+    revision = subprocess.run(["git", "rev-parse", "--verify", f"{base}^{{commit}}"], cwd=root, capture_output=True, text=True)
+    if revision.returncode:
+        raise GuardError(f"cannot resolve the base {base!r}")
+    if not subprocess.check_output(["git", "ls-tree", "--name-only", revision.stdout.strip(), "--", MANIFEST], cwd=root):
+        print(f"panic-guard: {base} has no {MANIFEST}, so this one starts it", file=sys.stderr)
+        return
+    shown = subprocess.check_output(["git", "show", f"{revision.stdout.strip()}:{MANIFEST}"], cwd=root, text=True)
+    if errors := weaker(read(shown, f"{base}:{MANIFEST}"), now, root):
+        raise GuardError("the evidence got weaker since the base\n" + "\n".join(errors))
+
+
+def main(args: list[str]):
+    match args:
+        case ["check"]:
+            manifest = check()
+            left = [found for found in manifest.sites if manifest.open(found)]
+            bare = [found for found in manifest.sites if not found.functions]
+            print(f"panic-guard: {len(manifest.sites)} sites, {len(manifest.sites) - len(left) - len(bare)} proven, "
+                  f"{len(left)} without a theorem in some translation, {len(bare)} in Rust that is not translated")
+        case ["fix"]:
+            fix()
+        case ["ratchet"] | ["ratchet", ""]:
+            print("panic-guard ratchet: skipped, with no base to compare with", file=sys.stderr)
+        case ["ratchet", base]:
+            ratchet(base)
+        case ["proofs", modules, affected]:
+            # The proof driver's own package, which nothing else here needs.
+            sys.path.insert(0, str(ROOT / "admin"))
+            from prove_lib import host
+
+            try:
+                proofs(Path(modules).read_text().split(), None if affected == "--all" else set(Path(affected).read_text().split()))
+            except host.Failed as error:
+                raise GuardError(error) from None
+        case _:
+            raise SystemExit(__doc__.split("\n\n")[1])
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except GuardError as error:
+        raise SystemExit(f"error: panic-guard: {error}")

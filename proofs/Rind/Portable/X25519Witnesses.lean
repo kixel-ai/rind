@@ -1,0 +1,46 @@
+module
+public import Rind.HypothesisWitness
+public import Rind.BytesWitness
+public import Rind.Portable.X25519Agreement
+@[expose] public section
+
+open Aeneas Aeneas.Std Result rind.spec
+namespace rind.portable.witness
+
+theorem x25519Generate (h : Runs) (hf : getrandom.Returns 32#usize) :
+    hypotheses_of% x25519_generate := by
+  obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
+  exact ⟨h, r, out, hr, trivial⟩
+
+private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice
+
+theorem x25519FromScalar (h : Runs) :
+    hypotheses_of% x25519_from_scalar := by
+  exact ⟨h, bytes 32#usize, trivial⟩
+
+theorem x25519Agree (h : Runs) : hypotheses_of% x25519_agree := by
+  let k : mid.x25519.PrivateKey :=
+    Array.repeat 4#usize 0#u64
+  let pk : high.agreement.PublicKey :=
+    ⟨high.agreement.X25519, Array.repeat 133#usize 0#u8, 32#usize⟩
+  exact ⟨h, ⟨.X25519 k, pk⟩, k, rfl, bytes 32#usize, trivial⟩
+
+theorem x25519Public : hypotheses_of% x25519_public_key := by
+  let s := Array.repeat 4#usize 0#u64
+  let d := wordsNat s.val
+  have : NeZero hol.p_25519 := ⟨by decide⟩
+  have hd : rfcx25519 d 9 < 2 ^ 256 :=
+    (ZMod.val_lt (n := hol.p_25519) _).trans (by norm_num [hol.p_25519])
+  obtain ⟨b, hb⟩ := exists_bytes hd
+  have hbl : b.val.length = 32 := b.property
+  let pk : high.agreement.PublicKey :=
+    ⟨high.agreement.X25519, Array.from (b.val ++ List.replicate 101 0#u8) (by simp [hbl]), 32#usize⟩
+  let k : mid.x25519.PrivateKey := s
+  refine ⟨⟨.X25519 k, pk⟩, d, ⟨k, rfl, rfl, ?_⟩, trivial⟩
+  unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
+  step as ⟨out, hout⟩
+  have hv : out.val = b.val := by
+    simpa [pk, Array.from_val, List.slice, List.take_append_of_le_length, hbl] using hout
+  exact ⟨by simp [Slice.length, hv], (congrArg leNat hv).trans hb⟩
+
+end rind.portable.witness

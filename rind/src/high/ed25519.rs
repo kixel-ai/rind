@@ -143,7 +143,8 @@ impl Ed25519SigningKey {
         let _entry = Entry::new_secret();
 
         let (seed, public) = pkcs8::decode_curve(bytes, &asn1::oid::id_ed25519)?;
-        let key = Self::from_bytes(seed)?;
+        let seed = seed.try_into().map_err(|_| KeyFormatError::WrongLength)?;
+        let key = Self::from_seed(seed);
 
         if let Some(alleged_pub_key) = public {
             let actual_pub_key = key.public_key().as_bytes();
@@ -189,13 +190,12 @@ impl Ed25519SigningKey {
     }
 
     /// Load an Ed25519 private key from a 32-byte seed.
-    pub(crate) fn from_bytes(seed: &[u8]) -> Result<Self, Error> {
+    pub(crate) fn from_seed(seed: &[u8; 32]) -> Self {
         let _entry = Entry::new_secret();
-        let seed = seed.try_into().map_err(|_| KeyFormatError::WrongLength)?;
-        Ok(Self(ed25519::SigningKey::from_seed(&seed)))
+        Self(ed25519::SigningKey::from_seed(seed))
     }
 
-    /// Return the 32-byte seed, still secret, which [`Self::from_bytes`] loads.
+    /// Return the 32-byte seed, still secret, which [`Self::from_seed`] loads.
     pub(crate) fn seed(&self) -> &[u8; 32] {
         self.0.as_seed_bytes()
     }
@@ -210,7 +210,7 @@ mod tests {
     fn acvp_key_gen() {
         for group in acvp("EDDSA-KeyGen-1.0") {
             for test in group.tests() {
-                let key = Ed25519SigningKey::from_bytes(&test.hex("d")).unwrap();
+                let key = Ed25519SigningKey::from_seed(&test.hex("d").try_into().unwrap());
                 assert_eq!(key.public_key().as_bytes(), &test.hex("q")[..]);
             }
         }
@@ -231,7 +231,7 @@ mod tests {
     #[test]
     fn acvp_sig_gen() {
         for group in acvp("EDDSA-SigGen-1.0") {
-            let key = Ed25519SigningKey::from_bytes(&group.hex("d")).unwrap();
+            let key = Ed25519SigningKey::from_seed(&group.hex("d").try_into().unwrap());
             assert_eq!(key.public_key().as_bytes(), &group.hex("q")[..]);
             for test in group.tests() {
                 assert_eq!(key.sign(&test.hex("message")), &test.hex("signature")[..]);

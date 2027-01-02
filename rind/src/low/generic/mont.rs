@@ -2,8 +2,7 @@
 
 //! The s2n-bignum routines `low::PosInt` uses that multiply, with their
 //! contracts, in portable Rust over limbs of the width the parent module
-//! picks, and the portable backend's Montgomery multiplication and squaring,
-//! which armv7 runs aws-lc's assembly for.
+//! picks, and the portable backend's Montgomery multiplication and squaring.
 //!
 //! A limb is half of `Wide`, so its products are one multiply instruction,
 //! or two for a 64-bit limb's low and high halves: 32-bit limbs where a 64

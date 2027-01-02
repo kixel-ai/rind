@@ -51,22 +51,23 @@ def checks (N : Needs) (code : VG.Prog isa) : Bool :=
 theorem leaf {code : VG.Prog isa} {s : State} (h : code.calls = []) : code.calls ≠ [] → Clear s :=
   fun n => absurd h n
 
+/-- What a routine that reads no static needs of its linkage. -/
+theorem Linkage.Holds.plain {L : Linkage} {base : DataMem} {s : State} (plain : L.statics = [])
+    (symbols : ∀ n ∈ L.symbols, s.vg.syms n = L.addr n) (mapped : Mapped base s) : L.Holds base s := by
+  have none : L.regions = [] := by rw [Linkage.regions, plain]; rfl
+  refine ⟨symbols, ?_, ?_, ?_, ?_, ?_, fun _ => mapped⟩
+  · rw [plain]; exact fun _ h => nomatch h
+  · rw [none]; exact fun _ h => nomatch h
+  · rw [plain]; exact fun _ h => nomatch h
+  · rw [none]; exact fun _ h => nomatch h
+  · rw [none]; exact fun _ h => nomatch h
+
 /-- A linker and a machine for the entry state `s`, whose regions `k` maps. -/
 theorem enters_exists (links : (text code).links N (library code) = true) (plain : N.statics = []) {s : State}
     {k : MachineData} (same : Matches s.vg k) (mapped : Mapped k.dmem s) (clear : code.calls ≠ [] → Clear s) :
     ∃ S : Site N (library code) (text code), S.Returns ∧ Enters S code s k := by
   obtain ⟨S, back, named⟩ := Site.beside s.vg.syms links
-  have none : S.linkage.regions = [] := by
-    change VG.Abi.constRegions S.linkage.addr N.statics = []
-    rw [plain]; rfl
-  refine ⟨S, back, same, ⟨fun n hn => (named n hn).symm, ?_, ?_, ?_, ?_, ?_, fun _ => mapped⟩, clear⟩
-  · change ∀ c ∈ N.statics, _
-    rw [plain]; exact fun _ h => nomatch h
-  · rw [none]; exact fun _ h => nomatch h
-  · change VG.Abi.constsHeld s.vg.mem S.linkage.addr N.statics
-    rw [plain]; exact fun _ h => nomatch h
-  · rw [none]; exact fun _ h => nomatch h
-  · rw [none]; exact fun _ h => nomatch h
+  exact ⟨S, back, same, .plain plain (fun n hn => (named n hn).symm) mapped, clear⟩
 
 theorem grounded (checked : checks N code = true) (plain : N.statics = [])
     {Pre : State → Prop} {Post : State → State → Prop} (blind : Blind Pre Post) {start : State}

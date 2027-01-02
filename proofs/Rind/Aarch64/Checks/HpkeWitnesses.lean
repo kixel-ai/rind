@@ -1,5 +1,6 @@
 module
 import Rind.Aarch64.ChaCha20Poly1305Audit
+import all Rind.Aarch64.Abi.VgMlKem
 import Rind.Aarch64.Generated.S2nBignum
 import Rind.Aarch64.Generated.S2nCurve25519
 import Rind.Aarch64.Generated.S2nNist
@@ -55,10 +56,6 @@ private theorem discharge_witness_hpke_sender_result (h : Runs) (h3 : RunsSha3)
 private theorem discharge_witness_hpke_recipient_result (h : Runs) (h5 : Sha512Checks) :
     hypotheses_of% setup.recipient_result := witness.hpke.recipient_result h (runsSha512 h5)
 
-private theorem discharge_witness_hpke_dh_derive_p256 (h : Runs) (hv : P256Checks)
-    (h2 : witness.Sha256Checks) :
-    hypotheses_of% setup.dh_derive_p256 := witness.hpke.dh_derive_p256 h (runsP256 hv) h2
-
 private theorem discharge_witness_hpke_dh_derive_p384 (h : Runs) (hv : P384Checks)
     (h5 : Sha512Checks) :
     hypotheses_of% setup.dh_derive_p384 := witness.hpke.dh_derive_p384 h (runsP384 hv) (runsSha512 h5)
@@ -84,12 +81,6 @@ private theorem discharge_witness_hpke_export_only (h : Sha512Checks) :
 private theorem discharge_witness_hpke_decapDh (h : Runs) (hh : Held) (h5 : Sha512Checks) :
     hypotheses_of% constructors.decap_dh_panic_free := witness.hpke.decapDh h hh (runsSha512 h5)
 
-private theorem discharge_witness_hpke_load_nist (h : Runs) (hv : P256Checks) :
-    hypotheses_of% constructors.load_nist := witness.hpke.load_nist h (runsP256 hv)
-
-private theorem discharge_witness_hpke_derive_p256 (h : Runs) (hv : P256Checks) (h2 : witness.Sha256Checks) :
-    hypotheses_of% constructors.derive_p256 := witness.hpke.derive_p256 h (runsP256 hv) h2
-
 private theorem discharge_witness_hpke_derive_p384 (h : Runs) (hv : P384Checks) (h5 : Sha512Checks) :
     hypotheses_of% constructors.derive_p384 := witness.hpke.derive_p384 h (runsP384 hv) (runsSha512 h5)
 
@@ -105,6 +96,8 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Sha
 #bv_witness rind.aarch64.kdf.context_export_spec using discharge_witness_hpke_context_export_spec with [
     rind.aarch64.aapcs64_call.vgsha512]
 #check_witness rind.aarch64.kdf.sealing_step_spec using rind.aarch64.witness.hpke.sealing_step_spec
+#check_witness rind.aarch64.kdf.nonce_counter_new_spec using rind.aarch64.witness.hpke.nonce_counter_new_spec
+#check_witness rind.aarch64.kdf.nonce_counter_next_spec using rind.aarch64.witness.hpke.nonce_counter_next_spec
 #check_witness rind.aarch64.kdf.labeled_derive_seed_spec using rind.aarch64.witness.hpke.labeled_derive_seed_spec
 #bv_witness rind.aarch64.kdf.sender_seal_spec using discharge_witness_hpke_sender_seal_spec with [
     compress_aligned_spec, aapcs64_call.sha1, aapcs64_call.sha256, aapcs64_call.vgchacha20poly1305,
@@ -132,7 +125,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Sha
     mlkem_rej_uniform_vartime_generated, sha3_keccak2_f1600_spec_generated,
     sha3_keccak4_f1600_alt_spec_generated, sha3_keccak4_f1600_spec_generated,
     sha3_keccak_f1600_alt_spec_generated, sha3_keccak_f1600_spec_generated,
-    vg_mlkem768_encaps_ffi, vg_mlkem768_encaps_h_ffi]
+    rind.aarch64.aapcs64_call.vgmlkem]
 #bv_witness rind.aarch64.setup.recipient_result using discharge_witness_hpke_recipient_result with [
     rind.aarch64.aapcs64_call.vgsha512, bignum_add_p384_spec_generated,
     bignum_demont_p384_spec_generated, bignum_eq_spec_generated, bignum_inv_p384_spec_generated,
@@ -152,7 +145,7 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Sha
 #check_witness rind.aarch64.setup.recipient_hybrid using rind.aarch64.witness.hpke.recipient_hybrid
 #check_witness rind.aarch64.setup.dh_pair using rind.aarch64.witness.hpke.dh_pair
 #check_witness rind.aarch64.setup.dh_derive_x25519 using rind.aarch64.witness.hpke.dh_derive_x25519
-#bv_witness rind.aarch64.setup.dh_derive_p256 using discharge_witness_hpke_dh_derive_p256 with [rind.aarch64.aapcs64_call.vgp256]
+#check_witness rind.aarch64.setup.dh_derive_p256 using rind.aarch64.witness.hpke.dh_derive_p256
 #bv_witness rind.aarch64.setup.dh_derive_p384 using discharge_witness_hpke_dh_derive_p384 with [
     rind.aarch64.aapcs64_call.vgp384, rind.aarch64.aapcs64_call.vgsha512]
 #bv_witness rind.aarch64.setup.dh_derive_p521 using discharge_witness_hpke_dh_derive_p521 with [aapcs64_call.vgsha512]
@@ -197,20 +190,20 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Sha
 #check_witness rind.aarch64.constructors.from_bytes using rind.aarch64.witness.hpke.from_bytes with [curve25519_x25519base_spec_generated]
 #check_witness rind.aarch64.constructors.load_x25519 using rind.aarch64.witness.hpke.load_x25519
 #check_witness rind.aarch64.constructors.load_x25519_panic_free using rind.aarch64.witness.hpke.load_x25519
-#bv_witness rind.aarch64.constructors.load_nist using discharge_witness_hpke_load_nist with [
-    aapcs64_call.vgp256, bignum_add_p256_spec_generated, bignum_demont_p256_spec_generated,
+#check_witness rind.aarch64.constructors.load_nist using rind.aarch64.witness.hpke.load_nist with [
+    bignum_add_p256_spec_generated, bignum_demont_p256_spec_generated,
     bignum_eq_spec_generated, bignum_mod_n256_spec_generated,
     bignum_montmul_p256_spec_generated, bignum_montsqr_p256_spec_generated,
     bignum_tomont_p256_spec_generated, p256_scalarmulbase_spec_generated]
-#bv_witness rind.aarch64.constructors.load_nist_panic_free using discharge_witness_hpke_load_nist with [
-    aapcs64_call.vgp256, bignum_add_p256_spec_generated, bignum_demont_p256_spec_generated,
+#check_witness rind.aarch64.constructors.load_nist_panic_free using rind.aarch64.witness.hpke.load_nist with [
+    bignum_add_p256_spec_generated, bignum_demont_p256_spec_generated,
     bignum_eq_spec_generated, bignum_mod_n256_spec_generated,
     bignum_montmul_p256_spec_generated, bignum_montsqr_p256_spec_generated,
     bignum_tomont_p256_spec_generated, p256_scalarmulbase_spec_generated]
 #check_witness rind.aarch64.constructors.load_pq_result using rind.aarch64.witness.hpke.load_pq_result
 #check_witness rind.aarch64.constructors.parse_pq_result using rind.aarch64.witness.hpke.parse_pq_result
 #check_witness rind.aarch64.constructors.derive_x25519 using rind.aarch64.witness.hpke.derive_x25519
-#bv_witness rind.aarch64.constructors.derive_p256 using discharge_witness_hpke_derive_p256 with [rind.aarch64.aapcs64_call.vgp256]
+#check_witness rind.aarch64.constructors.derive_p256 using rind.aarch64.witness.hpke.derive_p256
 #bv_witness rind.aarch64.constructors.derive_p384 using discharge_witness_hpke_derive_p384 with [
     rind.aarch64.aapcs64_call.vgp384, rind.aarch64.aapcs64_call.vgsha512]
 #bv_witness rind.aarch64.constructors.derive_p521 using discharge_witness_hpke_derive_p521 with [aapcs64_call.vgsha512]

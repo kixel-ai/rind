@@ -21,8 +21,7 @@ generation and each signature's k·G run pyca/verified-garbage's `d·G` where
 proves; verification runs VG's routine where `Verify::check` passes, only
 until a key's multiples are ready, and otherwise rind's own.
 `Rind.X86_64.VgP384` states VG's routines' contracts. `admin/prove` writes
-the aarch64 proof by renaming the target and replays the ARMv7 proof
-with translated 32-bit arithmetic and both VG checks returning `None`.
+the aarch64 proof by renaming the target.
 -/
 
 set_option exponentiation.threshold 400
@@ -269,9 +268,6 @@ theorem double_spec (_hr : Runs) (pt : mid.p384.JacobianMontPoint) (P : nist.Poi
   step*
   exact a_post P h
 -- COPY-END assembly
-  -- armv7: simp only [bind_ok]
-  -- armv7: step with nist.P384.p384_montjdouble_spec _ _ h as ⟨r, hr⟩
-  -- armv7: exact hr
 
 /-- `p384_montjmixadd` adds unequal points, and leaves z zero for equal or
 opposite ones. -/
@@ -286,8 +282,6 @@ theorem add_affine_full_spec (_hr : Runs) (pt : mid.p384.JacobianMontPoint) (p :
   step as ⟨a, ha⟩
   exact ha P1 P2 h1 h2
 -- COPY-END assembly
-  -- armv7: step with nist.P384.p384_montjmixadd_spec inf.xyz _ _ h1 h2 as ⟨s, hs, hz⟩
-  -- armv7: exact ⟨hs, hz⟩
 
 @[step]
 theorem jac_add_spec (_hr : Runs) (pt q : mid.p384.JacobianMontPoint) (P1 P2 : nist.Point) (h1 : jrep P1 pt)
@@ -298,9 +292,6 @@ theorem jac_add_spec (_hr : Runs) (pt q : mid.p384.JacobianMontPoint) (P1 P2 : n
   step*
   exact a_post P1 P2 h1 h2 hne
 -- COPY-END assembly
-  -- armv7: step as ⟨r, _⟩
-  -- armv7: step with nist.P384.p384_montjadd_spec r.xyz _ _ h1 h2 as ⟨s, hs⟩
-  -- armv7: exact hs hne
 
 /-- Two points of the curve that sum to infinity are opposite. -/
 theorem eq_neg_of_add_none (P Q : nist.Point) (hP : p384OnCurve P) (hQ : p384OnCurve Q)
@@ -1693,7 +1684,6 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (key : mid.p384.VerifyingK
 -- COPY-END x86_64
     -- aarch64: case some => exact hv.verify _hr vg key Q hQ hpt r s e
 -- COPY-END assembly
-  -- armv7: simp only [low.generic.p384_vg.Verify.check, bind_ok]
   all_goals
     try simp only
     have hlt : ∀ x, x % n384 < n384 := fun x => Nat.mod_lt _ n384_pos
@@ -1988,7 +1978,6 @@ theorem x_scalar_spec (k : mid.p384.StaticPrivateKey) (h : Runs) (hvg : RunsP384
     rw [hr, hslv]
   simp only
 -- COPY-END assembly
-  -- armv7: simp only [low.generic.p384_vg.MulBase.check, bind_ok]
   step with public_point_spec h k x y hk hq hc as ⟨pt, hpx, hpy, hpx', hpy'⟩
   step with as_bytes_uncompressed_spec h pt hpx hpy as ⟨b, hb4, hbc0⟩
   have hbc : p384Coords b.val = (x, y) := by rw [hbc0, hpx', hpy']

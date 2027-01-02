@@ -50,7 +50,7 @@ def edModEncode (x : Int) : Nat := (x % (p25519 : Int)).toNat
 
 /-- s2n-bignum's `ed25519_encode`, RFC 8032 5.1.2's encoding of a point as a
 number: its y-coordinate, with the low bit of its x-coordinate as bit 255,
-https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_decode.ml#L1350 -/
+https://github.com/awslabs/s2n-bignum/blob/8426974d94b1d64539658dffcba70ae8eca135f0/x86/proofs/edwards25519_decode.ml#L1350 -/
 def edEncode (P : EdPoint) : Nat := 2 ^ 255 * (edModEncode P.1 % 2) + edModEncode P.2
 
 /-- The `y` of each point of small order whose encoding fits in 255 bits, as

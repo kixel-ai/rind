@@ -5,10 +5,9 @@
 
 use core::fmt;
 
-use super::{
-    Buffer, HashId, MAX_CURVE_PKCS8_LEN, MAX_CURVE_SPKI_LEN, Pkcs8, Sec1, Sign, Spki, Verify,
-    Write, with_hash,
-};
+use super::{Buffer, HashId, Sec1, Sign, Verify, Write, with_hash};
+#[cfg(feature = "alloc")]
+use super::{MAX_CURVE_PKCS8_LEN, MAX_CURVE_SPKI_LEN, Pkcs8, Spki};
 use crate::error::Error;
 use crate::high::asn1;
 use crate::high::curve::{
@@ -408,6 +407,7 @@ impl PublicKey {
 
     /// Encodes the public key as a `SubjectPublicKeyInfo`: `id-ecPublicKey`
     /// on its curve, with its uncompressed point.
+    #[cfg(feature = "alloc")]
     pub fn to_spki(&self) -> Spki {
         let curve = Some(asn1::Any::ObjectId(curve_oid(
             self.algorithm.get().ecdsa.curve,
@@ -636,6 +636,7 @@ impl KeyPair {
 
     /// Loads a key pair for `algorithm`, whose curve, hash, and encoding are `C`,
     /// `H`, and `E`, and derives its public key.
+    #[expect(clippy::expect_used, reason = "the point is the one just encoded")]
     fn load<C: EcdsaCurve, H: SignatureHash, E: Encoding>(
         algorithm: &'static SigningAlgorithm,
         source: EcdsaSource<'_>,
@@ -714,6 +715,7 @@ impl KeyPair {
     }
 
     /// Encodes the private key as PKCS#8.
+    #[cfg(feature = "alloc")]
     pub fn to_pkcs8(&self) -> Pkcs8 {
         let mut output = [0; MAX_CURVE_PKCS8_LEN];
         Pkcs8::encoded(on_ecdsa!(self, |pair| (pair.ops.get().to_pkcs8)(
@@ -726,7 +728,7 @@ impl KeyPair {
     /// length, as a JWK's `d` and SEC1's `privateKey` hold it.
     ///
     /// This is what [`Self::from_scalar_and_public_key`] loads; prefer
-    /// [`Self::to_pkcs8`] for stored keys.
+    /// `to_pkcs8` for stored keys.
     pub fn to_scalar(&self) -> Scalar {
         let _entry = low::Entry::new_secret();
         let mut output = [0; MAX_SCALAR_LEN];
@@ -742,8 +744,12 @@ impl KeyPair {
     /// Encodes the private key as a SEC1 (RFC 5915) `ECPrivateKey` naming
     /// its curve and holding its public key, as OpenSSL writes it.
     ///
-    /// This is what [`Self::from_sec1`] loads; [`Self::to_pkcs8`] holds the
+    /// This is what [`Self::from_sec1`] loads; `to_pkcs8` holds the
     /// same `ECPrivateKey` without its curve, which PKCS#8 names instead.
+    #[expect(
+        clippy::expect_used,
+        reason = "the buffers are sized for the largest key"
+    )]
     pub fn to_sec1(&self) -> Sec1 {
         let _entry = low::Entry::new_secret();
         let mut output = [0; MAX_SCALAR_LEN];

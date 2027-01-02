@@ -1,3 +1,4 @@
+#![cfg(not(target_family = "wasm"))]
 //! Checks that loading a PEM key wipes the DER it decodes before freeing it,
 //! whether the key loads or not, and copies its base64 nowhere unwiped.
 //!

@@ -18,7 +18,7 @@ Decided 2026-11-12 (maintainer, /quest-audit). None of the three shows as a gap 
 - ✅ Ed25519 verification with half-size scalars, for single signatures only (rejected: a batch verification API too; neither). Nothing rind serves verifies in batches, and a batch API accepts a different set of signatures unless it is built with care.
 - ML-DSA keys expand once, which needed no decision: it is the same API doing less work.
 
-The [December mldsa-native comparison](../../../benchmarks/mldsa-native-december.md) found faster bare rejection sampling on x86_64 and AArch64. The transforms were close, and AArch64 norm checking was faster in isolation. [Port AArch64 ML-DSA `rej_uniform`](/quest/m5/speed/aarch64-mldsa-rej-uniform.md) ([#3175](https://github.com/kixel-ai/rind/issues/3175)) tracks the AArch64 `rej_uniform` port and the end-to-end A/B needed to measure its impact on the published rows.
+The [December mldsa-native comparison](../../../benchmarks/mldsa-native-december.md) found faster bare rejection sampling on x86_64 and AArch64. The transforms were close, and AArch64 norm checking was faster in isolation. [awslabs/s2n-bignum#500](https://github.com/awslabs/s2n-bignum/pull/500)'s AArch64 `rej_uniform` measured 4–6% faster on keygen and load + verify, but its port was reverted from rind's fork to keep the sampler unmodified upstream's: [upstream-updates](/quest/m1/upstream-updates.md) takes it once upstream merges it. mldsa-native `e9e232d6`'s no-rejection path on top of it gains another 2–4%, which did not justify porting its proof.
 
 Considered and left out, so don't raise them again without new evidence:
 
@@ -27,4 +27,5 @@ Considered and left out, so don't raise them again without new evidence:
 - A batch API for Ed25519, as above.
 - RSA key generation on armv7, 1.34 to 1.93 times aws-lc-rs's time in docs/benchmarks.md: nobody generates RSA keys on a 32-bit board often enough to care.
 - wasm's simd128, SVE2, and riscv64's vector crypto: no consumer on any of them, and no host to measure the last two.
+- Re-measuring and retuning the Intel (`705 B` seal, `449 B` open) and Zen 4 (`865 B` seal, `577 B` open) ChaCha20-Poly1305 IFMA and `aead_sealer` `VG_FROM` byte cutoffs after [PR #3158](https://github.com/kixel-ai/rind/pull/3158) landed the single-boundary MCDT fix (decided 2026-12-30, maintainer, `/quest-plan` 24h PR audit: ✅ drop `quest/m5/speed/x86-vg-mcdt-single-boundary.md` instead of tracking post-`#3158` byte-cutoff micro-tuning, rejected: keeping the quest open or folding the micro-tuning sweep into the ISA two-tier audit, since landed in [#3080](https://github.com/kixel-ai/rind/pull/3080)). `#3158` already landed the real `-1,100`-LOC single-boundary MCDT cleanup and confirmed Zen 5's existing cutoffs; revisit Intel/Zen 4 cutoffs only if a published benchmark regression warrants it.
 

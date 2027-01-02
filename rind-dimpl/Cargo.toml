@@ -10,6 +10,8 @@ keywords = ["dimpl", "dtls", "webrtc", "crypto", "verified"]
 categories = ["network-programming", "cryptography"]
 rust-version.workspace = true
 readme = "README.md"
+# The tests need the unpublished rind-test-support and this workspace's fixtures.
+exclude = ["tests/**"]
 
 [package.metadata.rind]
 role = "adapter"
@@ -29,17 +31,23 @@ features = ["aws-lc-rs"]
 dimpl = { version = "0.9", default-features = false, features = ["_crypto-common"] }
 # dimpl's own providers read PEM keys with it.
 pem-rfc7468 = { version = "1", default-features = false }
-rind = { version = "0.5.0", path = "../rind", default-features = false }
+rind = { version = "0.5.0", path = "../rind", default-features = false, features = ["alloc"] }
 x509-cert = { version = "0.3", default-features = false }
 zeroize = "1.9"
 
 [dev-dependencies]
-aws-lc-rs = { version = "1.16", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips"] }
-dimpl = { version = "0.9", default-features = false, features = ["aws-lc-rs", "_crypto-common"] }
 # RustCrypto's ECDH, the differential reference that shares no code with rind.
 p256 = { version = "0.14", default-features = false, features = ["alloc", "ecdh", "pkcs8"] }
 p384 = { version = "0.14", default-features = false, features = ["alloc", "ecdh", "pkcs8"] }
 rind-test-support = { path = "../rind-test-support" }
 serde_json = "1"
 pem = { version = "4", default-features = false, features = ["std"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+aws-lc-rs = { version = "1.16", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips"] }
+dimpl = { version = "0.9", default-features = false, features = ["aws-lc-rs", "_crypto-common"] }
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
+rind = { version = "0.5.0", path = "../rind", default-features = false, features = ["wasm_js"] }
+wasm-bindgen-test = "0.3"
+

@@ -12,7 +12,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from test_prove_nightly import ROOT, evaluate, parsed
+try:
+    from test_prove_nightly import ROOT, evaluate, parsed
+except ModuleNotFoundError:
+    from sh.test_prove_nightly import ROOT, evaluate, parsed
 
 NIGHTLY, WEEKLY = (parsed(f".github/workflows/{name}.yml") for name in ("nightly", "weekly"))
 LOCAL = "./.github/workflows/"
@@ -41,6 +44,18 @@ def run(args, stubs, env, cwd=ROOT):
 
 
 class Callers(unittest.TestCase):
+    def test_proof_trigger_ownership_is_single_and_explicit(self):
+        prove = suite("prove")
+        self.assertEqual(set(prove["on"]), {"workflow_call", "workflow_dispatch", "push"})
+        # Every scheduled owner calls the same workflow exactly once, with its
+        # own cache policy. Direct pushes remain the release-only owner.
+        self.assertEqual(NIGHTLY["jobs"]["prove"]["uses"], f"{LOCAL}prove.yml")
+        self.assertEqual(NIGHTLY["jobs"]["prove"]["with"]["mode"], "push")
+        self.assertEqual(WEEKLY["jobs"]["prove"]["uses"], f"{LOCAL}prove.yml")
+        self.assertEqual(WEEKLY["jobs"]["prove"]["with"]["mode"], "full")
+        self.assertEqual(prove["on"]["push"]["branches"], ["main"])
+        self.assertEqual(set(prove["on"]["workflow_dispatch"]["inputs"]), {"jobs", "all"})
+
     def test_batch(self):
         listed = json.loads(re.search(r"'(\[\"build\".*\])'", NIGHTLY["jobs"]["batch"]["with"]["suites"])[1])
         self.assertEqual(listed, sorted(GATING))
@@ -81,14 +96,17 @@ class Callers(unittest.TestCase):
     def test_the_two_schedules_split_every_leg(self):
         def legs(name, tier):
             """Each step a tier runs, by job and matrix row, but for those that only realize the dev shell."""
-            ctx, found = {"inputs.tier": tier}, set()
+            # As called, where no `jobs` input has `select` narrow the run.
+            ctx, found = {"inputs.tier": tier, "inputs.called": True, "needs.select.result": "skipped"}, set()
             value = lambda v: evaluate(v, ctx) if isinstance(v, str) and v.startswith("${{") else v
             for id, job in suite(name)["jobs"].items():
-                if "if" in job and not evaluate(job["if"], ctx):
+                if "if" in job and not evaluate(job["if"], {**ctx, **{f"needs.{n}.result": "success" for n in job.get("needs", []) if n != "select"}}):
                     continue
                 matrix = {k: value(v) for k, v in job.get("strategy", {}).get("matrix", {}).items()}
+                exclude = matrix.pop("exclude", [])
                 include, axes = matrix.pop("include", []), {k: [value(v) for v in vs] for k, vs in matrix.items()}
                 rows = [dict(zip(axes, row)) for row in itertools.product(*axes.values())] if axes or not include else []
+                rows = [row for row in rows if not any(all(row[k] == v for k, v in out.items()) for out in exclude)]
                 for extra in include:
                     # As GitHub does: it extends the rows whose axes it agrees with, or is a row itself.
                     same = [r for r in rows if axes and all(r[k] == extra.get(k, r[k]) for k in axes)]
@@ -97,12 +115,12 @@ class Callers(unittest.TestCase):
                     rows += [] if same else [dict(extra)]
                 for row in rows:
                     at = {**ctx, **{f"matrix.{k}": v for k, v in row.items()}}
-                    ran = [s["name"] for s in job["steps"] if "run" in s and not s["run"].startswith("sh/export-dev-shell.sh") and ("if" not in s or evaluate(s["if"], at))]
+                    ran = [s.get("name") for s in job["steps"] if "run" in s and not s["run"].startswith("sh/export-dev-shell.sh") and ("if" not in s or evaluate(s["if"], at))]
                     self.assertTrue(ran, (name, id, row))
                     found |= {(id, *sorted(map(str, row.values())), step) for step in ran}
             return found
 
-        for name in ("build", "sanitizers"):
+        for name in ("build", "ctgrind", "sanitizers"):
             on = suite(name)["on"]
             for trigger in ("workflow_call", "workflow_dispatch"):
                 self.assertEqual(on[trigger]["inputs"]["tier"]["default"], "full", name)
@@ -118,12 +136,36 @@ class Callers(unittest.TestCase):
                                  {"Run tests (debug)", "Run doc tests (debug)", "Run tests (release)"})
                 for runner in ("windows-latest", "windows-11-arm", "macos-latest"):
                     self.assertTrue(any(runner in leg for leg in nightly), runner)
+            if name == "ctgrind":
+                self.assertEqual(nightly, {
+                    ("build", "ubuntu-latest", "ctgrind tests"), ("build", "ubuntu-24.04-arm", "ctgrind tests"),
+                    ("binsec", "x86_64", "ct-binsec"), ("binsec", "aarch64", "ct-binsec"),
+                })
+
+    def test_a_dispatch_names_any_tiers_jobs(self):
+        # `jobs` picks a job, and its rows, whatever the tier.
+        jobs = suite("ctgrind")["jobs"]
+        for tier in ("full", "nightly", "weekly"):
+            ctx = {"inputs.tier": tier, "needs.select.result": "success", "needs.select.outputs.jobs": '["build", "binsec", "armv6"]'}
+            self.assertEqual({id for id, job in jobs.items() if id != "select" and evaluate(job["if"], ctx)}, {"build", "binsec", "armv6"})
+            for excluded in ({}, {"binsec": [{"backend": "x86_64"}]}):
+                rows = evaluate(jobs["binsec"]["strategy"]["matrix"]["exclude"], {**ctx, "needs.select.outputs.exclude": json.dumps(excluded)})
+                self.assertEqual(rows, excluded.get("binsec", []))
+
+    def test_every_job_checks_out_the_callers_commit(self):
+        for id, job in suite("ctgrind")["jobs"].items():
+            for s in job["steps"]:
+                if id != "select" and s.get("uses", "").startswith("actions/checkout@"):
+                    self.assertEqual(s["with"].get("ref"), "${{ inputs.ref }}", id)
 
     def test_check_duplicates(self):
         # Keep each skipped PR command in the corresponding unscoped task.
         check = next(s["run"] for s in suite("check")["jobs"]["check"]["steps"] if s.get("name") == "Check")
         covered = {"wasm-fixture": "wasm", "drop-listings": "drop-listings-full"}
-        self.assertEqual(set(re.findall(r"--skip ([\w-]+)", check)), covered.keys())
+        self.assertEqual(set(re.findall(r"--skip ([\w-]+)", check)), covered.keys() | {"prove-bytes"})
+        # prove.yml, which the nightly run also calls, runs that one.
+        self.assertIn("prove", NIGHTLY["jobs"])
+        self.assertTrue(any("admin/prove bytes" in s.get("run", "") for s in suite("prove")["jobs"]["bytes"]["steps"]))
 
         def commands(name):
             script = """
@@ -239,8 +281,9 @@ class Verdicts(unittest.TestCase):
         script = (ROOT / "sh/nightly-verdicts.sh").read_text()
         setup = re.compile(re.search(r"^setup='(.*)'$", script, re.M)[1])
         # The `run:` steps that test nothing. Any other failing turns its suite red.
-        commands = {"Boot a simulator", "Dev shell", "Install musl-gcc",
-                    "Install qemu-user's binfmt handlers", "Let i686 run natively"}
+        commands = {"Boot a simulator", "Dev shell", "Install bubblewrap", "Install musl-gcc",
+                    "Install the armhf linker and runtime",
+                    "Install the armhf toolchain", "Let i686 run natively", "Restore the Lake artifact cache"}
         found = set()
         for name in GATING:
             for job in suite(name)["jobs"].values():
@@ -359,7 +402,8 @@ esac
             })
 
     def test_portable_replay_and_mutation(self):
-        targets = ["keys", "verify", "sign", "hpke", "oaep", "kem", "kx", "rustls", "dimpl", "str0m", "symmetric_kdf"]
+        targets = ["keys", "verify", "sign", "hpke", "oaep", "kem", "kx", "rustls", "dimpl", "str0m",
+                   "aws_lc_rs", "jsonwebtoken", "object_store", "rcgen", "ring", "symmetric_kdf"]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             binaries = root / "inputs/fuzz-targets-portable"
@@ -384,10 +428,45 @@ echo "${0##*/} $1 ${*: -2}" >>calls
             self.assertEqual([c for c in calls if "-merge=1" in c], [
                 f"{t} -merge=1 minimized fuzz/corpus-portable/{t}" for t in arithmetic])
 
+    def test_portable_limb32_replay_uses_dedicated_artifact(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            binaries = root / "inputs/fuzz-targets-portable-limb32"
+            binaries.mkdir(parents=True)
+            (root / "inputs/fuzz-corpus-kx").mkdir()
+            (root / "fuzz/corpus-portable/kx").mkdir(parents=True)
+            binary = binaries / "kx"
+            binary.write_text("#!/usr/bin/env bash\nprintf '%s %s\\n' \"$0\" \"$*\" >>calls\n")
+            binary.chmod(0o755)
+
+            result = run([ROOT / "sh/fuzz-batch.sh", "portable-limb32", "kx"], {}, {}, directory)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            calls = (root / "calls").read_text().splitlines()
+            self.assertEqual(len(calls), 1)
+            call = calls[0]
+            self.assertIn("inputs/fuzz-targets-portable-limb32/kx", call)
+            self.assertIn("-runs=0", call)
+            self.assertIn("fuzz/corpus-portable/kx", call)
+            self.assertIn("inputs/fuzz-corpus-kx", call)
+            self.assertNotIn("-max_total_time=180", call)
     def test_unreadable_history_fails(self):
         status, corpus = self.restored([], [(1, 4, "schedule", 1)], FAIL="1")
         self.assertNotEqual(status, 0)
         self.assertIsNone(corpus)
+
+
+class FuzzWorkflow(unittest.TestCase):
+    def test_portable_limb32_build_and_replay_are_wired(self):
+        workflow = suite("fuzz")
+        rows = workflow["jobs"]["build"]["strategy"]["matrix"]["include"]
+        limb32 = next(row for row in rows if row["arch"] == "portable-limb32")
+        self.assertEqual(limb32["target"], "x86_64-unknown-linux-gnu")
+        build = next(step for step in workflow["jobs"]["build"]["steps"] if step.get("name") == "Build fuzz targets")
+        self.assertIn("rind_limb=\\\"32\\\"", build["run"])
+        self.assertIn("fuzz-targets-${{ matrix.arch }}", workflow["jobs"]["build"]["steps"][-1]["with"]["name"])
+        replay = workflow["jobs"]["fuzz-portable-limb32"]
+        self.assertIn("fuzz-targets-portable-limb32", replay["steps"][1]["with"]["pattern"])
+        self.assertIn("fuzz-batch.sh portable-limb32", replay["steps"][3]["run"])
 
 
 if __name__ == "__main__":

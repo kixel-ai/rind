@@ -34,11 +34,6 @@ def aesContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
     (fun _ r _ _ _ _ _ => r.toNat = 10 ∨ r.toNat = 12 ∨ r.toNat = 14)
     (some fun _ _ ctr _ _ _ m => ((bytes m ctr 16).drop 12).map (·.toNat)) false
 
-def exchangeContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
-  inputs A stack { params := [("out", .array true .u8 32), ("d", .array false .u8 32),
-    ("peer", .array false .u8 65), ("scratch", .array true .u64 1024)], ret := some .u32 }
-    (leak := some fun _ _ peer _ m => (bytes m peer 65).map (·.toNat))
-
 def checkEkContract {M : ISA} (A : Abi M) : Inputs M :=
   inputs A 0 { params := [("ek", .array false .u8 1184)], ret := some .u32 } (writeArgs := false)
 

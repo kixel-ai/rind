@@ -5,8 +5,8 @@ use dimpl::crypto::{
     SupportedDtls12CipherSuite, SupportedDtls13CipherSuite, TmpBuf,
 };
 use dimpl::{CryptoError, CryptoOperation};
-use rind::aead;
-use rind::cipher::{self, Aes, ChaCha20};
+use rind::aead::{self, Algorithm as _};
+use rind::cipher::{Aes, Aes128, Aes256, ChaCha20, ChaChaNonce};
 
 const TAG_LEN: usize = 16;
 
@@ -19,43 +19,61 @@ enum Algorithm {
 }
 
 impl Algorithm {
-    fn aead(self) -> &'static aead::Algorithm {
+    fn key_len(self) -> usize {
         match self {
-            Self::Aes128Gcm => &aead::AES_128_GCM,
-            Self::Aes256Gcm => &aead::AES_256_GCM,
-            Self::ChaCha20Poly1305 => &aead::CHACHA20_POLY1305,
+            Self::Aes128Gcm => aead::Aes128Gcm::KEY_LEN,
+            Self::Aes256Gcm => aead::Aes256Gcm::KEY_LEN,
+            Self::ChaCha20Poly1305 => aead::ChaCha20Poly1305::KEY_LEN,
         }
     }
 
     fn cipher(self, key: &[u8]) -> Result<Box<dyn Cipher>, CryptoError> {
+        let cipher = match self {
+            Self::Aes128Gcm => Aead::<aead::Aes128Gcm>::boxed(key),
+            Self::Aes256Gcm => Aead::<aead::Aes256Gcm>::boxed(key),
+            Self::ChaCha20Poly1305 => Aead::<aead::ChaCha20Poly1305>::boxed(key),
+        };
         let actual = key.len().min(u16::MAX as usize) as u16;
-        let key = aead::Key::new(self.aead(), key).map_err(|_| match self {
+        cipher.ok_or(match self {
             Self::Aes128Gcm | Self::Aes256Gcm => CryptoError::InvalidAesGcmKeySize { actual },
             Self::ChaCha20Poly1305 => CryptoError::InvalidChacha20Poly1305KeySize { actual },
-        })?;
-        Ok(Box::new(Aead(key)))
+        })
     }
 
     /// DTLS 1.3 record number protection (RFC 9147 section 4.2.3).
+    #[expect(
+        clippy::expect_used,
+        reason = "sn_key is the suite's key length, and one block never wraps the counter"
+    )]
     fn mask(self, sn_key: &[u8], sample: &[u8; 16]) -> [u8; 16] {
         // dimpl derives `sn_key` at the suite's key length.
-        let aes = |algorithm| {
-            let mut mask = *sample;
-            Aes::new(algorithm, sn_key)
-                .expect("sn_key is the suite's AES key length")
-                .encrypt_block(&mut mask);
-            mask
-        };
         match self {
-            Self::Aes128Gcm => aes(&cipher::AES_128),
-            Self::Aes256Gcm => aes(&cipher::AES_256),
+            Self::Aes128Gcm => {
+                let mut mask = *sample;
+                let key: &[u8; 16] = sn_key
+                    .try_into()
+                    .expect("sn_key is the suite's AES key length");
+                Aes::<Aes128>::new(key).encrypt_block(&mut mask);
+                mask
+            }
+            Self::Aes256Gcm => {
+                let mut mask = *sample;
+                let key: &[u8; 32] = sn_key
+                    .try_into()
+                    .expect("sn_key is the suite's AES key length");
+                Aes::<Aes256>::new(key).encrypt_block(&mut mask);
+                mask
+            }
             Self::ChaCha20Poly1305 => {
-                let key = sn_key.try_into().expect("sn_key is a ChaCha20 key length");
+                let key: &[u8; 32] = sn_key.try_into().expect("sn_key is a ChaCha20 key length");
                 let [c0, c1, c2, c3, nonce @ ..] = sample;
                 let counter = u32::from_le_bytes([*c0, *c1, *c2, *c3]);
                 let mut mask = [0u8; 16];
                 ChaCha20::new(key)
-                    .apply_keystream(nonce, counter, &mut mask)
+                    .apply_keystream(
+                        ChaChaNonce::assume_unique_for_key(*nonce, counter),
+                        &mut mask,
+                    )
                     .expect("one block never wraps the counter");
                 mask
             }
@@ -63,18 +81,33 @@ impl Algorithm {
     }
 }
 
-struct Aead(aead::Key);
+struct Aead<A: aead::Algorithm>(aead::Key<A>);
 
-impl fmt::Debug for Aead {
+impl<A: aead::Algorithm> Aead<A> {
+    /// Returns `None` unless `key` is the algorithm's key length.
+    fn boxed<'a>(key: &'a [u8]) -> Option<Box<dyn Cipher>>
+    where
+        &'a A::KeyBytes: TryFrom<&'a [u8]>,
+    {
+        let key = key.try_into().ok()?;
+        Some(Box::new(Self(aead::Key::new(key))))
+    }
+}
+
+impl<A: aead::Algorithm> fmt::Debug for Aead<A> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Aead")
     }
 }
 
-impl Cipher for Aead {
+impl<A: aead::Algorithm> Cipher for Aead<A> {
     fn encrypt(&mut self, plaintext: &mut Buf, aad: Aad, nonce: Nonce) -> Result<(), CryptoError> {
         self.0
-            .seal_in_place_append_tag(aead::Nonce::assume_unique_for_key(nonce.0), &aad, plaintext)
+            .seal_in_place_append_tag(
+                aead::Nonce::assume_unique_for_key(nonce.0),
+                &[&aad],
+                plaintext,
+            )
             .or(Err(CryptoError::OperationFailed(CryptoOperation::Encrypt)))
     }
 
@@ -93,11 +126,7 @@ impl Cipher for Aead {
         };
 
         self.0
-            .open_in_place(
-                aead::Nonce::assume_unique_for_key(nonce.0),
-                &aad,
-                ciphertext.as_mut(),
-            )
+            .open_in_place(&nonce.0, &[&aad], ciphertext.as_mut())
             .map_err(|_| CryptoError::OperationFailed(CryptoOperation::Decrypt))?;
 
         ciphertext.truncate(plaintext_len);
@@ -127,7 +156,7 @@ impl SupportedDtls12CipherSuite for Dtls12 {
             Algorithm::Aes128Gcm | Algorithm::Aes256Gcm => 4,
             Algorithm::ChaCha20Poly1305 => 12,
         };
-        (0, self.algorithm.aead().key_len(), fixed_iv_len)
+        (0, self.algorithm.key_len(), fixed_iv_len)
     }
 
     fn explicit_nonce_len(&self) -> usize {
@@ -163,7 +192,7 @@ impl SupportedDtls13CipherSuite for Dtls13 {
     }
 
     fn key_len(&self) -> usize {
-        self.algorithm.aead().key_len()
+        self.algorithm.key_len()
     }
 
     fn iv_len(&self) -> usize {

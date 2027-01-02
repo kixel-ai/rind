@@ -79,6 +79,33 @@ theorem prefix_bytes (c : ℕ) (hc : c ≤ 255) (u : U8) (hu : u.val = c) :
     rfl
   simp [bv, integerToBytes, hb]
 
+/-- `MuHasher::new_validated`: for a context `Context::new` accepted, it has
+absorbed `tr`, then `formatPure`'s prefix and the context. -/
+theorem mu_hasher_new_validated_spec (h : RunsSha3) (tr : Std.Array U8 64#usize) (ctx : Slice U8)
+    (hc : ctx.length ≤ 255) :
+    mid.mldsa.MuHasher.new_validated tr ctx ⦃ r =>
+      SpongeAbsorbed 136 r.s r.used.val
+        (bv tr.val ++ integerToBytes 0 1 ++ integerToBytes ctx.length 1 ++ bv ctx.val) ⦄ := by
+  unfold mid.mldsa.MuHasher.new_validated
+  have hle : (Slice.len ctx).val ≤ UScalar.max .U8 := by
+    simp only [Slice.len_val, UScalar.max]
+    simpa using hc
+  simp only [lift, bind_ok]
+  step with sponge_new_spec 136#usize (by decide) 31#u8 as ⟨sp, hsp⟩
+  step with sponge_absorb_spec h (by decide) sp [] hsp tr.to_slice as ⟨sp1, hsp1⟩
+  step with sponge_absorb_spec h (by decide) sp1 _ hsp1 _ as ⟨sp2, hsp2⟩
+  step with sponge_absorb_spec h (by decide) sp2 _ hsp2 ctx as ⟨sp3, hsp3⟩
+  have hu : (UScalar.cast UScalarTy.U8 (Slice.len ctx)).val = ctx.length := by
+    rw [UScalar.cast_val_eq]
+    simp only [Slice.len_val]
+    exact Nat.mod_eq_of_lt (by simp [Slice.length] at hc ⊢; omega)
+  have hb2 : bv (Std.Array.make 2#usize [0#u8, UScalar.cast UScalarTy.U8 (Slice.len ctx)]
+      (by simp)).to_slice.val = integerToBytes 0 1 ++ integerToBytes ctx.length 1 := by
+    rw [← prefix_bytes _ hc _ hu]
+    rfl
+  rw [hb2, Std.Array.val_to_slice, List.nil_append] at hsp3
+  simpa only [List.append_assoc] using hsp3
+
 /-- `MuHasher::new`: refuses a context over 255 bytes, and otherwise has
 absorbed `tr`, then `formatPure`'s prefix and the context. -/
 theorem mu_hasher_new_spec (h : RunsSha3) (tr : Std.Array U8 64#usize) (ctx : Slice U8) :
@@ -87,35 +114,14 @@ theorem mu_hasher_new_spec (h : RunsSha3) (tr : Std.Array U8 64#usize) (ctx : Sl
         (bv tr.val ++ integerToBytes 0 1 ++ integerToBytes ctx.length 1 ++ bv ctx.val)) ∧
       (255 < ctx.length → r = .Err .WrongLength) ⦄ := by
   unfold mid.mldsa.MuHasher.new
-  simp only [U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from, core.num.tryFromUScalar]
-  by_cases hc : ctx.length ≤ 255
-  · have hle : (Slice.len ctx).val ≤ UScalar.max .U8 := by
-      simp only [Slice.len_val, UScalar.max]; simpa using hc
-    simp only [hle, ite_true, bind_ok, core.result.Result.map_err_ok,
-      core.result.Result.Insts.CoreOpsTry.branch]
-    step with sponge_new_spec 136#usize (by decide) 31#u8 as ⟨sp, hsp⟩
-    simp only [lift, bind_ok]
-    step with sponge_absorb_spec h (by decide) sp [] hsp tr.to_slice as ⟨sp1, hsp1⟩
-    step with sponge_absorb_spec h (by decide) sp1 _ hsp1 _ as ⟨sp2, hsp2⟩
-    step with sponge_absorb_spec h (by decide) sp2 _ hsp2 ctx as ⟨sp3, hsp3⟩
-    refine ⟨fun _ => ⟨sp3, rfl, ?_⟩, fun h' => absurd h' (by omega)⟩
-    have hu : (UScalar.cast UScalarTy.U8 (Slice.len ctx)).val = ctx.length := by
-      rw [UScalar.cast_val_eq]
-      simp only [Slice.len_val]
-      exact Nat.mod_eq_of_lt (by simp [Slice.length] at hc ⊢; omega)
-    have hb2 : bv (Std.Array.make 2#usize [0#u8, UScalar.cast UScalarTy.U8 (Slice.len ctx)]
-        (by simp)).to_slice.val = integerToBytes 0 1 ++ integerToBytes ctx.length 1 := by
-      rw [← prefix_bytes _ hc _ hu]
-      rfl
-    rw [hb2, Std.Array.val_to_slice, List.nil_append] at hsp3
-    simpa only [List.append_assoc] using hsp3
-  · have hle : ¬(Slice.len ctx).val ≤ UScalar.max .U8 := by
-      simp only [Slice.len_val, UScalar.max]; simpa using hc
-    simp only [hle, ite_false, bind_ok, core.result.Result.map_err_err,
-      core.result.Result.Insts.CoreOpsTry.branch,
-      mid.mldsa.MuHasher.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-    simp [hc]
+  by_cases hctx : 255#usize < Slice.len ctx
+  · have hc : 255 < ctx.length := hctx
+    simp only [hctx, ↓reduceIte, WP.spec_ok]
+    exact ⟨fun h' => absurd h' (by omega), fun _ => trivial⟩
+  · have hc : ¬255 < ctx.length := hctx
+    simp only [hctx, ↓reduceIte]
+    step with mu_hasher_new_validated_spec h tr ctx (by omega) as ⟨s, hs⟩
+    exact ⟨fun _ => ⟨s, rfl, hs⟩, fun h' => absurd h' hc⟩
 
 theorem bv_length (l : List U8) : (bv l).length = l.length := by simp [bv]
 
@@ -152,6 +158,17 @@ theorem mu_spec (h : RunsSha3) (tr : Std.Array U8 64#usize) (ctx msg : Slice U8)
   · rw [hr2 (by omega), format_none ctx msg hc]
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+/-- `Context::new` keeps a context of at most 255 bytes, and refuses any other. -/
+theorem context_new_spec (ctx : Slice U8) :
+    high.signature.ml_dsa.Context.new ctx ⦃ r =>
+      r = if ctx.length ≤ 255 then .Ok ctx else .Err .WrongLength ⦄ := by
+  unfold high.signature.ml_dsa.Context.new
+  by_cases hctx : 255#usize < Slice.len ctx
+  · have hc : ¬ctx.length ≤ 255 := Nat.not_le.mpr hctx
+    simp [hctx, hc]
+  · have hc : ctx.length ≤ 255 := Nat.not_lt.mp hctx
+    simp [hctx, hc]
 
 /-! ## Verification -/
 
@@ -298,6 +315,7 @@ theorem verify_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     high.signature.ml_dsa.PublicKey.verify p87 key ctx msg sig ⦃ r =>
       r = if ctx.length ≤ 255 ∧ sig.length = 4627 ∧ v = true then .Ok () else .Err .BadSignature ⦄ := by
   unfold high.signature.ml_dsa.PublicKey.verify
+  simp only [high.signature.ml_dsa.Context.as_bytes, bind_ok]
   rw [public_key_verify_eq _ impl87.pk]
   refine WP.spec_mono (verifying_key_verify_spec h hent _ impl87.verify key.key key.bytes.to_slice ctx msg sig
     (key.bytes.to_slice.length = 2592 ∧ sig.length = 4627 ∧ v = true) fun mu M' hM' hmu => ?_) fun r hr => ?_
@@ -324,6 +342,7 @@ theorem verify_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     high.signature.ml_dsa.PublicKey.verify p65 key ctx msg sig ⦃ r =>
       r = if ctx.length ≤ 255 ∧ sig.length = 3309 ∧ v = true then .Ok () else .Err .BadSignature ⦄ := by
   unfold high.signature.ml_dsa.PublicKey.verify
+  simp only [high.signature.ml_dsa.Context.as_bytes, bind_ok]
   rw [public_key_verify_eq _ impl65.pk]
   refine WP.spec_mono (verifying_key_verify_spec h hent _ impl65.verify key.key key.bytes.to_slice ctx msg sig
     (key.bytes.to_slice.length = 1952 ∧ sig.length = 3309 ∧ v = true) fun mu M' hM' hmu => ?_) fun r hr => ?_
@@ -350,6 +369,7 @@ theorem verify_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     high.signature.ml_dsa.PublicKey.verify p44 key ctx msg sig ⦃ r =>
       r = if ctx.length ≤ 255 ∧ sig.length = 2420 ∧ v = true then .Ok () else .Err .BadSignature ⦄ := by
   unfold high.signature.ml_dsa.PublicKey.verify
+  simp only [high.signature.ml_dsa.Context.as_bytes, bind_ok]
   rw [public_key_verify_eq _ impl44.pk]
   refine WP.spec_mono (verifying_key_verify_spec h hent _ impl44.verify key.key key.bytes.to_slice ctx msg sig
     (key.bytes.to_slice.length = 1312 ∧ sig.length = 2420 ∧ v = true) fun mu M' hM' hmu => ?_) fun r hr => ?_
@@ -422,6 +442,7 @@ theorem verify_87_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = o
           (normR (sigDecode mlDsa87 (bv sig.val)).2.1 < mlDsa87.γ₁ - mlDsa87.β) r) ∧
       (¬ctx.length ≤ 255 → r = .Err .BadSignature) ⦄div := by
   unfold high.signature.ml_dsa.PublicKey.verify
+  simp only [high.signature.ml_dsa.Context.as_bytes, bind_ok]
   rw [public_key_verify_eq _ impl87.pk]
   have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
   have hl : key.bytes.to_slice.length = 2592 := by simp
@@ -443,6 +464,7 @@ theorem verify_65_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = o
           (normR (sigDecode mlDsa65 (bv sig.val)).2.1 < mlDsa65.γ₁ - mlDsa65.β) r) ∧
       (¬ctx.length ≤ 255 → r = .Err .BadSignature) ⦄div := by
   unfold high.signature.ml_dsa.PublicKey.verify
+  simp only [high.signature.ml_dsa.Context.as_bytes, bind_ok]
   rw [public_key_verify_eq _ impl65.pk]
   have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
   have hl : key.bytes.to_slice.length = 1952 := by simp
@@ -464,6 +486,7 @@ theorem verify_44_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = o
           (normR (sigDecode mlDsa44 (bv sig.val)).2.1 < mlDsa44.γ₁ - mlDsa44.β) r) ∧
       (¬ctx.length ≤ 255 → r = .Err .BadSignature) ⦄div := by
   unfold high.signature.ml_dsa.PublicKey.verify
+  simp only [high.signature.ml_dsa.Context.as_bytes, bind_ok]
   rw [public_key_verify_eq _ impl44.pk]
   have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
   have hl : key.bytes.to_slice.length = 1312 := by simp

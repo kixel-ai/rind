@@ -13,6 +13,14 @@ import tempfile
 
 admin = Path(__file__).resolve().parent
 
+identities = runpy.run_path(str(admin / "kernel-replay-cache.py"))["toolchain_identity"]
+assert identities(Path("/runner/a/.elan/toolchains/leanprover--lean4---v4.36.0")) == identities(
+    Path("/home/runner/.elan/toolchains/leanprover--lean4---v4.36.0")
+)
+assert identities(Path("/runner/a/.elan/toolchains/leanprover--lean4---v4.36.0")) != identities(
+    Path("/home/runner/.elan/toolchains/leanprover--lean4---v4.37.0")
+)
+
 
 def keys(mode="replay"):
     if Path("new").exists():
@@ -51,7 +59,7 @@ def graph(hits):
     Path("hits").write_text(hits)
     shutil.rmtree("graph", ignore_errors=True)
     Path("graph").mkdir()
-    replay(options=("--check-unused", "--dependencies=graph", "--roots=roots", "--describe=roots"))
+    replay(options=("--check-unused", "--dependencies=graph", "--roots=roots"))
     return {path.name: path.read_text() for path in Path("graph").iterdir()}
 
 

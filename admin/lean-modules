@@ -18,6 +18,7 @@ from collections import defaultdict
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -37,11 +38,11 @@ TEST_SCOPE = tomllib.loads((ROOT / SCOPE_PATH).read_text())["families"]
 TEST_SCOPE = {name: re.compile("|".join(f"(?:{pattern})" for pattern in patterns)) for name, patterns in TEST_SCOPE.items()}
 # Leaf labels of proofs/copies.toml's families. The base translations own
 # hashes and shared arithmetic, and Portable and Mcu also own ChaCha20.
-BASES = {"X86_64", "Aarch64", "Armv7", "Portable", "Mcu"}
+BASES = {"X86_64", "Aarch64", "Portable", "Mcu"}
 CURVES = BASES | {"Nist", "Curves", "Curve25519", "Edwards", "Edwards32", "Der"}
 OWNERS = {
     "aes": {"Aes"},
-    "chacha": {"ChaCha20", "Portable", "Mcu", "Symmetric", "ChaChaApi"},
+    "chacha": {"ChaCha20", "Portable", "Mcu", "Symmetric"},
     "hash": BASES | {"Kdf"},
     "sha3": BASES,
     "mlkem": {"MlKem", "XWing"},
@@ -51,6 +52,7 @@ OWNERS = {
     "hpke": BASES | {"Curves", "Kdf", "Setup"},
 }
 SNAPSHOT = "benchmarks/lean-proofs"
+PANIC_GUARD = "proofs/panic-guard.toml"
 PROOF_TREES = (
     "proofs/Rind",
     lean_copies.OVERLAY,
@@ -76,7 +78,8 @@ CACHE_INVARIANTS = {
     f"Rind.X86_64.{name}"
     for name in ("MlDsaVerify", "P256Ecdsa", "P384Ecdsa", "P384Signature", "P521Ecdsa", "P521Signature")
 }
-TARGET = re.compile(r"^Rind\.(?:Aarch64|Armv7|Portable|Mcu)\.")
+TARGET = re.compile(r"^Rind\.(?:Aarch64|Portable|Mcu)\.")
+WITNESS_OWNER = re.compile(r"^[A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)*$")
 
 
 def opened(source):
@@ -108,13 +111,12 @@ def unescape(source):
     """Restore escaped Lean identifiers before checking witness attributes."""
     return ESCAPED_NAME.sub(lambda match: bytes.fromhex(match[1]).decode(), source)
 WITNESS_EXTERNALS = {
-    "Rind.FunsExternal", "Rind.Armv7.FunsExternal", "Rind.Mcu.FunsExternal", "Rind.Portable.FunsExternal",
+    "Rind.FunsExternal", "Rind.Mcu.FunsExternal", "Rind.Portable.FunsExternal",
     "Rind.Aarch64.FunsExternal", "Rind.Aarch64.ChaCha20.FunsExternal",
     "Rind.X86_64.FunsExternal", "Rind.X86_64.Aes.FunsExternal", "Rind.X86_64.ChaCha20.FunsExternal", "Rind.X86_64.Rsa.AssemblyExternal",
     # Their definition and their test.
     "Rind.HypothesisWitness", "Rind.HypothesisWitnessTest", "Rind.WitnessMarks",
-    "Rind.Aarch64.WitnessMarks", "Rind.Armv7.WitnessMarks",
-    "Rind.Mcu.WitnessMarks", "Rind.Portable.WitnessMarks", "Rind.X86_64.WitnessMarks",
+    "Rind.Aarch64.WitnessMarks", "Rind.Mcu.WitnessMarks", "Rind.Portable.WitnessMarks", "Rind.X86_64.WitnessMarks",
 }
 
 
@@ -242,7 +244,7 @@ class Check(NamedTuple):
 
 
 # What rind's release build of the targets with assembly compiles.
-RELEASE = r"rind/(build\.rs|src/(?!low/(arm|portable)/).*\.(rs|s|bin))"
+RELEASE = r"rind/(build\.rs|src/(?!low/portable/).*\.(rs|s|bin))"
 
 CHECKS = {
     # The release build's bytes and drop glue against the RindIsa programs.
@@ -272,7 +274,7 @@ CHECKS = {
     # module where an extraction leaves the wrapper opaque.
     "axioms": Check(
         r"admin/(assembly-wrapper-bindings|lean_registry\.py|wrapper-abi/(?!families/\w+/Vg).*)|proofs/Rind/\w+/Generated/.*"
-        r"|rind/src/(?!low/(arm|portable)/).*\.rs"
+        r"|rind/src/(?!low/portable/).*\.rs"
     ),
     "vg": Check(
         r"admin/(vg-bridges|wrapper-abi/families/\w+/Vg\w+\.py|vg-contracts\.lean|test-vg-programs\.lean)",
@@ -280,19 +282,23 @@ CHECKS = {
     ),
     "hol": Check(
         r"admin/test-hol-axioms.*\.lean",
-        drivers=("admin/test-hol-axioms.lean", "admin/test-hol-axioms-aarch64.lean", "admin/test-hol-axioms-armv7.lean"),
+        drivers=("admin/test-hol-axioms.lean", "admin/test-hol-axioms-aarch64.lean"),
     ),
     "fixtures": Check(
-        r"admin/(git_env\.py|kernel-replay(\.lean|-cache\.py|-cache-test)|lean_\w+\.py|test-lean-(cache|dependencies)|lean-reviewed"
-        r"|olean-audit\.lean|olean-audit-fixtures/.*|check-bv-lrat(\.lean)?)|proofs/KernelReplayFixture\.lean"
+        r"admin/(git_env\.py|kernel-replay(\.lean|-cache\.py|-cache-test|-fixtures/.*)|lean_\w+\.py|test-lean-(cache|dependencies)"
+        r"|olean-audit\.lean|olean-audit-fixtures/.*|check-bv-lrat(\.lean)?)|proofs/KernelReplayFixture\.lean",
+        drivers=("admin/kernel-replay-fixtures/LocalWitness.lean",),
     ),
+    # Which functions the proofs say never panic, which every run compares for the
+    # modules it builds. A change to what compares them needs them all.
+    "panic": Check(rf"admin/panic-guard(-fixture)?(\.lean)?|{re.escape(PANIC_GUARD)}"),
     # What each pinned theorem rests on, which any affected module can change.
     # The paths are all else admin/lean_dependencies.py classifies them by, as
     # admin/lean-verdicts-test checks, and what lists Aeneas's output for it.
     "verdicts": Check(
         r"benchmarks/verified(?:/.*)?|admin/(verified\.py|lean_(axioms|dependencies|foundations|source)\.py"
-        r"|kernel-replay\.lean|s2n_fork\.py|lean(-reviewed|[-_]copies(\.py)?)|prove_lib/(__init__|cache|extract|host|manifest)\.py|proof-quotes"
-        r"|hol-axioms(-x86_64|-aarch64|-armv7)?\.toml)"
+        r"|kernel-replay\.lean|s2n_fork\.py|lean[-_]copies(\.py)?|prove_lib/(__init__|cache|extract|host|manifest)\.py|proof-quotes"
+        r"|hol-axioms(-x86_64|-aarch64)?\.toml)"
         r"|proofs/(allowed-axioms\.jsonl|lake-manifest\.json)|thirdparty/s2n-bignum/RIND\.md"
     ),
 }
@@ -335,7 +341,7 @@ def retranslated(manifests, versions):
         then = {t.name: t for t in extraction.resolve({stem: text for stem, text in before.items() if text is not None}, copies[0] or "")}
     except (Failed, KeyError):
         then = {}
-    return {t.family for name, t in now.items() if then.get(name) != t}
+    return {name for name, t in now.items() if then.get(name) != t}
 
 
 def refuse(path, reason):
@@ -359,11 +365,11 @@ def extraction_owners(relative):
         owners.add("Der")
     if "aes" in groups:
         # Only Aes includes aes_gcm. AesOps shares the x86_aes and
-        # x86_ghash roots with it, and ChaChaApi leaves AES opaque.
+        # x86_ghash roots with it.
         if relative.parts[:2] == ("low", "x86_64") and relative.stem not in {"aes_gcm", "aes_cbc"}:
             owners.add("AesOps")
         if relative.parts[0] != "low":
-            owners |= {"Symmetric", "ChaChaApi"}
+            owners.add("Symmetric")
     return owners
 
 
@@ -661,7 +667,6 @@ def affected(base):
     targets = {
         "x86_64": {"X86_64"},
         "aarch64": {"Aarch64"},
-        "arm": {"Armv7"},
     }
     families = made.families.keys()
     selected = set()
@@ -707,7 +712,7 @@ def affected(base):
             shared = (
                 relative.as_posix() in {"lib.rs", "low/mod.rs", "low/macros.rs", "Cargo.toml", "build.rs"}
                 or relative.as_posix().startswith("low/generic/")
-                or (len(parts) > 4 and parts[2] == "low" and parts[3] in {"aarch64", "x86_64", "arm", "portable"}
+                or (len(parts) > 4 and parts[2] == "low" and parts[3] in {"aarch64", "x86_64", "portable"}
                     and parts[4] in {"mod.rs", "cpu.rs"})
             )
             if shared:
@@ -791,6 +796,10 @@ def affected(base):
             checks.add(name)
         if name in checks:
             builds |= reads
+    if "panic" in checks and (guards := {p for p in changes if re.fullmatch(CHECKS["panic"].paths, p)}):
+        guard = runpy.run_path(str(ROOT / "admin/panic-guard"))
+        old, new = versions(PANIC_GUARD)
+        builds |= guard["reads"](old if guards == {PANIC_GUARD} else None, new, made.translations) & (sources.keys() | made.generated)
     if modules and "verdicts-full" not in checks:
         checks.add("verdicts-delta")
     if "verdicts-full" in checks:
@@ -799,8 +808,8 @@ def affected(base):
         always = ["the replay, certificates and compiled files of every module outside those above",
                   "entries nothing uses in admin/tcb-allowlist"]
     else:
-        always = ["every proof outside the modules above", "the verdicts in benchmarks/lean-proofs",
-                  "entries nothing uses in proofs/allowed-axioms.jsonl, admin/tcb-allowlist and admin/lean-reviewed"]
+        always = ["every proof outside the modules above and their imports", "the verdicts in benchmarks/lean-proofs",
+                  "entries nothing uses in proofs/allowed-axioms.jsonl and admin/tcb-allowlist"]
     if checks and not modules:
         modules = {SAMPLE}
 
@@ -829,9 +838,12 @@ def witness_inventory():
     for path in paths("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
                       "proofs/Rind/*/Checks/*Witnesses.lean"):
         if (ROOT / path).is_file():
+            owner = module(path)
+            if not WITNESS_OWNER.fullmatch(owner) or path != f"proofs/{owner.replace('.', '/')}.lean":
+                sys.exit(f"{path}: witness owner {owner} is not a dotted Lean module name")
             source = strip((ROOT / path).read_text())
             for name in re.findall(r"^#(?:check|bv)_witness\s+(\S+)\s+using\s+", source, re.M):
-                checked[module(path)].add(name)
+                checked[owner].add(name)
     missing = required.difference(*checked.values())
     if missing:
         sys.exit("missing hypothesis witness for " + ", ".join(sorted(missing)))

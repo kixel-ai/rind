@@ -59,8 +59,11 @@ impl Signature {
 }
 
 impl AsRef<[u8]> for Signature {
+    #[expect(clippy::expect_used, reason = "`new` held the length to the buffer's")]
     fn as_ref(&self) -> &[u8] {
-        &self.value[..self.len]
+        self.value
+            .get(..self.len)
+            .expect("`new` held the length to the buffer's")
     }
 }
 
@@ -146,9 +149,16 @@ mod public_key {
 
     impl PublicKey {
         /// Copies `key`, which rind encoded for a curve rind-ring offers.
+        #[expect(
+            clippy::expect_used,
+            reason = "P-384's point, the longest, fills the buffer"
+        )]
         pub(crate) fn new(key: &[u8]) -> Self {
             let mut bytes = [0; MAX_LEN];
-            bytes[..key.len()].copy_from_slice(key);
+            bytes
+                .get_mut(..key.len())
+                .expect("P-384's point, the longest, fills the buffer")
+                .copy_from_slice(key);
             Self {
                 bytes,
                 len: key.len(),
@@ -162,8 +172,11 @@ mod public_key {
     }
 
     impl AsRef<[u8]> for PublicKey {
+        #[expect(clippy::expect_used, reason = "`new` held the length to the buffer's")]
         fn as_ref(&self) -> &[u8] {
-            &self.bytes[..self.len]
+            self.bytes
+                .get(..self.len)
+                .expect("`new` held the length to the buffer's")
         }
     }
 
@@ -289,6 +302,7 @@ ecdsa_verification!(
 /// An ECDSA signing algorithm, which an [`EcdsaKeyPair`] is bound to.
 pub struct EcdsaSigningAlgorithm {
     rind: &'static rind::ecdsa::SigningAlgorithm,
+    pkcs8: &'static pkcs8::Template,
     id: &'static str,
 }
 
@@ -307,10 +321,11 @@ impl PartialEq for EcdsaSigningAlgorithm {
 impl Eq for EcdsaSigningAlgorithm {}
 
 macro_rules! ecdsa_signing {
-    ($name:ident, $rind:ident, $doc:expr) => {
+    ($name:ident, $curve:ident, $rind:ident, $doc:expr) => {
         #[doc = $doc]
         pub static $name: EcdsaSigningAlgorithm = EcdsaSigningAlgorithm {
             rind: &rind::ecdsa::sign::$rind,
+            pkcs8: &pkcs8::$curve,
             id: stringify!($name),
         };
     };
@@ -318,21 +333,25 @@ macro_rules! ecdsa_signing {
 
 ecdsa_signing!(
     ECDSA_P256_SHA256_ASN1_SIGNING,
+    P256,
     P256_SHA256_ASN1,
     "ECDSA on P-256 with SHA-256, ASN.1 DER signatures."
 );
 ecdsa_signing!(
     ECDSA_P256_SHA256_FIXED_SIGNING,
+    P256,
     P256_SHA256_FIXED,
     "ECDSA on P-256 with SHA-256, `r || s` signatures."
 );
 ecdsa_signing!(
     ECDSA_P384_SHA384_ASN1_SIGNING,
+    P384,
     P384_SHA384_ASN1,
     "ECDSA on P-384 with SHA-384, ASN.1 DER signatures."
 );
 ecdsa_signing!(
     ECDSA_P384_SHA384_FIXED_SIGNING,
+    P384,
     P384_SHA384_FIXED,
     "ECDSA on P-384 with SHA-384, `r || s` signatures."
 );
@@ -351,7 +370,11 @@ impl EcdsaKeyPair {
     ) -> Result<pkcs8::Document, error::Unspecified> {
         let _ = rng;
         let key = rind::ecdsa::KeyPair::generate(alg.rind).map_err(|_| error::Unspecified)?;
-        Ok(pkcs8::Document::new(key.to_pkcs8()))
+        Ok(pkcs8::Document::new(
+            alg.pkcs8,
+            key.to_scalar().as_ref(),
+            key.public_key().as_ref(),
+        ))
     }
 
     /// Loads a PKCS#8 `ECPrivateKey` on `alg`'s curve, refused unless it
@@ -464,11 +487,6 @@ pub static ED25519: EdDSAParameters = EdDSAParameters;
 /// The length of an Ed25519 public key, in bytes.
 pub const ED25519_PUBLIC_KEY_LEN: usize = 32;
 
-// RFC 8410's PKCS#8 v1 prefix for an Ed25519 key, before its 32-byte seed.
-const ED25519_PKCS8_V1_PREFIX: [u8; 16] = [
-    0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
-];
-
 /// An Ed25519 private key and its public key.
 pub struct Ed25519KeyPair {
     key: rind::ed25519::KeyPair,
@@ -482,7 +500,11 @@ impl Ed25519KeyPair {
     ) -> Result<pkcs8::Document, error::Unspecified> {
         let _ = rng;
         let key = rind::ed25519::KeyPair::generate().map_err(|_| error::Unspecified)?;
-        Ok(pkcs8::Document::new(key.to_pkcs8()))
+        Ok(pkcs8::Document::new(
+            &pkcs8::ED25519,
+            key.to_seed().as_ref(),
+            key.public_key().as_ref(),
+        ))
     }
 
     /// Loads a PKCS#8 v2 key, refused unless its public key matches.
@@ -511,23 +533,22 @@ impl Ed25519KeyPair {
         seed: &[u8],
         public_key: &[u8],
     ) -> Result<Self, error::KeyRejected> {
-        rind::ed25519::KeyPair::from_seed_and_public_key(seed, public_key)
-            .map(Self::new)
-            .map_err(error::KeyRejected::rind)
+        let pair = Self::from_seed_unchecked(seed)?;
+        if public_key.len() != ED25519_PUBLIC_KEY_LEN {
+            return Err(error::KeyRejected::invalid_encoding());
+        }
+        if pair.public_key().as_ref() != public_key {
+            return Err(error::KeyRejected::inconsistent_components());
+        }
+        Ok(pair)
     }
 
     /// Loads a 32-byte seed, computing its public key.
     pub fn from_seed_unchecked(seed: &[u8]) -> Result<Self, error::KeyRejected> {
-        if seed.len() != 32 {
-            return Err(error::KeyRejected::invalid_encoding());
-        }
-        let mut pkcs8 = [0u8; ED25519_PKCS8_V1_PREFIX.len() + 32];
-        let (prefix, key) = pkcs8.split_at_mut(ED25519_PKCS8_V1_PREFIX.len());
-        prefix.copy_from_slice(&ED25519_PKCS8_V1_PREFIX);
-        key.copy_from_slice(seed);
-        rind::ed25519::KeyPair::from_pkcs8(&pkcs8[..])
-            .map(Self::new)
-            .map_err(error::KeyRejected::rind)
+        let seed: &[u8; 32] = seed
+            .try_into()
+            .map_err(|_| error::KeyRejected::invalid_encoding())?;
+        Ok(Self::new(rind::ed25519::KeyPair::from_seed(seed)))
     }
 
     fn new(key: rind::ed25519::KeyPair) -> Self {
@@ -536,6 +557,7 @@ impl Ed25519KeyPair {
     }
 
     /// Signs `msg`.
+    #[expect(clippy::expect_used, reason = "an Ed25519 signature is 64 bytes")]
     pub fn sign(&self, msg: &[u8]) -> Signature {
         Signature::new(self.key.sign(msg).as_ref()).expect("an Ed25519 signature is 64 bytes")
     }

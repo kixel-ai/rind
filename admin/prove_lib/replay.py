@@ -22,45 +22,40 @@ def write_lines(path, lines):
     path.write_text("".join(f"{line}\n" for line in lines))
 
 
+# The GiB that a replay with one worker fits in.
+ONE_WORKER = 11
+
+
 def workers():
     """How many chunks of `Rind` a replay checks at once.
 
     Through `lean -j`, since `lean --run` ignores `LEAN_NUM_THREADS` and would
     otherwise run one per CPU. A chunk peaks as the kernel checks its heaviest
-    module, as elaborating it does: one worker peaked at 14 GiB in 54 minutes,
-    2.2 of them the imported environment and 11.3 Rind.X86_64.MlDsaRoutines'
-    check (each architecture's MlKemDecapKey took 7 and MlKemKeygen 5), two passed
-    19 GiB, four peaked at 22.6 GiB in 32 minutes, and one per CPU of 32 at 25 GiB
-    in 20. So one fits in 14 GiB, and each further one takes 6 more.
+    module, as elaborating it does: three workers peaked at 12 GiB and four at 11,
+    2.2 of them the imported environment. `slean`'s build of the same proofs took
+    three to 14.5. So one fits in `ONE_WORKER`, and each further one takes 3 more.
     """
-    return host.count("LEAN_NUM_THREADS", lambda: host.jobs_fitting(6, 8, 4))
+    return host.count("LEAN_NUM_THREADS", lambda: host.jobs_fitting(3, ONE_WORKER - 3, 4))
 
 
-def replay_modules(directory, modules, mode, extra, options, *, jobs, cwd=PROOFS, affected=None):
+def replay_modules(directory, modules, mode, extra, options, *, jobs, cwd=PROOFS):
     """Replay the modules that `directory/modules` lists.
 
-    It publishes only after every chunk and the full axiom audit pass. With
-    `affected`, only those modules replay; the audit still reads all of them.
+    It publishes only after every chunk and the full axiom audit pass.
     """
     manifest = directory / "modules"
     write_lines(manifest, modules)
     hits, keys = directory / "hits", directory / "newkeys"
     hits.write_text("")
-    recheck = manifest
-    if affected is not None:
-        recheck = directory / "affected"
-        write_lines(recheck, sorted(affected))
     if options.verdict_dir:
-        run(["lake", "env", "python3", CACHE, options.verdict_dir, keys, recheck, hits, mode], cwd=cwd)
-    if affected is not None:
-        with open(hits, "a") as file:
-            file.writelines(f"{module}\n" for module in sorted(set(modules) - set(affected)))
-    lake.lean(["-j", jobs, "--run", REPLAY, f"--workers={jobs}", f"--skip-replay={hits}", *extra, f"@{manifest}"], cwd=cwd)
+        run([*lake.environment(cwd, proofs=True), "python3", CACHE, options.verdict_dir, keys, manifest, hits, mode], cwd=cwd)
+    lake.lean(["-j", jobs, "--run", REPLAY, f"--workers={jobs}", f"--skip-replay={hits}", *extra, f"@{manifest}"],
+              cwd=cwd, proofs=True)
     if options.verdict_dir:
         run([sys.executable, CACHE, "--publish", options.verdict_dir, keys], cwd=cwd)
 
 
-def kernel_replay(options):
+def kernel_replay(directory, modules, options):
     """Replay the declarations of the modules the proofs build from this repository
     through a fresh copy of Lean's kernel, as `admin/kernel-replay.lean` describes.
     Check the axiom allowlist and record dependencies from the declarations
@@ -73,34 +68,27 @@ def kernel_replay(options):
     checked, so a replay that checks nothing fails too.
     """
     replay_fixtures()
-    directory = host.fresh(ROOT / OUT / "kernel-replay")
-    modules = lake.repo_closure()
-    if (budget := host.memory_gib()) < 14:
-        say(f"the kernel replay peaks at 14 GiB with one worker, more than this run's {budget} GiB live budget "
+    if (budget := host.memory_gib()) < ONE_WORKER:
+        say(f"the kernel replay may take {ONE_WORKER} GiB with one worker, more than this run's {budget} GiB live budget "
             f"(admin/memory-budget --live, capped at {host.count('RIND_PROVE_MAX_MEMORY_GIB', 32)} GiB); it runs anyway and may be killed")
     replay_graphs(directory, modules, options)
-    return modules
 
 
-def replay_graphs(directory, modules, options, affected=None, delta=False):
+def replay_graphs(directory, modules, options, delta=False):
     """Replay `modules`, all of the default libraries' among them, and write what
     each declaration rests on to `directory/dependencies`, for
-    `admin/lean_dependencies.py`, only once every group has passed. Beside that
-    goes what Aeneas declares in place of each function and type that this run's
-    translations leave to rind, which clears a stand-in of the same type."""
+    `admin/lean_dependencies.py`, only once every group has passed."""
     pending = directory / "pending"
     pending.mkdir()
     # In the order that `admin/kernel-replay.lean` reads them. Only the full graph
     # can reject unused allowlist entries.
     extra = ["--allowed-axioms=allowed-axioms.jsonl", *([] if delta else ["--check-unused"]), f"--dependencies={pending}"]
-    for option, flag in (("--roots", "--roots"), ("--described", "--describe")):
-        path = directory / option.strip("-")
-        with open(path, "wb") as file:
-            run([sys.executable, DEPENDENCIES, option], cwd=PROOFS, stdout=file)
-        extra.append(f"{flag}={path}")
-    replay_modules(directory, modules, "replay", extra, options, jobs=workers(), affected=affected)
-    templates = [f"--modules={directory / 'modules'}"] if delta else []
-    run(["lake", "env", "python3", DEPENDENCIES, "--templates", pending, *templates], cwd=PROOFS)
+    roots_path = directory / "roots"
+    with open(roots_path, "wb") as file:
+        run([sys.executable, DEPENDENCIES, "--roots"], cwd=PROOFS, stdout=file)
+    extra.append(f"--roots={roots_path}")
+    extra.append("--required-witnesses=required-witnesses.txt")
+    replay_modules(directory, modules, "replay", extra, options, jobs=workers())
     pending.rename(directory / "dependencies")
 
 
@@ -197,6 +185,8 @@ OLEAN_REJECTED = (
     "Module: implemented_by slow", "Module: csimp useFast", "Module: extern external",
     "Module: specialized is not a theorem", "Module: export exported", "Module: init state", "Module: partial loop",
     "Module: missing hypothesis witness for rind.test.contract",
+    "LocalWitness: required witness rind.test.contract must be imported, not declared locally",
+    "olean-audit: witness owner OleanAuditFixture.Absent was not replayed",
     "Module: helper._unsafe_rec is reserved", "Module: impostor._unsafe_rec is reserved",
     "Module: unsafe Fake.ctorIdx._impl",
     "Module: nativeOne._native.native_decide.ax_", "Module: nativeTwo._native.decide.ax_",
@@ -211,16 +201,19 @@ def olean_audit_fixtures():
     for name in ("Pinned", "ImplementedBy", "TrustCompiler", "Module"):
         run(["lake", "env", "lean", f"--root={source}", "-o", directory / library / f"{name}.olean",
              source / library / f"{name}.lean"], cwd=PROOFS)
+    run(["lake", "env", "lean", f"--root={FIXTURES}", "-o", directory / "LocalWitness.olean",
+         FIXTURES / "LocalWitness.lean"], cwd=PROOFS)
     audit = ["--run", ROOT / "admin/olean-audit.lean", source / "allowlist"]
-    if status := fixture_lean(directory, [*audit, f"{library}.Pinned"], None):
-        raise Failed("the .olean audit rejected the pinned fixture", status)
     witnesses = directory / "witnesses"
-    witnesses.write_text(f"{library}.Module rind.test.contract\n")
+    write_lines(witnesses, [f"{owner} rind.test.contract" for owner in (f"{library}.Module", "LocalWitness", f"{library}.Absent")])
     audit.extend(["--witnesses", witnesses])
+    if status := fixture_lean(directory, [*audit, f"{library}.Pinned"], None):
+        raise Failed("the scoped .olean audit rejected the pinned fixture", status)
+    replayed = directory / "replayed"
+    write_lines(replayed, [f"{library}.ImplementedBy", f"{library}.TrustCompiler", f"{library}.Module", "LocalWitness"])
     rejected = directory / "rejected"
     with open(rejected, "wb") as errors:
-        status = fixture_lean(directory, [*audit, *(f"{library}.{name}" for name in ("ImplementedBy", "TrustCompiler", "Module"))],
-                              None, stderr=errors)
+        status = fixture_lean(directory, [*audit, "--all-witnesses", f"@{replayed}"], None, stderr=errors)
     if not status:
         raise Failed("the .olean audit accepted the negative fixtures")
     text = rejected.read_text(errors="replace")
@@ -262,12 +255,13 @@ class Certificates:
         if self.absent:
             # A scoped run misses nothing where its modules hold no certificate.
             if allow_empty and not lake.lean(["--run", ROOT / "admin/check-bv-lrat.lean", "--scan", f"@{manifest}"],
-                                             cwd=cwd, capture=True):
+                                             cwd=cwd, capture=True, proofs=True):
                 return
             self.missed = True
             say(f"no cake_lpr on this host, so {self.SKIPPED} are not checked")
             return
-        run([ROOT / "admin/check-bv-lrat", *(["--allow-empty"] if allow_empty else []), "-j", host.jobs_fitting(3, 3, 4),
+        run([ROOT / "admin/check-bv-lrat", *(["--proofs"] if cwd == PROOFS else []),
+             *(["--allow-empty"] if allow_empty else []), "-j", host.jobs_fitting(3, 3, 4),
              directory, manifest], cwd=cwd)
 
 

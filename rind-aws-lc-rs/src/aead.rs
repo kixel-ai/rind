@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 use core::fmt;
 use core::ops::RangeFrom;
 
+use rind::aead::Algorithm as _;
 #[cfg(feature = "alloc")]
 use zeroize::Zeroize;
 
@@ -47,10 +48,21 @@ enum AlgorithmId {
     CHACHA20_POLY1305,
 }
 
+impl AlgorithmId {
+    fn key_len(self) -> usize {
+        match self {
+            Self::AES_128_GCM => rind::aead::Aes128Gcm::KEY_LEN,
+            Self::AES_192_GCM => rind::aead::Aes192Gcm::KEY_LEN,
+            Self::AES_256_GCM => rind::aead::Aes256Gcm::KEY_LEN,
+            Self::CHACHA20_POLY1305 => rind::aead::ChaCha20Poly1305::KEY_LEN,
+        }
+    }
+}
+
 impl Algorithm {
     /// The length of a key, in bytes.
     pub fn key_len(&self) -> usize {
-        self.rind().key_len()
+        self.id.key_len()
     }
 
     /// The length of a tag, in bytes.
@@ -61,15 +73,6 @@ impl Algorithm {
     /// The length of a nonce, in bytes.
     pub fn nonce_len(&self) -> usize {
         NONCE_LEN
-    }
-
-    fn rind(&self) -> &'static rind::aead::Algorithm {
-        match self.id {
-            AlgorithmId::AES_128_GCM => &rind::aead::AES_128_GCM,
-            AlgorithmId::AES_192_GCM => &rind::aead::AES_192_GCM,
-            AlgorithmId::AES_256_GCM => &rind::aead::AES_256_GCM,
-            AlgorithmId::CHACHA20_POLY1305 => &rind::aead::CHACHA20_POLY1305,
-        }
     }
 
     /// Whether one message may hold `len` and `extra_len` bytes together: up
@@ -246,6 +249,64 @@ impl fmt::Debug for Tag {
     }
 }
 
+/// An expanded key of the algorithm picked at runtime; each kind wipes itself on
+/// drop.
+enum Key {
+    Aes128Gcm(rind::aead::Key<rind::aead::Aes128Gcm>),
+    Aes192Gcm(rind::aead::Key<rind::aead::Aes192Gcm>),
+    Aes256Gcm(rind::aead::Key<rind::aead::Aes256Gcm>),
+    ChaCha20Poly1305(rind::aead::Key<rind::aead::ChaCha20Poly1305>),
+}
+
+/// Runs `$body` with `$key` the concrete key inside `$self`.
+macro_rules! with_key {
+    ($self:expr, $key:ident => $body:expr) => {
+        match $self {
+            Key::Aes128Gcm($key) => $body,
+            Key::Aes192Gcm($key) => $body,
+            Key::Aes256Gcm($key) => $body,
+            Key::ChaCha20Poly1305($key) => $body,
+        }
+    };
+}
+
+impl Key {
+    /// Expands `key`, failing unless it is `algorithm`'s key length.
+    fn new(algorithm: AlgorithmId, key: &[u8]) -> Result<Self, error::Unspecified> {
+        Ok(match algorithm {
+            AlgorithmId::AES_128_GCM => Self::Aes128Gcm(rind::aead::Key::new(key.try_into()?)),
+            AlgorithmId::AES_192_GCM => Self::Aes192Gcm(rind::aead::Key::new(key.try_into()?)),
+            AlgorithmId::AES_256_GCM => Self::Aes256Gcm(rind::aead::Key::new(key.try_into()?)),
+            AlgorithmId::CHACHA20_POLY1305 => {
+                Self::ChaCha20Poly1305(rind::aead::Key::new(key.try_into()?))
+            }
+        })
+    }
+
+    fn seal(
+        &self,
+        nonce: rind::aead::Nonce,
+        aad: &[u8],
+        in_out: &mut [u8],
+    ) -> Result<rind::aead::Tag, rind::Error> {
+        with_key!(self, key => key.seal_in_place_separate_tag(nonce, &[aad], in_out))
+    }
+
+    /// Opens `in_out`, or clears it when `tag` does not match.
+    fn open(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        aad: &[u8],
+        tag: rind::aead::Tag,
+        in_out: &mut [u8],
+    ) -> Result<(), rind::Error> {
+        with_key!(self, key => {
+            key.open_in_place_separate_tag(nonce, &[aad], tag, in_out)
+                .map(|_| ())
+        })
+    }
+}
+
 /// A key not yet bound to a nonce sequence, for a [`SealingKey`], [`OpeningKey`], or [`LessSafeKey`].
 pub struct UnboundKey(LessSafeKey);
 
@@ -255,7 +316,7 @@ impl UnboundKey {
         algorithm: &'static Algorithm,
         key_bytes: &[u8],
     ) -> Result<Self, error::Unspecified> {
-        let key = rind::aead::Key::new(algorithm.rind(), key_bytes).map_err(error::unspecified)?;
+        let key = Key::new(algorithm.id, key_bytes)?;
         Ok(Self(LessSafeKey { key, algorithm }))
     }
 
@@ -272,6 +333,10 @@ impl fmt::Debug for UnboundKey {
 }
 
 impl From<hkdf::Okm<'_, &'static Algorithm>> for UnboundKey {
+    #[expect(
+        clippy::expect_used,
+        reason = "every key_len is at most 32, and that many bytes are a valid key"
+    )]
     fn from(okm: hkdf::Okm<'_, &'static Algorithm>) -> Self {
         let algorithm = *okm.len();
         let mut key = [0u8; 32];
@@ -285,7 +350,7 @@ impl From<hkdf::Okm<'_, &'static Algorithm>> for UnboundKey {
 
 /// A key that seals or opens with any nonce the caller gives it; wiped on drop.
 pub struct LessSafeKey {
-    key: rind::aead::Key,
+    key: Key,
     algorithm: &'static Algorithm,
 }
 
@@ -325,11 +390,8 @@ impl LessSafeKey {
         let start = ciphertext.start;
         let opened = in_out.get_mut(ciphertext).ok_or(error::Unspecified)?;
         let len = opened.len();
-        let result = rind::aead::Tag::try_from(tag).and_then(|tag| {
-            self.key
-                .open_in_place_separate_tag(nonce.into_rind(), aad, tag, opened)
-                .map(|_| ())
-        });
+        let result = rind::aead::Tag::try_from(tag)
+            .and_then(|tag| self.key.open(&nonce.0, aad, tag, opened));
         zero_on_error(result.map_err(error::unspecified), [opened])?;
         in_out.copy_within(start.., 0);
         in_out.get_mut(..len).ok_or(error::Unspecified)
@@ -430,7 +492,7 @@ impl LessSafeKey {
     {
         let result = self
             .key
-            .seal_in_place_separate_tag(nonce.into_rind(), aad.as_ref(), in_out)
+            .seal(nonce.into_rind(), aad.as_ref(), in_out)
             .map_err(error::unspecified)
             .and_then(|tag| Ok(Tag(tag.as_ref().try_into()?)));
         zero_on_error(result, [in_out])

@@ -17,8 +17,10 @@ opaque encrypt_asm : VpaesKey → Std.Array U8 16#usize → Std.Array U8 16#usiz
 opaque decrypt_asm : VpaesDecKey → Std.Array U8 16#usize → Result (Std.Array U8 16#usize)
 opaque ctr32_asm : VpaesKey → Std.Array U8 16#usize → Slice (Std.Array U8 16#usize) →
   Result (Slice (Std.Array U8 16#usize))
-opaque cbc_asm {K : Type} : Slice (Std.Array U8 16#usize) → Usize → K → Std.Array U8 16#usize →
-  Std.I32 → Result (Slice (Std.Array U8 16#usize) × Std.Array U8 16#usize)
+opaque cbc_encrypt_asm : Slice (Std.Array U8 16#usize) → VpaesKey → Std.Array U8 16#usize →
+  Result (Slice (Std.Array U8 16#usize) × Std.Array U8 16#usize)
+opaque cbc_decrypt_asm : Slice (Std.Array U8 16#usize) → VpaesDecKey → Std.Array U8 16#usize →
+  Result (Slice (Std.Array U8 16#usize) × Std.Array U8 16#usize)
 
 end low.x86_64.vpaes_x86_64
 end rind.x86_64

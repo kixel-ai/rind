@@ -1,7 +1,7 @@
 //! Tests the Lean specs `proofs/README.md`'s trust base trusts as
 //! transliterations of their standards: runs each, as the compiled
 //! `spec-server` answers, on its algorithm's published vectors from
-//! `thirdparty/vectors/`, `thirdparty/acvp/`, and rind-ring's RSA-PSS tests, and
+//! `thirdparty/vectors/` and `thirdparty/acvp/`, and
 //! on random inputs from a fixed seed compared with rind's output, and fails
 //! on any disagreement. RFC 6979's nonces, which rind computes only hedged,
 //! are compared with RustCrypto's `rfc6979` instead. `admin/prove spec-tests` runs it.
@@ -72,16 +72,10 @@ const MODELS: &[&str] = &[
 
 /// Requests served by the executable of the portable translation. Aeneas names
 /// some instances alike in every target's, so each links apart.
-const PORTABLE_MODELS: &[&str] = &[
-    "digest-model",
-    "hmac-model",
-    "hkdf-model",
-    "pbkdf2-model",
-    "hp-model",
-];
+const PORTABLE_MODELS: &[&str] = &["digest-model", "hmac-model", "hkdf-model", "pbkdf2-model"];
 
 /// Requests served by the executable of the microcontroller's translation.
-const MCU_MODELS: &[&str] = &["aead-model", "gcm-model", "xchacha-model", "rsa-model"];
+const MCU_MODELS: &[&str] = &["rsa-model"];
 
 /// A compiled Lean executable that answers requests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

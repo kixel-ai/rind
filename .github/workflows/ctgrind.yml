@@ -1,17 +1,33 @@
 name: ctgrind
 
-# weekly.yml calls it: see CONTRIBUTING.md, "Scheduled workflows".
+# nightly.yml and weekly.yml call it: see docs/ci.md, "Scheduled
+# workflows". Nightly runs valgrind and BINSEC on what native Linux x86_64 and
+# aarch64 ship; weekly runs the rest, such as the denied CPU tiers, the
+# emulated targets, and the other build profiles.
 on:
   workflow_call:
     inputs:
       called:
         type: boolean
         default: true
-  # A dispatch runs every job the weekly run does, unless `jobs` names some,
-  # such as `-f jobs='x86_64-sde:rest armv7:no-neon'`: see
+      ref:
+        description: Commit to test; empty tests the run's own.
+        type: string
+        default: ""
+      tier:
+        description: Legs to run, nightly or weekly for that schedule's share, or full for all.
+        type: string
+        default: full
+  # A dispatch runs every job of its tier, unless `jobs` names some,
+  # such as `-f jobs='x86_64-sde:rest portable:32'`: see
   # sh/select-jobs.sh.
   workflow_dispatch:
     inputs:
+      tier:
+        description: Legs to run where `jobs` names none
+        type: choice
+        default: full
+        options: [full, nightly, weekly]
       jobs:
         description: Job IDs to run, space-separated, each optionally narrowed to rows as `job:value,...`; empty runs all
         type: string
@@ -31,21 +47,19 @@ permissions:
 # two gaps are accepted (maintainer, 2026-12-04, kixel-ai/rind#1519): a dispatch
 # with one typo among valid jobs (`build poratble`) keys like `build` and can
 # cancel its active run before `select` rejects it, and reordered dispatches
-# that narrow to rows (`armv7:unit,no-neon` and `armv7:no-neon,unit`) run
+# that narrow to rows (`binsec:x86_64,aarch64` and `binsec:aarch64,x86_64`) run
 # side by side instead of cancelling.
 concurrency:
   group: >-
-    ctgrind-${{ github.workflow }}-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}',
+    ctgrind-${{ github.workflow }}-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}',
     contains(format(' {0} ', inputs.jobs), ' build ') && 'build ' || '',
     contains(format(' {0} ', inputs.jobs), ' x86_64-portable ') && 'x86_64-portable ' || '',
     contains(format(' {0} ', inputs.jobs), ' portable ') && 'portable ' || '',
     contains(format(' {0} ', inputs.jobs), ' x86_64-sde-build ') && 'x86_64-sde-build ' || '',
     contains(format(' {0} ', inputs.jobs), ' x86_64-sde ') && 'x86_64-sde ' || '',
     contains(format(' {0} ', inputs.jobs), ' aarch64-portable ') && 'aarch64-portable ' || '',
-    contains(format(' {0} ', inputs.jobs), ' armv7 ') && 'armv7 ' || '',
     contains(format(' {0} ', inputs.jobs), ' armv6 ') && 'armv6 ' || '',
     contains(format(' {0} ', inputs.jobs), ' thumbv6m ') && 'thumbv6m ' || '',
-    contains(format(' {0} ', inputs.jobs), ' armv7-qemu ') && 'armv7-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' aarch64-qemu ') && 'aarch64-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' portable-qemu ') && 'portable-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' binsec ') && 'binsec ' || '',
@@ -71,7 +85,7 @@ jobs:
       - name: Refuse a bare dispatch off main
         if: ${{ !inputs.called && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all }}
         run: |
-          echo "::error::ctgrind runs everything only on main: pass -f jobs='armv7:no-neon binsec' to name what the change reaches, or -f all=true to run everything on this ref"
+          echo "::error::ctgrind runs everything only on main: pass -f jobs='portable:32 binsec' to name what the change reaches, or -f all=true to run everything on this ref"
           exit 1
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -96,7 +110,7 @@ jobs:
   # are what ships.
   build:
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'build')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'weekly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'build')) }}
     strategy:
       # One row's failure would cancel the others and hide theirs.
       fail-fast: false
@@ -112,6 +126,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -124,16 +139,16 @@ jobs:
   # CPUs without ADX run: their `_alt` twins, and aws-lc's Montgomery
   # multiplication for RSA. The `no-adx` row keeps AVX2, as Haswell does, for
   # aws-lc's RSAZ exponentiation of RSA-2048. The `no-avx2` row denies AVX2
-  # and MOVBE, for what Sandy Bridge runs: the `no-avx` row's code, but
-  # rind's AES-GCM and GHASH intrinsics VEX-encoded. GitHub's runners are
+  # and MOVBE, for what Sandy Bridge runs: the `no-avx` row's code.
+  # GitHub's runners are
   # AMD's, so Intel's AVX SHA-1, SHA-256, and SHA-512 run only in their
   # `paths_match` tests, which each row with AVX runs on secret blocks.
   # The `no-avx` row denies AVX and
   # the vendor too, for what CPUs such as Westmere run: rind's copies of
   # aws-lc's SSE4.1 ChaCha20-Poly1305, aws-lc's SSSE3 ChaCha20, SHA-1, and
   # SHA-256, the portable
-  # ML-KEM arithmetic, the SSE2 selects, rind's AES-GCM and GHASH intrinsics
-  # without VEX encoding, and aws-lc's AES-NI CTR. The `no-aes` row also
+  # ML-KEM arithmetic, the SSE2 selects, rind's AES-GCM and GHASH assembly,
+  # which no CPU runs VEX-encoded, and aws-lc's AES-NI CTR. The `no-aes` row also
   # denies AES-NI, PCLMULQDQ, and SSE4.1, for aws-lc's vpaes and SSSE3 GHASH,
   # and ChaCha20 and Poly1305 in separate passes, as the first Core 2s run,
   # and the `no-ssse3` row SSSE3, for rind's bitsliced AES, integer GHASH,
@@ -144,7 +159,7 @@ jobs:
   x86_64-portable:
     name: x86_64-portable (${{ matrix.cpu }})
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-portable')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-portable')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -164,6 +179,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -186,7 +202,7 @@ jobs:
   portable:
     name: portable (${{ matrix.limb }}-bit limbs)
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -197,6 +213,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -213,12 +230,13 @@ jobs:
   # instead. This builds the tests once for every shard.
   x86_64-sde-build:
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -240,7 +258,7 @@ jobs:
   x86_64-sde:
     name: x86_64-sde (${{ matrix.shard }})
     needs: [select, x86_64-sde-build]
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde')) && needs.x86_64-sde-build.result == 'success' }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde')) && needs.x86_64-sde-build.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -251,6 +269,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -270,12 +289,13 @@ jobs:
   # without it run. The denial takes `--cfg rind_cpu_disable`, as above.
   aarch64-portable:
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-portable')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-portable')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -291,88 +311,19 @@ jobs:
           RIND_TEST_ARM_SHA3: 0
           RIND_TEST_ARM_SVE2: 0
 
-  # Most arm64 runners execute 32-bit ARM natively, so an armhf valgrind checks
-  # the armv7 build without emulation. Their core has NEON and the crypto
-  # extension, but valgrind hides `AT_HWCAP2` from the program, so the NEON
-  # code is checked here and the extension's by `armv7-qemu` (see
-  # `admin/ctgrind`). A runner whose CPU lacks AArch32 fails the job first
-  # thing, as valgrind under qemu-arm would take days: see UPSTREAM.md, "Some
-  # GitHub arm64 runners lack AArch32".
-  #
-  # Each suite is its own job, of under an hour.
-  #
-  # The `no-neon` rows run the unit suite with NEON denied, to check the code
-  # cores without it run, such as OpenSSL's integer Keccak-f. The denial takes
-  # `--cfg rind_cpu_disable`, as above.
-  #
-  # Ubuntu's armhf valgrind rather than `devShells.ctgrind`: nixpkgs caches no
-  # armhf valgrind for an arm64 host, and building it builds its gdb too.
-  armv7:
-    name: armv7 (${{ matrix.suite }})
-    needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv7')) }}
-    strategy:
-      # One suite's failure says nothing about the others.
-      fail-fast: false
-      matrix:
-        suite: [unit, no-neon, adapters]
-        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').armv7 || fromJSON('[]') }}
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 240
-    steps:
-      - name: Check the CPU runs AArch32
-        run: |
-          if ! setarch linux32 true; then
-            echo "::error::this runner's CPU ($(lscpu | sed -n 's/^Model name: *//p' | head -n1)) lacks AArch32, so armhf valgrind cannot run: re-run the job. See UPSTREAM.md, \"Some GitHub arm64 runners lack AArch32\"."
-            exit 1
-          fi
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install stable toolchain
-        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: stable
-          targets: armv7-unknown-linux-gnueabihf
-
-      - name: Install armhf toolchain and valgrind
-        run: |
-          sudo dpkg --add-architecture armhf
-          sudo apt-get update
-          sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libc6:armhf valgrind:armhf
-
-      - uses: ./.github/actions/nextest
-
-      # A denial set to any value takes effect, so only the `no-neon` rows set
-      # one.
-      - name: ctgrind tests
-        run: |
-          suite=$SUITE
-          if [ "$suite" = no-neon ]; then
-            suite=unit
-            export RIND_CPU_DISABLE_neon=1 RUSTFLAGS='--cfg rind_cpu_disable'
-          fi
-          admin/ctgrind "$suite" --target armv7-unknown-linux-gnueabihf --release
-        env:
-          SUITE: ${{ matrix.suite }}
-          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
-          CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
-          CXX_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
-          RIND_TEST_ARM_NEON: ${{ matrix.suite == 'no-neon' && '0' || '1' }}
-          RIND_TEST_ARM_CRYPTO_EXT: 0
-
-  # ARM before ARMv7 runs the portable backend. Valgrind's ARM port runs the
-  # ARMv7 superset of what this build uses, natively on the arm64 runner as
-  # `armv7` does: under qemu-arm on an x86_64 host it crashes in the dynamic
-  # loader (UPSTREAM.md, "Valgrind faults in nixpkgs' armhf dynamic loader").
+  # 32-bit ARM runs the portable backend, which ARMv6 compiles without the
+  # instructions ARMv7 adds. Most arm64 runners execute 32-bit ARM natively, so
+  # an armhf valgrind, whose ARM port runs the ARMv7 superset of what this build
+  # uses, checks it without emulation: under qemu-arm on an x86_64 host it
+  # crashes in the dynamic loader (UPSTREAM.md, "Valgrind faults in nixpkgs'
+  # armhf dynamic loader"). A runner whose CPU lacks AArch32 fails the job first
+  # thing: see UPSTREAM.md, "Some GitHub arm64 runners lack AArch32".
   # The ARMv6 soft-float target compiles the same integer code, since rind uses
   # no floating point (`admin/ct-vartime`), and only the calling convention
   # differs, which valgrind's armhf build cannot load.
   armv6:
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv6')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv6')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 240
     steps:
@@ -385,6 +336,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -411,36 +363,19 @@ jobs:
   # runner that executes AArch32.
   thumbv6m:
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'thumbv6m')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'thumbv6m')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
 
       - name: ctgrind tests
         run: nix develop .#ctgrind-thumbv6m --command admin/ctgrind thumbv6m
-
-  # Valgrind hides armv7's crypto extension, so `admin/ct-qemu` compares
-  # qemu-arm traces of its AES, GHASH, SHA-1, and SHA-256 for two secrets
-  # instead, as `x86_64-sde` does with SDE.
-  armv7-qemu:
-    needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv7-qemu')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/nix
-
-      - name: ct-qemu
-        run: nix develop .#ct-qemu --command admin/ct-qemu
 
   # Valgrind hides SHA3 and SVE2 from aarch64 programs too, so what rind
   # runs only with them never runs under ctgrind: the eight-way AES-GCM
@@ -451,12 +386,13 @@ jobs:
   # whether the tag matched.
   aarch64-qemu:
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-qemu')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-qemu')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -472,12 +408,13 @@ jobs:
   portable-qemu:
     name: portable-qemu (i686)
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable-qemu')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable-qemu')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -488,9 +425,7 @@ jobs:
   # BINSEC proves each `ct_binsec` test's region constant time for every
   # secret at once, symbolically, on the code the runner's CPU takes short of
   # the instructions it cannot decode (see `admin/ct-binsec`). The portable
-  # row forces the portable backend, as the `portable` job does. armv7 is
-  # left to valgrind and `admin/ct-qemu`: BINSEC decodes none of its NEON
-  # table lookups or crypto extension.
+  # row forces the portable backend, as the `portable` job does.
   binsec:
     name: binsec (${{ matrix.backend }})
     needs: select
@@ -499,12 +434,16 @@ jobs:
       fail-fast: false
       matrix:
         backend: [x86_64, portable, aarch64]
-        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').binsec || fromJSON('[]') }}
+        exclude: >-
+          ${{ fromJSON(needs.select.outputs.exclude || '{}').binsec ||
+          fromJSON(needs.select.result == 'skipped' && inputs.tier == 'nightly' && '[{"backend": "portable"}]' ||
+          needs.select.result == 'skipped' && inputs.tier == 'weekly' && '[{"backend": "x86_64"}, {"backend": "aarch64"}]' || '[]') }}
     runs-on: ${{ matrix.backend == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -530,7 +469,7 @@ jobs:
   profile:
     name: profile (${{ matrix.profile }})
     needs: select
-    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'profile')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' && inputs.tier != 'nightly' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'profile')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -545,6 +484,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix

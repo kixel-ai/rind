@@ -14,8 +14,7 @@ compressed and its buffer the rest (`Hashed`), and finishing pads that rest
 and compresses it as FIPS 180-4 does, through `Rind.X86_64.Blockwise`'s
 padding and buffering, which SHA-1 and SHA-256 share. `Rind.X86_64.Sha512`
 builds the digest API's SHA-512 family on this. `admin/prove` writes the
-aarch64, portable, and armv7 proofs from this file by renaming the target.
-On armv7, Ed25519 also hashes through this context.
+aarch64 and portable proofs from this file by renaming the target.
 -/
 -- COPY-BEGIN bound
 
@@ -79,7 +78,7 @@ theorem from_u128_u64_spec (x : U64) :
 
 @[step]
 theorem compress_spec (h : RunsSha512) (state : Std.Array U64 8#usize) (blocks : Slice U8)
-    (hm : blocks.length % 128 = 0) /- bound -/ (hsl : blocks.length < 2 ^ 63) /- end -/ /- armv7: (hsl : blocks.length < 2 ^ 32) -/ :
+    (hm : blocks.length % 128 = 0) /- bound -/ (hsl : blocks.length < 2 ^ 63) /- end -/ :
     mid.sha2.Sha512State.compress state blocks ⦃ r => r.val = compress state.val blocks.val ⦄ := by
   unfold mid.sha2.Sha512State.compress
   step*
@@ -87,7 +86,7 @@ theorem compress_spec (h : RunsSha512) (state : Std.Array U64 8#usize) (blocks :
 /-- `finish_with` hashes the message after the state's blocks, padded. -/
 @[step]
 theorem finish_with_spec (h : RunsSha512) (self : mid.sha2.Sha512State) (message : Slice U8)
-    /- bound -/ (hsl : message.length < 2 ^ 63) /- end -/ /- armv7: (hsl : message.length < 2 ^ 32) -/ :
+    /- bound -/ (hsl : message.length < 2 ^ 63) /- end -/ :
     mid.sha2.Sha512State.finish_with self message ⦃ r =>
       r.val = (compress self.h.val (padAfter (128 * self.nblocks.val) message.val)).flatMap spec.beBytes ⦄ := by
   unfold mid.sha2.Sha512State.finish_with
@@ -113,10 +112,6 @@ theorem finish_with_spec (h : RunsSha512) (self : mid.sha2.Sha512State) (message
         simp only [Slice.length, List.length_append] at this hsl ⊢
         omega
       -- COPY-END bound
-      -- armv7: have hfit : blocks.length < 2 ^ 32 := by
-      -- armv7:   have := congrArg List.length blocks_post1
-      -- armv7:   simp only [Slice.length, List.length_append] at this hsl ⊢
-      -- armv7:   omega
       step*
   step with hh as ⟨h', hh'⟩
   step as ⟨a1, a1_post⟩
@@ -130,12 +125,6 @@ theorem finish_with_spec (h : RunsSha512) (self : mid.sha2.Sha512State) (message
       List.length_replicate, show a1.val.length = 16 from a1.property] at hr hz ⊢
     omega
   -- COPY-END bound
-  -- armv7: have hfit : s.length < 2 ^ 32 := by
-  -- armv7:   have hr : rest.length + 1 + 16 ≤ 256 := by simpa using blocks_post2
-  -- armv7:   have hz := padZeros_lt 128 16 rest.length (by decide)
-  -- armv7:   simp only [Slice.length, s_post, List.length_append, List.length_singleton,
-  -- armv7:     List.length_replicate, show a1.val.length = 16 from a1.property] at hr hz ⊢
-  -- armv7:   omega
   step*
   · have h16 : (a1.val).length = 16 := by simp
     have := pad_mod (N := 128) (L := 16) rest.length (by decide)
@@ -175,7 +164,7 @@ theorem saturating_add_spec (x y : U64) (h : x.val + y.val < 2 ^ 64) :
 @[step]
 theorem update_blocks_spec (h : RunsSha512) (st : mid.sha2.Sha512State) (blocks : Slice U8)
     (hm : blocks.length % 128 = 0) (hn : st.nblocks.val + blocks.length / 128 < 2 ^ 64)
-    /- bound -/ (hsl : blocks.length < 2 ^ 63) /- end -/ /- armv7: (hsl : blocks.length < 2 ^ 32) -/ :
+    /- bound -/ (hsl : blocks.length < 2 ^ 63) /- end -/ :
     mid.sha2.Sha512State.Insts.RindLowGenericBlockwiseUpdateBlocks.update_blocks st blocks ⦃ st' =>
       st'.h.val = compress st.h.val blocks.val ∧
         st'.nblocks.val = st.nblocks.val + blocks.length / 128 ⦄ := by
@@ -194,11 +183,11 @@ def Sha512Absorbed (iv : List U64) (P : List U8) (st : mid.sha2.Sha512State) : P
 theorem sha512_update_blocks_spec (h : RunsSha512) (iv : List U64) (P : List U8)
     (st : mid.sha2.Sha512State) (blocks : Slice U8) (hs : Sha512Absorbed iv P st)
     (hm : blocks.length % 128 = 0) (hb : P.length + blocks.length < 2 ^ 64)
-    /- bound -/ (hsl : blocks.length < 2 ^ 63) /- end -/ /- armv7: (hsl : blocks.length < 2 ^ 32) -/ :
+    /- bound -/ (hsl : blocks.length < 2 ^ 63) /- end -/ :
     mid.sha2.Sha512State.Insts.RindLowGenericBlockwiseUpdateBlocks.update_blocks st blocks ⦃ st' =>
       Sha512Absorbed iv (P ++ blocks.val) st' ⦄ := by
   obtain ⟨hh, hn⟩ := hs
-  apply WP.spec_mono (update_blocks_spec h st blocks hm (by omega) /- bound -/ hsl /- end -/ /- armv7: hsl -/)
+  apply WP.spec_mono (update_blocks_spec h st blocks hm (by omega) /- bound -/ hsl /- end -/)
   rintro st' ⟨hh', hn'⟩
   refine ⟨by rw [hh', hh, compress_append iv P blocks.val (by omega)], ?_⟩
   rw [hn', List.length_append]
@@ -213,14 +202,9 @@ def Hashed (iv : List U64) (c : mid.sha2.Sha512Context) (m : List U8) : Prop :=
 /-- `update` adds `bytes` to what the context has hashed. -/
 theorem context_update_spec (h : RunsSha512) (iv : List U64) (c : mid.sha2.Sha512Context)
     (m : List U8) (bytes : Slice U8) (hc : Hashed iv c m) (hl : m.length + bytes.length < 2 ^ 64)
-    /- bound -/ (hsl : bytes.length < 2 ^ 63) /- end -/ /- armv7: (hsl : bytes.length < 2 ^ 32) -/ :
+    /- bound -/ (hsl : bytes.length < 2 ^ 63) /- end -/ :
     mid.sha2.Sha512Context.update c bytes ⦃ c' => Hashed iv c' (m ++ bytes.val) ⦄ := by
   unfold mid.sha2.Sha512Context.update
-  -- armv7: step with update_spec (N := 128#usize) mid.sha2.Sha512State.Insts.RindLowGenericBlockwiseUpdateBlocks
-  -- armv7:   (Sha512Absorbed iv) (2 ^ 64 - 1) (2 ^ 32 - 1)
-  -- armv7:   (fun p s b hs hm hb hbs => sha512_update_blocks_spec h iv p s b hs hm (by omega) (by omega))
-  -- armv7:   m c.blockwise bytes c.state hc (by decide) (by omega) (by decide) (by omega) as ⟨bw, s', h'⟩
-  -- COPY-BEGIN not-armv7
   -- COPY-BEGIN bound
   step with update_spec (N := 128#usize) mid.sha2.Sha512State.Insts.RindLowGenericBlockwiseUpdateBlocks
     (Sha512Absorbed iv) (2 ^ 64 - 1) (2 ^ 63 - 1)
@@ -231,7 +215,6 @@ theorem context_update_spec (h : RunsSha512) (iv : List U64) (c : mid.sha2.Sha51
   -- not-x86_64:   (Sha512Absorbed iv) (2 ^ 64 - 1) Usize.max
   -- not-x86_64:   (fun p s b hs hm hb _ => sha512_update_blocks_spec h iv p s b hs hm (by omega))
   -- not-x86_64:   m c.blockwise bytes c.state hc (by decide) (by omega) (by scalar_tac) bytes.property as ⟨bw, s', h'⟩
-  -- COPY-END not-armv7
   exact h'
 
 /-! ## Starting and finishing contexts -/
@@ -261,11 +244,7 @@ theorem context_finish_spec (h : RunsSha512) (iv : List U64) (c : mid.sha2.Sha51
     have hused : c.blockwise.used.val ≤ 128 := by simpa using hu
     omega
   -- COPY-END bound
-  -- armv7: have hsl : s.length < 2 ^ 32 := by
-  -- armv7:   simp only [Slice.length, hs, List.length_take]
-  -- armv7:   have hused : c.blockwise.used.val ≤ 128 := by simpa using hu
-  -- armv7:   omega
-  apply WP.spec_mono (finish_with_spec h c.state s /- bound -/ hsl /- end -/ /- armv7: hsl -/)
+  apply WP.spec_mono (finish_with_spec h c.state s /- bound -/ hsl /- end -/)
   intro r hr
   have hq : q.length % 128 = 0 := by omega
   rw [hr, hh, hn, ← compress_append _ _ _ hq, sha512Words, ← hqm, ← hs, pad_append _ _ hq]

@@ -74,14 +74,14 @@
               "rust-analyzer"
             ];
             # The gate lints rind's other backends without their C toolchains,
-            # the portable one forced on x86_64 and on wasm32.
+            # the portable one forced on x86_64, on 32-bit ARM, and on wasm32.
             targets = [
               "aarch64-unknown-linux-gnu"
               "armv7-unknown-linux-gnueabihf"
               "wasm32-unknown-unknown"
               "wasm32-wasip2"
               "x86_64-unknown-linux-gnu"
-              # Targets with no `std`, one per architecture rind has assembly for.
+              # Targets with no `std`.
               "aarch64-unknown-none"
               "armv7a-none-eabi"
               "x86_64-unknown-none"
@@ -89,42 +89,6 @@
               "riscv32imc-unknown-none-elf"
               "thumbv6m-none-eabi"
             ];
-          };
-
-          # rind itself builds for armv7 without C. Only its tests need this
-          # ARM C toolchain, for the aws-lc-rs dev-dependency they check
-          # against, so it lives in `devShells.armv7` and nothing rind ships
-          # links it.
-          armv7-cc = pkgs.pkgsCross.armv7l-hf-multiplatform.stdenv.cc;
-          armv7-prefix = "${armv7-cc}/bin/${armv7-cc.targetPrefix}";
-
-          armv7-shell = {
-            packages = [
-              (rust-stable.minimal.override {
-                extensions = [ "clippy" ];
-                targets = [
-                  "armv7-unknown-linux-gnueabihf"
-                  "armv7-linux-androideabi"
-                ];
-              })
-              armv7-cc
-              pkgs.qemu-user
-              pkgs.cargo-nextest
-              # sh/crates.sh lists the crates to test.
-              pkgs.jq
-            ]
-            # sh/armv7.sh asks setarch whether the host runs AArch32 code.
-            ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.util-linux ];
-
-            env = {
-              CC_armv7_unknown_linux_gnueabihf = "${armv7-prefix}cc";
-              CXX_armv7_unknown_linux_gnueabihf = "${armv7-prefix}c++";
-              AR_armv7_unknown_linux_gnueabihf = "${armv7-prefix}ar";
-              CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER = "${armv7-prefix}cc";
-              # The wrapper links against the store's armhf glibc by absolute
-              # path, so qemu needs no sysroot.
-              CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_RUNNER = "qemu-arm";
-            };
           };
 
           # A shell that builds `target`, including the C toolchain needed by
@@ -331,6 +295,8 @@
                 url = "https://github.com/binsec/binsec/releases/download/${version}/binsec-${version}.tbz";
                 hash = "sha256-k/b+Q51IaxZgYu9t2SxM46oJR7Xhixw6p94vwwA6ptk=";
               };
+              # See UPSTREAM.md, "BINSEC renames a value past its copy's life".
+              patches = [ ./admin/binsec-alias.patch ];
               nativeBuildInputs = [
                 ocaml.menhir
                 ocaml.dypgen
@@ -373,15 +339,6 @@
               ${link "aarch64" pkgs.pkgsCross.aarch64-multiplatform}
             '';
 
-          # The armv7 C compiler and qemu-arm that build and run the AArch32
-          # model's cosimulation executor, linked without the cross
-          # compiler's setup hooks, as debian-cross-tools are.
-          armv7-cosim-tools = pkgs.runCommand "armv7-cosim-tools" { } ''
-            mkdir -p $out/bin
-            ln -s ${armv7-prefix}gcc $out/bin/armv7-linux-gnueabihf-gcc
-            ln -s ${pkgs.qemu-user}/bin/qemu-arm $out/bin/qemu-arm
-          '';
-
           # Otherwise cargo exports the host's OpenSSL CA paths, which on
           # Ubuntu lie under the /usr the SDE sandbox replaces, and the tests
           # that load the system's roots find none. A shell hook, since `nix
@@ -409,6 +366,49 @@
             };
           };
           isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
+
+          # Only the proof libraries use slean. Keep its multicall binary
+          # off PATH: elan's Lean and Lake build and run every checker.
+          slean = pkgs.stdenv.mkDerivation (final: {
+            pname = "slean";
+            version = "4.36.0-slean.1.27.0";
+            src =
+              let
+                platform =
+                  {
+                    x86_64-linux = "linux";
+                    aarch64-linux = "linux_aarch64";
+                    x86_64-darwin = "darwin";
+                    aarch64-darwin = "darwin_aarch64";
+                  }
+                  .${system};
+              in
+              pkgs.fetchurl {
+                url = "https://github.com/vjeux/slean/releases/download/v${final.version}/slean-${final.version}-${platform}.tar.zst";
+                hash =
+                  {
+                    linux = "sha256-Bs74P5AbkGGSAoXWdOCtaeeAYRMuGxwGmbeYIhrZLhM=";
+                    linux_aarch64 = "sha256-3I34Q18xJNJH7aE9NbDSf94Na9miUkYLz04/v2c20DQ=";
+                    darwin = "sha256-+unfjzUVCGbaIUqIaUJVyHpxw1e+DiyMZKsXD1YtCJM=";
+                    darwin_aarch64 = "sha256-gk6B9oBgZFm3F+JU+rjSbmweldgIsibujTSzanZASxA=";
+                  }
+                  .${platform};
+              };
+            nativeBuildInputs = [ pkgs.zstd ] ++ pkgs.lib.optional (!isDarwin) pkgs.autoPatchelfHook;
+            buildInputs = pkgs.lib.optional (!isDarwin) pkgs.stdenv.cc.cc.lib;
+            dontStrip = true;
+            installPhase = ''
+              mkdir -p "$out"
+              cp -r bin lib share include slean-release.json "$out/"
+            '';
+            # Expand the core library once, after patching the ELF loader
+            # and before the Nix store becomes read-only.
+            doInstallCheck = true;
+            installCheckPhase = ''
+              SLEAN_PACK=0 SLEAN_CDN=0 "$out/bin/lean" --stdin < /dev/null
+              test -s "$out/lib/lean/core.slean"
+            '';
+          });
 
           # The nightly Charon's driver links, from its `rust-toolchain`.
           rust-charon = pkgs.rust-bin.nightly."2026-11-25".minimal.override {
@@ -537,8 +537,7 @@
           # compares that code with the code upstream's proofs check, the
           # cross tools that assemble Vale's and aws-lc's. On Linux,
           # `admin/prove session` checkpoints and restores HOL Light with
-          # DMTCP, and the AArch32 model's cosimulation runs under qemu-arm;
-          # qemu-user builds only on Linux.
+          # DMTCP.
           hol-light = mkDevShell {
             packages = [
               (rust-stable.minimal.override {
@@ -546,7 +545,6 @@
                 targets = [
                   "x86_64-unknown-linux-gnu"
                   "aarch64-unknown-linux-gnu"
-                  "armv7-unknown-linux-gnueabihf"
                   "x86_64-apple-darwin"
                   "aarch64-apple-darwin"
                 ];
@@ -563,7 +561,6 @@
             ]
             ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
               pkgs.dmtcp
-              armv7-cosim-tools
             ];
           };
 
@@ -863,6 +860,7 @@
             # `sha256sum`.
             prove = mkDevShell {
               inputsFrom = [ hol-light ];
+              RIND_SLEAN_BIN = "${slean}/bin";
               packages = [
                 aeneas
                 pkgs.git
@@ -1018,12 +1016,6 @@
               ];
             };
 
-            # `just armv7` enters it to lint and test the armv7 build under
-            # qemu. A separate shell because the ARM C toolchain, qemu-user,
-            # and the armv7 standard libraries add about 700 MB, which every
-            # other CI job would download.
-            armv7 = mkDevShell armv7-shell;
-
             # `just ci`'s cross module lints rind's tests for aarch64 in it,
             # where the aws-lc-rs dev-dependency needs an aarch64 C compiler.
             aarch64 = qemu-shell {
@@ -1053,21 +1045,9 @@
               ];
             };
 
-            # `admin/ct-qemu` traces the armv7 tests in it, through the qemu
-            # plugin it adds to the `armv7` shell.
-            ct-qemu = mkDevShell (
-              armv7-shell
-              // {
-                packages = armv7-shell.packages ++ [ pkgs.python3 ];
-                env = armv7-shell.env // {
-                  RIND_CT_QEMU_PLUGIN = "${ct-qemu-plugin}/lib/ct-qemu-plugin.so";
-                };
-              }
-            );
-
             # `admin/ct-qemu --target aarch64-unknown-linux-gnu` traces the
             # aarch64 tests in it on an aarch64 host, which builds them
-            # natively, so it needs none of the armv7 toolchain.
+            # natively.
             ct-qemu-aarch64 = mkDevShell {
               packages = [
                 rust-stable.minimal

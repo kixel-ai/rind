@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests admin/audit's proof marks, `unsafe` counts, Cargo.lock guard and
-docs.rs checks.
+"""Tests admin/audit's proof marks, `unsafe` counts, Cargo.lock guard, Sail
+provenance and docs.rs checks.
 
 Usage: admin/audit-test
 """
@@ -8,6 +8,8 @@ Usage: admin/audit-test
 import importlib.machinery
 import importlib.util
 from pathlib import Path
+import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -179,6 +181,79 @@ class BindgenSynGuardTests(unittest.TestCase):
         self.assertEqual(audit.bindgen_syn_errors(audit.load_lock()), [])
 
 
+class SailProvenanceTests(unittest.TestCase):
+    """The offline check of admin/sail/provenance, on copies of the files it reads."""
+
+    FILES = ["admin/import-sail", "admin/sail-snapshot", "admin/sail/Armv9.lean.txt", "admin/sail/provenance"]
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        (self.root / "admin/sail").mkdir(parents=True)
+        for name in self.FILES:
+            shutil.copyfile(ROOT / name, self.root / name)
+
+    def rejects(self, *reasons):
+        (error,) = audit.sail_provenance_errors(self.root)
+        for reason in [*reasons, "Linux AArch64", "admin/sail-snapshot <sail-Linux-aarch64.tar.gz> --write"]:
+            self.assertIn(reason, error)
+
+    def test_the_committed_tree_passes_offline(self):
+        with mock.patch.object(socket, "socket", side_effect=AssertionError("network access")), \
+             mock.patch.object(subprocess, "Popen", side_effect=AssertionError("subprocess")):
+            self.assertEqual(audit.sail_provenance_errors(), [])
+            # And so do the copies alone, with no upstream checkout.
+            self.assertEqual(audit.sail_provenance_errors(self.root), [])
+
+    def test_rejects_any_drift(self):
+        for name, old, new, field in [
+            ("admin/sail-snapshot", "copy_function=shutil.copyfile", "copy_function=shutil.copy2", "recipe SHA256"),
+            ("admin/sail-snapshot", 'REV = "6', 'REV = "7', "Sail, recipe SHA256"),
+            ("admin/import-sail", '"""Prune whole instruction', '"""Prune instruction', "recipe SHA256"),
+            ("admin/import-sail", '    "ld1S": ', '    "ld1s": ', "recipe SHA256"),
+            ("admin/import-sail", 'REV = "3', 'REV = "4', "sail-arm"),
+            ("admin/import-sail", 'INPUTS_SHA256 = "4', 'INPUTS_SHA256 = "5', "inputs SHA256"),
+            ("admin/sail/Armv9.lean.txt", "def ", "def  ", "Armv9.lean.txt SHA256"),
+            ("admin/sail/provenance", "sail-arm 3", "sail-arm 4", "sail-arm"),
+            ("admin/sail/provenance", "Sail 6", "Sail 7", "Sail"),
+            ("admin/sail/provenance", "inputs SHA256 ", "inputs SHA256 0", "inputs SHA256"),
+            ("admin/sail/provenance", "recipe SHA256 ", "recipe SHA256 0", "recipe SHA256"),
+            ("admin/sail/provenance", "txt SHA256 ", "txt SHA256 0", "Armv9.lean.txt SHA256"),
+            ("admin/sail/provenance", "sail-arm ", "\nsail-arm ", "extra or reordered lines"),
+        ]:
+            with self.subTest(name=name, new=new):
+                path = self.root / name
+                text = path.read_text(encoding="utf-8")
+                self.assertIn(old, text)
+                path.write_text(text.replace(old, new, 1), encoding="utf-8")
+                self.rejects(f"is stale ({field})")
+                path.write_text(text, encoding="utf-8")
+                self.assertEqual(audit.sail_provenance_errors(self.root), [])
+
+    def test_rejects_a_missing_file(self):
+        for name in self.FILES:
+            with self.subTest(name=name):
+                path = self.root / name
+                data = path.read_bytes()
+                path.unlink()
+                self.rejects("cannot be checked", str(path))
+                path.write_bytes(data)
+
+    def test_check_reports_drift_and_fix_never_rewrites_it(self):
+        page = self.root / "page.md"
+        page.write_text("", encoding="utf-8")
+        with mock.patch.multiple(audit, ALGORITHMS=page, PAGE=page, load_marks=mock.DEFAULT, render=lambda text: text,
+                                 render_algorithms=lambda text, marks: text), \
+             mock.patch.object(audit, "sail_provenance_errors", return_value=["stale provenance"]) as errors:
+            with mock.patch.object(sys, "argv", ["audit", "check"]), self.assertRaisesRegex(SystemExit, "stale provenance"):
+                audit.main()
+            errors.reset_mock()
+            with mock.patch.object(sys, "argv", ["audit", "fix"]):
+                audit.main()
+            errors.assert_not_called()
+
+
 class DocsRsTests(unittest.TestCase):
     CFG = "#![cfg_attr(docsrs, feature(doc_cfg))]\n"
     DOCS = {"docs": {"rs": {"rustdoc-args": ["--cfg", "docsrs"]}}}
@@ -226,6 +301,104 @@ class DocsRsTests(unittest.TestCase):
         self.assertEqual([e for page in pages for e in audit.docs_rs_errors(*page)], [])
 
 
+class PackagedTestsTests(unittest.TestCase):
+    def errors(self, manifest, workspace_dependencies=None, has_tests=True, sources=()):
+        return audit.packaged_tests_errors(manifest, workspace_dependencies or {}, has_tests, sources)
+
+    def test_unit_tests_may_not_use_a_stripped_dev_dependency(self):
+        dev = {"dev-dependencies": {"rind-x": {"path": "../rind-x"}, "y": {"version": "1", "path": "../y"}}}
+        package = {"name": "k", "exclude": ["tests/**"]}
+        uses = "#[cfg(test)]\nmod tests {\n    use rind_x::z;\n}\n"
+        for has_tests in (False, True):
+            with self.subTest(has_tests=has_tests):
+                (error,) = self.errors({"package": package, **dev}, None, has_tests, ["fn f() {}", uses])
+                self.assertIn("k/src has unit tests that use rind-x,", error)
+        for source in ["use y::z;", "// rind_x", 'const S: &str = "rind_x";', "use rind_xy::z;"]:
+            with self.subTest(source=source):
+                self.assertEqual(self.errors({"package": package, **dev}, sources=[source]), [])
+        self.assertEqual(self.errors({"package": package | {"publish": False}, **dev}, sources=[uses]), [])
+        # A dependency of the same name leaves the import standing, unless only
+        # the dev-dependency asks for a feature.
+        again = {"dependencies": {"rind-x": {"version": "1", "path": "../rind-x", "features": ["f"]}}}
+        for extra, count in [({}, 0), ({"features": ["f"]}, 0), ({"features": ["f", "g"]}, 1)]:
+            for spec, workspace in [
+                ({"path": "../rind-x", **extra}, {}),
+                ({"workspace": True, **extra}, {"rind-x": {"path": "../rind-x"}}),
+                ({"workspace": True}, {"rind-x": {"path": "../rind-x", **extra}}),
+            ]:
+                with self.subTest(spec=spec, workspace=workspace):
+                    target = {"target": {"cfg(unix)": {"dev-dependencies": {"rind-x": spec}}}}
+                    found = self.errors({"package": package, **again, **target}, workspace, sources=[uses])
+                    self.assertEqual(len(found), count)
+        kept = {"dev-dependencies": {"rind-x": {"version": "1", "path": "../rind-x", "features": ["g"]}}}
+        self.assertEqual(self.errors({"package": package, **again, **kept}, sources=[uses]), [])
+        itself = {"dev-dependencies": {"k": {"path": "."}}}
+        self.assertEqual(self.errors({"package": package, **itself}, sources=["use k::z;"]), [])
+
+    def test_the_crates_tested_only_from_a_checkout(self):
+        manifests = {manifest["package"]["name"]: (path, manifest) for path, manifest in audit.members()}
+        self.assertLessEqual(audit.CHECKOUT_UNIT_TESTS.keys(), manifests.keys())
+        for name in audit.CHECKOUT_UNIT_TESTS:
+            with self.subTest(name=name):
+                path, manifest = manifests[name]
+                self.assertEqual(self.errors(manifest, {}, (path / "tests").is_dir(), audit.sources(path)), [])
+                (error,) = self.errors(manifest, {}, (path / "tests").is_dir(), ["fn f() {}"])
+                self.assertIn("take it out of CHECKOUT_UNIT_TESTS", error)
+                # The exception names one crate, not any other that is stripped.
+                more = {**manifest, "target": {}, "dev-dependencies": {"x": {"path": "../x"}, **manifest["dev-dependencies"]}}
+                uses = [*audit.sources(path), "use x::y;"]
+                (error,) = self.errors(more, {}, (path / "tests").is_dir(), uses)
+                self.assertIn("unit tests that use x,", error)
+
+    def test_a_published_crate_must_keep_its_exclude(self):
+        manifests = {m["package"]["name"]: m for _, m in audit.members()}
+        rcgen = manifests["rind-rcgen"]
+        self.assertEqual(self.errors(rcgen), [])
+        del rcgen["package"]["exclude"]
+        # An unpublished path target, and a published one.
+        for name, published in [("rind-test-support", False), ("rind-rustls", True)]:
+            with self.subTest(name=name):
+                self.assertEqual(manifests[name]["package"].get("publish", True), published)
+                spec = next(
+                    table["dev-dependencies"][name]
+                    for table in [rcgen, *rcgen.get("target", {}).values()]
+                    if name in table.get("dev-dependencies", {})
+                )
+                (error,) = self.errors({**rcgen, "target": {}, "dev-dependencies": {name: spec}})
+                self.assertIn("rind-rcgen/Cargo.toml", error)
+                self.assertIn(f"({name})", error)
+
+    def test_finds_every_stripped_dev_dependency(self):
+        path = {"path": "../x"}
+        for manifest, workspace_dependencies in [
+            ({"target": {"cfg(unix)": {"dev-dependencies": {"x": path}}}}, {}),
+            ({"dev-dependencies": {"x": {"workspace": True}}}, {"x": path}),
+            ({"dev-dependencies": {"x": {"git": "https://a.b/x"}}}, {}),
+        ]:
+            with self.subTest(manifest=manifest):
+                (error,) = self.errors({"package": {"name": "k"}, **manifest}, workspace_dependencies)
+                self.assertIn("(x)", error)
+
+    def test_only_an_effective_exclude_counts(self):
+        dev = {"dev-dependencies": {"x": {"path": "../x"}}}
+        self.assertEqual(self.errors({"package": {"name": "k", "exclude": ["a", "tests/**"]}, **dev}), [])
+        for package in [
+            {"exclude": ["a"]},
+            {"exclude": ["tests/**"], "include": ["src", "tests"]},
+            {"exclude": ["tests/**", "!tests/a.rs"]},
+        ]:
+            with self.subTest(package=package):
+                self.assertEqual(len(self.errors({"package": {"name": "k", **package}, **dev})), 1)
+
+    def test_a_crate_whose_tests_compile_is_exempt(self):
+        dev = {"dev-dependencies": {"x": {"path": "../x"}}}
+        for publish in (False, []):
+            self.assertEqual(self.errors({"package": {"name": "k", "publish": publish}, **dev}), [])
+        self.assertEqual(self.errors({"package": {"name": "k"}, **dev}, has_tests=False), [])
+        kept = {"a": "1", "x": {"version": "1", "path": "../x"}, "w": {"workspace": True}}
+        self.assertEqual(self.errors({"package": {"name": "k"}, "dev-dependencies": kept}, {"w": "1"}), [])
+
+
 class MarksTests(unittest.TestCase):
     """The marks benchmarks/verified/'s entries give cells of ALGORITHMS.md's tables."""
 
@@ -249,6 +422,13 @@ class MarksTests(unittest.TestCase):
         ]:
             with self.subTest(mark=mark):
                 self.assertEqual(self.marks(*entries).cell("P-256 ECDH, ECDSA", "aarch64"), mark)
+
+    def test_a_cell_keeps_every_proofs_footnotes(self):
+        ecdh = {"operations": ["p256-ecdh"], "footnotes": ["sail"]}
+        ecdsa = {"operations": ["p256-ecdsa-*"], "footnotes": ["hand-model"]}
+        cell = self.marks(ecdh, ecdsa).cell("P-256 ECDH, ECDSA", "aarch64")
+        self.assertEqual(cell, "✓¹⁶ (ECDH, ECDSA with SHA-256) · ")
+        self.assertEqual(audit.MARK.sub("", cell + "s2n-bignum"), "s2n-bignum")
 
     def test_key_wrap_marks_need_both_directions_of_each_mode(self):
         row = "AES-KW, AES-KWP, AES-CBC"
@@ -280,10 +460,10 @@ class MarksTests(unittest.TestCase):
         self.assertEqual(
             self.marks(sha1, rest).cell("HMAC", "aarch64"), "✓ (SHA-1 on Linux only, SHA-256, SHA-384, SHA-512) · "
         )
-        self.assertEqual(self.marks(sha1, rest).cell("HMAC", "armv7"), "✓ · ")
+        self.assertEqual(self.marks(sha1, rest).cell("HMAC", "portable"), "✓ · ")
 
     def test_an_empty_cell_shares_the_mark_on_its_left(self):
-        table = "| Algorithm | aarch64 | no crypto | armv7 |\n|---|---|---|---|\n| MD5 | rind ✓ |  |  |"
+        table = "| Algorithm | aarch64 | no crypto | portable |\n|---|---|---|---|\n| MD5 | rind ✓ |  |  |"
         head = table.rpartition("\n")[0]
         everywhere, arm = {"operations": ["md5/*"]}, {"operations": ["md5/*"], "arch": "aarch64"}
         self.assertEqual(audit.render_marks(table, self.marks(everywhere)), f"{head}\n| MD5 | ✓ · rind |  |  |")
@@ -293,7 +473,7 @@ class MarksTests(unittest.TestCase):
         self.assertEqual(audit.render_marks(rendered, self.marks(arm)), rendered)
 
     def test_rejects_unknown_rows_and_columns(self):
-        for table in ["| Algorithm | riscv |\n|---|---|\n| MD5 | rind |", "| Algorithm | armv7 |\n|---|---|\n| MD6 | rind |"]:
+        for table in ["| Algorithm | riscv |\n|---|---|\n| MD5 | rind |", "| Algorithm | portable |\n|---|---|\n| MD6 | rind |"]:
             with self.subTest(table=table), self.assertRaises(SystemExit):
                 audit.render_marks(table, self.marks())
 
@@ -301,7 +481,7 @@ class MarksTests(unittest.TestCase):
         text = audit.ALGORITHMS.read_text(encoding="utf-8")
         marks = audit.load_marks()
         self.assertEqual(audit.render_algorithms(text, marks), text)
-        for old, new in [("| MD5 | ✓ · rind", "| MD5 | ? · rind"), ("| X25519 | ? · ", "| X25519 | ✓ · "), ("| X25519 | ? · ", "| X25519 | ")]:
+        for old, new in [("| MD5 | ✓⁶ · rind", "| MD5 | ✓ · rind"), ("| X25519 | ✓²³⁶ · ", "| X25519 | ? · "), ("| X25519 | ✓²³⁶ · ", "| X25519 | ")]:
             with self.subTest(new=new):
                 stale = text.replace(old, new, 1)
                 self.assertNotEqual(stale, text)

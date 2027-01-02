@@ -9,7 +9,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519
 # X25519's conversions between bytes and limbs, `mid::util`
 
 What the X25519 proof reads and writes keys through: 32 little-endian bytes
-as four 64-bit limbs, and back. `admin/prove` writes the aarch64 and armv7
+as four 64-bit limbs, and back. `admin/prove` writes the aarch64 and portable
 copies of this file by renaming the target.
 -/
 

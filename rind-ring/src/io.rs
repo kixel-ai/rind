@@ -17,7 +17,15 @@ impl<'a> Positive<'a> {
 
 impl Positive<'_> {
     /// The integer's first byte, which is never zero.
+    #[expect(
+        clippy::expect_used,
+        reason = "`positive_integer` refuses an empty value"
+    )]
     pub fn first_byte(&self) -> u8 {
-        self.0.as_slice_less_safe()[0]
+        *self
+            .0
+            .as_slice_less_safe()
+            .first()
+            .expect("`positive_integer` refuses an empty value")
     }
 }

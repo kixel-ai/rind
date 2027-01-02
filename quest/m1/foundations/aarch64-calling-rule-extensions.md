@@ -4,7 +4,7 @@
 
 Every aarch64 assembly calling rule names the CPU extensions its routine may use, taken from what the Rust has checked before the call. A routine that uses any other has no proof.
 
-Non-goals: x86_64's and armv7's rules, changing how rind detects features or picks a backend, or changing the statement of a published theorem.
+Non-goals: x86_64's rules, changing how rind detects features or picks a backend, or changing the statement of a published theorem.
 
 ## Plan
 
@@ -30,7 +30,6 @@ The old model gave every CPU SHA-3, SHA-512, SVE2 and the rest. #2779 narrowed t
 
 - A wrapper that takes a token gets that row, as SHA-1's, SHA-256's, SHA-512's and the SVE2 ChaCha20's do.
 - Some take none, such as AES's block functions, whose key type only a token builds. There the `# Safety` section must name the token as what the caller promises, which the generator matches word for word, as `allowed` already does for SHA-1's block count. This leaves the key types' layout alone.
-- `Pbkdf2` checks a token in each constructor and drops it, and its safe `derive` calls all four routines. Give each routine an `unsafe` wrapper with such a section. Its variants cannot hold the token instead, since the constructors return a `&'static Self`.
 - With neither, `features` stays empty. The proof then fails if the code uses an extension, so a forgotten check cannot pass.
 - The table is trusted text. Keep it in one place, and have the generator refuse a token `cpu.rs` does not define.
 
@@ -38,14 +37,14 @@ The old model gave every CPU SHA-3, SHA-512, SVE2 and the rest. #2779 narrowed t
 
 - Each bridge owes that its code's words need only the named extensions. The release words are data, so a decidable check over `Code` settles it in the kernel, and `Confined` in `Rind/Aarch64/Sail.lean` is the pattern for carrying it along a run.
 - Entry-state witnesses (`Aapcs64Possible.lean`, `VgWitness.lean`) choose a process with every extension.
-- The bound sits inside the calling rules, so no published theorem gains a hypothesis. Add no axiom, no `HUMAN_REVIEWED_FOUNDATIONS` entry and no unaudited module.
+- The bound sits inside the calling rules, so no published theorem gains a hypothesis. Add no axiom and no unaudited module.
 
-The maintainer accepted the current text of the calling rules and asks for a new answer on any change (`LANDING.md`, step 4). Show the changed trusted text under the PR's `## Waiting`. Land before the maintainer signs `Trial/Relation.lean` if possible, since a signature covers its hash.
+The maintainer accepted the current text of the calling rules and asks for a new answer on any change (`LANDING.md`, step 4). Show the changed trusted text under the PR's `## Waiting`.
 
 ### Verify
 
 - Drop one row from a generated description, such as `sha1HwCall`'s, and see its proof fail.
-- `just prove lean --changed`, `admin/ledger check` and `just ci`. No mark in `benchmarks/verified.toml` changes.
+- `just prove lean --changed`, `admin/ledger check` and `just ci`. No mark in `benchmarks/verified/` changes.
 - Update `TRUST.md`'s and `LANDING.md`'s text on extensions.
 
 ## Hosts
@@ -58,6 +57,4 @@ The maintainer accepted the current text of the calling rules and asks for a new
 
 ## Related
 
-- [Check Sail's output in CI and let exactly seven CPU-state definitions be signed](/quest/m1/foundations/sail-ci-drift-and-signable-cpu-state.md) - the other leftover of [#2689](https://github.com/kixel-ai/rind/issues/2689), which it closes
-- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - owns `CallDesc` and its generator
-- [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - the witnesses that must still hold
+- [Check Sail's output in CI and keep its seven CPU-state definitions apart](/quest/m1/foundations/sail-ci-drift-and-signable-cpu-state.md) - the other leftover of [#2689](https://github.com/kixel-ai/rind/issues/2689), which it closes

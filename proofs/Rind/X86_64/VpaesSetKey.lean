@@ -60,7 +60,8 @@ private theorem header (h : c.Valid) {is : List Instr} {Q : State → Prop}
       .vg (.alu32 .add .rax (.imm 5)) :: .vg (.store32 (m .rdx 240) .rax) :: is)) c.start Q := by
   have hw : InRegions c.start.vg.wr (c.out + 240) 4 := by
     rw [h.stack.wr]
-    exact ⟨_, List.mem_cons_of_mem _ h.count, Region.contains_self _ _⟩
+    obtain ⟨r, hr, hc⟩ := h.count
+    exact ⟨r, List.mem_cons_of_mem _ hr, hc⟩
   have e : (((((c.start.vg.gpr .rsi).setWidth 32).setWidth 64).setWidth 32 >>> 5).setWidth
       64).setWidth 32 + 5 = c.rounds := by
     rw [h.size, KeyCall.rounds]

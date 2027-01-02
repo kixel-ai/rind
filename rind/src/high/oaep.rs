@@ -12,29 +12,46 @@ use crate::low;
 use crate::mid::rsa_key_size::RsaKeySize;
 use crate::mid::rsa_pub::MAX_PUBLIC_MODULUS_BYTES;
 
-/// Encrypts with a key: `(key, output, message, label)`.
-type Encrypt =
-    for<'a> fn(&rsa::VerifyingKey, &'a mut [u8], &[u8], &[u8]) -> Result<&'a [u8], Error>;
+/// A public label that both sides must supply to RSA-OAEP.
+/// Use [`Self::EMPTY`] when the protocol specifies no label.
+///
+/// The label and message cannot trade places.
+///
+/// ```compile_fail,E0308
+/// # use rind::rsa::{EncryptingKey, OaepLabel};
+/// # fn swapped(key: &EncryptingKey, message: &[u8]) {
+/// let _ = key.encrypt(OaepLabel::EMPTY, message);
+/// # }
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OaepLabel<'a>(&'a [u8]);
 
-/// Decrypts with a key: `(key, output, ciphertext, label)`.
-type Decrypt = for<'a> fn(&rsa::SigningKey, &'a mut [u8], &[u8], &[u8]) -> Result<&'a [u8], Error>;
+impl<'a> OaepLabel<'a> {
+    /// The empty OAEP label.
+    pub const EMPTY: Self = Self(&[]);
 
-/// An RSA-OAEP algorithm: a hash, which MGF1 also uses.
-pub struct OaepAlgorithm {
-    hash: OaepHash,
-    // The only paths to the hash's code, as the signature algorithms hold.
-    encrypt: Encrypt,
-    decrypt: Decrypt,
-    max_message_len: fn(usize) -> usize,
-}
+    /// Borrows the label bytes.
+    pub const fn new(bytes: &'a [u8]) -> Self {
+        Self(bytes)
+    }
 
-impl PartialEq for OaepAlgorithm {
-    fn eq(&self, other: &Self) -> bool {
-        self.hash == other.hash
+    /// Returns the label bytes.
+    pub const fn as_bytes(&self) -> &'a [u8] {
+        self.0
     }
 }
 
-impl Eq for OaepAlgorithm {}
+impl AsRef<[u8]> for OaepLabel<'_> {
+    fn as_ref(&self) -> &[u8] {
+        self.as_bytes()
+    }
+}
+
+/// An RSA-OAEP algorithm: a hash, which MGF1 also uses.
+#[derive(PartialEq, Eq)]
+pub struct OaepAlgorithm {
+    hash: OaepHash,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OaepHash {
@@ -50,29 +67,51 @@ impl fmt::Debug for OaepAlgorithm {
     }
 }
 
-const fn oaep<H: Hash>(hash: OaepHash) -> OaepAlgorithm {
-    OaepAlgorithm {
-        hash,
-        encrypt: rsa::VerifyingKey::encrypt_oaep::<H>,
-        decrypt: rsa::SigningKey::decrypt_oaep::<H>,
-        max_message_len: pkcs1::oaep_max_message_len::<H>,
-    }
+macro_rules! with_oaep_hash {
+    ($hash:expr, |$H:ident| $body:expr) => {
+        match $hash {
+            OaepHash::Sha1 => {
+                type $H = LegacySha1;
+                $body
+            }
+            OaepHash::Sha256 => {
+                type $H = Sha256;
+                $body
+            }
+            OaepHash::Sha384 => {
+                type $H = Sha384;
+                $body
+            }
+            OaepHash::Sha512 => {
+                type $H = Sha512;
+                $body
+            }
+        }
+    };
 }
 
 /// RSA-OAEP with SHA-256 and MGF1 with SHA-256.
-pub static OAEP_SHA256: OaepAlgorithm = oaep::<Sha256>(OaepHash::Sha256);
+pub const OAEP_SHA256: OaepAlgorithm = OaepAlgorithm {
+    hash: OaepHash::Sha256,
+};
 
 /// RSA-OAEP with SHA-384 and MGF1 with SHA-384.
-pub static OAEP_SHA384: OaepAlgorithm = oaep::<Sha384>(OaepHash::Sha384);
+pub const OAEP_SHA384: OaepAlgorithm = OaepAlgorithm {
+    hash: OaepHash::Sha384,
+};
 
 /// RSA-OAEP with SHA-512 and MGF1 with SHA-512.
-pub static OAEP_SHA512: OaepAlgorithm = oaep::<Sha512>(OaepHash::Sha512);
+pub const OAEP_SHA512: OaepAlgorithm = OaepAlgorithm {
+    hash: OaepHash::Sha512,
+};
 
 /// RSA-OAEP with SHA-1 and MGF1 with SHA-1, JWE's `RSA-OAEP`.
 ///
 /// OAEP relies on no collision resistance, which SHA-1 lacks, but new
 /// protocols should use SHA-256.
-pub static OAEP_SHA1: OaepAlgorithm = oaep::<LegacySha1>(OaepHash::Sha1);
+pub const OAEP_SHA1: OaepAlgorithm = OaepAlgorithm {
+    hash: OaepHash::Sha1,
+};
 
 /// A two-prime RSA private key, with a modulus of 2048 to 8192 bits, bound
 /// to the one RSA-OAEP algorithm it decrypts, and its public key.
@@ -125,10 +164,15 @@ impl DecryptingKey {
     /// modulus, or with bad padding, fails with the same
     /// [`Error::DecryptFailed`], and bad padding takes as long to find as
     /// good, so a caller that reveals the failure is no padding oracle.
-    pub fn decrypt(&self, ciphertext: &[u8], label: &[u8]) -> Result<Plaintext, Error> {
+    pub fn decrypt(&self, ciphertext: &[u8], label: OaepLabel<'_>) -> Result<Plaintext, Error> {
         let _entry = low::Entry::new_secret();
+        with_oaep_hash!(self.algorithm().hash, |H| self
+            .decrypt_with::<H>(ciphertext, label.as_bytes()))
+    }
+
+    fn decrypt_with<H: Hash>(&self, ciphertext: &[u8], label: &[u8]) -> Result<Plaintext, Error> {
         let mut output = [0; MAX_PUBLIC_MODULUS_BYTES];
-        let plaintext = (self.algorithm().decrypt)(&self.key, &mut output, ciphertext, label)?;
+        let plaintext = self.key.decrypt_oaep::<H>(&mut output, ciphertext, label)?;
         Ok(Plaintext(Buffer::from_slice(plaintext)))
     }
 
@@ -224,16 +268,52 @@ impl EncryptingKey {
     ///
     /// A message longer than [`Self::max_message_len`] fails with
     /// [`Error::WrongLength`].
-    pub fn encrypt(&self, message: &[u8], label: &[u8]) -> Result<Ciphertext, Error> {
+    pub fn encrypt(&self, message: &[u8], label: OaepLabel<'_>) -> Result<Ciphertext, Error> {
+        with_oaep_hash!(self.algorithm().hash, |H| self
+            .encrypt_with::<H>(message, label.as_bytes()))
+    }
+
+    fn encrypt_with<H: Hash>(&self, message: &[u8], label: &[u8]) -> Result<Ciphertext, Error> {
         let mut output = [0; MAX_PUBLIC_MODULUS_BYTES];
-        let ciphertext = (self.algorithm().encrypt)(&self.key, &mut output, message, label)?;
+        let ciphertext = self.key.encrypt_oaep::<H>(&mut output, message, label)?;
         Ok(Ciphertext(Buffer::from_slice(ciphertext)))
     }
 
     /// Returns the longest message this key encrypts: the modulus length,
     /// less twice the hash length and two.
     pub fn max_message_len(&self) -> usize {
-        (self.algorithm().max_message_len)(self.key.modulus_len_bits().div_ceil(8))
+        with_oaep_hash!(self.algorithm().hash, |H| pkcs1::oaep_max_message_len::<H>(
+            self.key.modulus_len_bits().div_ceil(8)
+        ))
+    }
+
+    /// The modulus's length in bits.
+    pub fn modulus_bits(&self) -> usize {
+        self.key.modulus_len_bits()
+    }
+
+    /// The modulus as a big-endian unsigned integer, without leading zeros,
+    /// borrowed from the key's PKCS#1 encoding.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "component ranges are computed from the same bounded encoding"
+    )]
+    pub fn modulus(&self) -> &[u8] {
+        let der = self.as_ref();
+        let [start, end, _, _] = self.key.component_ranges(der.len());
+        &der[start..end]
+    }
+
+    /// The public exponent as a big-endian unsigned integer, without leading
+    /// zeros, borrowed from the key's PKCS#1 encoding.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "component ranges are computed from the same bounded encoding"
+    )]
+    pub fn exponent(&self) -> &[u8] {
+        let der = self.as_ref();
+        let [_, _, start, end] = self.key.component_ranges(der.len());
+        &der[start..end]
     }
 
     /// Encodes the key as a `SubjectPublicKeyInfo` naming `rsaEncryption`
@@ -259,6 +339,7 @@ impl fmt::Debug for EncryptingKey {
 }
 
 /// An RSA-OAEP ciphertext, as long as the modulus.
+#[must_use = "an RSA-OAEP ciphertext must be sent or decrypted"]
 #[derive(Clone)]
 pub struct Ciphertext(Buffer<MAX_PUBLIC_MODULUS_BYTES>);
 
@@ -275,6 +356,7 @@ impl fmt::Debug for Ciphertext {
 }
 
 /// A decrypted message.
+#[must_use = "an RSA-OAEP plaintext must be processed"]
 pub struct Plaintext(Buffer<MAX_PUBLIC_MODULUS_BYTES>);
 
 impl AsRef<[u8]> for Plaintext {
@@ -340,10 +422,19 @@ mod tests {
                     assert!(EncryptingKey::from_pkcs1(algorithm, spki.as_ref()).is_err());
                     assert!(EncryptingKey::from_spki(algorithm, public.as_ref()).is_err());
                     assert_eq!(public.as_ref(), key.public_key().as_ref());
+                    // Its components make the same key.
+                    let (n, e) = (public.modulus(), public.exponent());
+                    assert_eq!(n.len(), public.modulus_bits().div_ceil(8));
+                    assert_ne!(n[0], 0);
+                    assert_eq!(e, [1, 0, 1]);
+                    let components = PublicKeyComponents { n, e };
+                    let same = EncryptingKey::from_components(algorithm, &components).unwrap();
+                    assert_eq!(same.as_ref(), public.as_ref());
                     assert_eq!(public.to_spki().as_ref(), spki.as_ref());
                     let max = public.max_message_len();
                     for (len, label) in [(0, &b""[..]), (1, b"label"), (max, b"")] {
                         let message = vec![0xa5; len];
+                        let label = OaepLabel::new(label);
                         let ciphertext = public.encrypt(&message, label).unwrap();
                         assert_eq!(ciphertext.as_ref().len(), max + 2 * hash_len(algorithm) + 2);
                         let plaintext = key.decrypt(ciphertext.as_ref(), label).unwrap();
@@ -351,7 +442,7 @@ mod tests {
                         assert_eq!(plaintext.as_ref(), message);
                     }
                     assert_eq!(
-                        public.encrypt(&vec![0; max + 1], b"").err(),
+                        public.encrypt(&vec![0; max + 1], OaepLabel::EMPTY).err(),
                         Some(Error::WrongLength)
                     );
                 }

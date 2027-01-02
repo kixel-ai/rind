@@ -49,6 +49,16 @@ static uint64_t bb[16][BUFFERSIZE];
 
 static uint64_t bigbuff[100000];
 
+// A 16 KiB input and output for the largest AES-XTS benchmarks, which b0 and
+// b1 (8000 bytes each) cannot hold. While big_input_words is nonzero,
+// timingtest refills that many words of the input for each density, as it
+// does b0-b3.
+
+#define XTS_BIG_WORDS (16384 / 8)
+static uint64_t xts_big_in[XTS_BIG_WORDS];
+static uint64_t xts_big_out[XTS_BIG_WORDS];
+static uint64_t big_input_words = 0;
+
 // AES keys and counter block for the AES-XTS and AES-GCM benchmarks
 static s2n_bignum_AES_KEY aes_key1, aes_key2;
 static uint8_t aes_iv[16];
@@ -144,6 +154,7 @@ void timingtest(int enabled,char *name,void (*f)(void))
      random_bignumd(BUFFERSIZE,b1,d);
      random_bignumd(BUFFERSIZE,b2,d);
      random_bignumd(BUFFERSIZE,b3,d);
+     if (big_input_words) random_bignumd(big_input_words,xts_big_in,d);
      start_time = clock();
      (*f)();
      finish_time = clock();
@@ -968,6 +979,10 @@ void call_bignum_sqr_p256k1(void) repeat(bignum_sqr_p256k1(b0,b1))
 
 void call_bignum_sqr_p256k1_alt(void) repeat(bignum_sqr_p256k1_alt(b0,b1))
 
+void call_bignum_sqr_p384(void) repeat(bignum_sqr_p384(b0,b1))
+
+void call_bignum_sqr_p384_alt(void) repeat(bignum_sqr_p384_alt(b0,b1))
+
 void call_bignum_sqr_p521(void) repeat(bignum_sqr_p521(b0,b1))
 
 void call_bignum_sqr_p521_alt(void) repeat(bignum_sqr_p521_alt(b0,b1))
@@ -987,6 +1002,10 @@ void call_bignum_mul_p25519_alt(void) repeat(bignum_mul_p25519_alt(b0,b1,b2))
 void call_bignum_mul_p256k1(void) repeat(bignum_mul_p256k1(b0,b1,b2))
 
 void call_bignum_mul_p256k1_alt(void) repeat(bignum_mul_p256k1_alt(b0,b1,b2))
+
+void call_bignum_mul_p384(void) repeat(bignum_mul_p384(b0,b1,b2))
+
+void call_bignum_mul_p384_alt(void) repeat(bignum_mul_p384_alt(b0,b1,b2))
 
 void call_bignum_mul_p521(void) repeat(bignum_mul_p521(b0,b1,b2))
 
@@ -1349,6 +1368,36 @@ void call_p256_scalarmulbase_alt__4(void) repeatfewer(10,p256_scalarmulbase_alt(
 void call_p256_scalarmulbase_alt__5(void) repeatfewer(10,p256_scalarmulbase_alt(b1,b2,5,bigbuff))
 void call_p256_scalarmulbase_alt__6(void) repeatfewer(10,p256_scalarmulbase_alt(b1,b2,6,bigbuff))
 
+// The P-384 double scalar multiplications are not constant-time, and a
+// random coordinate triple as the point, or a scalar that is not
+// randomized, would time a different computation. So they take a fixed
+// valid point (a multiple of G, in plain or Montgomery Jacobian form),
+// prepared once before the timings, and both scalars come from buffers
+// that timingtest randomizes before each sample.
+
+static uint64_t p384_dmul_point[18], p384_dmul_montpoint[18];
+
+void p384_prepare_dmul_points(void)
+{ uint64_t s[6] =
+   { UINT64_C(0x0123456789abcdef), UINT64_C(0xfedcba9876543210),
+     UINT64_C(0x0f1e2d3c4b5a6978), UINT64_C(0x8796a5b4c3d2e1f0),
+     UINT64_C(0x1122334455667788), UINT64_C(0x99aabbccddeeff00) };
+  p384_jscalarmulbase_alt(p384_dmul_point,s);
+  p384_montjscalarmulbase_alt(p384_dmul_montpoint,s);
+}
+
+void call_p384_jadd(void) repeat(p384_jadd(b1,b2,b3))
+void call_p384_jadd_alt(void) repeat(p384_jadd_alt(b1,b2,b3))
+void call_p384_jdouble(void) repeat(p384_jdouble(b1,b2))
+void call_p384_jdouble_alt(void) repeat(p384_jdouble_alt(b1,b2))
+void call_p384_jmixadd(void) repeat(p384_jmixadd(b1,b2,b3))
+void call_p384_jmixadd_alt(void) repeat(p384_jmixadd_alt(b1,b2,b3))
+void call_p384_jscalarmul(void) repeatfewer(10,p384_jscalarmul(b1,b2,b3))
+void call_p384_jscalarmul_alt(void) repeatfewer(10,p384_jscalarmul_alt(b1,b2,b3))
+void call_p384_jscalarmulbase(void) repeatfewer(10,p384_jscalarmulbase(b1,b2))
+void call_p384_jscalarmulbase_alt(void) repeatfewer(10,p384_jscalarmulbase_alt(b1,b2))
+void call_p384_jscalarmuldouble_VARIABLE_TIME(void) repeatfewer(10,p384_jscalarmuldouble_VARIABLE_TIME(b1,b2,p384_dmul_point,b3))
+void call_p384_jscalarmuldouble_VARIABLE_TIME_alt(void) repeatfewer(10,p384_jscalarmuldouble_VARIABLE_TIME_alt(b1,b2,p384_dmul_point,b3))
 void call_p384_montjadd(void) repeat(p384_montjadd(b1,b2,b3))
 void call_p384_montjadd_alt(void) repeat(p384_montjadd_alt(b1,b2,b3))
 void call_p384_montjdouble(void) repeat(p384_montjdouble(b1,b2))
@@ -1357,6 +1406,10 @@ void call_p384_montjmixadd(void) repeat(p384_montjmixadd(b1,b2,b3))
 void call_p384_montjmixadd_alt(void) repeat(p384_montjmixadd_alt(b1,b2,b3))
 void call_p384_montjscalarmul(void) repeatfewer(10,p384_montjscalarmul(b1,b2,b3))
 void call_p384_montjscalarmul_alt(void) repeatfewer(10,p384_montjscalarmul_alt(b1,b2,b3))
+void call_p384_montjscalarmulbase(void) repeatfewer(10,p384_montjscalarmulbase(b1,b2))
+void call_p384_montjscalarmulbase_alt(void) repeatfewer(10,p384_montjscalarmulbase_alt(b1,b2))
+void call_p384_montjscalarmuldouble_VARIABLE_TIME(void) repeatfewer(10,p384_montjscalarmuldouble_VARIABLE_TIME(b1,b2,p384_dmul_montpoint,b3))
+void call_p384_montjscalarmuldouble_VARIABLE_TIME_alt(void) repeatfewer(10,p384_montjscalarmuldouble_VARIABLE_TIME_alt(b1,b2,p384_dmul_montpoint,b3))
 
 void call_p521_jadd(void) repeat(p521_jadd(b1,b2,b3))
 void call_p521_jadd_alt(void) repeat(p521_jadd_alt(b1,b2,b3))
@@ -1438,6 +1491,8 @@ void call_aes_xts_encrypt_64(void) {}
 void call_aes_xts_encrypt_128(void) {}
 void call_aes_xts_encrypt_256(void) {}
 void call_aes_xts_encrypt_512(void) {}
+void call_aes_xts_encrypt_4096(void) {}
+void call_aes_xts_encrypt_16384(void) {}
 
 void call_aes_xts_decrypt_16(void) {}
 void call_aes_xts_decrypt_32(void) {}
@@ -1445,6 +1500,8 @@ void call_aes_xts_decrypt_64(void) {}
 void call_aes_xts_decrypt_128(void) {}
 void call_aes_xts_decrypt_256(void) {}
 void call_aes_xts_decrypt_512(void) {}
+void call_aes_xts_decrypt_4096(void) {}
+void call_aes_xts_decrypt_16384(void) {}
 
 void call_aes128_gcm_dec_16(void) {}
 void call_aes128_gcm_dec_64(void) {}
@@ -1534,7 +1591,7 @@ void call_mlkem_frombytes(void) {}
 void call_mlkem_unpack(void) {}
 
 // Helper function for AES XTS encrypt with parameterized length
-static void aes_xts_encrypt_helper(size_t len)
+static void aes_xts_encrypt_helper_buf(uint8_t *in, uint8_t *out, size_t len)
 {
   int j;
   for (j = 0; j < 30; ++j) {
@@ -1545,8 +1602,16 @@ static void aes_xts_encrypt_helper(size_t len)
   aes_key2.rounds = 14;
   for (j = 0; j < 16; ++j) aes_iv[j] = (uint8_t)(b3[j] & 0xFF);
 
-  aes_xts_encrypt((uint8_t*)b0, (uint8_t*)b1, len, &aes_key1, &aes_key2, aes_iv);
+  aes_xts_encrypt(in, out, len, &aes_key1, &aes_key2, aes_iv);
 }
+
+#define aes_xts_encrypt_helper(len) \
+  aes_xts_encrypt_helper_buf((uint8_t*)b0, (uint8_t*)b1, len)
+
+// b0 and b1 hold 8*BUFFERSIZE = 8000 bytes, enough for 4 KiB but not for
+// 16 KiB, which reads xts_big_in and writes xts_big_out.
+#define aes_xts_encrypt_big_helper(len) \
+  aes_xts_encrypt_helper_buf((uint8_t*)xts_big_in, (uint8_t*)xts_big_out, len)
 
 // AES XTS encrypt wrapper functions for different block sizes
 void call_aes_xts_encrypt_16(void) { repeat(aes_xts_encrypt_helper(16)); }
@@ -1555,9 +1620,11 @@ void call_aes_xts_encrypt_64(void) { repeat(aes_xts_encrypt_helper(64)); }
 void call_aes_xts_encrypt_128(void) { repeat(aes_xts_encrypt_helper(128)); }
 void call_aes_xts_encrypt_256(void) { repeat(aes_xts_encrypt_helper(256)); }
 void call_aes_xts_encrypt_512(void) { repeatfewer(10,aes_xts_encrypt_helper(512)); }
+void call_aes_xts_encrypt_4096(void) { repeatfewer(80,aes_xts_encrypt_helper(4096)); }
+void call_aes_xts_encrypt_16384(void) { repeatfewer(320,aes_xts_encrypt_big_helper(16384)); }
 
 // Helper function for AES XTS decrypt with parameterized length
-static void aes_xts_decrypt_helper(size_t len)
+static void aes_xts_decrypt_helper_buf(uint8_t *in, uint8_t *out, size_t len)
 {
   int j;
   for (j = 0; j < 30; ++j) {
@@ -1568,8 +1635,16 @@ static void aes_xts_decrypt_helper(size_t len)
   aes_key2.rounds = 14;
   for (j = 0; j < 16; ++j) aes_iv[j] = (uint8_t)(b3[j] & 0xFF);
 
-  aes_xts_decrypt((uint8_t*)b0, (uint8_t*)b1, len, &aes_key1, &aes_key2, aes_iv);
+  aes_xts_decrypt(in, out, len, &aes_key1, &aes_key2, aes_iv);
 }
+
+#define aes_xts_decrypt_helper(len) \
+  aes_xts_decrypt_helper_buf((uint8_t*)b0, (uint8_t*)b1, len)
+
+// b0 and b1 hold 8*BUFFERSIZE = 8000 bytes, enough for 4 KiB but not for
+// 16 KiB, which reads xts_big_in and writes xts_big_out.
+#define aes_xts_decrypt_big_helper(len) \
+  aes_xts_decrypt_helper_buf((uint8_t*)xts_big_in, (uint8_t*)xts_big_out, len)
 
 // AES XTS decrypt wrapper functions for different block sizes
 void call_aes_xts_decrypt_16(void) { repeat(aes_xts_decrypt_helper(16)); }
@@ -1578,6 +1653,8 @@ void call_aes_xts_decrypt_64(void) { repeat(aes_xts_decrypt_helper(64)); }
 void call_aes_xts_decrypt_128(void) { repeat(aes_xts_decrypt_helper(128)); }
 void call_aes_xts_decrypt_256(void) { repeat(aes_xts_decrypt_helper(256)); }
 void call_aes_xts_decrypt_512(void) { repeatfewer(10,aes_xts_decrypt_helper(512)); }
+void call_aes_xts_decrypt_4096(void) { repeatfewer(80,aes_xts_decrypt_helper(4096)); }
+void call_aes_xts_decrypt_16384(void) { repeatfewer(320,aes_xts_decrypt_big_helper(16384)); }
 
 // The AES-GCM bulk kernels, all sharing one ABI: the round keys
 // (key->rd_key, 11 or 15 of them), a 16-byte counter (aes_iv), a 16-byte tag
@@ -1703,6 +1780,10 @@ int main(int argc, char *argv[])
 
   int i;
   for (i = 0; i < 1000000; ++i) bignum_montmul(12,b0,b1,b2,b3);
+
+  // Fixed valid points for the P-384 double scalar multiplications
+
+  p384_prepare_dmul_points();
 
   // Now the main tests
 
@@ -1921,6 +2002,8 @@ int main(int argc, char *argv[])
   timingtest(all,"bignum_mul_p25519_alt",call_bignum_mul_p25519_alt);
   timingtest(bmi,"bignum_mul_p256k1",call_bignum_mul_p256k1);
   timingtest(all,"bignum_mul_p256k1_alt",call_bignum_mul_p256k1_alt);
+  timingtest(bmi,"bignum_mul_p384",call_bignum_mul_p384);
+  timingtest(all,"bignum_mul_p384_alt",call_bignum_mul_p384_alt);
   timingtest(bmi,"bignum_mul_p521",call_bignum_mul_p521);
   timingtest(all,"bignum_mul_p521_alt",call_bignum_mul_p521_alt);
   timingtest(all,"bignum_muladd10 (32 -> 32)",call_bignum_muladd10__32);
@@ -1970,6 +2053,8 @@ int main(int argc, char *argv[])
   timingtest(all,"bignum_sqr_p25519_alt",call_bignum_sqr_p25519_alt);
   timingtest(bmi,"bignum_sqr_p256k1",call_bignum_sqr_p256k1);
   timingtest(all,"bignum_sqr_p256k1_alt",call_bignum_sqr_p256k1_alt);
+  timingtest(bmi,"bignum_sqr_p384",call_bignum_sqr_p384);
+  timingtest(all,"bignum_sqr_p384_alt",call_bignum_sqr_p384_alt);
   timingtest(bmi,"bignum_sqr_p521",call_bignum_sqr_p521);
   timingtest(all,"bignum_sqr_p521_alt",call_bignum_sqr_p521_alt);
   timingtest(bmi,"bignum_sqrt_p25519",call_bignum_sqrt_p25519);
@@ -2081,6 +2166,18 @@ int main(int argc, char *argv[])
   timingtest(all,"p256_scalarmulbase_alt (block size 4)",call_p256_scalarmulbase_alt__4);
   timingtest(all,"p256_scalarmulbase_alt (block size 5)",call_p256_scalarmulbase_alt__5);
   timingtest(all,"p256_scalarmulbase_alt (block size 6)",call_p256_scalarmulbase_alt__6);
+  timingtest(bmi,"p384_jadd",call_p384_jadd);
+  timingtest(all,"p384_jadd_alt",call_p384_jadd_alt);
+  timingtest(bmi,"p384_jdouble",call_p384_jdouble);
+  timingtest(all,"p384_jdouble_alt",call_p384_jdouble_alt);
+  timingtest(bmi,"p384_jmixadd",call_p384_jmixadd);
+  timingtest(all,"p384_jmixadd_alt",call_p384_jmixadd_alt);
+  timingtest(bmi,"p384_jscalarmul",call_p384_jscalarmul);
+  timingtest(all,"p384_jscalarmul_alt",call_p384_jscalarmul_alt);
+  timingtest(bmi && avx2,"p384_jscalarmulbase",call_p384_jscalarmulbase);
+  timingtest(all,"p384_jscalarmulbase_alt",call_p384_jscalarmulbase_alt);
+  timingtest(bmi,"p384_jscalarmuldouble_VARIABLE_TIME",call_p384_jscalarmuldouble_VARIABLE_TIME);
+  timingtest(all,"p384_jscalarmuldouble_VARIABLE_TIME_alt",call_p384_jscalarmuldouble_VARIABLE_TIME_alt);
   timingtest(bmi,"p384_montjadd",call_p384_montjadd);
   timingtest(all,"p384_montjadd_alt",call_p384_montjadd_alt);
   timingtest(bmi,"p384_montjdouble",call_p384_montjdouble);
@@ -2089,6 +2186,10 @@ int main(int argc, char *argv[])
   timingtest(all,"p384_montjmixadd_alt",call_p384_montjmixadd_alt);
   timingtest(bmi,"p384_montjscalarmul",call_p384_montjscalarmul);
   timingtest(all,"p384_montjscalarmul_alt",call_p384_montjscalarmul_alt);
+  timingtest(bmi && avx2,"p384_montjscalarmulbase",call_p384_montjscalarmulbase);
+  timingtest(all,"p384_montjscalarmulbase_alt",call_p384_montjscalarmulbase_alt);
+  timingtest(bmi,"p384_montjscalarmuldouble_VARIABLE_TIME",call_p384_montjscalarmuldouble_VARIABLE_TIME);
+  timingtest(all,"p384_montjscalarmuldouble_VARIABLE_TIME_alt",call_p384_montjscalarmuldouble_VARIABLE_TIME_alt);
   timingtest(bmi,"p521_jadd",call_p521_jadd);
   timingtest(all,"p521_jadd_alt",call_p521_jadd_alt);
   timingtest(bmi,"p521_jdouble",call_p521_jdouble);
@@ -2134,12 +2235,20 @@ int main(int argc, char *argv[])
   timingtest(aes,"aes_xts_encrypt (128 bytes)",call_aes_xts_encrypt_128);
   timingtest(aes,"aes_xts_encrypt (256 bytes)",call_aes_xts_encrypt_256);
   timingtest(aes,"aes_xts_encrypt (512 bytes)",call_aes_xts_encrypt_512);
+  timingtest(aes,"aes_xts_encrypt (4096 bytes)",call_aes_xts_encrypt_4096);
+  big_input_words = XTS_BIG_WORDS;
+  timingtest(aes,"aes_xts_encrypt (16384 bytes)",call_aes_xts_encrypt_16384);
+  big_input_words = 0;
   timingtest(aes,"aes_xts_decrypt (16 bytes)",call_aes_xts_decrypt_16);
   timingtest(aes,"aes_xts_decrypt (32 bytes)",call_aes_xts_decrypt_32);
   timingtest(aes,"aes_xts_decrypt (64 bytes)",call_aes_xts_decrypt_64);
   timingtest(aes,"aes_xts_decrypt (128 bytes)",call_aes_xts_decrypt_128);
   timingtest(aes,"aes_xts_decrypt (256 bytes)",call_aes_xts_decrypt_256);
   timingtest(aes,"aes_xts_decrypt (512 bytes)",call_aes_xts_decrypt_512);
+  timingtest(aes,"aes_xts_decrypt (4096 bytes)",call_aes_xts_decrypt_4096);
+  big_input_words = XTS_BIG_WORDS;
+  timingtest(aes,"aes_xts_decrypt (16384 bytes)",call_aes_xts_decrypt_16384);
+  big_input_words = 0;
   // The _alt AES-GCM kernels need FEAT_SHA3 as well as FEAT_AES: they use eor3.
   timingtest(aes,"aes128_gcm_dec (16 bytes)",call_aes128_gcm_dec_16);
   timingtest(aes,"aes128_gcm_dec (64 bytes)",call_aes128_gcm_dec_64);

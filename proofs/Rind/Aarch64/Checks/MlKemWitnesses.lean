@@ -42,7 +42,6 @@ open rind.aarch64
 #check_witness rind.aarch64.MlKemApi.new_fips using rind.aarch64.witness.kem.newKey
 #check_witness rind.aarch64.MlKemApi.encapsulation_key_new_fips using rind.aarch64.witness.kem.newPublic
 #check_witness rind.aarch64.MlKemApi.encapsulate_fips using rind.aarch64.witness.kem.encapsulate
-#check_witness rind.aarch64.MlKemApi.message_encapsulate_fips using rind.aarch64.witness.kem.message
 #check_witness rind.aarch64.MlKemPoly.to_bytes_spec using rind.aarch64.witness.mlkemToBytes
 #check_witness rind.aarch64.MlKemPoly.inverse_ntt_spec using rind.aarch64.witness.mlkemInverseNtt
 #check_witness rind.aarch64.MlKemPoly.reduce_in_place_spec using rind.aarch64.witness.mlkemReduce

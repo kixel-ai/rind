@@ -1,7 +1,7 @@
 # Vector files
 
 Copies of the vector files rind's tests read from [aws-lc], [BoringSSL],
-[Wycheproof], NIST's [CAVP] through the [ctz/cavp] mirror, and [CCTV].
+[Wycheproof], NIST's [CAVP] through the [ctz/cavp] mirror, [CCTV], and [ring].
 `admin/sync-vectors` fetches them, unmodified, from the revisions it pins,
 and lists every file. JSON, RSP, and TXT vector payloads are stored
 zstd-compressed (`.zst`, `zstd -19 -T1`) and decompressed in memory by the
@@ -44,11 +44,16 @@ the revision `admin/sync-vectors` pins. `hpke-pq/test-vectors.json` holds
 one per line, from its repository at the revision `admin/sync-vectors` pins.
 They are IETF contributions, under [BCP 78].
 
+`ring/tests/rsa_pss_sign_tests.txt` holds NIST's FIPS 186-4 RSA-PSS signing
+vectors, as [ring] formats them for its own tests. The keys beside it seed the
+fuzzing corpus. ring's three `LICENSE` files cover them.
+
 [aws-lc]: https://github.com/aws/aws-lc
 [Wycheproof]: https://github.com/C2SP/wycheproof
 [CAVP]: https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program
 [ctz/cavp]: https://github.com/ctz/cavp
 [CCTV]: https://github.com/C2SP/CCTV
+[ring]: https://github.com/briansmith/ring
 [BoringSSL]: https://boringssl.googlesource.com/boringssl
 [RFC 6979]: https://www.rfc-editor.org/rfc/rfc6979.html
 [RFC 9180]: https://www.rfc-editor.org/rfc/rfc9180.html

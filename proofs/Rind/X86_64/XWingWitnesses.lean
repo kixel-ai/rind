@@ -21,6 +21,9 @@ Each witness discharges them with the proofs `XWingApi` does, over the
 translated ML-KEM-768 and one key: the one the zero seed expands to, all nine
 of whose `SampleNTT` calls finish. -/
 
+theorem xwingParseCiphertext : hypotheses_of% xwing_parse_ciphertext :=
+  ⟨(Array.repeat 1120#usize 0#u8).to_slice, trivial⟩
+
 namespace xwingApi
 
 -- COPY-BEGIN x86_64

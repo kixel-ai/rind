@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.Kdf.Funs
 public import Rind.X86_64.HmacApi
-public import Rind.X86_64.QuicDispatch
+public import Rind.X86_64.ChaChaQuic
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -11,8 +11,7 @@ open Aeneas Aeneas.Std Result rind.spec
 `Salt::extract` is RFC 5869's HKDF-Extract and `Prk::fill` its HKDF-Expand,
 over HMAC with any of `high::hmac`'s hashes, down to `Rind.X86_64.HmacApi`.
 `Salt`, `Prk`, and `KeyType` are translated in the second Aeneas pass.
-`admin/prove` writes the aarch64 proof from this file by renaming the target,
-and armv7's by also bounding each slice by 2^32 bytes.
+`admin/prove` writes the aarch64 proof from this file by renaming the target.
 -/
 
 namespace rind.x86_64.kdf
@@ -150,7 +149,7 @@ def infoBytes (info : Slice (Slice U8)) : List U8 := info.val.flatMap (·.val)
 
 /-- `update_parts` gives the state each part from `i` on. -/
 theorem update_parts_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
-    (parts : Slice (Slice U8)) /- armv7: (h32 : ∀ b ∈ parts.val, b.length < 2 ^ 32) -/ (d : Nat) :
+    (parts : Slice (Slice U8)) (d : Nat) :
     ∀ (s : high.hmac.Streaming) (p : List U8) (i : Usize),
       parts.length - i.val = d → StreamOf a key p s →
       hmacBlock a + p.length + ((parts.val.drop i.val).flatMap (·.val)).length ≤ maxInput →
@@ -178,7 +177,7 @@ theorem update_parts_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : Lis
     rw [hdrop, List.flatMap_cons] at hm ⊢
     simp only [List.length_append] at hm
     apply WP.spec_bind (stream_update_spec a hr key p s hs x (by
-      simp only [Slice.length]; omega) /- armv7: (h32 x (by rw [hx]; exact List.getElem_mem _)) -/)
+      simp only [Slice.length]; omega))
     intro s' hs'
     step as ⟨i2, hi2⟩
     apply WP.spec_mono (ih s' _ i2 (by omega) hs' (by
@@ -189,14 +188,13 @@ theorem update_parts_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : Lis
 section
 variable (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List Byte) (info : Slice (Slice U8))
   (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput)
-  /- armv7: (hinfo32 : ∀ b ∈ info.val, b.length < 2 ^ 32) -/
 
 /-- `t` holds HKDF-Expand's block `i`. -/
 def BlockIs (i : Nat) (t : high.digest.RawDigest) : Prop :=
   outLen t.id = tagLen a ∧
     digestBytes t = hkdfT (hmacOf a) prk (bv (infoBytes info)) i
 
-include hr hinfo /- armv7: hinfo32 -/ in
+include hr hinfo in
 /-- `finish_block` gives block `i + 1` from a state that holds block `i`. -/
 theorem finish_block_spec (ctx : high.hmac.Streaming) (p : List U8) (i : Nat) (c : U8)
     (hc : c.val = i + 1) (hctx : StreamOf a prk p ctx) (hpl : p.length ≤ tagLen a)
@@ -206,14 +204,13 @@ theorem finish_block_spec (ctx : high.hmac.Streaming) (p : List U8) (i : Nat) (c
     simp [infoBytes]
   have hs : (Array.to_slice (Array.make 1#usize [c])).val = [c] := rfl
   unfold high.hkdf.finish_block
-  apply WP.spec_bind (update_parts_spec a hr prk info /- armv7: hinfo32 -/ _ ctx p 0#usize rfl hctx (by
+  apply WP.spec_bind (update_parts_spec a hr prk info _ ctx p 0#usize rfl hctx (by
     rw [hparts]; omega))
   intro ctx1 hctx1
   rw [hparts] at hctx1
   simp only [lift, bind_ok]
   apply WP.spec_bind (stream_update_spec a hr prk _ ctx1 hctx1 _ (by
-    simp only [Slice.length, hs, List.length_append, List.length_singleton]; omega)
-    /- armv7: (by simp only [Slice.length, hs, List.length_singleton]; omega) -/)
+    simp only [Slice.length, hs, List.length_append, List.length_singleton]; omega))
   intro ctx2 hctx2
   rw [hs] at hctx2
   apply WP.spec_bind (stream_finish_spec a hr prk _ ctx2 hctx2 (by
@@ -229,7 +226,7 @@ theorem finish_block_spec (ctx : high.hmac.Streaming) (p : List U8) (i : Nat) (c
     exact (Nat.mod_eq_of_lt c.bv.isLt).symm
   rw [hb, hkdfT, ← hp, bv_append, bv_append, hcb]
 
-include hr hinfo /- armv7: hinfo32 -/ in
+include hr hinfo in
 /-- `Prk::next_block` replaces block `i` with block `i + 1`. -/
 theorem next_block_spec (k : high.hmac.Key) (hk : KeyOf a prk k) (t : high.digest.RawDigest)
     (i : Nat) (ht : BlockIs a prk info i t) (c : U8) (hc : c.val = i + 1) :
@@ -241,15 +238,15 @@ theorem next_block_spec (k : high.hmac.Key) (hk : KeyOf a prk k) (t : high.diges
   step with digest_as_ref_spec t as ⟨s, hsl, hsb⟩
   have hsl' : s.length = tagLen a := by rw [hsl, htl]
   apply WP.spec_bind (stream_update_spec a hr prk [] ctx hctx s (by
-    simp only [List.length_nil]; omega) /- armv7: (by have := outLen_le t.id; omega) -/)
+    simp only [List.length_nil]; omega))
   intro ctx1 hctx1
   rw [List.nil_append] at hctx1
-  apply WP.spec_bind (finish_block_spec a hr prk info hinfo /- armv7: hinfo32 -/ ctx1 s.val i c hc hctx1
+  apply WP.spec_bind (finish_block_spec a hr prk info hinfo ctx1 s.val i c hc hctx1
     (by simp only [Slice.length] at hsl'; omega) (by rw [hsb, htb]))
   rintro ⟨t', _⟩ h
   exact (WP.spec_ok _).mpr h
 
-include hr hinfo /- armv7: hinfo32 -/ in
+include hr hinfo in
 /-- `Prk::write_blocks` fills `out` from `offset` on, given that it holds the
 blocks before `counter` and `block` is that one. -/
 theorem write_blocks_spec (k : high.hmac.Key) (hk : KeyOf a prk k) (m : Nat) :
@@ -303,7 +300,7 @@ theorem write_blocks_spec (k : high.hmac.Key) (hk : KeyOf a prk k) (m : Nat) :
       have : 255 * tagLen a ≤ (i + 1) * tagLen a := Nat.mul_le_mul_right _ (by omega)
       omega
     step as ⟨c1, hc1⟩
-    apply WP.spec_bind (next_block_spec a hr prk info hinfo /- armv7: hinfo32 -/ k hk t (i + 1) ht c1 (by omega))
+    apply WP.spec_bind (next_block_spec a hr prk info hinfo k hk t (i + 1) ht c1 (by omega))
     intro t' ht'
     have := ih (out.length - next.val) (by omega) (i + 1) c1 next t' (back s2)
       (by rw [houtl]) (by omega) (by omega) (by rw [houtl]; omega) (by rw [houtl]; exact hL) ht'
@@ -335,7 +332,7 @@ end
 /-- `Prk::expand_into` fills `out` with HKDF-Expand's output. -/
 theorem expand_into_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a prk k) (info : Slice (Slice U8))
-    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) /- armv7: (hinfo32 : ∀ b ∈ info.val, b.length < 2 ^ 32) -/ (out : Slice U8)
+    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) (out : Slice U8)
     (hL : out.length ≤ 255 * tagLen a) :
     high.hkdf.Prk.expand_into k info out ⦃ r => r.length = out.length ∧
       bv r.val = hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) out.length ⦄ := by
@@ -344,9 +341,9 @@ theorem expand_into_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List
   rw [he, bind_ok]
   apply WP.spec_bind (key_start_spec a hr prk k hk)
   intro ctx hctx
-  apply WP.spec_bind (finish_block_spec a hr prk info hinfo /- armv7: hinfo32 -/ ctx [] 0 1#u8 rfl hctx (by simp) rfl)
+  apply WP.spec_bind (finish_block_spec a hr prk info hinfo ctx [] 0 1#u8 rfl hctx (by simp) rfl)
   rintro ⟨t, _⟩ ht
-  apply WP.spec_bind (write_blocks_spec a hr prk info hinfo /- armv7: hinfo32 -/ k hk _ 0 1#u8 0#usize t out rfl rfl
+  apply WP.spec_bind (write_blocks_spec a hr prk info hinfo k hk _ 0 1#u8 0#usize t out rfl rfl
     (by simp) (by simp) hL ht (by simp [blocksOut]))
   rintro ⟨r, _⟩ ⟨h1, h2⟩
   exact (WP.spec_ok _).mpr ⟨h1, by rw [h2, hkdfExpand_eq]⟩
@@ -355,7 +352,7 @@ theorem expand_into_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List
 blocks, and refuses it otherwise, leaving it as it was. -/
 theorem prk_fill_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a prk k) (info : Slice (Slice U8))
-    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) /- armv7: (hinfo32 : ∀ b ∈ info.val, b.length < 2 ^ 32) -/ (out : Slice U8) :
+    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) (out : Slice U8) :
     high.hkdf.Prk.fill k info out ⦃ r =>
       if out.length ≤ 255 * tagLen a then
         r.1 = .Ok () ∧ r.2.length = out.length ∧
@@ -375,7 +372,7 @@ theorem prk_fill_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List By
   · rename_i hle
     simp only [GT.gt, UScalar.lt_equiv, Slice.len_val, not_lt] at hle
     have hL : out.length ≤ 255 * tagLen a := by omega
-    apply WP.spec_bind (expand_into_spec a hr prk k hk info hinfo /- armv7: hinfo32 -/ out hL)
+    apply WP.spec_bind (expand_into_spec a hr prk k hk info hinfo out hL)
     rintro r ⟨h1, h2⟩
     simp only [WP.spec_ok]
     rw [ite_eq_left hL]
@@ -383,29 +380,29 @@ theorem prk_fill_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List By
 
 /-- `Salt::new` keys HMAC with the salt. -/
 theorem salt_new_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (salt : Slice U8)
-    (hs : salt.length ≤ maxInput) /- armv7: (hs32 : salt.length < 2 ^ 32) -/ :
+    (hs : salt.length ≤ maxInput) :
     high.hkdf.Salt.new a salt ⦃ k => KeyOf a (bv salt.val) k ⦄ := by
   unfold high.hkdf.Salt.new
-  apply WP.spec_bind (key_new_spec a hr salt hs /- armv7: hs32 -/)
+  apply WP.spec_bind (key_new_spec a hr salt hs)
   intro k hk
   simpa using hk
 
 /-- `Prk::new` keys HMAC with the bytes, which are the PRK. -/
 theorem prk_new_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (bytes : Slice U8)
-    (hb : bytes.length ≤ maxInput) /- armv7: (hb32 : bytes.length < 2 ^ 32) -/ :
+    (hb : bytes.length ≤ maxInput) :
     high.hkdf.Prk.new a bytes ⦃ k => KeyOf a (bv bytes.val) k ⦄ := by
   unfold high.hkdf.Prk.new
-  apply WP.spec_bind (key_new_spec a hr bytes hb /- armv7: hb32 -/)
+  apply WP.spec_bind (key_new_spec a hr bytes hb)
   intro k hk
   simpa using hk
 
 /-- `Salt::extract` is HKDF-Extract: the PRK is HMAC of the secret under the salt. -/
 theorem salt_extract_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (salt : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a salt k) (secret : Slice U8)
-    (hm : hmacBlock a + secret.length ≤ maxInput) /- armv7: (hm32 : secret.length < 2 ^ 32) -/ :
+    (hm : hmacBlock a + secret.length ≤ maxInput) :
     high.hkdf.Salt.extract k secret ⦃ prk =>
       KeyOf a (hkdfExtract (hmacOf a) salt (bv secret.val)) prk ⦄ := by
-  have hsign := sign_spec a hr salt k hk secret hm /- armv7: hm32 -/
+  have hsign := sign_spec a hr salt k hk secret hm
   have hnew := key_new_spec a hr
   obtain ⟨⟨e, he⟩, -⟩ := hr
   unfold high.hkdf.Salt.extract
@@ -417,7 +414,7 @@ theorem salt_extract_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (salt : Li
   step with digest_as_ref_spec d as ⟨s, hsl, hsb⟩
   apply WP.spec_bind (hnew s (by
     have h64 : tagLen a ≤ 64 := by cases a <;> decide
-    rw [hsl, hdl]; unfold maxInput; scalar_tac) /- armv7: (by have := outLen_le d.id; omega) -/)
+    rw [hsl, hdl]; unfold maxInput; scalar_tac))
   intro prk hprk
   simp only [WP.spec_ok]
   rw [hsb, hdb] at hprk
@@ -428,9 +425,9 @@ fills `out` with RFC 5869's HKDF-Expand of HKDF-Extract's PRK, for an `out` of
 at most 255 blocks. -/
 theorem hkdf_fill (a : high.hmac.Algorithm) (hr : RunsHmac a)
     (salt ikm : Slice U8) (info : Slice (Slice U8)) (out : Slice U8)
-    (hs : salt.length ≤ maxInput) /- armv7: (hs32 : salt.length < 2 ^ 32) -/
-    (hm : hmacBlock a + ikm.length ≤ maxInput) /- armv7: (hm32 : ikm.length < 2 ^ 32) -/
-    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) /- armv7: (hinfo32 : ∀ b ∈ info.val, b.length < 2 ^ 32) -/
+    (hs : salt.length ≤ maxInput)
+    (hm : hmacBlock a + ikm.length ≤ maxInput)
+    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput)
     (hL : out.length ≤ 255 * tagLen a) :
     ((do
       let s ← high.hkdf.Salt.new a salt
@@ -439,11 +436,11 @@ theorem hkdf_fill (a : high.hmac.Algorithm) (hr : RunsHmac a)
       Result ((core.result.Result Unit error.Error) × Slice U8)) ⦃ r =>
       r.1 = .Ok () ∧ bv r.2.val = hkdfExpand (hmacOf a) (tagLen a)
         (hkdfExtract (hmacOf a) (bv salt.val) (bv ikm.val)) (bv (infoBytes info)) out.length ⦄ := by
-  apply WP.spec_bind (salt_new_spec a hr salt hs /- armv7: hs32 -/)
+  apply WP.spec_bind (salt_new_spec a hr salt hs)
   intro s hsk
-  apply WP.spec_bind (salt_extract_spec a hr _ s hsk ikm hm /- armv7: hm32 -/)
+  apply WP.spec_bind (salt_extract_spec a hr _ s hsk ikm hm)
   intro prk hprk
-  apply WP.spec_mono (prk_fill_spec a hr _ prk hprk info hinfo /- armv7: hinfo32 -/ out)
+  apply WP.spec_mono (prk_fill_spec a hr _ prk hprk info hinfo out)
   intro r hr'
   rw [ite_eq_left hL] at hr'
   exact ⟨hr'.1, hr'.2.2⟩
@@ -452,8 +449,8 @@ theorem hkdf_fill (a : high.hmac.Algorithm) (hr : RunsHmac a)
 fills `out` with RFC 5869's HKDF-Expand of `prk`, for an `out` of at most 255
 blocks. -/
 theorem prk_new_fill (a : high.hmac.Algorithm) (hr : RunsHmac a)
-    (prk : Slice U8) (info : Slice (Slice U8)) (out : Slice U8) (hp : prk.length ≤ maxInput) /- armv7: (hp32 : prk.length < 2 ^ 32) -/
-    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) /- armv7: (hinfo32 : ∀ b ∈ info.val, b.length < 2 ^ 32) -/
+    (prk : Slice U8) (info : Slice (Slice U8)) (out : Slice U8) (hp : prk.length ≤ maxInput)
+    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput)
     (hL : out.length ≤ 255 * tagLen a) :
     ((do
       let k ← high.hkdf.Prk.new a prk
@@ -461,9 +458,9 @@ theorem prk_new_fill (a : high.hmac.Algorithm) (hr : RunsHmac a)
       Result ((core.result.Result Unit error.Error) × Slice U8)) ⦃ r =>
       r.1 = .Ok () ∧ bv r.2.val = hkdfExpand (hmacOf a) (tagLen a)
         (bv prk.val) (bv (infoBytes info)) out.length ⦄ := by
-  apply WP.spec_bind (prk_new_spec a hr prk hp /- armv7: hp32 -/)
+  apply WP.spec_bind (prk_new_spec a hr prk hp)
   intro k hk
-  apply WP.spec_mono (prk_fill_spec a hr _ k hk info hinfo /- armv7: hinfo32 -/ out)
+  apply WP.spec_mono (prk_fill_spec a hr _ k hk info hinfo out)
   intro r hr'
   rw [ite_eq_left hL] at hr'
   exact ⟨hr'.1, hr'.2.2⟩
@@ -476,7 +473,7 @@ The sealed algorithm chooses a length that fits the stack buffer and the
 /-- Expansion supplies the constructor with its exact number of derived bytes. -/
 theorem prk_expand_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a prk k) (info : Slice (Slice U8))
-    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) /- armv7: (hinfo32 : ∀ b ∈ info.val, b.length < 2 ^ 32) -/
+    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput)
     {L O : Type} (inst : high.hkdf.KeyType L O) (alg : L) (m : Usize) (n : Nat)
     (hlen : inst.key_len alg () = ok m) (hm : m.val = n) (hn : n ≤ 64)
     {P : O → Prop}
@@ -491,7 +488,7 @@ theorem prk_expand_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List 
     { «end» := m } (by scalar_tac))
   rintro ⟨bytes, back⟩ ⟨-, hb, -⟩
   have hblen : bytes.length = n := by rw [hb]; exact hm
-  apply WP.spec_bind (expand_into_spec a hr prk k hk info hinfo /- armv7: hinfo32 -/ bytes (by rw [hblen]; omega))
+  apply WP.spec_bind (expand_into_spec a hr prk k hk info hinfo bytes (by rw [hblen]; omega))
   rintro bytes' ⟨hl, hbv⟩
   rw [hblen] at hl hbv
   exact makeKey bytes' hl hbv
@@ -500,62 +497,47 @@ theorem prk_expand_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List 
 `tag_len` bytes of HKDF-Expand. -/
 theorem expand_hmac_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a prk k) (info : Slice (Slice U8))
-    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) /- armv7: (hinfo32 : ∀ b ∈ info.val, b.length < 2 ^ 32) -/ :
+    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) :
     high.hkdf.Prk.expand RindHighHkdfKeyTypeKey k info a ⦃ key =>
       KeyOf a (hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) (tagLen a)) key ⦄ := by
   obtain ⟨m, hm, hmv⟩ := tagLen_eq a
   have h64 : tagLen a ≤ 64 := by cases a <;> decide
-  apply prk_expand_spec a hr prk k hk info hinfo /- armv7: hinfo32 -/ RindHighHkdfKeyTypeKey a m (tagLen a) hm hmv h64
+  apply prk_expand_spec a hr prk k hk info hinfo RindHighHkdfKeyTypeKey a m (tagLen a) hm hmv h64
   intro bytes1 hl1 hbv
   simp only [RindHighHkdfKeyTypeKey.from_bytes]
-  apply WP.spec_mono (key_new_spec a hr bytes1 (by rw [hl1]; unfold maxInput; scalar_tac) /- armv7: (by omega) -/)
+  apply WP.spec_mono (key_new_spec a hr bytes1 (by rw [hl1]; unfold maxInput; scalar_tac))
   intro key hkey
   rwa [hbv] at hkey
-
-/-- The header-protection key that `HeaderProtectionKey::new` gives ChaCha20 for
-32 bytes holds them, as `chacha20_new` states: the translation's wrapper refuses
-nothing that `new` accepts, and panics where `new` refuses. -/
-theorem header_new_spec (key : Slice U8) (hk : key.length = 32) :
-    aead.quic.HeaderProtectionKey.new rind.x86_64.symmetric.aead.quic.CHACHA20 key ⦃ r =>
-      ∃ c : mid.chacha20.ChaCha20, r = .Ok (.ChaCha20 c) ∧ c.key.val = key.val ⦄ := by
-  unfold aead.quic.HeaderProtectionKey.new
-  apply WP.spec_bind (rind.x86_64.chacha20_new key)
-  intro r hr
-  rw [ite_eq_left hk] at hr
-  obtain ⟨c, rfl, hc⟩ := hr
-  exact (WP.spec_ok _).mpr ⟨c, rfl, hc⟩
 
 /-- `aead::quic::HeaderProtectionKey` from `Prk::expand` keys ChaCha20 with
 the 32 bytes of HKDF-Expand. -/
 theorem expand_chacha_header_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a prk k) (info : Slice (Slice U8))
-    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) /- armv7: (hinfo32 : ∀ b ∈ info.val, b.length < 2 ^ 32) -/ :
-    high.hkdf.Prk.expand RindHighHkdfKeyTypeHeaderProtectionKey k info rind.x86_64.symmetric.aead.quic.CHACHA20 ⦃ key =>
-      ∃ c : mid.chacha20.ChaCha20, key = .ChaCha20 c ∧
-        bv c.key.val = hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) 32 ⦄ := by
-  have hkl : (rind.x86_64.symmetric.aead.quic.Algorithm.key_len rind.x86_64.symmetric.aead.quic.CHACHA20).val = 32 := rfl
-  apply prk_expand_spec a hr prk k hk info hinfo /- armv7: hinfo32 -/ RindHighHkdfKeyTypeHeaderProtectionKey rind.x86_64.symmetric.aead.quic.CHACHA20
-    (rind.x86_64.symmetric.aead.quic.Algorithm.key_len rind.x86_64.symmetric.aead.quic.CHACHA20) 32 rfl hkl (by decide)
+    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) :
+    high.hkdf.Prk.expand (QuicKeyType ChaChaQuic) k info () ⦃ key =>
+      bv (headerKeyBytes key) = hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) 32 ⦄ := by
+  apply prk_expand_spec a hr prk k hk info hinfo (QuicKeyType ChaChaQuic) () 32#usize 32
+    (by simp only [QuicKeyType.key_len, global_simps]) rfl (by decide)
   intro bytes1 hl1 hbv
-  simp only [RindHighHkdfKeyTypeHeaderProtectionKey.from_bytes]
-  apply WP.spec_bind (header_new_spec bytes1 (by rw [hl1]))
-  rintro r ⟨c, rfl, hc⟩
-  unfold core.result.Result.expect
-  exact (WP.spec_ok _).mpr ⟨c, rfl, by rw [hc]; exact hbv⟩
+  simp only [QuicKeyType.from_bytes]
+  apply WP.spec_mono (rind.x86_64.chacha20_expand bytes1 hl1)
+  intro key hc
+  rw [hc]
+  exact hbv
 
 /-- `high::hkdf::Prk` from `Prk::expand` keys the PRK, which is HMAC's key,
 under `a` with the `tag_len` bytes of HKDF-Expand. -/
 theorem expand_prk_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a prk k) (info : Slice (Slice U8))
-    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) /- armv7: (hinfo32 : ∀ b ∈ info.val, b.length < 2 ^ 32) -/ :
+    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) :
     high.hkdf.Prk.expand RindHighHkdfKeyTypePrk k info a ⦃ key =>
       KeyOf a (hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) (tagLen a)) key ⦄ := by
   obtain ⟨m, hm, hmv⟩ := tagLen_eq a
   have h64 : tagLen a ≤ 64 := by cases a <;> decide
-  apply prk_expand_spec a hr prk k hk info hinfo /- armv7: hinfo32 -/ RindHighHkdfKeyTypePrk a m (tagLen a) hm hmv h64
+  apply prk_expand_spec a hr prk k hk info hinfo RindHighHkdfKeyTypePrk a m (tagLen a) hm hmv h64
   intro bytes1 hl1 hbv
   simp only [RindHighHkdfKeyTypePrk.from_bytes]
-  apply WP.spec_mono (prk_new_spec a hr bytes1 (by rw [hl1]; unfold maxInput; scalar_tac) /- armv7: (by omega) -/)
+  apply WP.spec_mono (prk_new_spec a hr bytes1 (by rw [hl1]; unfold maxInput; scalar_tac))
   intro key hkey
   rwa [hbv] at hkey
 

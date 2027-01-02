@@ -6,7 +6,7 @@ one value identity serve all nine iterations, each with its own bounds.
 """
 
 from gen_sqr import FTR, HDR, L, read_hyp
-from leanbv import bv, lane_fact, leaks, mem_chain, theorem, trace_def
+from leanbv import bv, lane_fact, mem_chain, theorem, trace_def
 from sqrsym import St, block, lean, step
 
 K = "s.vg.gpr .rcx"

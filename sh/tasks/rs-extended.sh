@@ -27,6 +27,8 @@ task() {
                 # buffers. rind has no bench or example, so --tests builds all
                 # its targets.
                 run cargo nextest run -p rind -p rind-tests --no-default-features --tests --locked --cargo-profile test-fast -E 'test(high::signature::)'
+                run cargo clippy -p rind --no-default-features --features alloc --lib --locked --profile test-fast -- --deny warnings
+                # And without an allocator.
                 run cargo clippy -p rind --no-default-features --lib --locked --profile test-fast -- --deny warnings
                 # Compile the instrumentation on the host without starting Valgrind.
                 (
@@ -65,6 +67,10 @@ task() {
             # docs.rs, whose cfg this build sets. Its dependencies build in check mode, which the tests'
             # build never shares, so clippy there would only cost.
             RUSTC_WORKSPACE_WRAPPER='' RUSTDOC="$PWD/sh/rustdoc-docsrs.sh" RUSTDOCFLAGS='--deny warnings' run cargo doc "${libs[@]}" --no-deps --locked --profile test-fast
+            # Without `alloc`, rind's front page links items that build leaves out.
+            if [[ $units == *' rind '* ]]; then
+                RUSTC_WORKSPACE_WRAPPER='' RUSTDOC="$PWD/sh/rustdoc-docsrs.sh" RUSTDOCFLAGS='--deny warnings' run cargo doc -p rind --no-default-features --no-deps --locked --profile test-fast
+            fi
             ;;
         *)
             echo "error: $1 has no step for $2" >&2

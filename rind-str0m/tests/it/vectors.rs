@@ -3,6 +3,8 @@
 //! callers can hand a cipher that must be refused rather than panic.
 
 use str0m::crypto::{AeadAes128Gcm, SrtpProvider};
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use wasm_bindgen_test::wasm_bindgen_test as test;
 
 fn srtp() -> &'static dyn SrtpProvider {
     rind_str0m::default_provider().srtp_provider

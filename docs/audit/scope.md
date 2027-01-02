@@ -90,7 +90,7 @@ separately checked `bv_decide` certificates, as
 Where the hand-written lines are, and what the reviewer does with each:
 
 - **`low` assembly glue and hand-written kernels** (`low/x86_64`,
-  `low/aarch64`, `low/arm`). The hand-written part is Rust
+  `low/aarch64`). The hand-written part is Rust
   `asm!` and intrinsics for what rind wrote itself (marked ⚡ or "rind" in
   [ALGORITHMS.md](../../ALGORITHMS.md)), the Rust that calls imported routines, CPU
   dispatch (`cpu.rs`, `entry.rs`), and the `Mcdt`/DIT guards. The generated
@@ -134,12 +134,12 @@ the locked Quest revision for the full gate. The [review guide](overview.md#chec
 |---|---|---|
 | Unit tests, vectors, differential tests | `nix develop --command cargo nextest run --workspace` | Wycheproof, CAVP, ACVP, CCTV, and RFC vectors, and aws-lc-rs as a differential oracle. `SLOW_TESTS=1` adds the large sets. |
 | CI's whole gate | `nix develop --command just ci --all` | CI's gate over every crate, with the lints, structure, license, adapter-API, and constant-time scans among them. `just ci` and `just check` pick checks from the branch's diff, so on a clean checkout of a tag they can skip the ones a source change would trigger. |
-| Constant time under valgrind | `sh/subshell.sh ctgrind -- admin/ctgrind` | Weekly in CI. Sees only the paths the tests take. |
-| Constant time, symbolically | `sh/subshell.sh binsec -- admin/ct-binsec` | Checks each `ct_binsec_...` region for every secret. |
-| Constant time under SDE and qemu | `sh/subshell.sh sde -- admin/ct-sde`; `sh/subshell.sh ct-qemu -- admin/ct-qemu`; `sh/subshell.sh ct-qemu-i686 -- admin/ct-qemu --target i686-unknown-linux-gnu` | The AVX-512, VAES, SHA extension, and armv7 crypto paths valgrind cannot run, and the portable backend on i686. |
+| Constant time under valgrind | `sh/subshell.sh ctgrind -- admin/ctgrind` | Nightly in CI on x86_64 and aarch64, weekly elsewhere. Sees only the paths the tests take. |
+| Constant time, symbolically | `sh/subshell.sh binsec -- admin/ct-binsec` | Nightly in CI on x86_64 and aarch64, weekly on the portable backend. Checks each `ct_binsec_...` region for every secret. |
+| Constant time under SDE and qemu | `sh/subshell.sh sde -- admin/ct-sde`; `sh/subshell.sh ct-qemu-aarch64 -- admin/ct-qemu --target aarch64-unknown-linux-gnu`; `sh/subshell.sh ct-qemu-i686 -- admin/ct-qemu --target i686-unknown-linux-gnu` | The AVX-512, VAES, SHA extension, and aarch64 paths valgrind cannot run, and the portable backend on i686. |
 | Variable-time instructions | `sh/subshell.sh ct-vartime -- admin/ct-vartime` | Scans release builds for divisions and floating point (see [scan rules](../../admin/ct-vartime.toml)). |
 | Windows' stack | `sh/subshell.sh ct-vartime -- admin/win64-stack` | Disassembles the x86_64 release build for Windows, where nothing may be kept below the stack pointer. |
-| HOL Light and Lean proofs | `sh/prove.sh`, on x86_64 Linux with AVX2 (aarch64 macOS runs only `admin/prove lean`, per [the proof guide](../../proofs/README.md)) | Also `admin/prove bytes`, which checks the release build holds the bytes each proof is about. A full run leaves out two checks that need their own: `admin/prove cosim` (the AArch32 model against qemu-arm, rind's x86 model instructions against the CPU, and the Lean x86_64 models' flags against upstream HOL Light's on fixed register cases, on x86_64 with AVX2) and `sh/subshell.sh vg -- admin/prove vg` (pyca/verified-garbage's code against its Lean models, for the host's target). |
+| HOL Light and Lean proofs | `sh/prove.sh`, on x86_64 Linux with AVX2 (aarch64 macOS runs only `admin/prove lean`, per [the proof guide](../../proofs/README.md)) | Also `admin/prove bytes`, which checks the release build holds the bytes each proof is about. A full run leaves out two checks that need their own: `admin/prove cosim` (rind's x86 model instructions against the CPU, and the Lean x86_64 models' flags against upstream HOL Light's on fixed register cases, on x86_64 with AVX2) and `sh/subshell.sh vg -- admin/prove vg` (pyca/verified-garbage's code against its Lean models, for the host's target). |
 | Imported code matches its pin | `sh/subshell.sh regenerate -- admin/regenerate` | Reruns every importer; fails on a difference. |
 | Zeroing and heap scratch | `nix develop --command cargo nextest run -p rind-tests --test zeroing --test heap_scratch` | |
 
@@ -154,8 +154,8 @@ who chooses every input and measures how long operations take, remotely and
 from the same host. rind's promises are the four in
 [SECURITY.md's "What counts"](../../SECURITY.md#what-counts): hostile input is an
 error, never a panic or an unbounded cost; secret-dependent code is constant
-time; results are correct; and keys, keyed state, and heap scratch derived
-from a private key are wiped. A finding against any of the four is a finding.
+time; results are correct; and keys, keyed state, RSA-OAEP plaintexts, and heap
+scratch derived from a private key are wiped. A finding against any of the four is a finding.
 
 Outside it, as docs/audit/overview.md lists: fault injection, power and electromagnetic
 analysis, speculative execution beyond the constant-time rule, a compromised
@@ -174,7 +174,7 @@ by property.
 
 | Property | Machine-checked | Needs a human |
 |---|---|---|
-| Functional correctness of imported assembly | The published proofs of s2n-bignum and mlkem-native (HOL Light), HACL\* and Vale (F\*), fiat-crypto (Coq), and aws-lc-verification (SAW); for s2n-bignum's, mlkem-native's, Vale's, and aws-lc's routines `admin/prove bytes` checks that the release build holds the bytes the proof is about | That each proof's specification is the standard's, and that its preconditions hold at every call. Of upstream's theorems, only the s2n-bignum ones [under a ✓](../../proofs/docs/hol-light.md#replayed-upstream-proofs) are proven again here. |
+| Functional correctness of imported assembly | The published proofs of s2n-bignum and mlkem-native (HOL Light), HACL\* and Vale (F\*), fiat-crypto (Coq), and aws-lc-verification (SAW); for s2n-bignum's, mlkem-native's, Vale's, and aws-lc's routines `admin/prove bytes` checks that the release build holds the bytes the proof is about | That each proof's specification is the standard's, and that its preconditions hold at every call. Upstream's own CI runs its proofs. `admin/prove hol-light` runs only rind's own and forked ones. |
 | Functional correctness of rind's own assembly | rind's HOL Light proofs for the routines [`proofs/docs/hol-light.md`](../../proofs/docs/hol-light.md#hol-light-proofs) lists | Every hand-written routine without a proof (the ⚡ and "rind" cells of [ALGORITHMS.md](../../ALGORITHMS.md)), where vectors, differential tests, and fuzzing are the only checks. This is the largest Phase 1 item. |
 | Functional correctness of rind's Rust | Lean proofs over Charon and Aeneas's translation, for the operations [docs/benchmarks.md's verified code](../benchmarks.md#verified-code) lists | That the translation is faithful, that each hand model computes what the Rust it quotes does, that each restated upstream theorem is the upstream statement, and that each transliterated spec is the standard. These are the [trust base](../../proofs/docs/trust-base.md#trust-base). |
 | Correspondence of assembly to its call sites | `low::abi` (calling convention), `low::guard_pages` (bounds, on Unix), `admin/prove bytes` (clobbers and bytes) | The `asm!` operand constraints and `unsafe` contracts, which `low::inline_assembly_safety` argues; the `unsafe` blocks themselves ([docs/audit/overview.md's table](overview.md#unsafe)). |
@@ -184,7 +184,7 @@ by property.
 | Wiping | `rind-tests/tests/zeroing.rs` and `heap_scratch.rs` over the values they drop and the blocks they free | That every key type, and every heap scratch derived from a private key, is covered; that the wipe survives the optimizer in builds CI does not make. |
 | API misuse resistance | Types make some misuse a compile error; `admin/adapter-api` checks the adapters' public items against upstream | Whether a caller can still do the unsafe thing by the API's intended route: nonce handling, key reuse, error types that distinguish what they should not (oracles in RSA, ECDSA, and AEAD failures). |
 | Randomness | Random bytes have neither vectors nor a differential test | The `getrandom` use and behavior across `fork`. |
-| CPU dispatch | The native and qemu tiers in [build.yml](../../.github/workflows/build.yml) and the SDE tiers in [x86-cpu.yml](../../.github/workflows/x86-cpu.yml) | That every feature check selects only code the CPU, and the compile-time target, can run, and that no feature is assumed from another's presence. |
+| CPU dispatch | The native tiers in [build.yml](../../.github/workflows/build.yml) and the SDE tiers in [x86-cpu.yml](../../.github/workflows/x86-cpu.yml) | That every feature check selects only code the CPU, and the compile-time target, can run, and that no feature is assumed from another's presence. |
 
 ### Where Phase 1 should spend its time
 
@@ -196,7 +196,7 @@ restated as a work list:
    portable RSA multiplication but its Montgomery products on 64-bit limbs
    and, as the MCU translation runs them, on 32-bit limbs.
 2. A hand port of aws-lc's integer GHASH, and rind's own bitsliced AES. For bitsliced AES and integer GHASH, focus on constant time.
-   Lean covers both's functional correctness on x86_64 and armv7, and the AES's on the portable backend.
+   Lean covers both's functional correctness on x86_64, and the AES's on the portable backend.
 3. Imported assembly, and rind's structured copies of it, on each path without a
    ✓ in [ALGORITHMS.md](../../ALGORITHMS.md). `benchmarks/verified/` says
    what each proof covers and assumes. Read the generated copies through their
@@ -230,11 +230,9 @@ restated as a work list:
    update takes a byte count and the PMULL update takes a block count.
    Compare the four generated `ChaCha20Poly1305Linked` calls with the SysV
    wrappers, including the aliasing pointers, static, available stack and
-   tag in rdx:rax. Check `avx2_update_spec` and
-   `avx512_update_spec`, which restate rind's proofs of its copies of
-   BoringSSL's AVX2 and AVX-512 AES-GCM update kernels, `aesgcmavx2asm.update`
-   and `aesgcmavx512asm.update`, that they state those theorems and that
-   `VaesKernel::cipher`'s calls meet their precondition, `Call`.
+   tag in rdx:rax. Compare the four generated `VaesUpdateLinked` calls of the
+   AES-GCM update kernels with the wrappers in `aes_gcm_vaes.rs`, and
+   `AesKeyLayout.lean`'s key records with the Rust structs in `aes.rs`.
 5. `high`'s parsers and the `rind-rustls` boundary, as hostile-input code.
 6. CPU dispatch, `Mcdt`, and DIT: the code that decides which of the above runs
    and in what mode.
@@ -250,10 +248,9 @@ For both phases:
   taken as theorems, as the Lean proofs take them as axioms. The auditor
   checks that rind restates them faithfully and runs the object code they are
   about. The s2n-bignum proofs rind's fork changes, which its `RIND.md` lists,
-  are in scope, and `admin/prove hol-light` checks them, as it does the
-  s2n-bignum proofs a ✓ rests on.
-- Third-party crates rind links (`getrandom`, `libcrux-*`, `libc`, `cfg-if`) beyond how rind calls them.
-  [docs/audit/overview.md's pins table](overview.md#provenance) lists them.
+  are in scope, and `admin/prove hol-light` checks them.
+- Third-party crates rind links (`getrandom`, with what it links, and the optional `zeroize`) beyond how rind calls them.
+  [docs/audit/overview.md's pins table](overview.md#provenance) lists them, but for `zeroize`, which rind links only with that feature.
 - Unpublished crates and tooling: `rind-bench`, `rind-bench-boring`,
   `rind-bench-common`, `rind-cpuid`, `rind-timing`, `rind-tests`,
   `rind-test-support`, the fuzz targets, the site, and `admin/` apart from the

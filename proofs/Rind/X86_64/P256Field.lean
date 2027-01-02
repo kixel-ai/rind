@@ -7,7 +7,7 @@ public import Mathlib.Tactic.LinearCombination
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 /-! Field operations, point parsing and serialization shared by the P-256
-backends. ARMv7 proves the field operations for reduced inputs directly. -/
+backends. -/
 
 namespace rind.x86_64
 

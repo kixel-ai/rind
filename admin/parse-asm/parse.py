@@ -1,8 +1,6 @@
 import enum
-import glob
 import io
 import re
-import string
 import subprocess
 import tempfile
 from collections import namedtuple
@@ -151,12 +149,20 @@ def parse_file(f, visit):
         lambda lo, hi: (f"stp {lo}, {hi}, [sp, #-16]!",),
     )
     cpp.function(
+        "CFI_PUSH2N",
+        lambda lo, hi, size: f"stp {lo}, {hi}, [sp, #-{size}]!",
+    )
+    cpp.function(
         "CFI_POP",
         lambda a: f"pop {a}",
     )
     cpp.function(
         "CFI_POP2",
         lambda lo, hi: f"ldp {lo}, {hi}, [sp], #16",
+    )
+    cpp.function(
+        "CFI_POP2N",
+        lambda lo, hi, size: f"ldp {lo}, {hi}, [sp], #({size}+0)",
     )
     cpp.function(
         "CFI_STACKSAVE2X",
@@ -329,20 +335,6 @@ def tokenise(s):
 
     x = list(tokenise_gen(s))
     return x
-
-
-def extract_header_comment(file, ignore="#!", prefix="#"):
-    comment_lines = []
-
-    for line in file.readlines():
-        if line.startswith(ignore):
-            continue
-        elif line.startswith(prefix):
-            comment_lines.append(line.rstrip().lstrip(prefix + " "))
-        else:
-            break
-
-    return comment_lines
 
 
 def assemble_and_disassemble(file, tool_prefix, defines=[]):

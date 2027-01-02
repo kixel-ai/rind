@@ -334,12 +334,10 @@ theorem finish_row_spec (hcpu : MlDsaRoutines.Simd) {X PK SK Sig : Type} (P : mi
   have hw1 := w1Row_eq γ hv (wApprox Arow zHat cHat t1i) (fun j => hv[j.val]!) (coeff a6 hcan) (fun _ => rfl)
     (fun j => by rw [coeff_of_nonneg a6 hcan j (h6n j.val j.isLt).1, hrowEq j.val j.isLt])
   rw [hw1] at hw12
-  step with high_bytes_spec _ w12 as ⟨high, hhigh⟩
-  have hbytes := high_holds w12 high _ _ hw12 hhigh
-  step with pack_w1_spec P W1P hW1P packed hpl high (w1Row γ hv (wApprox Arow zHat cHat t1i)) B (by
+  step with pack_w1_spec P W1P hW1P packed hpl w12 (w1Row γ hv (wApprox Arow zHat cHat t1i)) B (by
       rcases hγv with ⟨rfl, h1, h2⟩ | ⟨rfl, h1, h2⟩
-      · exact Or.inl ⟨h1, h2, by simpa using hbytes⟩
-      · exact Or.inr ⟨h1, h2, by simpa using hbytes⟩) as ⟨s3, hs3⟩
+      · exact Or.inl ⟨h1, h2, by simpa using hw12⟩
+      · exact Or.inr ⟨h1, h2, by simpa using hw12⟩) as ⟨s3, hs3⟩
   exact hs3
 
 /-- The rest of a row, from what its source gives: `finish_row` appends the
@@ -1016,11 +1014,7 @@ theorem compare_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X
     rw [h7, hs8, List.drop_zero, Nat.zero_add, hs7l, List.nil_append, hs5v, Std.Array.val_to_slice]
     rfl
   rw [← h6, ← hm]
-  -- armv7: have hs9l : s9.length < 2 ^ 32 := by
-  -- armv7:   show s9.val.length < _
-  -- armv7:   rw [h6, List.length_take]
-  -- armv7:   omega
-  step with ct_equal_spec h.2.1 s9 s10 /- armv7: hs9l -/ as ⟨b, hb⟩
+  step with ct_equal_spec h.2.1 s9 s10 as ⟨b, hb⟩
   subst hb
   simp only [bytes_inj]
   by_cases hc : s9.val = s10.val <;> simp [hc]

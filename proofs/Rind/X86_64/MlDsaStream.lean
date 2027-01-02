@@ -68,15 +68,14 @@ theorem representative {T : Type} (h : RunsSha3) (mk : mid.mldsa.MuHasher → T)
     (update : T → Slice U8 → Result T)
     (hu : ∀ a x, update (mk a) x = do let a' ← mid.mldsa.MuHasher.update a x; ok (mk a'))
     (tr : Std.Array U8 64#usize) (ctx : Slice U8) (chunks : List (Slice U8)) (hc : ctx.length ≤ 255) :
-    ∃ a t μ M', mid.mldsa.MuHasher.new tr ctx = ok (.Ok a) ∧
+    ∃ a t μ M', mid.mldsa.MuHasher.new_validated tr ctx = ok a ∧
       chunks.foldlM update (mk a) = ok (mk t) ∧ mid.mldsa.MuHasher.finish t = ok μ ∧
       formatPure (bv ctx.val) (message chunks) = some M' ∧ bv μ.val = messageRep (bv tr.val) M' := by
-  obtain ⟨r, hr, hyes, -⟩ := eq_ok_of_spec (mu_hasher_new_spec h tr ctx)
-  obtain ⟨a, rfl, ha⟩ := hyes hc
+  obtain ⟨a, ha0, ha⟩ := eq_ok_of_spec (mu_hasher_new_validated_spec h tr ctx hc)
   obtain ⟨_, he, t, rfl, ht⟩ := eq_ok_of_spec (updates h mk update hu chunks a _ ha)
   obtain ⟨μ, hf, hμ⟩ := eq_ok_of_spec (finish_spec h t _ ht)
   refine ⟨a, t, μ, integerToBytes 0 1 ++ integerToBytes ctx.length 1 ++ bv ctx.val ++ message chunks,
-    hr, he, hf, ?_, ?_⟩
+    ha0, he, hf, ?_, ?_⟩
   · simp [formatPure, MlDsaApi.bv_length, hc, integerToBytes, List.range_succ]
   · rw [hμ, messageRep, H]
     simp only [List.append_assoc]
@@ -88,47 +87,15 @@ variable (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
 
 /-- Start, feed each chunk, then sign. -/
 def sign : Result (core.result.Result (Std.Array U8 s) error.Error) := do
-  let r ← KeyPair.signer P kp ctx
-  match r with
-  | .Err e => ok (.Err e)
-  | .Ok t =>
-    let t' ← chunks.foldlM (Signer.update P) t
-    Signer.sign P t'
+  let t ← KeyPair.signer P kp ctx
+  let t' ← chunks.foldlM (Signer.update P) t
+  Signer.sign P t'
 
 /-- Start, feed each chunk, then check the signature. -/
 def verify (sig : Slice U8) : Result (core.result.Result Unit error.Error) := do
-  let r ← PublicKey.verifier P key ctx
-  match r with
-  | .Err e => ok (.Err e)
-  | .Ok t =>
-    let t' ← chunks.foldlM (Verifier.update P) t
-    Verifier.verify P t' sig
-
-private theorem hasher_wrong_length (h : RunsSha3) (hc : 255 < ctx.length) (tr : Std.Array U8 64#usize) :
-    mid.mldsa.MuHasher.new tr ctx = ok (.Err .WrongLength) := by
-  obtain ⟨r, hr, -, hno⟩ := eq_ok_of_spec (mu_hasher_new_spec h tr ctx)
-  exact hr.trans (congrArg ok (hno hc))
-
-/-- The verifier refuses an overlong context, whatever the key. -/
-theorem verifier_wrong_length (h : RunsSha3) (hc : 255 < ctx.length) :
-    PublicKey.verifier P key ctx = ok (.Err .WrongLength) := by
-  simp [PublicKey.verifier, mid.mldsa.PublicKey.hasher, hasher_wrong_length ctx h hc,
-    core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-
-/-- Both constructors refuse overlong contexts, before taking any updates. -/
-theorem wrong_length (h : RunsSha3) (hc : 255 < ctx.length) :
-    KeyPair.signer P kp ctx = ok (.Err .WrongLength) ∧
-    PublicKey.verifier P key ctx = ok (.Err .WrongLength) := by
-  refine ⟨?_, verifier_wrong_length P key ctx h hc⟩
-  simp [KeyPair.signer, mid.mldsa.PublicKey.hasher, hasher_wrong_length ctx h hc,
-    core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-
-/-- So the stream refuses it before taking any chunk or the signature. -/
-theorem verify_wrong_length (sig : Slice U8) (h : RunsSha3) (hc : 255 < ctx.length) :
-    verify P key ctx chunks sig = ok (.Err .WrongLength) := by
-  simp [verify, verifier_wrong_length P key ctx h hc]
+  let t ← PublicKey.verifier P key ctx
+  let t' ← chunks.foldlM (Verifier.update P) t
+  Verifier.verify P t' sig
 
 private theorem propagate {α : Type} (x : Result (core.result.Result α error.Error))
     (k : core.result.Result α error.Error → Result (core.result.Result α error.Error))
@@ -147,7 +114,8 @@ theorem sign_mu (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
   obtain ⟨a, t, μ, M', ha, ht, hf, hm, hμ⟩ := representative h (Signer.mk kp)
     (Signer.update P) (by intros; rfl) (mid.mldsa.PublicKey.key kp.public).tr ctx chunks hc
   refine ⟨M', μ, hm, by rw [hμ, hk.tr, hk.stored], ?_⟩
-  simp only [sign, KeyPair.signer, mid.mldsa.PublicKey.hasher, ha, bind_ok,
+  simp only [sign, KeyPair.signer, high.signature.ml_dsa.Context.as_bytes,
+    mid.mldsa.PublicKey.hasher_validated, ha, bind_ok,
     core.result.Result.Insts.CoreOpsTry.branch, ht, Signer.sign, mid.mldsa.KeyPair.sign_hashed,
     he, hf]
   apply propagate
@@ -167,7 +135,8 @@ theorem verify_mu (S : Suite) (key : S.Public) (ctx : Slice U8) (chunks : List (
   obtain ⟨a, t, μ, M', ha, ht, hf, hm, hμ⟩ := representative h (Verifier.mk key)
     (Verifier.update S.api) (by intros; rfl) key.key.tr ctx chunks hc
   refine ⟨M', μ, hm, by rw [hμ, htr], ?_⟩
-  simp only [verify, PublicKey.verifier, mid.mldsa.PublicKey.hasher, ha, bind_ok,
+  simp only [verify, PublicKey.verifier, high.signature.ml_dsa.Context.as_bytes,
+    mid.mldsa.PublicKey.hasher_validated, ha, bind_ok,
     core.result.Result.Insts.CoreOpsTry.branch, ht, Verifier.verify, mid.mldsa.PublicKey.verify_hashed,
     utilByteArrayInst_publicKey, S.impl.pk.as_ref, Array.Insts.CoreConvertAsRefSlice,
     Array.Insts.CoreConvertAsRefSlice.as_ref, mid.mldsa.VerifyingKey.verify_hashed, he, hf, S.impl.verify]
@@ -199,6 +168,7 @@ theorem sign_eq (S : Suite) (kp : S.Pair) (ctx : Slice U8) (chunks : List (Slice
     rw [ht', Std.Array.val_to_slice, ← hk.signs.1, skTr, bv, bv, List.map_take, List.map_drop]
   obtain ⟨e, he⟩ := hent
   simp only [hs, KeyPair.sign, mid.mldsa.KeyPair.sign, mid.mldsa.KeyPair.mu, he, bind_ok,
+    high.signature.ml_dsa.Context.as_bytes,
     key_pair_tr _ S.gen.sk, ht, mu_eq ctx h tr msg M' μ hf (by rwa [htr]),
     core.result.Result.Insts.CoreOpsTry.branch]
   symm
@@ -206,7 +176,7 @@ theorem sign_eq (S : Suite) (kp : S.Pair) (ctx : Slice U8) (chunks : List (Slice
   rintro (_ | _) <;> simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- For a valid context, the stream and one-shot verification agree on
-every signature. For longer contexts the constructor returns WrongLength. -/
+every signature. -/
 theorem verify_eq (S : Suite) (key : S.Public) (ctx : Slice U8) (chunks : List (Slice U8)) (sig : Slice U8)
     (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
@@ -216,6 +186,7 @@ theorem verify_eq (S : Suite) (key : S.Public) (ctx : Slice U8) (chunks : List (
   rw [hm] at hf
   obtain ⟨e, he⟩ := hent
   unfold PublicKey.verify
+  simp only [high.signature.ml_dsa.Context.as_bytes, bind_ok]
   rw [hv, public_key_verify_eq _ S.impl.pk]
   simp only [mid.mldsa.VerifyingKey.verify, he, bind_ok, mu_eq ctx h key.key.tr msg M' μ hf (by rwa [htr]),
     core.result.Result.map_err_ok, core.result.Result.Insts.CoreOpsTry.branch, S.impl.verify]
