@@ -35,6 +35,7 @@ impl AesKey {
         clippy::unwrap_used,
         reason = "each arm's match on key.len() fixes the array length"
     )]
+    #[expect(clippy::unreachable, reason = "callers check the AES key length")]
     pub(crate) fn new(key: &[u8]) -> Self {
         match (key.len(), HaveAesHardware::check(), HaveSsse3::check()) {
             (16, Some(token), _) => Self::Hw(HwKey::Aes128(AesKey128::new(
@@ -130,6 +131,7 @@ impl AesDecKey {
         clippy::unwrap_used,
         reason = "each arm's match on key.len() fixes the array length"
     )]
+    #[expect(clippy::unreachable, reason = "callers check the AES key length")]
     pub(crate) fn new(key: &[u8]) -> Self {
         match (key.len(), HaveAesHardware::check(), HaveSsse3::check()) {
             (16, Some(token), _) => Self::Hw(HwDecKey::Aes128(AesKey128::new_inverse(
@@ -1921,6 +1923,11 @@ mod tests {
                     into_public(vpaes.encrypt_block(&block)),
                     into_public(hw.encrypt_block(&block)),
                     "{key_len}-byte key, block {block_seed}"
+                );
+                assert_eq!(
+                    into_public(vpaes.encrypt_words(&block)),
+                    into_public(hw.encrypt_words(&block)),
+                    "{key_len}-byte key, block {block_seed} in words"
                 );
                 let (mut by_vpaes, mut by_hw) = (block, block);
                 vpaes_dec.decrypt_block(&mut by_vpaes);

@@ -237,11 +237,13 @@ fn mismatched_ecdsa_pair() {
         let short = vec![1; scalar.len() - 1];
         let padded = [&[0, 0][..], scalar].concat();
         let oversized = [&[1, 0][..], scalar].concat();
+        let oversized_twice = [&[0, 1][..], &vec![0xff; scalar.len()]].concat();
         for (scalar, reason) in [
             (scalar, "InconsistentComponents"),
             (&short, "InconsistentComponents"),
             (&padded, "InconsistentComponents"),
             (&oversized, "InvalidEncoding"),
+            (&oversized_twice, "InvalidEncoding"),
         ] {
             secret(scalar);
             let refused = signature::EcdsaKeyPair::from_private_key_and_public_key(
@@ -252,6 +254,14 @@ fn mismatched_ecdsa_pair() {
             .unwrap_err();
             assert_eq!(refused.description_(), reason);
         }
+        // The matching key, whose padded scalar loads.
+        secret(&padded[..]);
+        let _loaded = signature::EcdsaKeyPair::from_private_key_and_public_key(
+            algorithm,
+            &padded,
+            key.public_key().as_ref(),
+        )
+        .unwrap();
     }
 }
 

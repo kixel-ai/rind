@@ -76,6 +76,18 @@
 //!   handles a secret. Hold [`cpu::Dit::hold`]'s guard around a
 //!   batch of calls to pay that once. It is not `Send`, so never hold it across
 //!   an `.await` on a multi-threaded runtime.
+// What the `alloc` feature adds, which a build without it cannot link above.
+#![cfg_attr(
+    not(feature = "alloc"),
+    doc = "",
+    doc = "[`hpke`]: https://docs.rs/rind/latest/rind/hpke/index.html",
+    doc = "[`kem`]: https://docs.rs/rind/latest/rind/kem/index.html",
+    doc = "[`rsa`]: https://docs.rs/rind/latest/rind/rsa/index.html",
+    doc = "[`KeyPair`]: https://docs.rs/rind/latest/rind/enum.KeyPair.html",
+    doc = "[`KeyPair::from_pkcs8`]: https://docs.rs/rind/latest/rind/enum.KeyPair.html#method.from_pkcs8",
+    doc = "[`encoding::Pkcs8`]: https://docs.rs/rind/latest/rind/encoding/struct.Pkcs8.html",
+    doc = "[`encoding::Spki`]: https://docs.rs/rind/latest/rind/encoding/struct.Spki.html"
+)]
 #![allow(
     clippy::too_many_arguments,
     reason = "assembly ports and protocol steps take their operands flat, as the specs and C sources do"
@@ -118,11 +130,21 @@
 #![warn(
     clippy::allow_attributes,
     clippy::allow_attributes_without_reason,
+    clippy::expect_used,
     clippy::indexing_slicing,
     clippy::panic,
+    clippy::todo,
+    clippy::unimplemented,
     clippy::unwrap_used
 )]
-#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::arithmetic_side_effects,
+        clippy::string_slice,
+        clippy::unreachable
+    )
+)]
 
 #[cfg(feature = "alloc")]
 extern crate alloc;
@@ -198,6 +220,11 @@ pub use high::signature::any::{Boxed, KeyPair};
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
+
+// The cookbook uses the default ml-dsa feature for its signing recipe.
+#[cfg(all(doctest, feature = "ml-dsa", rind_cookbook_doctests))]
+#[doc = include_str!("../../docs/cookbook.md")]
+mod cookbook_doctests {}
 
 /// Non-API documentation
 #[cfg(doc)]
