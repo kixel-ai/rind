@@ -43,6 +43,9 @@ HIDDEN = {
     "expect_used": r"(?:\.|::)\s*expect(?:_err)?\b",
     **{name: rf"\b{name}\s*!" for name in ("panic", "todo", "unimplemented", "unreachable")},
 }
+# What starts an item or a `let`, in which a comma may be a generic's. One ends
+# anything else an attribute is on: a match arm, a field, or an argument.
+ITEM = re.compile(r"(?:(?:pub\s*(?:\([^)]*\))?|\$\w+|async|const|default|extern|safe|unsafe)\s+)*(?:const|enum|extern|fn|impl|let|macro_rules|mod|static|struct|trait|type|union|use)\b")
 ATTRIBUTES = r"(?:#\s*\[(?:[^\[\]]|\[[^\]]*\])*\]\s*)+"
 
 
@@ -52,11 +55,12 @@ def blank(text):
 
 
 def item_end(code, start):
-    """Where the item at `start` ends: at a semicolon, or past its braces."""
-    depth = 0
+    """Where what is at `start` ends: at a semicolon, past its braces, or, for
+    what is no item, at a comma."""
+    depth, ends = 0, ";}" if ITEM.match(code, start) else ";},"
     for i in range(start, len(code)):
         depth += (code[i] in "([{") - (code[i] in ")]}")
-        if depth < 0 or depth == 0 and code[i] in ";}":
+        if depth < 0 or depth == 0 and code[i] in ends:
             return i + (depth == 0)
     return len(code)
 
@@ -79,22 +83,32 @@ def hidden(source):
     for macro in re.finditer(r"\bmacro_rules\s*!\s*\w+\s*(?=[({\[])", code):
         end = item_end(code, macro.end())
         for lint, call in HIDDEN.items():
-            body = without(code[macro.end() : end], lambda attributes: f"clippy::{lint}" in off(re.findall(r"#\[([^\]]*)\]", attributes)))
+            # An allowance under a condition may not hold in a release build.
+            body = without(code[macro.end() : end], lambda attributes: f"clippy::{lint}" in off(re.findall(r"#\[((?:allow|expect)\([^\]]*)\]", attributes)))
             found += [(code.count("\n", 0, macro.end() + m.start()) + 1, f"clippy::{lint}") for m in re.finditer(call, body)]
     return sorted(set(found))
 
 
 def test_files(path, source):
-    """What a test-only module that the file at `path` declares may be in:
+    """What only test-only modules that the file at `path` declares may be in:
     files, and directories of them."""
     here = Path(path).parent
     inside = here if Path(path).name in ("lib.rs", "mod.rs") else here / Path(path).stem
-    for attributes, name in re.findall(rf"({ATTRIBUTES})(?:pub\s*(?:\([^)]*\)\s*)?)?mod\s+(\w+)\s*;", re.sub(r"//[^\n]*", "", source)):
-        if TEST_ONLY.search(re.sub(r"\s+", "", attributes)):
-            if moved := re.search(r'path\s*=\s*"([^"]+)"', attributes):
-                yield here / moved[1]
-            else:
-                yield from (inside / f"{name}.rs", inside / name)
+    code = IGNORED.sub(lambda m: blank(m[0]), source)
+    tests, shipped, inline = set(), set(), []
+    for module in re.finditer(rf"({ATTRIBUTES})?(?:pub\s*(?:\([^)]*\)\s*)?)?\bmod\s+(\w+)\s*([;{{])", code):
+        attributes, name, body = module[1] or "", module[2], module[3]
+        moved = re.search(r'\bpath\s*=\s*"([^"]+)"', source[module.start() : module.start() + len(attributes)])
+        # A module in an inline one is in the directory that one names. Exempt
+        # nothing in one that names it by a `path`.
+        inline = [(end, outer) for end, outer in inline if end > module.start()]
+        if body == "{":
+            inline.append((item_end(code, module.end() - 1), "?" if moved else name))
+            continue
+        within = inside.joinpath(*(outer for _, outer in inline))
+        files = {(within if inline else here) / moved[1]} if moved else {within / f"{name}.rs", within / name}
+        (tests if TEST_ONLY.search(re.sub(r"\s+", "", attributes)) else shipped).update(files)
+    return tests - shipped
 
 
 def lowered(source):
@@ -223,6 +237,17 @@ def self_test():
         ("#[cfg(test)]\nmod b {}\n" + macro % "$b.unwrap()", 1),
         ("struct B {\n    #[cfg(test)]\n    c: u8\n}\n" + macro % "$b.unwrap()", 1),
         ('#[cfg(feature = "test")]\n' + macro % "$b.unwrap()", 1),
+        # What a test-only arm, field, or item ends at.
+        (macro % "match $b { #[cfg(test)] None => 0, other => other.unwrap(), }", 1),
+        (macro % "match $b { #[cfg(test)] None => $b.unwrap(), other => 0, }", 0),
+        (macro % "match $b { #[cfg(test)] None => { 0 } other => other.unwrap() }", 1),
+        (macro % "B { #[cfg(test)] c: 0, d: $b.unwrap() }", 1),
+        (macro % "#[cfg(test)]\npub(crate) fn a<A, B>() { $b.unwrap() }", 0),
+        (macro % "#[cfg(test)]\n$c fn a() -> Result<A, B> { $b.unwrap() }", 0),
+        (macro % "#[cfg(test)]\nlet a: Result<A, B> = $b.unwrap();", 0),
+        # An allowance that a release build may not have.
+        (macro % '#[cfg_attr(test, allow(clippy::unwrap_used, reason = "a"))]\nfn a() { b.unwrap() }', 1),
+        (macro % '#[cfg(a)]\n#[allow(clippy::unwrap_used, reason = "a")]\nfn a() { b.unwrap() }', 0),
     ]
     panics = macro % "$b.unwrap()"
     for source, want in macros:
@@ -237,6 +262,12 @@ def self_test():
         ("#[cfg(any(test, rind_std))]\nmod b;\n", "src/b.rs", 1),
         ('#[cfg(test)]\n#[path = "c/d.rs"]\nmod b;\n', "src/c/d.rs", 0),
         ("// #[cfg(test)]\nmod b;\n", "src/b.rs", 1),
+        ("mod a { #[cfg(test)] mod b; }\nmod b;\n", "src/b.rs", 1),
+        ("mod a { #[cfg(test)] mod b; }\nmod b;\n", "src/a/b.rs", 0),
+        ("mod a { mod c { } #[cfg(test)] mod b; }\n", "src/a/b.rs", 0),
+        ('mod a { #[cfg(test)] #[path = "d.rs"] mod b; }\n', "src/a/d.rs", 0),
+        ('mod a { #[cfg(test)] #[path = "d.rs"] mod b; }\n', "src/d.rs", 1),
+        ("#[cfg(test)]\nmod b;\n#[cfg(not(test))]\nmod b;\n", "src/b.rs", 1),
     ]:
         if len(found := crate_errors("src/lib.rs", {"src/lib.rs": whole + declared, path: panics})) != want:
             failures.append(f"self-test: finds {found}, not {want} errors, in {path} of:\n{declared}")
