@@ -136,6 +136,8 @@ on:
       - admin/prove-fork-dependents
       - admin/prove-bytes
       - admin/prove-bytes-test
+      - admin/apple-bytes-test
+      - admin/red_team_axioms.py
       - admin/apple-bytes
       - admin/hol-axioms
       - admin/hol-axioms.ml
