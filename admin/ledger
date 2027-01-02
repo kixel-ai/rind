@@ -800,7 +800,7 @@ def check_translation_boundaries():
 
     # The shared ABI needs AES types. Importing the bodies too makes a CTR
     # edit rebuild both the curve and ChaCha20 proofs.
-    for model in ("AesGcmModel", "GhashNohw"):
+    for model in ("AesGcmBy8", "GhashNohw"):
         if "Rind.X86_64.AesOps.Funs" not in leaves(model):
             sys.exit(f"error: Rind.X86_64.{model} no longer reaches Rind.X86_64.AesOps.Funs")
     controls = leaves("P256", "ChaCha20Cipher")
