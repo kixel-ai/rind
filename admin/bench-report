@@ -4683,7 +4683,7 @@ def eligible(name):
 
 
 def swole_release(commit):
-    """The runner only speaks the protocol of its own harness release."""
+    """Harness changes can shift timings even when the wire protocol stays the same."""
     lock = tomllib.loads(output(["git", "-C", ROOT, "show", f"{commit}:Cargo.lock"]))
     (release,) = [p["version"] for p in lock["package"] if p["name"] == "swole"]
     return release
@@ -4761,7 +4761,8 @@ def pair(args):
     history.write_text(json.dumps({"references": refs}))
     release = swole_release("HEAD")
     if refs and release not in refs:
-        print(f"::warning::Starting new paired references for Swole {release} (different harness protocol)")
+        print(f"::warning::Starting new paired references for Swole {release}. "
+              "Pending slowdowns stay with the previous harness release.")
     rows = refs.setdefault(release, {}).setdefault(column, {})
     _, decisions = gap_entries(GAPS)
     groups = collections.defaultdict(list)

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 
-# Usage: admin/ct-vartime [target...]
+# Usage: admin/ct-vartime [backend|target...]
 #
 # The constant-time check for instructions whose timing depends on their
 # operands, which ctgrind, `admin/ct-sde`, and `admin/ct-qemu` cannot see.
 # It builds rind's release rlib for each target in TARGETS, every
-# architecture rind builds for, or those of them named, and disassembles it
+# architecture rind builds for, or those of them named, by target or by a
+# backend in GROUPS, and disassembles it
 # with every crate it links, the standard library and compiler-builtins included. Starting from
 # every function named for rind, it follows each relocation, so calls, tail
 # calls, and the function pointers in vtables, through to code the compiler
@@ -158,6 +159,10 @@ TARGETS = [
     # Only the MXCSR scan, on the 32-bit limbs.
     "i686-unknown-linux-gnu+mcdt",
 ]
+# The targets of each backend, as `quest.toml` splits the scan. A target in
+# neither other group runs the portable backend.
+GROUPS = {"x86_64": ["x86_64-unknown-linux-gnu"], "aarch64": ["aarch64-unknown-linux-gnu"]}
+GROUPS["portable"] = [target for target in TARGETS if target not in sum(GROUPS.values(), [])]
 MCDT_TARGETS = ["x86_64-unknown-linux-gnu", "x86_64-unknown-linux-gnu+portable", "i686-unknown-linux-gnu+mcdt"]
 # Each target's VARTIME pattern, by the first part of its triple.
 ARCH = {
@@ -538,6 +543,16 @@ def scan_flags(target):
     return flags
 
 
+def other_backends(target, dep_info):
+    """The files of another backend's directory that Cargo's dep-info says a
+    target's build read, which would make its cached pass stale."""
+    own = next(backend for backend, targets in GROUPS.items() if target in targets)
+    return sorted(set(
+        path.group() for path in re.finditer(r"rind/src/low/(\w+)/[^\s:]*", dep_info)
+        if path.group(1) in GROUPS and path.group(1) != own
+    ))
+
+
 def build(targets):
     """Each target's rlibs: rind's, then every other crate's it links."""
     root = link_target(Path.cwd()) / "ct-vartime"
@@ -598,6 +613,9 @@ def build(targets):
     for target in targets:
         if len(libs[target][0]) != 1:
             sys.exit("ct-vartime: no rind rlib for {}".format(target))
+        foreign = other_backends(target, Path(libs[target][0][0]).with_suffix(".d").read_text())
+        if foreign:
+            sys.exit("ct-vartime: {} builds {}, whose edits quest.toml does not scan it for".format(target, ", ".join(foreign)))
         triple = target.partition("+")[0]
         libdir = run(["rustc", "--print", "target-libdir", "--target", triple]).strip()
         libs[target][1].extend(
@@ -2386,9 +2404,9 @@ def check(tool, target, rind, others, public, branches):
 def main():
     sys.stdout.reconfigure(line_buffering=True)
     os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    targets = sys.argv[1:] or TARGETS
+    targets = [target for name in sys.argv[1:] for target in GROUPS.get(name, [name])] or TARGETS
     if set(targets) - set(TARGETS):
-        sys.exit("ct-vartime: scans only {}".format(", ".join(TARGETS)))
+        sys.exit("ct-vartime: scans only {}".format(", ".join([*GROUPS, *TARGETS])))
     with open("admin/ct-vartime.toml", "rb") as f:
         listed = tomllib.load(f)
     public = listed["public"]
