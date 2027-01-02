@@ -291,7 +291,7 @@ if [[ "$action" == task ]]; then
     logs=$(mktemp -d)
     trap 'rm -rf "$logs" "$changed"' EXIT
     case "$base" in
-        format | rs | rs-extended | abi-check | abi-check-extended | wasm-fixture) step task "$base" ;;
+        format | rs | rs-extended | rs-extended-full | abi-check | abi-check-extended | wasm-fixture) step task "$base" ;;
         *) step check "$base" ;;
     esac
     exit
