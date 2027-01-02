@@ -420,7 +420,7 @@ cache = false
 paths = [
   "docs/benchmarks.md", "README.md", "benchmarks/", "admin/verified.py", "quest/", "rind-rustls/tests/allocations.rs",
   "proofs/", "thirdparty/s2n-bignum/", "rind/src/", "rind/build.rs", "rind/Cargo.toml",
-  "Cargo.toml", "Cargo.lock", "flake.nix", ".github/workflows/prove.yml", ".github/workflows/bench.yml", "sh/release-proved.sh",
+  "Cargo.toml", "Cargo.lock", "flake.nix", ".github/workflows/prove.yml", ".github/workflows/bench.yml", "sh/prove-inputs.txt", "sh/release-proved.sh",
 ]
 inputs = [
   "admin/constant_time.py", "admin/replay_status.py", "ALGORITHMS.md",
@@ -783,10 +783,20 @@ run = "sh/dispatch.sh task site"
 # build skips, and which a toolchain bump can break.
 [tests.cross]
 tier = "nightly"
-paths = ["rind/src/", "rind/README.md", "rind-test-support/", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/portable.rustflags", "sh/subshell.sh"]
+paths = ["rind/src/", "rind/README.md", "rind-test-support/", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/portable.rustflags"]
 cache = true
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/cross.sh"]
 run = "sh/dispatch.sh task cross"
+
+# rind and its tests for aarch64, linted from any Linux host. nightly.yml's
+# lints suite runs the same lints on an aarch64 runner, so its check suite
+# skips this (check.yml).
+[tests.cross-tests]
+tier = "nightly"
+paths = ["rind/src/", "rind/README.md", "rind-test-support/", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/subshell.sh"]
+cache = true
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/cross-tests.sh"]
+run = "sh/dispatch.sh task cross-tests"
 
 # The published adapters' wasm32 builds, and the tests the nightly runs there.
 [tests.wasm]

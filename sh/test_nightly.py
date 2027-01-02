@@ -162,7 +162,7 @@ class Callers(unittest.TestCase):
         # Keep each skipped PR command in the corresponding unscoped task.
         check = next(s["run"] for s in suite("check")["jobs"]["check"]["steps"] if s.get("name") == "Check")
         covered = {"wasm-fixture": "wasm", "drop-listings": "drop-listings-full"}
-        self.assertEqual(set(re.findall(r"--skip ([\w-]+)", check)), covered.keys() | {"prove-bytes"})
+        self.assertEqual(set(re.findall(r"--skip ([\w-]+)", check)), covered.keys() | {"prove-bytes", "cross-tests"})
         # prove.yml, which the nightly run also calls, runs that one.
         self.assertIn("prove", NIGHTLY["jobs"])
         self.assertTrue(any("admin/prove bytes" in s.get("run", "") for s in suite("prove")["jobs"]["bytes"]["steps"]))
@@ -178,6 +178,23 @@ class Callers(unittest.TestCase):
             """
             mode = "task" if name == "wasm-fixture" else "check"
             return subprocess.check_output(["bash", "-c", script, "bash", name, mode], cwd=ROOT, text=True).splitlines()
+
+        # Only a scheduled batch skips cross-tests, since a dispatch may run check.yml without lints.yml.
+        command = check[check.index("skip=("):check.index("2>&1")]
+        for nightly in ("true", "false", ""):
+            result = run(["bash", "-euc", command.rstrip("\\\n ")], {"nix": 'echo "$*"'}, {"NIGHTLY": nightly})
+            self.assertEqual((result.returncode, "--skip cross-tests" in result.stdout), (0, nightly == "true"), result.stderr)
+            self.assertIn("quest test --tier nightly --all --skip wasm-fixture", result.stdout)
+        self.assertIs(suite("check")["on"]["workflow_call"]["inputs"]["nightly"]["default"], False)
+        called = NIGHTLY["jobs"]["check"]["with"]["nightly"]
+        for event in ("schedule", "workflow_dispatch"):
+            self.assertEqual(evaluate(called, {"github.event_name": event}), event == "schedule")
+        lint = suite("lints")["jobs"]["clippy-aarch64"]
+        self.assertNotIn("if", lint)
+        self.assertIn("arm64", lint["runs-on"])
+        self.assertTrue(any("cargo clippy --workspace --all-targets --locked -- --deny warnings" in s.get("run", "") for s in lint["steps"]))
+        [crosswise] = commands("cross-tests")
+        self.assertIn("cargo clippy -p rind -p rind-tests --all-targets --locked --release", crosswise)
 
         for short, full in covered.items():
             subset = commands(short)

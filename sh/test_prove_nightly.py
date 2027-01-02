@@ -21,6 +21,7 @@ import git_env
 # Also for sh/test_nightly.py, which imports this.
 git_env.clear()
 WORKFLOW = ".github/workflows/prove.yml"
+INPUTS = "sh/prove-inputs.txt"
 
 
 def parsed(path):
@@ -374,31 +375,51 @@ esac
 GH = r"""#!/usr/bin/env bash
 filter=${*: -1}
 case $2 in
-*/pulls) jq -nc '[{head: {ref: env.FAKE_BRANCH}}]' ;;
+*/"$FAKE_RELEASE"/pulls) jq -nc '[{head: {ref: env.FAKE_BRANCH}}]' ;;
+*/pulls) echo '[{"head":{"ref":"quest/other"}}]' ;;
 */runs/*) echo "$FAKE_JOBS" ;;
-*/workflows/prove.yml/runs?*) echo '{"workflow_runs":[{"id":1,"event":"push","status":"completed","conclusion":"success","html_url":"run"}]}' ;;
+*/workflows/prove.yml/runs?head_sha="$FAKE_RUN_AT"*) echo '{"workflow_runs":[{"id":1,"event":"push","status":"completed","conclusion":"success","html_url":"run"}]}' ;;
+*/workflows/prove.yml/runs?*) echo '{"workflow_runs":[]}' ;;
 esac | jq -r "$filter"
 """
 
 
 class Gate(unittest.TestCase):
-    def gate(self, *names, branch="release-plz-1"):
+    def gate(self, *names, branch="release-plz-1", later=(), run_at=0, files=(INPUTS,)):
         """The gate's exit status, standard error and `has_release` output, for a
-        commit from `branch` whose prove run passed the jobs `names`."""
+        commit from `branch` whose prove run passed the jobs `names`. The commit
+        holds `files`. A commit that changes each of `later` follows it, and the
+        run is at the one numbered `run_at`."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "bin").mkdir()
-            (root / "bin/gh").write_text(GH)
-            (root / "bin/gh").chmod(0o755)
-            (root / ".github/workflows").mkdir(parents=True)
-            (root / WORKFLOW).write_text((ROOT / WORKFLOW).read_text())
+            # The wait for a run to appear takes no time.
+            for name, text in {"gh": GH, "sleep": "#!/bin/sh\n"}.items():
+                (root / "bin" / name).write_text(text)
+                (root / "bin" / name).chmod(0o755)
+            for name in files:
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text((ROOT / name).read_text())
+            (root / "Cargo.lock").write_text("release")
             env = {**os.environ, "PATH": f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}", "GH_TOKEN": "x", "GH_REPO": "o/r",
                    "FAKE_BRANCH": branch, "GITHUB_OUTPUT": str(root / "output"),
                    "FAKE_JOBS": json.dumps({"jobs": [{"name": n, "conclusion": "success"} for n in names]})}
-            for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "release"]):
-                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgSign=false",
-                                *args], cwd=root, check=True)
-            result = subprocess.run(["bash", ROOT / "sh/release-proved.sh"], cwd=root, env=env, capture_output=True, text=True)
+            git = lambda *args: subprocess.run(
+                ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgSign=false", *args],
+                cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+            git("init", "-q")
+            git("commit", "-qm", "before", "--allow-empty")
+            commits = []
+            for name in (None, *later):
+                if name:
+                    (root / name).parent.mkdir(parents=True, exist_ok=True)
+                    (root / name).write_text("later")
+                git("add", ".")
+                git("commit", "-qm", name or "release")
+                commits.append(git("rev-parse", "HEAD"))
+            # Only the first commit landed a release PR.
+            env |= {"FAKE_RELEASE": commits[0], "FAKE_RUN_AT": commits[run_at]}
+            result = subprocess.run(["bash", ROOT / "sh/release-proved.sh", git("rev-parse", f"{commits[0]}^")], cwd=root, env=env, capture_output=True, text=True)
             output = (root / "output").read_text() if (root / "output").exists() else ""
             return result.returncode, result.stderr, output
 
@@ -412,6 +433,23 @@ class Gate(unittest.TestCase):
 
     def test_an_ordinary_commit_waits_for_nothing(self):
         self.assertEqual(self.gate(branch="quest/other"), (0, "", "has_release=false\n"))
+
+    def test_a_run_counts_only_on_the_releases_inputs(self):
+        # A push that lands later commits too starts the run at its head.
+        passed = (0, "has_release=true\n")
+        status, stderr, output = self.gate("lean", later=["README.md"], run_at=1)
+        self.assertEqual((status, output), passed, stderr)
+        status, stderr, output = self.gate("lean", later=["rind/src/lib.rs"])
+        self.assertEqual((status, output), passed, stderr)
+        for name in ("rind/src/lib.rs", "proofs/Rind.lean", INPUTS):
+            status, stderr, output = self.gate("lean", later=[name], run_at=1)
+            self.assertEqual((status, output), (1, ""), name)
+            self.assertIn("no run on main", stderr)
+
+    def test_a_release_without_the_list_fails(self):
+        status, stderr, output = self.gate("lean", files=())
+        self.assertEqual((status, output), (1, ""))
+        self.assertIn(INPUTS, stderr)
 
     def test_only_a_release_or_a_dispatch_publishes(self):
         jobs = parsed(".github/workflows/release.yml")["jobs"]

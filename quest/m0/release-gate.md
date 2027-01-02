@@ -9,7 +9,7 @@ rind releases from `stable`, as `kixel-ai/quest`'s [shared contract](https://git
 - **Back-sync**: a `quest-sync/stable-to-main -> main` merge-commit PR carries the published versions and changelogs back.
 - **Evidence kept**: nothing publishes without its strict proofs, a minor `rind` release still needs a fresh benchmark report, and every published crate keeps its provenance attestation.
 
-`sh/release-check.sh`, `just release-check`, `sh/release-proved.sh`, `release.yml`'s Proofs job, `release-pr.yml`, and `prove.yml`'s `push` trigger are deleted.
+`sh/release-check.sh`, `just release-check`, `sh/release-proved.sh`, `release.yml`'s Proofs job, `release-pr.yml`, `prove.yml`'s `push` trigger, and `sh/prove-inputs.txt` are deleted, with the list's tests.
 
 Non-goals: rolling `stable` out to other repositories (`kixel-ai/quest`).
 

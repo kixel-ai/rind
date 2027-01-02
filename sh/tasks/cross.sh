@@ -4,18 +4,10 @@
 task() {
     case "$1:$2" in
         check:cross)
-            # The tests too, in the shell whose C toolchain builds their
-            # aws-lc-rs dev-dependency, so test code that only aarch64
-            # compiles is checked before it lands. Use release because
-            # nixpkgs' cross gcc warns about _FORTIFY_SOURCE at -O0, which
-            # fails aws-lc's compiler probes.
-            # That shell is Linux-only, so elsewhere the library alone.
-            if [[ $(uname -s) == Linux ]]; then
-                run sh/subshell.sh aarch64 -- cargo clippy -p rind -p rind-tests --all-targets --locked --release \
-                    --target aarch64-unknown-linux-gnu -- --deny warnings
-            else
-                run cargo clippy -p rind --lib --locked --target aarch64-unknown-linux-gnu -- --deny warnings
-            fi
+            # The library alone: cross-tests lints it again with its tests,
+            # but nightly.yml skips that (check.yml), and no other task lints a
+            # release build, which leaves out what only debug assertions use.
+            run cargo clippy -p rind --lib --locked --release --target aarch64-unknown-linux-gnu -- --deny warnings
             # The portable backend, forced on a target; an explicit target keeps
             # its builds apart from the host's, and its build scripts unflagged.
             local portable

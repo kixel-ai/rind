@@ -29,7 +29,7 @@ name: prove
 # A dispatch runs in `full` mode on main. Off main it must name non-Lean jobs,
 # or pass `all=true` for a read-only cached Lean run; PRs use
 # `just prove lean --changed` locally. A push to main that lands a release PR
-# runs in `push` mode. Any other push runs only `select`: checking each one
+# runs in `push` mode. Any other push runs at most `select`: checking each one
 # queued the async runners for hours, so the nightly batch checks main instead,
 # after PRs checked only what they affect (docs/ci.md, "Scheduled
 # workflows"). Branch dispatches of the same jobs cancel their older run, while
@@ -64,111 +64,13 @@ on:
         description: Run everything on a ref other than main, where a dispatch otherwise has to name jobs
         type: boolean
         default: false
+  # Every release PR changes the lockfile and a changelog, which few other
+  # merges do, so an ordinary one starts no run to skip every job of.
+  # `select` tells the two apart. What the checks read is in
+  # sh/prove-inputs.txt.
   push:
     branches: [main]
-    paths:
-      - rind/src/**
-      - rind/Cargo.toml
-      - rind/build.rs
-      - Cargo.toml
-      - Cargo.lock
-      - .cargo/config.toml
-      - proofs/**
-      - admin/ledger
-      - admin/panic-guard
-      - admin/panic-guard.lean
-      - admin/panic-guard-fixture.lean
-      - admin/x86-inventory
-      - admin/lean-modules
-      - admin/test-scope.toml
-      - admin/lean-heartbeats-allowlist
-      - admin/lean-copies
-      - admin/lean_copies.py
-      - admin/lean-translations
-      - admin/kernel-replay.lean
-      - admin/kernel-replay-cache.py
-      - admin/kernel-replay-cache-test
-      - admin/kernel-replay-fixtures/**
-      - admin/lean_source.py
-      - admin/lean_registry.py
-      - admin/lean_axioms.py
-      - admin/lean_dependencies.py
-      - admin/lean_foundations.py
-      - admin/test-lean-dependencies
-      - admin/git_env.py
-      - admin/lean_cache.py
-      - admin/test-lean-cache
-      - admin/check-bv-lrat
-      - admin/check-bv-lrat.lean
-      - benchmarks/lean-proofs/**
-      - admin/spec-tests/check-core-models
-      - admin/spec-tests/list-core-models.lean
-      - admin/simd-vectors.rs
-      - admin/avx512-vectors.rs
-      - admin/drop-glue
-      - admin/drop-glue.rs
-      - admin/drop-glue-test
-      - admin/drop-manifest
-      - rind-tests/tests/zeroing.rs
-      - admin/drop-cosim
-      - admin/drop-cosim.rs
-      - admin/aarch64-words
-      - admin/kraken-objects
-      - admin/linked-words
-      - admin/test-rust-mask
-      - admin/olean-audit.lean
-      - admin/olean-audit-fixtures/**
-      - admin/tcb-allowlist
-      - admin/prove
-      - admin/prove_lib/**
-      - admin/check-quote.sh
-      - admin/proof-quotes-hand-models
-      - admin/verified.py
-      - admin/proof-quotes
-      - admin/import-proof-quotes
-      - admin/import-fiat
-      - admin/import-hacl
-      - 'admin/*-axioms*.lean'
-      - admin/assembly-wrapper-bindings
-      - admin/wrapper-abi/**
-      - admin/memory-budget
-      - admin/prove-fork-dependents
-      - admin/prove-bytes
-      - admin/prove-bytes-test
-      - admin/apple-bytes-test
-      - admin/red_team_axioms.py
-      - admin/apple-bytes
-      - admin/hol-axioms
-      - admin/hol-axioms.ml
-      - admin/hol-axioms-*
-      - admin/hol-axioms*.toml
-      - admin/s2n_fork.py
-      - admin/test-hol-axioms
-      - benchmarks/verified/**
-      - admin/upstream
-      - admin/import-mlkem-native
-      - admin/import-vg
-      - admin/import-vg-models
-      - admin/vg-binding
-      - admin/vg-contracts.lean
-      - admin/vg-bridges
-      - admin/test-vg-binding
-      - admin/test-vg-programs.lean
-      - admin/vg-bytes
-      - admin/vg-unused.toml
-      - admin/vg-cosim-runner.rs
-      - thirdparty/vectors/**
-      - ALGORITHMS.md
-      - flake.nix
-      - flake.lock
-      - thirdparty/s2n-bignum/**
-      - .github/workflows/prove.yml
-      - .github/actions/nix/**
-      - .github/actions/prove/**
-      # Prose no proof reads, last, since a later match would include it again.
-      # See PROOF_DOCS in admin/lean_dependencies.py.
-      - '!proofs/README.md'
-      - '!proofs/docs/*.md'
+    paths: [Cargo.lock, "rind*/CHANGELOG.md"]
 
 permissions:
   contents: read

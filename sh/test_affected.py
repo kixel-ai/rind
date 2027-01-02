@@ -17,7 +17,7 @@ from prove_lib import bytes as prove_bytes, keys
 MANIFEST = load()
 TASKS = MANIFEST["tests"]
 
-# The admin files only one of prove.yml's push paths and the tasks that check
+# The admin files only one of sh/prove-inputs.txt and the tasks that check
 # the proofs offline names. Anything else belongs in both.
 PROVE_ONLY = matcher([
     # Tests and fixtures only a full proof run executes.
@@ -298,17 +298,31 @@ class Agreement(unittest.TestCase):
         for manifest in manifests:
             self.assertTrue(filtered(workflow_paths("release"), manifest), f"release.yml ignores {manifest}")
 
-    def test_prove(self):
+    def test_prove_trigger(self):
+        # Every release PR changes both, and either alone starts the run that sh/release-proved.sh waits for.
         paths = workflow_paths("prove")
+        packages = json.loads(output("cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"))["packages"]
+        crates = [Path(p["manifest_path"]).relative_to(Path.cwd()).parent for p in packages if p["publish"] != []]
+        self.assertTrue(crates)
+        for path in ["Cargo.lock", *(f"{crate.as_posix()}/CHANGELOG.md" for crate in crates)]:
+            self.assertTrue(filtered(paths, path), f"prove.yml ignores {path}")
+        for path in ("rind/src/lib.rs", "rind/Cargo.toml", "Cargo.toml", "proofs/Rind.lean", "admin/prove", ".github/workflows/prove.yml"):
+            self.assertFalse(filtered(paths, path), f"an ordinary change to {path} starts prove.yml")
+
+    def test_prove(self):
+        listed = Path("sh/prove-inputs.txt").read_text(encoding="utf-8").splitlines()
+        paths = [line for line in listed if line and not line.startswith("#")]
+        for path in ("Cargo.lock", ".github/workflows/prove.yml", "sh/prove-inputs.txt"):
+            self.assertTrue(filtered(paths, path), f"sh/prove-inputs.txt leaves out {path}")
         tasks = [selector(MANIFEST, name) for name in ("bench", "bench-test", "ledger", "ledger-test", "panic-guard", "prove-test", "drops")]
         files = output("git", "ls-files", "--cached", "--others", "--exclude-standard", "admin").splitlines()
         self.assertTrue(files)
         for path in files:
             pushed, tested = filtered(paths, path), any(reaches(path) for reaches in tasks)
             if pushed and not tested:
-                self.assertTrue(PROVE_ONLY(path), f"prove.yml's paths name {path}, but quest.toml's proof tasks do not")
+                self.assertTrue(PROVE_ONLY(path), f"sh/prove-inputs.txt names {path}, but quest.toml's proof tasks do not")
             if tested and not pushed:
-                self.assertTrue(TASKS_ONLY(path), f"quest.toml's proof tasks name {path}, but prove.yml's paths do not")
+                self.assertTrue(TASKS_ONLY(path), f"quest.toml's proof tasks name {path}, but sh/prove-inputs.txt does not")
 
 
 if __name__ == "__main__":

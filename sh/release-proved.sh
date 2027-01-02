@@ -25,10 +25,10 @@ cd "$(git rev-parse --show-toplevel)"
 range=(--max-count=1 HEAD)
 [[ -z "$before" ]] || range=("$before..HEAD")
 
-# Each `on.push.paths` glob on stdin as a pathspec. Git applies an exclusion
-# wherever it is listed, as GitHub does one after every inclusion.
+# Each glob of sh/prove-inputs.txt on stdin as a pathspec. Git applies an
+# exclusion wherever it is listed, as GitHub does one after every inclusion.
 pathspecs() {
-    sed -E 's/^!/:(exclude,glob)/; t; s/^/:(glob)/'
+    sed -E '/^(#|$)/d; s/^!/:(exclude,glob)/; t; s/^/:(glob)/'
 }
 
 # Polls a minute apart: up to 10 minutes for a run to appear, as GitHub starts
@@ -45,10 +45,10 @@ for commit in $(git rev-list --first-parent --reverse "${range[@]}"); do
     grep -q '^release-plz-' <<<"$branches" || continue
     has_release=true
 
-    # From the workflow as of the commit.
-    mapfile -t paths < <(git show "$commit:.github/workflows/prove.yml" | yq -r '.on.push.paths[]' | pathspecs)
+    # As of the commit.
+    mapfile -t paths < <(git show "$commit:sh/prove-inputs.txt" | pathspecs)
     ((${#paths[@]})) || {
-        echo "error: prove.yml at $commit lists no push paths" >&2
+        echo "error: $commit has no list of inputs in sh/prove-inputs.txt" >&2
         exit 1
     }
     # The commits whose prove inputs are the release's: the last up to it to
