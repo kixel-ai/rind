@@ -1,0 +1,909 @@
+#!/usr/bin/env python3
+"""Checks that each proven assembly routine is, in rind's Windows builds, the
+bytes of its Linux build, and that Windows code keeps to the calling convention
+around them.
+
+Usage: admin/pe-bytes [--no-build]
+
+`admin/prove bytes`, `admin/prove hol-light`, and `admin/vg-bytes` hold rind's
+Linux build to the instructions each proof is about. This builds the release
+library for each architecture's Windows target too, and compares the routines
+`admin/apple-bytes` lists, and every other function that either build takes
+whole from assembly: the bytes of each naked function and `asm!` block,
+with each relocation's field masked, the symbol it reaches and the offset into
+it compared, and the bytes and alignment of each static it reaches. Trailing
+padding is left out. A routine that differs, or that only one build holds,
+fails unless `UNCHECKED` says why.
+
+Compiled code hands some routines their table in a register, where no
+relocation of the routine's own names it. So each compiled function must also
+reach the statics of `rind::low` that it reaches in the Linux build, at the
+same offsets, or leave that to all its callers. This does not say which
+register a table goes in, which is rustc's to get right.
+
+Equal bytes are not enough on Windows, whose calling convention differs, so it
+also checks each Windows build for the ways its callers could go wrong:
+
+- On x86_64, rind's routines follow System V's convention, which lets them
+  overwrite registers that Windows code expects to keep: rdi, rsi, and xmm6 to
+  xmm15. Each compiled function that calls one, proven or not, must save all
+  twelve, by the unwind directives rustc writes for it. One that overwrites any
+  itself, as an `asm!` block inside it may, must save those.
+- A routine with Windows' own convention must save each register that
+  convention preserves before it first writes it, and load it back before each
+  return, from slots laid out as it saved them.
+- On aarch64, x18 holds the thread's environment block, which Windows may read
+  at any time, so no instruction may use it but to load through it.
+
+It reads the unwind directives rather than each save, trusts that a routine's
+slots still hold what it saved, and follows a routine's address only into the
+functions that the one taking it leads to. `admin/win64-stack` checks the stack.
+
+No `benchmarks/verified/` row covers Windows, so this earns none a mark.
+"""
+
+import argparse
+import collections
+import functools
+import importlib.machinery
+import importlib.util
+import itertools
+import os
+import re
+import struct
+import sys
+from typing import NamedTuple
+
+sys.dont_write_bytecode = True
+ADMIN = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, ADMIN)
+loader = importlib.machinery.SourceFileLoader("apple_bytes", os.path.join(ADMIN, "apple-bytes"))
+ab = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(ab)
+
+WINDOWS = {a: f"{a}-pc-windows-msvc" for a in ab.ARCHES}
+
+# The routines whose Windows bytes may differ from Linux's, each with why. An
+# entry whose routine now matches fails, so the list stays exact.
+UNCHECKED = {
+    ("x86_64", f"sha{n}_block_data_order_avx2"): "Windows runs OpenSSL's Win64 flavor, since the one proven writes below the stack pointer. No proof covers it"
+    for n in (256, 512)
+}
+
+
+def stop(why):
+    sys.exit(f"admin/pe-bytes: {why}")
+
+
+# ------------------------------------------------------------ COFF objects
+
+MACHINES = {0x8664: "x86_64", 0xAA64: "aarch64"}
+EXTENDED_RELOCATIONS = 0x01000000
+EXTERNAL, STATIC = 2, 3
+
+
+class Section(NamedTuple):
+    name: str
+    data: bytes
+    # (offset, type, symbol index), in order of offset.
+    relocations: tuple
+    alignment: int
+
+
+class Symbol(NamedTuple):
+    name: str
+    value: int
+    # The index of its section, or 0 or less for one not defined in any.
+    section: int
+    external: bool
+
+
+class Object(NamedTuple):
+    arch: str
+    # By COFF's index, which starts at 1.
+    sections: dict
+    symbols: dict
+
+
+def parse(data):
+    """Reads a COFF object. Each function has a section of its own, all named
+    `.text`, which `llvm-objdump` cannot select one of."""
+    machine, count, _, table, symbols, optional, _ = struct.unpack_from("<HHIIIHH", data)
+    if machine not in MACHINES:
+        stop(f"no reading of a COFF object for machine {machine:#x}")
+    strings = table + 18 * symbols
+
+    def string(at):
+        return data[strings + at:data.index(b"\0", strings + at)].decode()
+
+    sections = {}
+    for i in range(count):
+        name, _, _, size, raw, relocs, _, number, _, flags = struct.unpack_from("<8sIIIIIIHHI", data, 20 + optional + 40 * i)
+        name = name.rstrip(b"\0").decode()
+        if name.startswith("/"):
+            name = string(int(name[1:]))
+        if flags & EXTENDED_RELOCATIONS:
+            # The first record holds the count, itself included.
+            number = struct.unpack_from("<I", data, relocs)[0] - 1
+            relocs += 10
+        records = []
+        for n in range(number):
+            at, symbol, kind = struct.unpack_from("<IIH", data, relocs + 10 * n)
+            records.append((at, kind, symbol))
+        body = data[raw:raw + size] if raw else bytes(size)
+        if len(body) != size:
+            stop(f"section {name} runs past the end of its object")
+        alignment = flags >> 20 & 15
+        if not alignment:
+            stop(f"section {name} states no alignment")
+        sections[i + 1] = Section(name, body, tuple(sorted(records)), 1 << alignment - 1)
+    found, i = {}, 0
+    while i < symbols:
+        name, value, section, _, storage, extra = struct.unpack_from("<8sIhHBB", data, table + 18 * i)
+        name = string(struct.unpack("<I", name[4:])[0]) if name[:4] == bytes(4) else name.rstrip(b"\0").decode()
+        found[i] = Symbol(name, value, section, storage == EXTERNAL)
+        i += 1 + extra
+    return Object(MACHINES[machine], sections, found)
+
+
+@functools.cache
+def read(path):
+    with open(path, "rb") as f:
+        return parse(f.read())
+
+
+@functools.cache
+def definitions(triple):
+    """Each name `demangled` gives a symbol the Windows build defines, to
+    [(object path, symbol)]."""
+    found = {}
+    for path in ab.units_of(triple):
+        names = ab.demangled(path)
+        for symbol in read(path).symbols.values():
+            if symbol.section > 0 and symbol.name in names:
+                found.setdefault(names[symbol.name], []).append((path, symbol))
+    return found
+
+
+def is_code(path, symbol):
+    return read(path).sections[symbol.section].name.split("$")[0] == ".text"
+
+
+@functools.cache
+def disassembled(path):
+    """Each code section's instructions, by its index, as
+    [offset, bytes, text]. `llvm-objdump` prints the sections in order and
+    skips empty ones. This holds what it prints to the object's own bytes."""
+    obj = read(path)
+    listing = []
+    for line in ab.tool("llvm-objdump", "-d", path).splitlines():
+        if line.startswith("Disassembly of section "):
+            listing.append([])
+        elif listing and (m := re.match(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2}[ \t]+)+|[0-9a-f]{8}(?=\s))\s*(.*)$", line)):
+            raw = bytes.fromhex(re.sub(r"\s", "", m.group(2)))
+            if re.fullmatch(r"[0-9a-f]{8}", m.group(2).strip()):
+                raw = raw[::-1]  # aarch64 prints the word, not its bytes
+            text = re.sub(r"\s+", " ", m.group(3).split(ab.COMMENT[obj.arch])[0]).strip()
+            if text:
+                listing[-1].append([int(m.group(1), 16), raw, text])
+            elif listing[-1]:
+                listing[-1][-1][1] += raw  # a long instruction's next line
+    code = [i for i, s in obj.sections.items() if s.name.split("$")[0] == ".text" and s.data]
+    if len(code) != len(listing) or any(b"".join(i[1] for i in insns) != obj.sections[n].data for n, insns in zip(code, listing)):
+        stop(f"llvm-objdump does not list {path}'s code as the object holds it")
+    return dict(zip(code, listing))
+
+
+def function(path, symbol):
+    """`symbol`'s instructions, without the padding after them. It ends at the
+    next external symbol of its section, if there is one."""
+    obj = read(path)
+    later = [s.value for s in obj.symbols.values() if s.section == symbol.section and s.external and s.value > symbol.value]
+    end = min(later, default=len(obj.sections[symbol.section].data))
+    return ab.trim(obj.arch, [list(i) for i in disassembled(path)[symbol.section] if symbol.value <= i[0] < end])
+
+
+@functools.cache
+def assembly_lines(triple, path):
+    asm = os.path.join(ab.ASM, triple, "release", "deps", os.path.basename(path)[:-2] + ".s")
+    with open(asm, errors="replace") as f:
+        lines = f.read().splitlines()
+    labels = {line[:-1].strip('"'): n for n, line in enumerate(lines) if re.match(r'^[^\s#/].*:$', line)}
+    # LLVM makes one of two equal functions a second name of the other.
+    for line in lines:
+        if (m := re.match(r"^(\w\S*) = (\w\S*)$", line)) and m.group(2) in labels:
+            labels[m.group(1)] = labels[m.group(2)]
+    return lines, labels
+
+
+def assembly(triple, path, name):
+    """The lines of rustc's assembly for the compiled function `name`."""
+    lines, labels = assembly_lines(triple, path)
+    if name not in labels:
+        stop(f"{name} has no label in the assembly of {path}")
+    body = []
+    for line in lines[labels[name] + 1:]:
+        if line == "\t.seh_endproc" or line.startswith((".Lfunc_end", "\t.section", "\t.def\t")):
+            break
+        body.append(line)
+    return body
+
+
+def block(triple, path, symbol):
+    """The instructions of the function's one `asm!` block, found as
+    `admin/apple-bytes` finds them, and its lines of assembly."""
+    body = assembly(triple, path, symbol.name)
+    split = ab.block_lines(False, body)
+    if not split:
+        return None, None
+    before, lines = split
+    count = lambda part: sum(1 for line in part if re.match(r"^\t[a-z]", line))
+    first, last = count(before), count(body[len(before) + 1 + len(lines):])
+    insns = function(path, symbol)
+    return insns[first:len(insns) - last] or None, lines
+
+
+# ------------------------------------------------------------ relocations
+
+# `IMAGE_REL_AMD64_REL32` and the forms that name how many bytes of the
+# instruction follow the field, from 0 to 5.
+REL32 = range(4, 10)
+BRANCH26, PAGEBASE, PAGEOFFSET_A, PAGEOFFSET_L = 3, 4, 6, 7
+
+
+# The instructions that each aarch64 relocation may patch, as (mask, bits). The
+# linker fills the field by the relocation's type alone, so on another
+# instruction it would write some other offset.
+PATCHES = {
+    BRANCH26: (0x7C000000, 0x14000000),  # b, bl
+    PAGEBASE: (0x9F000000, 0x90000000),  # adrp
+    PAGEOFFSET_A: (0x7FC00000, 0x11000000),  # add, its immediate not shifted
+    PAGEOFFSET_L: (0x3B000000, 0x39000000),  # a load or store at an unsigned offset
+}
+
+
+def field(arch, kind, raw, to_end):
+    """A relocated 4-byte field with what the linker fills in zeroed, and the
+    offset into its target it reaches. COFF keeps that offset in the field."""
+    word = int.from_bytes(raw, "little")
+    if arch == "x86_64":
+        if kind not in REL32:
+            stop(f"no reading of an x86_64 relocation of type {kind:#x}")
+        return 0, int.from_bytes(raw, "little", signed=True) + to_end - 4 - (kind - 4)
+    if kind not in PATCHES:
+        stop(f"no reading of an aarch64 relocation of type {kind:#x}")
+    mask, bits = PATCHES[kind]
+    if word & mask != bits:
+        stop(f"an aarch64 relocation of type {kind:#x} patches {word:#010x}, which is no instruction for it")
+    signed = lambda value, bits: value - (1 << bits) if value >> bits - 1 else value
+    if kind == BRANCH26:
+        return word & ~0x03FFFFFF, 4 * signed(word & 0x03FFFFFF, 26)
+    if kind == PAGEBASE:
+        return word & ~0x60FFFFE0, signed((word >> 5 & 0x7FFFF) << 2 | word >> 29 & 3, 21)
+    offset = word >> 10 & 0xFFF
+    if kind == PAGEOFFSET_L:
+        # A load or store counts in units of its size, 16 bytes for a
+        # vector register's `opc` bit.
+        offset <<= 4 if word >> 30 == 0 and word & 0x04800000 == 0x04800000 else word >> 30
+    return word & ~0x003FFC00, offset
+
+
+def reached(path, index, offset):
+    """(name, offset into it) of what a relocation against symbol `index`
+    reaches. One may name its section, or a label inside a static."""
+    obj, names = read(path), ab.demangled(path)
+    symbol = obj.symbols[index]
+    if symbol.section <= 0:
+        return names.get(symbol.name, symbol.name), offset
+    at = symbol.value + offset
+    found = [s for s in obj.symbols.values() if s.section == symbol.section and s.value <= at and s.name in names and not s.name.startswith(".")]
+    if symbol.external or symbol in found:
+        return names[symbol.name], offset
+    if not found:
+        # A jump table that LLVM leaves unnamed, which equals no name in Linux's.
+        return symbol.name, at
+    near = max(found, key=lambda s: (s.value, s.external))
+    return names[near.name], at - near.value
+
+
+def static(triple, name):
+    """A static's bytes, which may run on into padding, and the alignment it
+    keeps wherever the linker puts its section."""
+    found = definitions(triple).get(name, [])
+    if len(found) != 1:
+        stop(f"the {triple} build defines {name} {len(found)} times")
+    path, symbol = found[0]
+    obj = read(path)
+    section = obj.sections[symbol.section]
+    later = [s.value for s in obj.symbols.values() if s.section == symbol.section and s.value > symbol.value]
+    end = min(later, default=len(section.data))
+    if any(symbol.value <= at < end for at, _, _ in section.relocations):
+        stop(f"{name} holds an address, which this does not compare")
+    alignment = min(section.alignment, symbol.value & -symbol.value) if symbol.value else section.alignment
+    return section.data[symbol.value:end], alignment
+
+
+def masked(arch, triple, path, symbol, insns):
+    """As `admin/apple-bytes`'s `masked`, of a COFF object."""
+    lo = insns[0][0]
+    data = bytearray(b"".join(i[1] for i in insns))
+    ends = {b: at + len(raw) - lo for at, raw, _ in insns for b in range(at - lo, at - lo + len(raw))}
+    relocs, statics = [], {}
+    for at, kind, target in read(path).sections[symbol.section].relocations:
+        at -= lo
+        if not 0 <= at < len(data):
+            continue
+        word, offset = field(arch, kind, bytes(data[at:at + 4]), ends[at] - at)
+        data[at:at + 4] = word.to_bytes(4, "little")
+        name, offset = reached(path, target, offset)
+        relocs.append((at, name, offset))
+        found = definitions(triple).get(name)
+        if found and not is_code(*found[0]):
+            statics[name] = static(triple, name)
+    return bytes(data), relocs, statics
+
+
+# ------------------------------------------------------------ the routines
+
+def compare(arch, kind, path, linux_idx):
+    """(state, detail) of the routine or static at the Rust path `path`."""
+    linux, windows = ab.LINUX[arch], WINDOWS[arch]
+    found = definitions(windows).get(path, [])
+    here = [path in (ab.defs(linux) if kind == "static" else linux_idx), bool(found)]
+    if not any(here):
+        return "absent", "in neither build"
+    if not all(here):
+        return "differs", f"only in the {'Linux' if here[0] else 'Windows'} build"
+    if len(found) > 1:
+        stop(f"the {windows} build defines {path} {len(found)} times")
+    if kind == "static":
+        return same_statics(linux, {path: ab.static_bytes(linux, path)}, {path: static(windows, path)}) or ("same", "")
+    obj, symbol = found[0]
+    lin = ab.extract(arch, linux, kind, path, linux_idx)
+    insns, lines = block(windows, obj, symbol) if kind == "block" else (function(obj, symbol), [])
+    if not lin or not insns:
+        stop(f"the {'Linux' if not lin else 'Windows'} build defines {path}, but its instructions could not be read")
+    data, relocs, statics = masked(arch, windows, obj, symbol, insns)
+    if data != lin["data"] or relocs != lin["relocs"]:
+        why = "padding only" if len(data) != len(lin["data"]) and ab.same_instructions(arch, lin["insns"], insns) else "instructions or what they reach differ"
+        return "differs", f"{why}: linux {len(lin['data'])} B, windows {len(data)} B"
+    if failed := same_statics(linux, lin["statics"], statics):
+        return failed
+    if kind == "block":
+        # rustc places a block wherever its function's code puts it, so an
+        # alignment inside moves its padding in another build.
+        if inside := ab.fragile(lines, 4 if arch == "aarch64" else 1):
+            return "differs", f"it aligns to {inside} B inside, which the code before it can move"
+    else:
+        # A naked function starts a section of its own, whose alignment holds
+        # wherever the linker puts it.
+        alignment = read(obj).sections[symbol.section].alignment
+        section, _, _ = ab.home(*linux_idx[path][0])
+        wanted = ab.sections(linux_idx[path][0][0])[section][1]
+        if symbol.value or alignment < wanted:
+            return "differs", f"entry alignment: linux {wanted} B, windows {alignment} B, at {symbol.value}"
+    return "same", f"{len(data)} B"
+
+
+def same_statics(linux, lin, windows):
+    """Why the statics differ, or None."""
+    if lin.keys() != windows.keys():
+        return "differs", "it reaches other statics"
+    for name, want in lin.items():
+        data, alignment = windows[name]
+        if data[:len(want)] != want:
+            return "differs", f"{name} holds other bytes"
+        if alignment < (wanted := ab.static_alignment(linux, name)):
+            return "differs", f"{name} is aligned to {alignment} B, and to {wanted} B on Linux"
+    return None
+
+
+def judge(results, unchecked):
+    """What fails of `{(arch, name, path): (state, detail)}`."""
+    failures = []
+    names = {(arch, name) for arch, name, _ in results}
+    for (arch, name, path), (state, detail) in sorted(results.items()):
+        if state == "differs" and (arch, name) not in unchecked:
+            failures.append(f"{arch} {path}: {detail}")
+        elif state != "differs" and (arch, name) in unchecked:
+            failures.append(f"{arch} {path}: {state}, so drop it from UNCHECKED")
+    return failures + [f"{arch} {name}: in UNCHECKED, but no proof covers it" for arch, name in unchecked if (arch, name) not in names]
+
+
+# ------------------------------------------------------------ the convention
+
+XMM = tuple(f"xmm{n}" for n in range(6, 16))
+# What System V's convention lets a routine overwrite and Windows' preserves.
+SYSV_CLOBBERS = frozenset(("rdi", "rsi", *XMM))
+WIN64_SAVED = frozenset(("rbx", "rbp", "r12", "r13", "r14", "r15", *SYSV_CLOBBERS))
+# Each narrower or wider name of a register, to its own.
+WHOLE = {
+    **{n: r for r in ("rbx", "rbp", "rdi", "rsi") for n in (r, "e" + r[1:], r[1:], r[1:] + "l")},
+    "bl": "rbx", "bh": "rbx",
+    **{f"r{n}{s}": f"r{n}" for n in range(12, 16) for s in ("", "d", "w", "b")},
+    **{f"{k}mm{n}": f"xmm{n}" for n in range(6, 16) for k in "xyz"},
+}
+
+
+def unsaved(body, wanted=SYSV_CLOBBERS):
+    """The registers of `wanted` a function's unwind directives do not say it
+    saves."""
+    saved = {m.group(1) for line in body if (m := re.match(r"^\t\.seh_(?:pushreg|savereg|savexmm) %(\w+)", line))}
+    return sorted(wanted - saved)
+
+
+def reaches(path, symbol):
+    """The names of what a function calls or jumps to, of what it otherwise
+    takes the address of, and whether it calls through a pointer."""
+    obj = read(path)
+    insns = function(path, symbol)
+    at = {b: text for start, raw, text in insns for b in range(start, start + len(raw))}
+    calls, takes = set(), set()
+    for offset, _, target in obj.sections[symbol.section].relocations:
+        if offset in at:
+            # A call through a memory operand, such as of an import, goes where
+            # that memory says.
+            direct = re.match(r"(call|j)\w* [^*]", at[offset])
+            (calls if direct else takes).add(reached(path, target, 0)[0])
+    return calls, takes, any(re.match(r"call\w* \*(?!.*\(%rip\))", text) for _, _, text in insns)
+
+
+@functools.cache
+def handwritten(triple):
+    """The Rust path of each function the Windows build takes whole from
+    assembly, as it does a naked one. LLVM numbers the section of each function
+    it compiles (`unique`), and rustc writes a naked one's without a number. So
+    this finds those a macro or an inline module holds too."""
+    found = set()
+    for path in ab.units_of(triple):
+        section, sections = None, {}
+        for line in assembly_lines(triple, path)[0]:
+            if re.match(r"^\t\.(section\t|text$)", line):
+                section = line
+            elif re.match(r"^[^\s#/].*:$", line):
+                sections[line[:-1].strip('"')] = section
+        names = ab.demangled(path)
+        for symbol in read(path).symbols.values():
+            if symbol.section > 0 and symbol.external and symbol.name in names and is_code(path, symbol):
+                # LLVM writes one of two equal functions as a name of the other.
+                if ",unique," not in (sections.get(symbol.name) or ",unique,"):
+                    found.add(names[symbol.name])
+    return found
+
+
+def compiled(triple, naked):
+    """Each (object path, symbol, Rust path) of the functions of the Windows
+    build that are not in `naked`."""
+    for path in ab.units_of(triple):
+        names = ab.demangled(path)
+        for symbol in read(path).symbols.values():
+            if symbol.section > 0 and symbol.name in names and is_code(path, symbol) and names[symbol.name] not in naked:
+                yield path, symbol, names[symbol.name]
+
+
+def clobbers(triple, naked):
+    """Fails each compiled function that writes a register only Windows
+    preserves without saving it, such as one whose `asm!` block does not say
+    that it writes it."""
+    failures = []
+    for path, symbol, name in compiled(triple, naked):
+        writes = {reg for _, _, text in function(path, symbol) for reg in written(text)} & SYSV_CLOBBERS
+        if writes and (missing := unsaved(assembly(triple, path, symbol.name), writes)):
+            failures.append(f"{name} writes {', '.join(missing)} without saving it")
+    return failures
+
+
+def is_table(name, section):
+    """Whether a static of this name and section is a constant that assembly
+    may read. LLVM gives a private one a name of its own in each build."""
+    return name.startswith("rind::low::") and ".llvm." not in name and section.startswith((".rdata", ".rodata", ".data.rel.ro"))
+
+
+def half(arch, page):
+    """Which half of an address a relocation fills, since aarch64 takes two: the
+    `adrp` that finds its page, and the instruction that adds the rest."""
+    return "" if arch == "x86_64" else "'s page" if page else "'s place in its page"
+
+
+# The relocations of a direct call or jump in an ELF object.
+CALLS = {"R_X86_64_PLT32", "R_AARCH64_CALL26", "R_AARCH64_JUMP26"}
+
+
+def linux_tables(arch, naked):
+    """{compiled function: {(static it reaches, offset, which half)}} of the
+    Linux build, and {function: what it calls}."""
+    triple, found, calls = ab.LINUX[arch], {}, {}
+    tables = {name for name, where in ab.defs(triple).items() if is_table(name, where[0][2])}
+    homes = {(where[0][0], where[0][2]) for name, where in ab.defs(triple).items() if name in tables}
+    for name, where in ab.index(triple).items():
+        if name in naked:
+            continue
+        reach = found.setdefault(name, set())
+        for path, symbol in where:
+            start, size = next((at, size) for at, _, size, other in ab.symbols(path) if other == symbol)
+            names = ab.demangled(path)
+            calls.setdefault(name, set()).update(names[target] for _, kind, target, _ in ab.relocations(path, symbol, start, start + size) if kind in CALLS and target in names)
+            # A relocation names a table or the section it is in.
+            near = {at for at, _, target, _ in ab.relocations(path, symbol, start, start + size) if (path, target) in homes or names.get(target) in tables}
+            if not near:
+                continue
+            insns = ab.trim(arch, ab.disassemble(arch, path, symbol))
+            ends = {b: at + len(raw) for at, raw, _ in insns for b in range(at, at + len(raw))}
+            for at, kind, target, addend in ab.relocations(path, symbol, start, start + size):
+                if at in near:
+                    to_end = ends[start + at] - start - at
+                    reach.add((*ab.resolve(path, target, ab.effective(arch, False, kind, addend, 0, to_end)), half(arch, kind == "R_AARCH64_ADR_PREL_PG_HI21")))
+    return found, calls
+
+
+def windows_tables(arch, naked):
+    """As `linux_tables`, of the Windows build, and what each function calls."""
+    triple, found, calls = WINDOWS[arch], {}, {}
+    for path, symbol, name in compiled(triple, naked):
+        reach = found.setdefault(name, set())
+        calls.setdefault(name, set()).update(reaches(path, symbol)[0])
+        section = read(path).sections[symbol.section]
+        ends = {b: at + len(raw) for at, raw, _ in function(path, symbol) for b in range(at, at + len(raw))}
+        for at, kind, target in section.relocations:
+            if at not in ends:
+                continue
+            static = reached(path, target, 0)[0]
+            if static not in definitions(triple):
+                continue
+            home, defined = definitions(triple)[static][0]
+            if is_table(static, read(home).sections[defined.section].name):
+                reach.add((*reached(path, target, field(arch, kind, section.data[at:at + 4], ends[at] - at)[1]), half(arch, kind == PAGEBASE)))
+    return found, calls
+
+
+def half_addresses(triple):
+    """Fails each aarch64 instruction that takes half of an address the linker
+    does not fill: an `adrp` without a relocation, which finds a page of the code
+    itself, and a use of the page it finds without the rest of that address.
+    Where a function takes one table twice, `misplaced` would not see either."""
+    failures = []
+    for path in ab.units_of(triple):
+        names = ab.demangled(path)
+        for index, insns in disassembled(path).items():
+            fills = {at: (kind, target) for at, kind, target in read(path).sections[index].relocations}
+            owners = sorted((s.value, names[s.name]) for s in read(path).symbols.values() if s.section == index and s.name in names)
+            # {register: the symbol whose page it holds}
+            pages = {}
+            for at, _, text in insns:
+                kind, target = fills.get(at, (None, None))
+                owner = max((o for o in owners if o[0] <= at), default=(0, path))
+                where = f"{owner[1]}+{at - owner[0]:#x}"
+                words = re.findall(r"\b[xw](\d+)\b", text)
+                if text.startswith("adrp"):
+                    pages[words[0]] = target
+                    if kind != PAGEBASE:
+                        failures.append(f"{where} finds a page that no relocation names: {text}")
+                        del pages[words[0]]
+                    continue
+                if re.match(r"(b|br|blr?|ret|cbn?z|tbn?z)\b|b\.", text):
+                    if re.match(r"(b|br|ret)\b", text):
+                        pages = {}
+                    elif text.startswith("bl"):
+                        pages = {reg: page for reg, page in pages.items() if 19 <= int(reg) <= 28}
+                    continue
+                # Before its operands in memory, a load of a pair names two that it writes.
+                written = 0 if re.match(r"st|cmp|cmn|tst|ccmp|prfm", text) else 2 if re.match(r"ldn?p|ldax?p|ldxp|ldpsw", text) else 1
+                vector = not re.match(r"\S+ [xw]\d", text)
+                for reg in words[0 if vector else written:]:
+                    if reg in pages and (kind not in (PAGEOFFSET_A, PAGEOFFSET_L) or target != pages[reg]):
+                        failures.append(f"{where} uses a page without the rest of its address: {text}")
+                for reg in words[:0 if vector else written]:
+                    pages.pop(reg, None)
+    return failures
+
+
+def misplaced(linux, windows, linux_calls, windows_calls):
+    """Fails each function that both builds compile and that reaches a table in
+    one of them alone, unless LLVM only moved where it is taken. LLVM can give a
+    function a table that every caller passes it, or the reverse, and inline a
+    callee in one build alone. So a caller may have it instead, if each does, or
+    a callee that does not in the other build, or that the function does not
+    call there."""
+    failures = []
+    shown = lambda ref: f"{ref[0]}+{ref[1]:#x}{ref[2]}"
+
+    def moved(name, ref, here, here_calls, there, there_calls):
+        """Whether `here`, which lacks `ref` in `name`, has it beside `name`."""
+        above = [caller for caller, callees in here_calls.items() if name in callees and caller != name]
+        if above and all(ref in here.get(caller, ()) for caller in above):
+            return True
+        return any(
+            ref in here.get(callee, ()) and not (callee in there_calls.get(name, ()) and ref in there.get(callee, ()))
+            for callee in here_calls.get(name, ())
+            if callee != name
+        )
+
+    for name in sorted(linux.keys() & windows.keys()):
+        for ref in sorted(windows[name] - linux[name]):
+            if not moved(name, ref, linux, linux_calls, windows, windows_calls):
+                failures.append(f"{name} reaches {shown(ref)}, which it does not in the Linux build")
+        for ref in sorted(linux[name] - windows[name]):
+            if not moved(name, ref, windows, windows_calls, linux, linux_calls):
+                failures.append(f"{name} reaches {shown(ref)} in the Linux build alone")
+    return failures
+
+
+def callers(triple, follow, naked):
+    """Fails each compiled function that calls one of `follow`, the assembly
+    functions of System V's convention, without saving what one may overwrite.
+    Where a compiled function takes the address of one, each function that calls
+    through a pointer, of it and those it leads to, must save it as well, and
+    there must be one. No data may hold such an address.
+    `naked` also has those of Windows' convention, whose own code is no
+    caller's. Also returns how many functions it checked."""
+    found, held = {}, set()
+    for path in ab.units_of(triple):
+        names = ab.demangled(path)
+        for symbol in read(path).symbols.values():
+            if symbol.section > 0 and symbol.name in names and is_code(path, symbol):
+                found[path, symbol.name] = names[symbol.name], *reaches(path, symbol)
+        for section in read(path).sections.values():
+            if section.name.split("$")[0] not in (".text", ".pdata", ".xdata", ".eh_frame") and not section.name.startswith(".debug"):
+                held |= {reached(path, target, 0)[0] for _, _, target in section.relocations}
+    failures, checked = [f"data holds the address of {name}" for name in held & follow], set()
+    keys = {}
+    for key, (name, *_) in found.items():
+        if name not in naked:
+            keys.setdefault(name, set()).add(key)
+
+    def led_to(key):
+        """The compiled functions that `key` leads to, itself included."""
+        seen, todo = set(), {key}
+        while todo:
+            seen |= todo
+            todo = {k for at in todo for callee in found[at][1] for k in keys.get(callee, ())} - seen
+        return seen
+
+    def check(key, why):
+        checked.add(key)
+        if missing := unsaved(assembly(triple, *key)):
+            failures.append(f"{found[key][0]} {why} without saving {', '.join(missing)}")
+
+    for key, (name, calls, takes, pointer) in found.items():
+        if name in naked:
+            continue
+        if calls & follow:
+            check(key, f"calls {min(calls & follow)}")
+        if taken := takes & follow:
+            through = [k for k in led_to(key) if found[k][3]]
+            if not through:
+                failures.append(f"{name} takes the address of {min(taken)}, and nothing it leads to calls through a pointer")
+            for k in through:
+                check(k, f"may call {min(taken)} through a pointer")
+    return sorted(set(failures)), len(checked)
+
+
+# An instruction that only reads its last operand.
+READS = re.compile(r"(cmp(?!xchg)|test|push|v?u?comis|v?ptest|bt[lqw]?\b|j|call|nop|prefetch)")
+# What one writes that its last operand does not say.
+ALSO_WRITES = (
+    (re.compile(r"(rep\w* )?movs[bwlq] \("), ("rsi", "rdi")),
+    (re.compile(r"(rep\w* )?stos"), ("rdi",)),
+    (re.compile(r"(rep\w* )?lods"), ("rsi",)),
+    (re.compile(r"cpuid"), ("rbx",)),
+    (re.compile(r"leave"), ("rbp", "rsp")),
+    (re.compile(r"vzeroall|fx?rstor|xrstor"), XMM),
+)
+SLOT = r"(?P<offset>-?0x[0-9a-f]+)?\(%(?P<base>\w+)\)"
+MOVES = r"(?:movq|v?mov[au]p[sd]|v?movdq[au])"
+
+
+def written(text):
+    """The registers an x86_64 instruction writes, each by its whole name: its
+    last operand, unless that is in memory or the instruction only reads it,
+    and what `ALSO_WRITES` adds. One with two destinations has both."""
+    found = {reg for pattern, regs in ALSO_WRITES if pattern.match(text) for reg in regs}
+    registers = re.findall(r"%(\w+)", re.sub(r"\([^)]*\)", "", text))
+    if re.match(r"mulx|xchg|xadd|v\w*gather", text):
+        found |= set(registers)
+    elif re.search(r"%\w+$", text) and not READS.match(text):
+        found.add(registers[-1])
+    return {WHOLE.get(reg, reg) for reg in found}
+
+
+def keeps(insns):
+    """Why a routine with Windows' convention may not return the registers it
+    preserves, or [] if it does. What follows a return, such as an exception
+    handler, it reads as a function of its own. It reads the code once, in order,
+    and follows each value through registers and the stack by the register or
+    instruction it came from and what was added since. At a return, each
+    preserved register and the stack pointer must hold what they did at entry, so
+    a load of another slot, or through another pointer, fails.
+
+    It takes no branch, and OpenSSL's loops move the stack pointer. So in a frame
+    that a routine aligned for itself, it knows how far apart two addresses are
+    but not two from before and after a loop. There it asks that one distance
+    gives every register its own value, the spilled stack pointer's included. It
+    does not see a store through an address it cannot tell from a slot's, such
+    as an indexed one."""
+    fresh = iter(range(1 << 30))
+    at = collections.defaultdict(lambda: (next(fresh), 0))
+    entry = {reg: (reg, 0) for reg in (*WIN64_SAVED, "rsp")}
+    at.update(entry)
+    # {address: (size, value)} of each store it followed.
+    memory, failures = {}, []
+    # The address and size of each load from an aligned frame, and `memory` then.
+    loads = []
+
+    def moved(reg, by):
+        return at[reg][0], at[reg][1] + by
+
+    def store(address, size, value):
+        for other in [o for o, (length, _) in memory.items() if o[0] == address[0] and o[1] < address[1] + size and address[1] < o[1] + length]:
+            del memory[other]
+        memory[address] = size, value
+
+    def load(address, size):
+        if address[0] != "rsp":
+            loads.append((address, size, dict(memory)))
+            return ("load", len(loads) - 1), 0
+        length, value = memory.get(address, (0, None))
+        return value if length == size else (next(fresh), 0)
+
+    def resolved(value, apart):
+        """A value with each load in it read, where an address used to load from a
+        frame is `apart` from the same one when it stored there."""
+        base, by = value
+        if not isinstance(base, tuple):
+            return value
+        address, size, then = loads[base[1]]
+        if known := resolved(address, apart):
+            length, found = then.get((known[0], known[1] + apart.get(known[0], 0)), (0, None))
+            known = resolved(found, apart) if length == size else None
+        return known and (known[0], known[1] + by)
+
+    def wrong():
+        """The registers that a return would leave with another value, as few as
+        one distance for each frame gives."""
+        apart = collections.defaultdict(lambda: {0})
+        for (frame, by), _, then in loads:
+            if not isinstance(frame, tuple):
+                apart[frame] |= {slot - by for other, slot in then if other == frame}
+        return min(([reg for reg, value in entry.items() if resolved(at[reg], dict(zip(apart, chosen))) != value]
+                    for chosen in itertools.product(*apart.values())), key=len)
+
+    def put(reg, value):
+        reg = WHOLE.get(reg, reg)
+        if reg in WIN64_SAVED and at[reg] == entry[reg] != value and all(held != entry[reg] for _, held in memory.values()):
+            failures.append(f"writes {reg} before it saves it")
+        at[reg] = value
+
+    def address(m):
+        return moved(m["base"], int(m["offset"] or "0", 16))
+
+    def width(name):
+        """The bytes of a register's or an instruction's operand, or as many as
+        any has where the name does not say."""
+        sizes = {"xmm": 16, "ymm": 32, "zmm": 64}
+        return sizes.get(name[:3]) or (8 if re.fullmatch(r"r[a-z]{2}|r\d+", name) else 64)
+
+    for _, _, text in insns:
+        if m := re.match(r"push\w*(?: %(\w+))?$", text):
+            value = at[m.group(1)] if m.group(1) else (next(fresh), 0)
+            at["rsp"] = moved("rsp", -8)
+            store(at["rsp"], 8, value)
+        elif m := re.match(r"pop\w*(?: %(\w+))?$", text):
+            value = load(at["rsp"], 8)
+            at["rsp"] = moved("rsp", 8)
+            if m.group(1):
+                put(m.group(1), value)
+        elif (m := re.match(rf"{MOVES} %(?P<reg>\w+), {SLOT}$", text)) and m["base"] != "rip":
+            store(address(m), width(m["reg"]), at[WHOLE.get(m["reg"], m["reg"])] if width(m["reg"]) < 32 else (next(fresh), 0))
+        elif (m := re.match(rf"{MOVES} {SLOT}, %(?P<reg>\w+)$", text)) and m["base"] != "rip":
+            put(m["reg"], load(address(m), width(m["reg"])))
+        elif m := re.match(r"(add|sub)q \$(-?0x[0-9a-f]+), %(\w+)$", text):
+            put(m.group(3), moved(m.group(3), int(m.group(2), 16) * (1 if m.group(1) == "add" else -1)))
+        elif m := re.match(r"movq %(\w+), %(\w+)$", text):
+            put(m.group(2), at[m.group(1)])
+        elif (m := re.match(rf"leaq {SLOT}, %(?P<reg>\w+)$", text)) and m["base"] != "rip":
+            put(m["reg"], address(m))
+        elif re.match(r"(rep )?ret", text):
+            failures += [f"returns with another value in {reg}" for reg in wrong()]
+            # What follows is another function, such as an exception handler.
+            at.clear()
+            at.update(entry)
+            memory.clear()
+            loads.clear()
+        else:
+            if text.startswith("call"):
+                for reg in ("rax", "rcx", "rdx", *(f"r{n}" for n in range(8, 12))):
+                    at[reg] = next(fresh), 0
+            elif (m := re.search(rf"{SLOT}$", text)) and m["base"] != "rip" and not READS.match(text):
+                registers = re.findall(r"%(\w+)", text[:m.start()])
+                store(address(m), width(registers[-1]) if registers else 64, (next(fresh), 0))
+            for reg in written(text):
+                put(reg, (next(fresh), 0))
+    return sorted(set(failures))
+
+
+# Windows keeps the thread's environment block in x18, which a load may go through.
+THROUGH_X18 = re.compile(r"ldr\w* (?![xw]18\b)\w+, \[x18(, #-?\w+)?\]$")
+
+
+def misuses_x18(text):
+    """Whether an instruction does anything with x18 but load through it."""
+    return bool(re.search(r"\b[xw]18\b", text)) and not THROUGH_X18.match(text)
+
+
+def convention(arch, naked):
+    """What fails of the calling convention in `arch`'s Windows build, and a
+    line that says what it checked."""
+    triple = WINDOWS[arch]
+    alone = [f"{path} is assembly of the Windows build alone: prove it, or list it in WIN64 and say so in the docs"
+             for path in sorted(handwritten(triple) - WIN64 - ab.index(ab.LINUX[arch]).keys())]
+    if arch == "aarch64":
+        failures, count = alone + half_addresses(triple), 0
+        for path in ab.units_of(triple):
+            for index, insns in disassembled(path).items():
+                count += len(insns)
+                for at, _, text in insns:
+                    if misuses_x18(text):
+                        owner = next((s.name for s in read(path).symbols.values() if s.section == index and s.external), index)
+                        failures.append(f"{ab.demangled(path).get(owner, owner)}+{at:#x} uses x18: {text}")
+        return failures, f"no instruction of {count} does more with x18 than load through it"
+    own = {path for path in definitions(triple) if path in WIN64}
+    if own != WIN64:
+        stop(f"the {triple} build defines no {', '.join(sorted(WIN64 - own))}")
+    # Those no proof covers, such as SHA-1's, follow System V's convention too.
+    every = naked | handwritten(triple)
+    failures, count = callers(triple, every - own, every)
+    failures += clobbers(triple, every) + alone
+    if not count:
+        stop("no compiled function calls a System V routine, so this read some other build")
+    for path in sorted(own):
+        obj, symbol = definitions(triple)[path][0]
+        failures += [f"{path} {why}" for why in keeps(function(obj, symbol))]
+    return failures, f"{count} callers of a System V routine save what it may overwrite, and {len(own)} Windows routines restore what they must"
+
+
+# The routines of the Windows build alone, which follow its convention. No proof
+# covers them.
+WIN64 = {f"rind::low::x86_64::sha{n}::windows::sha{n}_block_data_order_avx2" for n in (256, 512)}
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="admin/pe-bytes")
+    parser.add_argument("--no-build", action="store_true", help="read the objects the last run built")
+    args = parser.parse_args()
+    # `admin/prove bytes` rebuilds the same directories.
+    ab.asm.host.hold("scratch")
+    results, failures = {}, []
+    todo = ab.routines()
+    for arch in ab.ARCHES:
+        if not args.no_build:
+            ab.build(ab.LINUX[arch])
+            ab.build(WINDOWS[arch])
+        linux_idx = ab.index(ab.LINUX[arch])
+        whole = handwritten(WINDOWS[arch])
+        # Last, what a proof covers, which says how to read it.
+        mine = {r[2]: r for r in (*((arch, "naked", path, path.rsplit("::", 1)[1]) for path in whole & linux_idx.keys()),
+                                  *ab.vg_routines(arch, linux_idx), *(r for r in todo if r[0] == arch))}
+        for _, kind, path, name in mine.values():
+            results[arch, name, path] = compare(arch, kind, path, linux_idx)
+        naked = {path for _, kind, path, _ in mine.values() if kind == "naked" and path in definitions(WINDOWS[arch])}
+        wrong, line = convention(arch, naked)
+        (linux, linux_calls), (windows, calls) = linux_tables(arch, whole | naked), windows_tables(arch, whole | naked)
+        if not any(linux.values()):
+            stop(f"no compiled function of the {arch} Linux build reaches a table, so this read some other build")
+        wrong += misplaced(linux, windows, linux_calls, calls)
+        failures += [f"{arch} {why}" for why in wrong]
+        if not wrong:
+            print(f"{arch}: {line}")
+    failures += judge(results, UNCHECKED)
+    for (arch, name, path), (state, detail) in sorted(results.items()):
+        if state == "differs" and (arch, name) in UNCHECKED:
+            print(f"{arch} {path}: {detail}. {UNCHECKED[arch, name]}")
+    states = [state for state, _ in results.values()]
+    print(f"{states.count('same')} routines and tables match, {states.count('differs')} differ, {states.count('absent')} are in neither build")
+    for why in failures:
+        print(f"admin/pe-bytes: {why}", file=sys.stderr)
+    return bool(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

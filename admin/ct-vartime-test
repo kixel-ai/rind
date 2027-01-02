@@ -651,6 +651,15 @@ class Mul16(unittest.TestCase):
         assert cv.arm_parts("bls 0x20")[:2] == ("b", "ls")
         assert cv.arm_parts("bicne r0, r0, r1")[:2] == ("bic", "ne")
 
+    def test_other_backends(self):
+        """A build may read the code all backends share and its own, and no
+        other's: quest.toml keeps its pass across an edit there."""
+        shared = "/w/rind/src/low/mod.rs /w/rind/src/low/generic/ctr.rs /w/rind/src/high/rsa.rs"
+        info = "/t/librind.rlib: {} /w/rind/src/low/x86_64/cpu.rs".format(shared)
+        assert cv.other_backends("x86_64-unknown-linux-gnu", info) == []
+        for target in ("x86_64-unknown-linux-gnu+portable", "aarch64-unknown-linux-gnu", "s390x-unknown-linux-gnu"):
+            assert cv.other_backends(target, info) == ["rind/src/low/x86_64/cpu.rs"], target
+
 
 if __name__ == "__main__":
     unittest.main()

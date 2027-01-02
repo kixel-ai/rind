@@ -45,14 +45,23 @@ benchmarks paired with main's, on any host:
 nix run .#swole -- bench main -- -p rind-bench --bench sha2
 ```
 
-On x86_64 Linux, count a change's instructions against main's under SwoleSim, as the weekly bench does:
+On x86_64 or aarch64 Linux with glibc and 4 KiB pages, count a change's
+instructions against main's under SwoleSim.
 ```shell
 sh/subshell.sh bench -- swole sim main -- -p rind-bench --bench sha2
 ```
 
-For paired `bench` and `sim` runs, both checkouts must use the harness version
-that matches the runner. If the pins differ, run `bench` in each checkout with
-its own `nix run .#swole -- bench -- -p rind-bench --bench sha2`. For instruction
+The weekly bench counts on x86_64, where SwoleSim exposes the host's
+AVX-512 features only if it has AVX-512BW. On aarch64 it exposes the host's
+AES, PMULL, SHA-1, SHA-2, SHA-3 and SHA-512 instructions. It hides SVE,
+SVE2, DIT and SB, so counts omit the cost of entering and leaving DIT.
+
+For paired `bench` and `sim` runs, use the same Swole revision in both
+checkouts. Harness changes can affect measurements even when the
+[wire protocol](https://github.com/kixel-ai/swole/blob/main/docs/reference.md#wire-protocol)
+stays the same. If the pins differ, run
+`bench` in each checkout with its own
+`nix run .#swole -- bench -- -p rind-bench --bench sha2`. For instruction
 counts, run `sim` in each checkout with its own
 `sh/subshell.sh bench -- swole sim -- -p rind-bench --bench sha2`.
 Compare instruction counts only when their series labels match.
@@ -123,7 +132,8 @@ None replaces `just check` or `just ci`.
 [`quest.toml`](quest.toml) the diff reaches, through `quest test` (`sh/ci.sh`).
 Its `pr` tier is the merge queue's set, which tests every crate the diff
 changes and every dependent; `just ci` adds the Rust targets' other builds and
-the docs (`rs-extended`), the site, and the semver marks. Quest keeps each
+the docs (`rs-extended`) and the semver marks, and the site, the fuzz targets,
+and the benches when the diff edits them. Quest keeps each
 passing task's result on this host, keyed on what it reads, so a rerun on
 unchanged inputs, such as the pre-push hook's after a `just ci`, takes
 seconds. `just ci --all` runs every task over the whole tree with no reuse,
@@ -132,7 +142,7 @@ patch, and `admin/build-cost` fixture tasks among them. The
 nightly run covers the same checks, running the browser fixture once in
 `wasm` and the drop checks once in `drop-listings-full`. It reuses public Quest
 passes, as does the queue. Both Rust suites key passes on the host's CPU features. `CHECK_MODULES=cross just ci` runs one task over the
-diff, and `CHECK_MODULES=-vartime just ci` leaves one out. The
+diff, and `CHECK_MODULES=-vartime-portable just ci` leaves one out. The
 scheduled workflows' tools are in [Running the tools](#running-the-tools),
 including scoped Lean builds for proof development.
 
@@ -268,8 +278,12 @@ so a retired family's old file cannot survive.
   `SPECS_AWAITING_GROUNDING` (footnote `⁴`), in `admin/lean_foundations.py`. A module that
   defines Aeneas's externals or holds a `-- quote:` gets footnote `⁶` by itself.
   Any other hand-written module a ✓'s statement reaches must be in
-  `STATED_MODULES`, or it blocks the ✓: list one only after reading that its
-  definitions are an upstream's spec or no spec at all.
+  `STATED_MODULES`, or it blocks the ✓. A new definition reached there or in
+  generated, release or ABI modules also needs classification. List specs and
+  models first. For grounded definitions and glue, review the diff against
+  `proofs/stated-definitions.jsonl` before copying the replay's candidate
+  from `.tmp/prove/changed-replay/` and rerunning `just prove lean --changed`.
+  Each row names the module, namespace and exact declarations in it.
 - **When to run it all:** main's nightly run checks what `--changed` leaves and
   uploads its summary, which `admin/bench-report refresh-lean` downloads before
   a `render --from` or `--strict-lean`. Run the full `just prove lean` only for
@@ -362,7 +376,7 @@ Have at least these sections:
 For PRs you write, run `just check` before every push and `just ci` before opening a PR, marking it ready, or pushing to a ready PR. CI runs no checks on pull requests. The queue and `just release-check` cover release-plz's release PR.
 
 For Dependabot PRs, inspect the lockfile diff and confirm the PR leaves the review tools and their configuration untouched. Run `sh/cooldown.sh <base>` and `cargo vet --locked` on the PR's head for local review. Run `just ci` only in the merge queue or in a disposable VM or container with a clean home, no tokens, and no SSH agent. Dependency updates can run new build scripts and tests.
-Compare `just ci-select <base>` with `CHECK_QUEUE=1 just ci-select <base>` to see which applicable checks the queue omits (`rs-extended`, `semver`, and `site` are the only ones it can). If any are omitted, run `just ci <base>` in the disposable runner before picking the PR.
+Compare `just ci-select <base>` with `CHECK_QUEUE=1 just ci-select <base>` to see which applicable checks the queue omits (`rs-extended`, `rs-extended-full`, `semver`, and `site` are the only ones it can). If any are omitted, run `just ci <base>` in the disposable runner before picking the PR.
 
 Never run an outside contributor's PR (its author lacks write access) on your own host: its `justfile`, build scripts, and tests run with your credentials. Its first run is the merge queue's, after the maintainer has read it and picked it. To test trusted code on another platform, such as macOS, run the checks on a host that has it over SSH.
 
