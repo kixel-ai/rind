@@ -797,10 +797,10 @@ def hand_model(module: str) -> frozenset[str] | None:
     return frozenset(opaque) if models else None
 
 
-def hand_model_files(root: Path = ROOT) -> list[str]:
+def hand_model_files(root: Path | None = None) -> list[str]:
     """The committed files that model Rust by hand in ``root``."""
-    root = Path(root)
-    tracked = subprocess.check_output(
+    root = ROOT if root is None else Path(root)
+    tracked = committed() if root == ROOT else subprocess.check_output(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "proofs/Rind"],
         cwd=root, text=True,
     ).splitlines()

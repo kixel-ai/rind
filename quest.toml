@@ -438,9 +438,9 @@ inputs = [
 ]
 run = "sh/dispatch.sh task bench"
 
-# Git ancestry checks are deliberately uncached. Their narrower input graph keeps
-# them out of ordinary proof and Rust PRs while preserving the HEAD invariant when
-# benchmark tooling changes.
+# Git ancestry checks are deliberately uncached. Their proof and low-level Rust
+# inputs are intentional because they preserve the HEAD invariant when benchmark
+# tooling changes.
 [tests.bench-live]
 tier = "pr"
 cache = false
@@ -452,8 +452,8 @@ run = "sh/dispatch.sh task bench-live"
 [tests.bench-static]
 tier = "pr"
 cache = true
-paths = ["admin/bench-live-test", "admin/bench-report", "admin/apple-bytes", "admin/verified.py", "admin/constant_time.py", "admin/lean*", "admin/tcb-allowlist", "proofs/", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven/", "rind/src/low/", "README.md", "benchmarks/gaps.toml", "benchmarks/verified/", "benchmarks/data/", "benchmarks/constant-time.toml", "docs/benchmarks.md", ".github/workflows/bench.yml"]
-inputs = ["admin/bench-report", "admin/bench-live-test", "admin/apple-bytes", "admin/lean_ledger.py", "admin/constant_time.py", "admin/lean*", "admin/tcb-allowlist", "proofs/", "rind/src/low/", "README.md", "benchmarks/gaps.toml", "admin/prove-bytes", "admin/prove_lib/", "admin/git_env.py", "admin/s2n_fork.py", "admin/verified.py", "benchmarks/verified/", "benchmarks/data/", "benchmarks/constant-time.toml", "docs/benchmarks.md", ".github/workflows/bench.yml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/bench.sh", "sh/tasks/bench-static.sh"]
+paths = ["admin/bench-live-test", "admin/bench-report", "admin/apple-bytes", "admin/verified.py", "admin/constant_time.py", "admin/lean*", "admin/tcb-allowlist", "proofs/", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven/", "thirdparty/s2n-bignum/arm/proofs/", "rind/src/low/", "rind/src/test/binsec.rs", "README.md", "ALGORITHMS.md", "benchmarks/gaps.toml", "benchmarks/verified/", "benchmarks/data/", "benchmarks/constant-time.toml", "docs/benchmarks.md", "quest/", ".github/workflows/bench.yml"]
+inputs = ["admin/bench-report", "admin/bench-live-test", "admin/apple-bytes", "admin/lean_ledger.py", "admin/constant_time.py", "admin/lean*", "admin/tcb-allowlist", "proofs/", "rind/src/low/", "thirdparty/s2n-bignum/arm/proofs/", "rind/src/test/binsec.rs", "README.md", "ALGORITHMS.md", "benchmarks/gaps.toml", "admin/prove-bytes", "admin/prove_lib/", "admin/git_env.py", "admin/s2n_fork.py", "admin/verified.py", "benchmarks/verified/", "benchmarks/data/", "benchmarks/constant-time.toml", "docs/benchmarks.md", "quest/", ".github/workflows/bench.yml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/bench.sh", "sh/tasks/bench-static.sh"]
 run = "sh/dispatch.sh task bench-static"
 
 # The self-tests use synthetic fixtures. The bench task checks the real
@@ -466,8 +466,9 @@ paths = [
   "admin/git_env.py", "admin/s2n_fork.py",
   "admin/apple-bytes", "admin/apple-bytes-test", "admin/hol-axioms", "admin/import-vg",
   "admin/lean_*.py", "admin/prove-bytes", "admin/prove_lib/", "admin/wrapper-abi/manifest.py",
+  "rind/src/low/x86_64/cpu.rs",
 ]
-inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/bench-test.sh"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/bench-test.sh", "rind/src/low/x86_64/cpu.rs"]
 run = "sh/dispatch.sh task bench-test"
 
 [tests.quest]

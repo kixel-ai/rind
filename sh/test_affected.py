@@ -94,10 +94,11 @@ class Selection(unittest.TestCase):
             *shared, "quest/README.md", "admin/apple-bytes", ".github/workflows/bench.yml",
         ], ["admin/bench-live-test"])
         self.check("bench-live", ["admin/bench-live-test", "admin/bench-report", "proofs/Rind/X86_64/Aes.lean", "admin/lean_ledger.py"], [])
-        self.check("bench-static", ["admin/bench-live-test", "admin/bench-report", "proofs/verified-garbage/RindIsa/Proven/Foo.lean", "rind/src/low/x86_64/cpu.rs", "README.md", "benchmarks/gaps.toml"], [])
+        self.check("bench-static", ["admin/bench-live-test", "admin/bench-report", "proofs/verified-garbage/RindIsa/Proven/Foo.lean", "thirdparty/s2n-bignum/arm/proofs/Foo.ml", "rind/src/low/x86_64/cpu.rs", "rind/src/test/binsec.rs", "README.md", "ALGORITHMS.md", "benchmarks/gaps.toml", "quest/README.md"], [])
         self.check("bench-test", [
             "admin/bench-report", "admin/apple-bytes", "admin/prove-bytes",
             "admin/verified.py", "admin/verified-test", "admin/bench-report-test",
+            "rind/src/low/x86_64/cpu.rs",
         ], [*shared, "quest/README.md", "quest/m2/README.md", ".github/workflows/bench.yml", "admin/bench-live-test"])
         sail = ["admin/sail-snapshot", "admin/import-sail", "admin/sail/provenance", "admin/sail/Armv9.lean.txt"]
         self.check("audit", ["quest/README.md", rust, *sail], ["admin/audit-test"])
