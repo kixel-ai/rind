@@ -33,7 +33,3 @@ Implementation steps:
 
 - linux - tests `devShells.hol-light`, `admin/prove-lib-test`, and `sh/test_affected.py`
 - aarch64 - verifies merge-queue `prove-bytes` behavior on `azure-arm`
-
-## Related
-
-- [Split vartime by backend and trim just ci](/quest/m0/ci-speed/split-vartime-and-cache-pr-tasks.md) - companion PR/queue CPU reduction

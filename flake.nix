@@ -17,12 +17,11 @@
       url = "github:kixel-ai/quest";
       inputs.flake-utils.follows = "flake-utils";
     };
-    # swole, which runs rind-bench's benchmarks: it counts the weekly bench's
-    # instructions under SwoleSim, its own x86_64 translator, and times the
-    # native rows and the benchmark report's hosts. Bumping the rev can move
-    # every count and start new series. Cargo.toml pins its
-    # `swole` harness: move both together.
-    swole.url = "github:kixel-ai/swole/148b50bcd0bbc37fde242c0d63ee5a250c4f7fab";
+    # Swole counts the weekly bench's instructions under SwoleSim and times
+    # the native rows and the benchmark report's hosts. Bumping the rev can
+    # move every count and start new series. Move the runner and Cargo.toml's
+    # `swole` harness together.
+    swole.url = "github:kixel-ai/swole/a13da59cec92e62838ba4a423fc450dacda48017";
     swole.inputs = {
       quest.follows = "quest";
       nixpkgs.follows = "nixpkgs";
@@ -878,7 +877,8 @@
               ];
             };
 
-            # `just ci` runs `admin/ct-vartime` and `admin/win64-stack` in it:
+            # `just ci` runs `admin/ct-vartime`, `admin/win64-stack`, and
+            # `admin/pe-bytes` in it:
             # llvm-objdump, and the standard library of each target they build
             # rind's rlib for.
             ct-vartime = mkDevShell {
@@ -900,6 +900,7 @@
                     "powerpc64le-unknown-linux-gnu"
                     "riscv64gc-unknown-linux-gnu"
                     "x86_64-pc-windows-msvc"
+                    "aarch64-pc-windows-msvc"
                     "s390x-unknown-linux-gnu"
                   ];
                 })
@@ -909,6 +910,12 @@
           }
           # Linux only, since valgrind and qemu-user need a Linux host.
           // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            # SwoleSim counts on both Linux targets. The weekly workflow
+            # uses x86_64 to keep the instruction series comparable.
+            bench = mkDevShell {
+              packages = benchPackages;
+            };
+
             # Native timing also builds BoringSSL via bindgen, records the
             # CPU and compares with the previous scheduled run via gh.
             bench-native = mkDevShell {
@@ -1100,13 +1107,6 @@
               env.RIND_CT_SDE = "${ct-sde}/bin/sde";
 
               shellHook = sde-certs;
-            };
-
-            # The bench workflow's instruction counts, `swole sim` and
-            # `swole sim <base>`, which build rind-bench with its C
-            # baselines. swole counts on x86_64 Linux only.
-            bench = mkDevShell {
-              packages = benchPackages;
             };
           };
 
