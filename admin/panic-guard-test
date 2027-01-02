@@ -402,6 +402,8 @@ class Ratchet(unittest.TestCase):
                                      (sha384, verify("pss_sha512 salt", "other"), True), (every, verify("pss_sha512 salt", "other"), True),
                                      # Under its own name, a claim may start to fix a value, with a reason.
                                      (every, sha512, False),
+                                     (constant, replace(constant, fixed=("new bytes", "PKCS1_SHA256")), False),
+                                     (constant, replace(constant, fixed=("new bytes", "PSS_SHA256")), True),
                                      # The same returned value, or any.
                                      (sha384, verify("pss_sha384 salt", "other"), False), (sha384, verify(name="other"), False)):
             found = self.weaker(Manifest([], [after], [], [Change((before.shared,), "why")]), Manifest([], [before], []))

@@ -55,6 +55,16 @@ theorem nested_panic_free (n : Usize) :
     PanicFree (f n) ∧ WP.spec (f n) fun r => ∀ m, m = r → PanicFree (g m r) :=
   ⟨direct_panic_free n, by simp [f, WP.spec_ok, g, PanicFree]⟩
 
+/-- So is a value that a premise says a call returned, or a part of one. -/
+theorem premised_panic_free (n m r : Usize) (_ : f n = ok r) : PanicFree (g m r) := by intro e; simp [g]
+def h (n : Usize) : Result Usize := ok n
+theorem other_premised_panic_free (n m r : Usize) (_ : h n = ok r) : PanicFree (g m r) := by intro e; simp [g]
+def both (n : Usize) : Result (Option Usize) := ok (some n)
+theorem part_panic_free (n x : Usize) (r : Option Usize) (_ : r = some x) (_ : 0 < n.val ∧ ok r = both n) :
+    PanicFree (f x) := direct_panic_free x
+/-- But no value is that only an input of the call, or is not among the arguments. -/
+theorem unreturned_panic_free (n r : Usize) (_ : g n n = ok r) : PanicFree (f n) := direct_panic_free n
+
 /-- An assumption that `f` returns proves nothing of `f`, said outright or not. -/
 theorem circular_panic_free (n : Usize) (h : PanicFree (f n)) : PanicFree (f n) := h
 def Returns : Prop := ∀ n, ∃ r, f n = ok r

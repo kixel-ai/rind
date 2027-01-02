@@ -20,7 +20,7 @@ those functions, and every public entry point, free of panics
   input, under only the premises it lists. `{t}` stands for each of `targets`,
   since most targets' proofs are copies of one another. `fixed` lists the
   arguments that it does not take for every value, such as an algorithm, and
-  the call that returned one, where that is all it says of it.
+  the call that returned one, or a value that one is a part of.
 - `[[caller]]`: a translated function that calls one whose theorem has premises
   and has no theorem itself, so nothing proves that it meets them.
 - `[[change]]`: why a pull request changed or dropped what `theorems` said on
@@ -682,7 +682,12 @@ FIXTURE = {
     "f_spec": [("f", "spec", ANY)],
     "f_dspec": [("f", "spec", ANY)],
     "nested_panic_free": [("f", "PanicFree", ANY), ("f", "spec", ANY),
-                          ("g", "PanicFree", "∀ (n r : Usize), f n = Result.ok r → ∀ (m : Usize), m = r → PanicFree (g m r)", "rind.x86_64.f n")],
+                          ("g", "PanicFree", "∀ (n r : Usize), f n = Result.ok r → ∀ (m : Usize), m = r → PanicFree (g m r)", "rind.x86_64.f n", "rind.x86_64.f n")],
+    "premised_panic_free": [("g", "PanicFree", "∀ (n m r : Usize), f n = Result.ok r → PanicFree (g m r)", "rind.x86_64.f n")],
+    "other_premised_panic_free": [("g", "PanicFree", "∀ (n m r : Usize), h n = Result.ok r → PanicFree (g m r)", "rind.x86_64.h n")],
+    "part_panic_free": [("f", "PanicFree", "∀ (n x : Usize) (r : Option Usize), r = Option.some x → 0 < ↑n ∧ Result.ok r = both n → PanicFree (f x)",
+                         "rind.x86_64.both n")],
+    "unreturned_panic_free": [("f", "PanicFree", "∀ (n r : Usize), g n n = Result.ok r → PanicFree (f n)")],
     "circular_panic_free": [("f", "PanicFree", "∀ (n : Usize), PanicFree (f n) → PanicFree (f n)", "circular")],
     "hidden_panic_free": [("f", "PanicFree", "∀ (n : Usize), Returns → PanicFree (f n)", "circular")],
     "either_panic_free": [],
@@ -914,8 +919,8 @@ class Rust:
         named = new.name == old.name
         same = new.function == old.function or (
             named and new.function.startswith("rind.") and item_of(new) == item_of(old) and not self.stays(old))
-        # Under its own name, it may start to fix some, as it may add a premise.
-        return same and (new.fixed in (old.fixed, ()) or named and not old.fixed)
+        # Under its own name, it may start to fix more, as it may add a premise.
+        return same and (new.fixed in (old.fixed, ()) or named and not collections.Counter(old.fixed) - collections.Counter(new.fixed))
 
 
 def defines(found: set[tuple[frozenset[str], str]], owner: str, name: str) -> bool:
