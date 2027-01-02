@@ -738,6 +738,7 @@ paths = [
   "docs/migrating/guide.md",
   "docs/platforms.md",
   "docs/randomness.md",
+  "proofs/docs/release-rust.md",
   "admin/bench-report",
   "admin/constant_time.py",
   "admin/replay_status.py",
