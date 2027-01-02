@@ -60,6 +60,11 @@ pub(crate) fn sole_part<'a>(parts: &[&'a [u8]]) -> Option<&'a [u8]> {
 macro_rules! little_endian {
     ([u64; $N:literal], $fn_array_to:ident, $fn_slice_to:ident, $fn_to_bytes:ident) => {
         #[expect(clippy::indexing_slicing, reason = "ir < N, the length of r")]
+        #[allow(
+            clippy::allow_attributes,
+            clippy::unwrap_used,
+            reason = "b is 8 bytes; Clippy does not see the unwrap in a macro"
+        )]
         pub(crate) fn $fn_array_to(b: &[u8; $N * 8]) -> [u64; $N] {
             let mut r = [0; $N];
             for (ir, b) in (0..$N).zip(b.chunks_exact(8)) {
@@ -121,6 +126,11 @@ little_endian!(
 macro_rules! big_endian {
     ([u64; $N:literal], $fn_array_to:ident, $fn_slice_to:ident, $fn_slice_any_size_to:ident, $fn_to_bytes:ident) => {
         #[expect(clippy::arithmetic_side_effects, clippy::indexing_slicing, reason = "ir < N, so the slice is bytes 8 * (N - 1 - ir) to 8 * (N - ir) of 8 * N, and r[ir] is in bounds")]
+        #[allow(
+            clippy::allow_attributes,
+            clippy::unwrap_used,
+            reason = "b is 8 bytes; Clippy does not see the unwrap in a macro"
+        )]
         pub(crate) fn $fn_array_to(b: &[u8; $N * 8]) -> [u64; $N] {
             let mut r = [0; $N];
             for ir in 0..$N {

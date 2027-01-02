@@ -1,6 +1,7 @@
 # cargo-deny configuration. See https://embarkstudios.github.io/cargo-deny/
 #
-# Run `cargo deny check` to validate; `just check` runs it when a manifest changes.
+# Run `cargo deny check` to validate. `just check` runs it when a lockfile, this
+# file, or rind's own manifest changes, and the nightly run always.
 
 [graph]
 all-features = true
