@@ -37,6 +37,7 @@ glue!(drop_hmac, SIZE_HMAC, rind::hmac::Key);
 glue!(drop_hpke_exporter, SIZE_HPKE_EXPORTER, rind::hpke::Exporter);
 glue!(drop_hpke_private_key, SIZE_HPKE_PRIVATE_KEY, rind::hpke::PrivateKey);
 glue!(drop_hpke_private_key_bytes, SIZE_HPKE_PRIVATE_KEY_BYTES, rind::hpke::PrivateKeyBytes);
+glue!(drop_hpke_public_key, SIZE_HPKE_PUBLIC_KEY, rind::hpke::PublicKey);
 glue!(drop_hpke_recipient, SIZE_HPKE_RECIPIENT, rind::hpke::Recipient);
 glue!(drop_hpke_sender, SIZE_HPKE_SENDER, rind::hpke::Sender);
 glue!(drop_pbkdf2_secret, SIZE_PBKDF2_SECRET, rind::pbkdf2::Secret);

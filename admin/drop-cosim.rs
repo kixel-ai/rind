@@ -281,6 +281,7 @@ entries! {
     drop_hmac_context: rind::hmac::Context;
     drop_hpke_exporter: rind::hpke::Exporter;
     drop_hpke_private_key_bytes: rind::hpke::PrivateKeyBytes;
+    drop_hpke_public_key: rind::hpke::PublicKey;
     drop_hpke_recipient: rind::hpke::Recipient;
     drop_hpke_sender: rind::hpke::Sender;
     drop_aes_kek: rind::key_wrap::AesKek<rind::cipher::Aes128, rind::key_wrap::Kw>;
@@ -690,6 +691,12 @@ fn hpke(r: &mut Runner) {
         }
         entry::drop_hpke_private_key(r, "derived", PrivateKey::derive(kem, b"ikm").unwrap());
         entry::drop_hpke_private_key_bytes(r, "-", key.to_bytes());
+        entry::drop_hpke_public_key(r, "cloned", key.public_key().clone());
+        entry::drop_hpke_public_key(
+            r,
+            "parsed",
+            PublicKey::new(kem, key.public_key().as_ref()).unwrap(),
+        );
         entry::drop_hpke_private_key(r, "generated", key);
     }
 }

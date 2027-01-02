@@ -603,7 +603,8 @@ fn hpke() {
         }
         // Public keys of every KEM share one size, and carry nothing from the
         // stack to the heap in the bytes a shorter one leaves unused.
-        check_scratch_wiped(|| drop(std::hint::black_box(Box::new(key.public_key().clone()))));
+        check_zeroed_on_drop(|| key.public_key().clone());
+        check_zeroed_on_drop(|| PublicKey::new(kem, key.public_key().as_ref()).unwrap());
         check_zeroed_on_drop(|| PrivateKey::derive(kem, b"ikm").unwrap());
         check_zeroed_on_drop(|| key.to_bytes());
         check_zeroed_on_drop(|| PrivateKey::from_bytes(kem, key.to_bytes().as_ref()).unwrap());

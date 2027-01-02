@@ -17,7 +17,18 @@ def hpkeKeyDrop : Fun :=
   { name := "drop_hpke_private_key",
      body := [.jmpGot "<rind::high::hpke::PrivateKey as core::ops::drop::Drop>::drop"] }
 
-/-- What else only it reaches. -/
+/-- A standalone HPKE public key's glue. -/
+def hpkePublicDrop : Fun :=
+  { name := "drop_hpke_public_key",
+     body := [.push .rbx, .mov .rbx .rdi, .callGot "<rind::high::hpke::PublicKey as core::ops::drop::Drop>::drop", .tag 0,
+       .cmpq 3, .ja (.here 4), .table 0, .entry, .based, .jmpReg .rax, .label 0, .pop .rbx, .ret, .label 1,
+       .add .rbx 8, .mov .rdi .rbx, .pop .rbx, .jmpGot "box_encapsulation_key_ml_kem768", .label 2, .add .rbx 8,
+       .mov .rdi .rbx, .pop .rbx, .jmpGot "box_encapsulation_key_ml_kem1024", .label 3, .add .rbx 8, .mov .rdi .rbx,
+       .pop .rbx, .jmpGot "box_encapsulation_key_ml_kem512", .label 4, .add .rbx 8, .mov .rdi .rbx, .pop .rbx,
+       .jmpGot "box_encapsulation_key_xwing"],
+     tables := [(0, [0, 3, 1, 2])] }
+
+/-- What else only the HPKE keys reach. -/
 def hpkeOnly : List Fun :=
   [{ name := "<rind::high::hpke::PrivateKey as core::ops::drop::Drop>::drop",
      body := [.push .rbx, .mov .rbx .rdi, .tag 0 .rdi, .table 0, .entry, .based, .jmpReg .rax, .label 0, .lea .rdi .rbx 8,
@@ -32,9 +43,18 @@ def hpkeOnly : List Fun :=
        .callGot "box_encapsulation_key_ml_kem1024", .label 9, .load features, .test, .je (.here 12), .label 10, .not,
        .imm .rsi 688, .mov .rdi .rbx, .mask 0x1103d0, .jne (.here 11), .pop .rbx, .jmp (.sym avx2), .label 11,
        .pop .rbx, .jmp (.sym sse2), .label 12, .call detect, .jmp (.here 10)],
-     tables := [(0, [2, 0, 3, 4, 1]), (20, [9, 5, 7, 8, 6])] }]
+     tables := [(0, [2, 0, 3, 4, 1]), (20, [9, 5, 7, 8, 6])] },
+   { name := "<rind::high::hpke::PublicKey as core::ops::drop::Drop>::drop",
+     body := [.push .rbx, .mov .rbx .rdi, .tag 0 .rdi, .table 0, .entry, .based, .jmpReg .rax, .label 0, .lea .rdi .rbx 8,
+       .callGot "box_encapsulation_key_ml_kem512", .jmp (.here 4), .label 1, .lea .rdi .rbx 8,
+       .callGot "box_encapsulation_key_xwing", .jmp (.here 4), .label 2, .lea .rdi .rbx 8,
+       .callGot "box_encapsulation_key_ml_kem768", .jmp (.here 4), .label 3, .lea .rdi .rbx 8,
+       .callGot "box_encapsulation_key_ml_kem1024", .label 4, .load features, .test, .je (.here 7), .label 5, .not,
+       .imm .rsi 312, .mov .rdi .rbx, .mask 0x1103d0, .jne (.here 6), .pop .rbx, .jmp (.sym avx2), .label 6,
+       .pop .rbx, .jmp (.sym sse2), .label 7, .call detect, .jmp (.here 5)],
+     tables := [(0, [4, 0, 2, 3, 1])] }]
 
-/-- What it and the entries of `code` reach. -/
+/-- What the HPKE keys and the entries of `code` reach. -/
 def hpkeShared : List Fun :=
   []
 

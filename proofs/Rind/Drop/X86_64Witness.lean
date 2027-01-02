@@ -212,7 +212,7 @@ theorem holds {env : Env} (never : env.heap = leaky) {part : List Fun} (sub : �
 
 section
 -- Which functions these are says nothing here.
-attribute [local irreducible] plainCode hpkeShared boxCode hpkeKeyDrop hpkeOnly keyPairDrop keyPairOnly
+attribute [local irreducible] plainCode hpkeShared boxCode hpkeKeyDrop hpkePublicDrop hpkeOnly keyPairDrop keyPairOnly
 
 theorem code_all (f : Fun) (h : f ∈ code) : f ∈ all := List.mem_append_right _ h
 theorem enum_all (f : Fun) (h : f ∈ enumCode) : f ∈ all :=
@@ -683,11 +683,11 @@ theorem dropped (hasAvx2 : Prop) {e : Entry} (he : e ∈ entries) : ∃ g ∈ Ri
   exact ⟨g, hg, name, ready.2.2, pc, at', drop _ _ _ _ _ (Ready.part code_all ready.1) at'⟩
 
 theorem hpke_fits : (List.range 5).all (fun d => (List.range 5).all fun e =>
-    (hpkeKeyShape d e).placed) = true := by decide +kernel
+    (hpkeKeyShape (some d) e).placed) = true := by decide +kernel
 
 /-- An HPKE private key's drops one that has both of the tags' halves. -/
 theorem dropped_hpke (hasAvx2 : Prop) {d e : Nat} (hd : d < 5) (he : e < 5) :
-    let sh := hpkeKeyShape d e
+    let sh := hpkeKeyShape (some d) e
     let m := memory sh
     (∀ b ∈ sh.blocks, sh.Has m valueAt b) ∧ ∃ pc, At program "drop_hpke_private_key" pc ∧ Eventually (step1 program.toExecutable)
       (Dropped (env hasAvx2) (machine sh) (.ofBitVec (m.readW top 64)) m sh (fun _ => False) valueAt 688) ⟨machine sh, pc⟩ := by
@@ -695,6 +695,19 @@ theorem dropped_hpke (hasAvx2 : Prop) {d e : Nat} (hd : d < 5) (he : e < 5) :
   have ready := ready (hasAvx2 := hasAvx2) ok
   have ⟨pc, at'⟩ := symbol_at (hpke_all _ (.head _))
   exact ⟨ready.2.2, pc, at', drops_hpke (holds rfl hpke_all) hd he (Ready.part hpke_all ready.1) (statics hpke_all ready.2.1) at'⟩
+
+theorem hpke_public_fits : (List.range 5).all (fun e => (hpkeKeyShape none e).placed) = true := by decide +kernel
+
+/-- A standalone public key of each tag has an instance of the drop theorem. -/
+theorem dropped_hpke_public (hasAvx2 : Prop) {e : Nat} (he : e < 5) :
+    let sh := hpkeKeyShape none e
+    let m := memory sh
+    (∀ b ∈ sh.blocks, sh.Has m valueAt b) ∧ ∃ pc, At program "drop_hpke_public_key" pc ∧ Eventually (step1 program.toExecutable)
+      (Dropped (env hasAvx2) (machine sh) (.ofBitVec (m.readW top 64)) m sh (fun _ => False) valueAt 312) ⟨machine sh, pc⟩ := by
+  have ok := List.all_eq_true.mp hpke_public_fits e (List.mem_range.mpr he)
+  have ready := ready (hasAvx2 := hasAvx2) ok
+  have ⟨pc, at'⟩ := symbol_at (hpke_all _ (.tail _ (.head _)))
+  exact ⟨ready.2.2, pc, at', drops_hpke_public (holds rfl hpke_all) he (Ready.part hpke_all ready.1) (statics hpke_all ready.2.1) at'⟩
 
 theorem enums_fit : x86_64Enums.all (fun e => keyPairDrop.name == "drop_" ++ e.name && e.variants.all fun v =>
     (List.range' v.lo (v.hi + 1 - v.lo)).all fun t => (e.shape X86_64.table v t).placed) = true := by decide +kernel

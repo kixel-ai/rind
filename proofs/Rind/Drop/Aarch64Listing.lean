@@ -21,7 +21,18 @@ def hpkeKeyDrop : Fun :=
      words := [0x14000000],
      relocs := [tail 0 "<rind::high::hpke::PrivateKey as core::ops::drop::Drop>::drop"] }
 
-/-- What else only it reaches. -/
+/-- A standalone HPKE public key's glue. -/
+def hpkePublicDrop : Fun :=
+  { name := "drop_hpke_public_key",
+     words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0xaa0003f3, 0x94000000, 0x39400268, 0x7100051f, 0x5400010c, 0x34000268,
+       0x7100051f, 0x540001a1, 0x91002260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x7100091f, 0x540001c0, 0x71000d1f,
+       0x540000a1, 0x91002260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x91002260, 0xf9400bf3, 0xa8c27bfd, 0x14000000,
+       0xf9400bf3, 0xa8c27bfd, 0xd65f03c0, 0x91002260, 0xf9400bf3, 0xa8c27bfd, 0x14000000],
+     relocs := [call 16 "<rind::high::hpke::PublicKey as core::ops::drop::Drop>::drop",
+       tail 56 "box_encapsulation_key_ml_kem512", tail 88 "box_encapsulation_key_ml_kem1024",
+       tail 104 "box_encapsulation_key_xwing", tail 132 "box_encapsulation_key_ml_kem768"] }
+
+/-- What else only the HPKE keys reach. -/
 def hpkeOnly : List Fun :=
   [{ name := "<rind::high::hpke::PrivateKey as core::ops::drop::Drop>::drop",
      words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0x39400008, 0xaa0003f3, 0x7100051f, 0x5400016d, 0x91002260, 0x7100091f,
@@ -35,9 +46,18 @@ def hpkeOnly : List Fun :=
        call 96 "box_decapsulation_key_ml_kem768", call 132 "box_encapsulation_key_ml_kem1024", tail 152 zeroName,
        call 156 "box_encapsulation_key_ml_kem768", tail 176 zeroName, call 180 "box_decapsulation_key_xwing",
        call 204 "box_encapsulation_key_ml_kem512", tail 224 zeroName, call 228 "box_encapsulation_key_xwing",
-       tail 248 zeroName] }]
+       tail 248 zeroName] },
+   { name := "<rind::high::hpke::PublicKey as core::ops::drop::Drop>::drop",
+     words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0x39400008, 0xaa0003f3, 0x7100051f, 0x5400018d, 0x91002260, 0x7100091f,
+       0x54000220, 0x71000d1f, 0x540002a1, 0x94000000, 0xaa1303e0, 0x52802701, 0xf9400bf3, 0xa8c27bfd, 0x14000000,
+       0x34ffff68, 0x91002260, 0x94000000, 0xaa1303e0, 0x52802701, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x94000000,
+       0xaa1303e0, 0x52802701, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x94000000, 0xaa1303e0, 0x52802701, 0xf9400bf3,
+       0xa8c27bfd, 0x14000000],
+     relocs := [call 48 "box_encapsulation_key_ml_kem1024", tail 68 zeroName, call 80 "box_encapsulation_key_ml_kem512",
+       tail 100 zeroName, call 104 "box_encapsulation_key_ml_kem768", tail 124 zeroName,
+       call 128 "box_encapsulation_key_xwing", tail 148 zeroName] }]
 
-/-- What it and the entries of `code` reach. -/
+/-- What the HPKE keys and the entries of `code` reach. -/
 def hpkeShared : List Fun :=
   []
 

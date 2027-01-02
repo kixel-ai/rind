@@ -17,14 +17,14 @@ open VG ArmPilot ArmPilot.Routine
 /-- What the entries, the boxes among them, and the enums' accessors reach but for the wipe and `__rust_dealloc`. -/
 def code : List Fun := plainCode ++ hpkeShared ++ boxCode
 
-/-- What an HPKE private key's glue reaches. -/
-def hpkeCode : List Fun := hpkeKeyDrop :: hpkeOnly ++ hpkeShared ++ boxCode
+/-- What the HPKE keys' glue reaches. -/
+def hpkeCode : List Fun := hpkeKeyDrop :: hpkePublicDrop :: hpkeOnly ++ hpkeShared ++ boxCode
 
 /-- The enum's glue, and `code` for what it calls. -/
 def enumCode : List Fun := keyPairDrop :: keyPairOnly ++ code
 
 /-- Every function of the drop and accessor theorems. -/
-def all : List Fun := keyPairDrop :: keyPairOnly ++ hpkeKeyDrop :: hpkeOnly ++ code
+def all : List Fun := keyPairDrop :: keyPairOnly ++ hpkeKeyDrop :: hpkePublicDrop :: hpkeOnly ++ code
 
 /-- A certificate, the symbol it is of, and the bytes of stack its code uses. -/
 structure Entry where
@@ -91,13 +91,17 @@ def certified (e : Entry) : Option (Fun × Glue) := do
 /-- The blocks of a certificate's value. -/
 def table (e : String) : List Block := (shape e 0).blocks
 
-/-- An HPKE private key. -/
-def hpkeKeyShape : Nat → Nat → Shape := hpkeShape table
+/-- The entry depends on whether this key includes a decapsulation half. -/
+def hpkeDrop (d : Option Nat) : Fun := if d.isSome then hpkeKeyDrop else hpkePublicDrop
 
-/-- With the tag `d` on the first half and any on the other, the paths found are
-the ones certified for them, each of which wipes the whole key. -/
-def hpkeAgrees (d : Nat) : Bool := (List.range 5).all fun e =>
-  (hpkePaths Rind.Drop.aarch64 d e).all (wipesLast 688 ·.reverse) &&
-    (explore (step hpkeCode (hpkeKeyShape d e) 128) 4000 { fn := hpkeKeyDrop }).any (found (hpkePaths Rind.Drop.aarch64 d e))
+def hpkeKeyShape : Option Nat → Nat → Shape := hpkeShape table
+
+/-- For every encapsulation tag, exploration finds the certified paths, each
+of which wipes the whole key. -/
+def hpkeAgrees (d : Option Nat) : Bool := (List.range 5).all fun e =>
+  let paths := hpkePaths Rind.Drop.aarch64 d e
+  let sh := hpkeKeyShape d e
+  paths.all (wipesLast sh.size ·.reverse) &&
+    (explore (step hpkeCode sh 128) 4000 { fn := hpkeDrop d }).any (found paths)
 
 end Rind.Drop.AArch64

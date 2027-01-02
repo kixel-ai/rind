@@ -361,6 +361,7 @@ def check_header():
     assert header("x86_64", drops) == ["avx 768", *lines]
     assert [line.split()[1] for line in lines[:len(drops)]] == [sym.removeprefix("drop_") for sym in drops]
     assert f"drop hpke_private_key {len('SIZE_HPKE_PRIVATE_KEY')} whole" in lines
+    assert f"drop hpke_public_key {len('SIZE_HPKE_PUBLIC_KEY')} whole" in lines
     assert [line for line in lines if line.split()[0] == "drop" and line.endswith("block")] == [
         f"drop boxed_{k} {len('SIZE_BOXED_' + k)} block" for k in ("ml_dsa_44", "ml_dsa_65", "ml_dsa_87", "rsa_key_pair")]
     assert lines[len(drops):len(drops) + 2] == ["drop box_a 8 box", "drop box_b 8 box"]

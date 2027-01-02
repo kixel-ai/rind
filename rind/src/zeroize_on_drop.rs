@@ -6,9 +6,6 @@
 //! requires the trait of every type it checks, so a key type it gains must
 //! gain its line here too. Run `admin/drop-manifest --fix` to regenerate the
 //! downstream drop-glue inventory from this list and the zeroing tests.
-//!
-//! `hpke::PublicKey` is left out. It holds no secret, and wipes itself only of
-//! bytes that moving it may have copied from the stack.
 
 use zeroize::ZeroizeOnDrop;
 
@@ -43,6 +40,8 @@ wipes!(
     crate::hpke::PrivateKey,
     #[cfg(feature = "alloc")]
     crate::hpke::PrivateKeyBytes,
+    #[cfg(feature = "alloc")]
+    crate::hpke::PublicKey,
     #[cfg(feature = "alloc")]
     crate::hpke::Recipient,
     #[cfg(feature = "alloc")]

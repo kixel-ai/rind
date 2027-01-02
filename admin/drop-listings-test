@@ -23,6 +23,7 @@ loader.exec_module(tool)
 HEADER = """\
 drop box_a 8 box
 drop hpke_private_key 432 whole
+drop hpke_public_key 312 whole
 drop key 32 whole
 drop pair 40 whole
 variant pair a 32 whole
@@ -36,6 +37,8 @@ text 1f0000b9c0035fd6
 function box_a
 text 1f0000b9c0035fd6
 function drop_hpke_private_key
+text c0035fd6
+function drop_hpke_public_key
 text c0035fd6
 function drop_pair
 text c0035fd6
@@ -52,6 +55,8 @@ function box_a
 text c70700000000c3
 function drop_hpke_private_key
 text c3
+function drop_hpke_public_key
+text c3
 function drop_pair
 text 83f8037702eb00c3
 function variant_pair_a
@@ -63,6 +68,8 @@ def {0} : List Glue :=
      [[.wipe [] 0 (.const 4)]]⟩,
    ⟨"hpke_private_key", 432, .whole,
      [[.wipe [] 0 (.const 432)]]⟩,
+   ⟨"hpke_public_key", 312, .whole,
+     [[.wipe [] 0 (.const 312)]]⟩,
    ⟨"key", 32, .whole,
      [[.wipe [] 0 (.const 32)]]⟩]
 
@@ -107,7 +114,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # From nothing, every entry is new; what it wrote, it then finds unchanged.
     out = stale()
-    assert "Aarch64Listing.lean: the code of box_a, hpke_private_key, key, pair, pair's a accessor changed" in out, out
+    assert "Aarch64Listing.lean: the code of box_a, hpke_private_key, hpke_public_key, key, pair, pair's a accessor changed" in out, out
     for action in ("check", "write"):
         assert run(action, root) == ("", None)
     arm, x86 = ((root / f"{m}Listing.lean").read_text() for m in ("Aarch64", "X86_64"))
@@ -116,6 +123,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "body := [.cmpTag 3, .ja (.here 0), .jmp (.here 0), .label 0, .ret] }" in x86, x86
 
     # A changed function names each entry that reaches it, on its own architecture alone.
+    changed = X86.replace("function drop_hpke_public_key\ntext c3", "function drop_hpke_public_key\ntext 50c3")
+    assert stale(x86_64=changed) == f"{root}/X86_64Listing.lean: the code of hpke_public_key changed\n"
+    stale()
     assert stale(aarch64=ARM.replace("function wipe\ntext 1f0000b9", "function wipe\ntext 1f0400b9")) == \
         f"{root}/Aarch64Listing.lean: the code of key changed\n"
     assert stale(x86_64=X86.replace("83f803", "83f804")) == \

@@ -112,7 +112,7 @@ theorem loaded {part : List Fun} (sub : ∀ f ∈ part, f ∈ all) : Loaded imag
 
 section
 -- Which functions these are says nothing here.
-attribute [local irreducible] plainCode hpkeShared boxCode hpkeKeyDrop hpkeOnly keyPairDrop keyPairOnly
+attribute [local irreducible] plainCode hpkeShared boxCode hpkeKeyDrop hpkePublicDrop hpkeOnly keyPairDrop keyPairOnly
 
 theorem code_all (f : Fun) (h : f ∈ code) : f ∈ all := List.mem_append_right _ h
 theorem enum_all (f : Fun) (h : f ∈ enumCode) : f ∈ all :=
@@ -219,17 +219,29 @@ theorem dropped {e : Entry} (he : e ∈ entries) : ∃ g ∈ Rind.Drop.aarch64, 
   have := ready (pc := symbol e.symbol) ((ok.2 g hg).resolve_left (· name)) ok.1
   exact ⟨g, hg, name, this.2.2, drop _ _ this.1 rfl⟩
 
-theorem hpke_fits : (List.range 5).all (fun d => (List.range 5).all fun e => (hpkeKeyShape d e).placed) = true := by decide +kernel
+theorem hpke_fits : (List.range 5).all (fun d => (List.range 5).all fun e => (hpkeKeyShape (some d) e).placed) = true := by decide +kernel
 
 /-- An HPKE private key's drops one that has both of the tags' halves. -/
 theorem dropped_hpke {d e : Nat} (hd : d < 5) (he : e < 5) :
-    let sh := hpkeKeyShape d e
+    let sh := hpkeKeyShape (some d) e
     let a := machine sh (symbol "drop_hpke_private_key")
     (∀ b ∈ sh.blocks, sh.Has (memory sh) valueAt b) ∧
       ∃ pcs z, image.Runs a pcs z ∧ Dropped a sh env (fun _ => False) 128 valueAt 688 z := by
   have ok := List.all_eq_true.mp (List.all_eq_true.mp hpke_fits d (List.mem_range.mpr hd)) e (List.mem_range.mpr he)
   have := ready (pc := symbol "drop_hpke_private_key") (room := 128) ok (by decide)
   exact ⟨this.2.2, drops_hpke (loaded hpke_all) frees (by decide) hd he this.1 (statics hpke_all this.2.1) rfl⟩
+
+theorem hpke_public_fits : (List.range 5).all (fun e => (hpkeKeyShape none e).placed) = true := by decide +kernel
+
+/-- A standalone public key of each tag has an instance of the drop theorem. -/
+theorem dropped_hpke_public {e : Nat} (he : e < 5) :
+    let sh := hpkeKeyShape none e
+    let a := machine sh (symbol "drop_hpke_public_key")
+    (∀ b ∈ sh.blocks, sh.Has (memory sh) valueAt b) ∧
+      ∃ pcs z, image.Runs a pcs z ∧ Dropped a sh env (fun _ => False) 128 valueAt 312 z := by
+  have ok := List.all_eq_true.mp hpke_public_fits e (List.mem_range.mpr he)
+  have := ready (pc := symbol "drop_hpke_public_key") (room := 128) ok (by decide)
+  exact ⟨this.2.2, drops_hpke_public (loaded hpke_all) frees (by decide) he this.1 (statics hpke_all this.2.1) rfl⟩
 
 theorem enums_fit : aarch64Enums.all (fun e => e.variants.all fun v => (List.range' v.lo (v.hi + 1 - v.lo)).all fun t =>
     (e.shape table v t).placed) = true := by decide +kernel
