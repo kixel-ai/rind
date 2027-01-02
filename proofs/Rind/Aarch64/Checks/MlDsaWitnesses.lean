@@ -4,12 +4,11 @@ import Rind.Aarch64.MlDsaApiWitnesses
 import Rind.Aarch64.MlDsaWitnesses
 import Rind.Aarch64.WitnessMarks
 import all Rind.Aarch64.FunsExternal
+import all Rind.FunsExternal
 
 theorem rind.aarch64.witness.dsa.ownedNewRoot :
     hypotheses_of% rind.aarch64.MlDsaVerify.Owned.new := by trivial
 #check_witness rind.aarch64.MlDsaVerify.Owned.new using rind.aarch64.witness.dsa.ownedNewRoot
-import all Rind.FunsExternal
-
 theorem rind.aarch64.witness.dsa.signs44Root :
     hypotheses_of% rind.aarch64.witness.dsa.signs44 := by trivial
 #check_witness rind.aarch64.witness.dsa.signs44 using rind.aarch64.witness.dsa.signs44Root
