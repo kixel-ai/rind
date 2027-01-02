@@ -36,4 +36,3 @@ Implementation steps:
 ## Related
 
 - [Cut local just prove lean CPU burn, double-run verdict refreshes, and over-broad fanout](/quest/m0/proof-speed/cut-local-prove-cpu-burn-and-verdict-reruns.md) - adds the `--fast` inner-loop mode whose small-closure vs full-fanout RSS this quest measures
-- [Split vartime by backend and trim just ci](/quest/m0/ci-speed/split-vartime-and-cache-pr-tasks.md) - companion `just ci` speedup
