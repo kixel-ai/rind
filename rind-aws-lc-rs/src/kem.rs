@@ -132,9 +132,17 @@ macro_rules! each {
     };
 }
 
+/// Panics, as no [`AlgorithmIdentifier`] has `nid`.
+#[expect(
+    clippy::unreachable,
+    reason = "only AlgorithmId implements the sealed AlgorithmIdentifier, so its NID names a set rind has"
+)]
+fn no_kem(nid: i32) -> ! {
+    unreachable!("no KEM has NID {nid}")
+}
+
 /// `$body` in the variant of `BySet` that `$alg` names, with `$set` bound
-/// to rind's parameter set; only [`AlgorithmId`] implements the sealed
-/// [`AlgorithmIdentifier`], so its NID names a set rind has.
+/// to rind's parameter set.
 macro_rules! for_set {
     ($alg:expr, $set:ident => $body:expr) => {
         match $alg.id.nid() {
@@ -150,7 +158,7 @@ macro_rules! for_set {
                 type $set = MlKem1024;
                 BySet::MlKem1024(Box::new($body))
             }
-            nid => unreachable!("no KEM has NID {nid}"),
+            nid => no_kem(nid),
         }
     };
 }
