@@ -92,6 +92,7 @@ import os
 import pathlib
 import platform
 import re
+import runpy
 import select
 import shlex
 import shutil
@@ -111,7 +112,7 @@ if _ADMIN_DIR not in sys.path:
 import lean_copies
 import lean_ledger
 import lean_registry
-from lean_dependencies import committed_line, declaration_line, load_summary, open_assumptions, read_summary, save_summary, shard, theorem_roots
+from lean_dependencies import UNCLASSIFIED, committed_line, declaration_line, load_summary, open_assumptions, read_summary, save_summary, shard, theorem_roots
 from lean_foundations import (
     AUDITED_FOUNDATIONS,
     AXIOM_CATEGORIES,
@@ -2047,7 +2048,8 @@ def load_verified(path=None, *, check_inputs=False, summary=None):
         for name in e["theorems"]:
             row = evidence[name]
             for why in row["blockers"]:
-                blockers.setdefault(why, f"{name} reaches unpermitted axiom {why}")
+                reason = why if why.startswith(UNCLASSIFIED) else f"unpermitted axiom {why}"
+                blockers.setdefault(why, f"{name} reaches {reason}")
             axioms.update(row["axioms"])
             trust.update(row["trust"])
             upstream.update(row["upstream"])
