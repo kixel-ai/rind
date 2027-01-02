@@ -24,7 +24,8 @@ those functions, and every public entry point, free of panics
 - `[[caller]]`: a translated function that calls one whose theorem has premises
   and has no theorem itself, so nothing proves that it meets them.
 - `[[change]]`: why a pull request changed or dropped what `theorems` said on
-  main, written by hand anywhere in the file. One that is on main already
+  main, written by hand anywhere in the file. Other names for the same variables
+  change nothing. One that is on main already
   excuses nothing more, and can go. None excuses an entry point that is still in
   the Rust from having a theorem in place of the one it lost.
 
@@ -53,6 +54,10 @@ from dataclasses import astuple, dataclass, field, replace
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+# What `main` prints before it fails is a `GuardError`.
+from rust_tokens import CLOSE, ITEMS, MODIFIERS, NAME, RustError as GuardError, Token, arguments, closing, tokens
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = "rind/src"
@@ -65,92 +70,7 @@ LINTS = ("clippy::arithmetic_side_effects", "clippy::indexing_slicing")
 GROUP = "clippy::restriction"
 
 
-class GuardError(Exception):
-    """What `main` prints before it fails."""
-
-
 # ------------------------------------------------------------------------ Rust
-
-TOKEN = re.compile(
-    r"""(?P<space>\s+|//[^\n]*)
-    |(?P<comment>/\*)
-    |(?P<raw>(?:br|cr|r)(?P<hashes>\#*)")
-    |(?P<string>(?:b|c)?"(?:[^"\\]|\\.)*")
-    |(?P<char>b?'(?:\\(?:x[0-9a-fA-F]{2}|u\{[^}]*\}|.)|[^\\'])')
-    |(?P<word>(?:'|\$|r\#)?\w+)
-    |(?P<mark>::|.)""",
-    re.X | re.S,
-)
-# An item's name, which a macro may take as an argument.
-NAME = re.compile(r"\$?[^\W\d]")
-NESTED = re.compile(r"/\*|\*/")
-CLOSE = {"(": ")", "[": "]", "{": "}"}
-# What may stand before an item's keyword.
-MODIFIERS = {"pub", "const", "async", "unsafe", "extern", "default", "safe"}
-ITEMS = {"fn", "const", "static", "struct", "enum", "union", "impl", "mod", "trait", "type", "use", "macro_rules"}
-
-
-@dataclass(frozen=True)
-class Token:
-    text: str
-    start: int
-
-
-def tokens(text: str) -> list[Token]:
-    """Rust's tokens, without comments and whitespace."""
-    found, pos = [], 0
-    while pos < len(text):
-        match = TOKEN.match(text, pos)
-        start, pos = pos, match.end()
-        if match["space"]:
-            continue
-        if match["comment"]:
-            depth = 1
-            while depth:
-                if not (edge := NESTED.search(text, pos)):
-                    raise GuardError("a block comment never ends")
-                depth += 1 if edge[0] == "/*" else -1
-                pos = edge.end()
-            continue
-        if match["raw"]:
-            end = '"' + match["hashes"]
-            at = text.find(end, pos)
-            if at < 0:
-                raise GuardError("a raw string never ends")
-            pos = at + len(end)
-        elif text[start] == '"' and not match["string"]:
-            raise GuardError("a string never ends")
-        # `r#expect` names what `expect` does.
-        found.append(Token(text[start:pos].removeprefix("r#") if match["word"] else text[start:pos], start))
-    return found
-
-
-def closing(toks: list[Token], at: int) -> int:
-    """Where the bracket that `toks[at]` opens closes."""
-    stack = []
-    for i in range(at, len(toks)):
-        if toks[i].text in CLOSE:
-            stack.append(CLOSE[toks[i].text])
-        elif toks[i].text in CLOSE.values():
-            if not stack or stack.pop() != toks[i].text:
-                raise GuardError("brackets do not match")
-            if not stack:
-                return i
-    raise GuardError("a bracket never closes")
-
-
-def arguments(toks: list[Token]) -> list[list[Token]]:
-    """What the commas outside any bracket separate."""
-    parts, i = [[]], 0
-    while i < len(toks):
-        end = closing(toks, i) if toks[i].text in CLOSE else i
-        if toks[i].text == ",":
-            parts.append([])
-        else:
-            parts[-1] += toks[i:end + 1]
-        i = end + 1
-    return [part for part in parts if part]
-
 
 def expects(attribute: list[Token]) -> list[tuple[str, tuple[str, ...], str]]:
     """The level, panic lints and reason of each `expect` or `allow` in an
@@ -849,7 +769,7 @@ def weaker(base: Manifest, now: Manifest, root: Path = ROOT) -> list[str]:
             errors.append(f"new expect, outside rind::low, in Rust that Aeneas does not translate: {where}")
 
     def said(theorem):
-        return theorem.function, theorem.fixed, theorem.statement
+        return theorem.function, *unnamed(theorem)
 
     # An entry point's claim counts for itself, and any other while its function
     # holds a site.
@@ -899,13 +819,32 @@ class Rust:
     def stays(self, theorem: Theorem) -> bool:
         """Whether the module that a theorem's function was in still has one of
         its type and name."""
-        path = re.split(r"::|\.", (theorem.rust or theorem.function).partition("{")[0])
+        return self.holds(theorem.rust or theorem.function, *item_of(theorem))
+
+    def holds(self, function: str, owner: str, name: str) -> bool:
+        """Whether the module that `function` is or was in has this item."""
+        path = re.split(r"::|\.", function.partition("{")[0])
         start = next((i for i, part in enumerate(path) if part in ("high", "mid", "low")), 1)
         # A module inside a file is in the nearest file above it.
         for end in range(len(path), start - 1, -1):
             if (found := self.files.get(tuple(path[start:end]))) is not None:
-                return defines(found, *item_of(theorem))
+                return defines(found, owner, name)
         return False
+
+    def became(self, old: str, new: str) -> bool:
+        """Whether the call `new` is to what the function of the call `old` is
+        now: `old` is gone from its module, and `new` has its type and name in
+        another, or its type and another name in the same one. The arguments stay."""
+        (was, _, given), (now, _, taken) = old.partition(" "), new.partition(" ")
+        # An `impl` of a trait is named otherwise than in the Rust.
+        if given != taken or any(".Insts." in path or not re.search(r"\.(?:high|mid|low)\.", path) for path in (was, now)):
+            return False
+        (owner, name), (other, called) = split(was, "."), split(now, ".")
+        # A macro may write a function of any name on the type, or on any type.
+        written = {made for found in self.files.values() for _, made in found if made.startswith("$")}
+        if self.holds(was, owner, name) or not self.holds(now, other, called) or any(defines(found, owner, made) for made in written for found in self.files.values()):
+            return False
+        return owner == other and (name == called or was.removesuffix(name) == now.removesuffix(called))
 
     def replaces(self, new: Theorem, old: Theorem) -> bool:
         """Whether `new` is about the entry point that `old` was: the same one, or
@@ -916,12 +855,25 @@ class Rust:
         named = new.name == old.name
         same = new.function == old.function or (
             named and new.function.startswith("rind.") and item_of(new) == item_of(old) and not self.stays(old))
-        if not same or new.fixed in (old.fixed, ()):
+        if not same or not new.fixed or [value for value, _ in typed(new)] == [value for value, _ in typed(old)]:
             return same
         # Under its own name, a claim that fixed nothing may start to, as it may add a
-        # premise. One that did may only add a call that a premise says returned.
-        was, now = collections.Counter(old.fixed), collections.Counter(new.fixed)
-        return named and (not was or not was - now and all(returned(new.statement, value) for value in now - was))
+        # premise. One that did may only add a call that a premise says returned, or
+        # have one whose function moved or has another name now.
+        if not named:
+            return False
+        was, now = typed(old), typed(new)
+        lost, added = ((collections.Counter(a for a, _ in some) - collections.Counter(a for a, _ in rest)).elements() for some, rest in ((was, now), (now, was)))
+        lost, added, before, after = list(lost), list(added), dict(was), dict(now)
+        if not old.fixed:
+            return True
+        if not all(returned(new.statement, after[value]) for value in added):
+            return False
+        for value in lost:
+            if not returned(old.statement, before[value]) or not (call := next((a for a in added if self.became(value, a)), None)):
+                return False
+            added.remove(call)
+        return True
 
 
 def returned(statement: str, call: str) -> bool:
@@ -930,6 +882,153 @@ def returned(statement: str, call: str) -> bool:
     what it is."""
     start, side = r"(?:^|[→∧,] |\()", re.escape(call)
     return " " in call and bool(re.search(rf"{start}(?:{side} = Result\.ok |Result\.ok (?:\w+|\(\)) = {side}(?: [→∧]|\)))", statement))
+
+
+# What a printed statement is made of. A name keeps the fields after it, and a
+# field of anything else keeps its dot.
+PRINTED = re.compile(r"«[^»]*»[\w.'!?✝]*|\.?[^\W\d][\w'✝]*(?:\.[\w'✝«»]+)*[!?]?|\d[\w#]*|=>|:=|//|\S")
+# The symbols that bind nothing, or whose binding `bound` reads.
+PLAIN = set("()[]{},:.=<>≤≥≠∈∉∧∨¬→↔↑+-*/%^|!#×∀∃_") | {"=>", ":="}
+BINDERS = {"∀": ",", "∃": ",", "fun": "=>"}
+# What binds in a way that it does not read.
+UNREAD = {"match", "let", "have", "show", "do", "by", "if", "λ", "Σ", "Π"}
+
+
+def bound(statement: str) -> tuple[str, dict[str, list[tuple[int, str]]]] | None:
+    """A statement with a number in place of each variable that it binds, and the
+    number and type of those of each name. None where it cannot tell what a name
+    is, so that a claim which it cannot read stands as it is printed."""
+    toks, names, out = PRINTED.findall(statement), collections.defaultdict(list), []
+    pairs, opened = {}, []
+    for i, tok in enumerate(toks):
+        if tok in "([{":
+            opened.append(i)
+        elif tok in ")]}":
+            if not opened or toks[opened[-1]] + tok not in ("()", "[]", "{}"):
+                return None
+            pairs[opened.pop()] = i
+    if opened or any(tok in UNREAD or not re.match(r"[\w«.]", tok) and tok not in PLAIN for tok in toks):
+        return None
+
+    def name(at):
+        return at < len(toks) and toks[at] not in BINDERS and re.fullmatch(r"[^\W\d][\w'✝]*", toks[at]) is not None
+
+    def listed(at):
+        """Where the names that start at `at` end."""
+        while name(at):
+            at += 1
+        return at
+
+    def bind(some, kind, scope):
+        for found in some:
+            # Two that may be the same are told apart by nothing here.
+            number = sum(map(len, names.values()))
+            names[found].append((number, kind))
+            scope = {**scope, found: number}
+        return scope
+
+    def until(at, end, stop):
+        """Where `stop` next is, outside any bracket and any binder's own."""
+        inner = []
+        while at < end:
+            if not inner and toks[at] == stop:
+                return at
+            if inner and toks[at] == inner[-1]:
+                inner.pop()
+            elif toks[at] in BINDERS:
+                inner.append(BINDERS[toks[at]])
+            at = pairs.get(at, at) + 1
+        raise ValueError
+
+    def walk(at, end, scope):
+        """Writes what is in a bracket, where a comma that no binder takes ends
+        the scope of every binder before it."""
+        outer = scope
+        while at < end:
+            tok = toks[at]
+            if tok in BINDERS:
+                out.append(tok)
+                at, scope = binder(at + 1, end, BINDERS[tok], scope)
+            elif at in pairs:
+                inside, past = at + 1, pairs[at]
+                # A set or subtype binds a name, and so does a dependent arrow.
+                dependent = (colon := listed(inside)) > inside and toks[colon] == ":" and toks[past + 1:past + 2] == ["→"]
+                if dependent or tok == "{" and any(toks[i] in ("|", ":") for i in range(inside, past)):
+                    raise ValueError
+                out.append(tok)
+                walk(inside, past, scope)
+                out.append(toks[past])
+                at = past + 1
+            else:
+                if tok == ",":
+                    scope = outer
+                head, dot, rest = tok.partition(".")
+                field = toks[at + 1:at + 2] == [":="]
+                out.append(f"‹{scope[head]}›{dot}{rest}" if head in scope and not field else tok)
+                at += 1
+
+    def binder(at, end, stop, scope):
+        """Writes what a binder takes, up to its comma or arrow, without the names."""
+        while at in pairs:
+            inside, past = at + 1, pairs[at]
+            colon = listed(inside)
+            some = toks[inside:colon] if toks[colon] == ":" else []
+            if not some and toks[at] != "[":
+                raise ValueError
+            out.append(f"{toks[at]}{len(some)}")
+            start = len(out)
+            walk(colon + 1 if some else inside, past, scope)
+            scope = bind(some, " ".join(out[start:]), scope)
+            out.append(toks[past])
+            at = past + 1
+        if toks[at] != stop:
+            past, close = listed(at), until(at, end, stop)
+            some = toks[at:past]
+            # What a bound compares the name with may not hold it.
+            if not some or {tok.partition(".")[0] for tok in toks[past:close]} & {*some}:
+                raise ValueError
+            out.append(f"{len(some)}")
+            start = len(out)
+            walk(past, close, scope)
+            scope, at = bind(some, " ".join(out[start:]), scope), close
+        out.append(stop)
+        return at + 1, scope
+
+    try:
+        walk(0, len(toks), {})
+    except ValueError:
+        return None
+    return " ".join(out), names
+
+
+def rename(text: str, names: dict[str, str]) -> str:
+    def new(m):
+        head, dot, rest = m[0].partition(".")
+        return f"{names[head]}{dot}{rest}" if head in names and not re.match(r"\s*:=", text[m.end():]) else m[0]
+
+    return PRINTED.sub(new, text)
+
+
+def unnamed(theorem: Theorem) -> tuple[tuple[str, ...], str]:
+    """What a theorem fixes and states, whatever its variables are called."""
+    if not (found := bound(theorem.statement)):
+        return theorem.fixed, theorem.statement
+    statement, names = found
+    # One name of two variables could be either.
+    numbers = {name: f"‹{some[0][0]}›" for name, some in names.items() if len(some) == 1}
+    return tuple(rename(value, numbers) for value in theorem.fixed), statement
+
+
+def typed(theorem: Theorem) -> list[tuple[str, str]]:
+    """Each value that a theorem fixes, with each variable as its type and its
+    place among those of that type, and as it is printed."""
+    types, seen = {}, collections.Counter()
+    for name, number, kind in sorted(((name, *each) for name, some in (bound(theorem.statement) or ("", {}))[1].items() for each in some), key=lambda found: found[1]):
+        kind = re.sub(r"‹\d+›", "_", kind)
+        types[name] = None if name in types else f"‹{kind} {seen[kind]}›"
+        seen[kind] += 1
+    types = {name: kind for name, kind in types.items() if kind}
+    return [(rename(value, types), value) for value in theorem.fixed]
 
 
 def defines(found: set[tuple[frozenset[str], str]], owner: str, name: str) -> bool:
