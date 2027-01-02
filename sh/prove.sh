@@ -18,6 +18,16 @@ subcommand() {
     printf '%s\n' "${1:-}"
 }
 mode=$(subcommand "$@")
+# The base of `lean --changed`, or nothing for another run. `admin/prove` reads the
+# arguments itself, so one this does not know only costs the early stop.
+changed_base() {
+    while [[ $# -gt 0 && $1 != lean ]]; do shift; done
+    case $#:${2:-} in
+        2:--changed) echo origin/main ;;
+        3:--changed) printf '%s\n' "$3" ;;
+        2:--changed=*) printf '%s\n' "${2#--changed=}" ;;
+    esac
+}
 preflight() (
     [[ $mode == lean || -z $mode ]] || return 0
 
@@ -31,6 +41,25 @@ preflight() (
 )
 if [[ ${RIND_PROVE_NO_PREFLIGHT:-} != 1 ]]; then
     preflight
+    if [[ $mode == lean ]]; then
+        base=$(changed_base "$@")
+        if [[ -n $base && $base != -* ]]; then
+            # What `admin/prove` asks too, so a base it cannot compare fails here. A Git
+            # hook's variables would name another repository or index.
+            affected=$(
+                locals=$(git rev-parse --local-env-vars) || exit
+                # shellcheck disable=SC2086 # One name a line.
+                unset $locals
+                python3 admin/lean-modules --changed "$base"
+            )
+            # Stop only where every line, if any, is what main's nightly run checks.
+            if [[ -z $(sed '/^left /d' <<<"$affected") ]]; then
+                echo "admin/prove: no Lean modules affected since $base" >&2
+                sed -n "s/^left /admin\/prove: left to main's nightly run: /p" <<<"$affected" >&2
+                exit 0
+            fi
+        fi
+    fi
 fi
 # Only the `vg` shell has the tools `admin/prove vg` needs, such as llvm-mc.
 shell=prove
