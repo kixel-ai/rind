@@ -63,8 +63,8 @@ LAKE_CACHE_DIR="$base/vjeux--slean---$tag" SLEAN_CDN=0 SLEAN_PACK=0 "$RIND_SLEAN
 
 The x86_64 and aarch64 curve proofs use their own NIST or Curve25519
 translation. The `*Agreement` and `*AgreementKeyLoad` modules apply them
-through the shared Curves translation, whose `match` on the algorithm Aeneas
-translates.
+through the shared Curves translation. Aeneas translates the generic key
+operations and each curve's implementation of `agreement::Algorithm`.
 
 The Lean files say what each theorem proves and assumes, and
 [`benchmarks/verified/`](../benchmarks/verified/) lists the theorems behind

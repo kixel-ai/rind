@@ -299,7 +299,6 @@ args = [
     "--start-from crate::mid::x25519::PrivateKey::public_key",
     "--start-from crate::mid::x25519::PublicKey::as_bytes",
     "--start-from crate::mid::x25519::PublicKey::try_from_slice",
-    "--start-from {impl core::clone::Clone for crate::mid::x25519::PublicKey}",
     # The wrappers X-Wing's keys call.
     "--start-from crate::mid::x25519::PrivateKey::secret_bytes",
     "--start-from crate::mid::x25519::PrivateKey::from_array",

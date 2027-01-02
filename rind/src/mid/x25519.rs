@@ -93,7 +93,6 @@ impl PrivateKey {
 const ZERO: [u64; 4] = [0; 4];
 
 /// An X25519 public key.
-#[derive(Clone)]
 pub(crate) struct PublicKey([u64; 4]);
 
 impl PublicKey {

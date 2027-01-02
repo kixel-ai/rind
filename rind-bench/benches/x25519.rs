@@ -35,11 +35,11 @@ fn vg_agrees_with_rind() {
     );
 }
 
-/// Generates a key, encodes its public key, and agrees with a fixed peer.
 fn rind_peer() -> rind::agreement::PublicKey<rind::agreement::X25519> {
     rind::agreement::PublicKey::new(PUBLIC_KEY).unwrap()
 }
 
+/// Generates a key, reads its public key, and agrees with a fixed peer.
 fn rind_ecdh() {
     use rind::agreement::*;
     let our_private_key = PrivateKey::<X25519>::generate().unwrap();

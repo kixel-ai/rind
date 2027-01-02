@@ -52,7 +52,7 @@ and Dart callers to a maintained provider for their algorithms.
 
 | aws-lc-rs | rind |
 |---|---|
-| A `&'static` algorithm, or an `hmac::Algorithm` or `hkdf::Algorithm` by value | always `&'static`, but for `aead` and `aead::quic`, whose keys take the algorithm as a type, such as `aead::Key<Aes128Gcm>` |
+| A `&'static` algorithm, or an `hmac::Algorithm` or `hkdf::Algorithm` by value | Typed keys name the algorithm in the type, as in `agreement::PrivateKey<X25519>` and `aead::Key<Aes128Gcm>`. APIs that select an algorithm at run time take a descriptor. |
 | A `&dyn SecureRandom` argument | none: rind draws through getrandom, from the system's random source by default (see [rand](#rand)) |
 | A `_FOR_LEGACY_USE_ONLY` suffix | a `legacy` submodule, such as `digest::legacy::SHA1` |
 | An allocated `Document`, `Vec`, or `Box` output | an owned value of its own type, such as `encoding::Pkcs8` |
