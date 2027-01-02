@@ -110,7 +110,7 @@ _ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
 import lean_copies
-from lean_dependencies import committed_line, declaration_line, load_summary, open_assumptions, read_summary, save_summary, shard, theorem_roots
+from lean_dependencies import UNCLASSIFIED, committed_line, declaration_line, load_summary, open_assumptions, read_summary, save_summary, shard, theorem_roots
 from lean_foundations import (
     AUDITED_FOUNDATIONS,
     AXIOM_CATEGORIES,
@@ -2046,7 +2046,8 @@ def load_verified(path=None, *, check_inputs=False, summary=None):
         for name in e["theorems"]:
             row = evidence[name]
             for why in row["blockers"]:
-                blockers.setdefault(why, f"{name} reaches unpermitted axiom {why}")
+                reason = why if why.startswith(UNCLASSIFIED) else f"unpermitted axiom {why}"
+                blockers.setdefault(why, f"{name} reaches {reason}")
             axioms.update(row["axioms"])
             trust.update(row["trust"])
             upstream.update(row["upstream"])
@@ -2891,8 +2892,8 @@ VERIFIED_RULE = (
 RIND_RULE = (
     "Rind’s own ✓ also proves that its Rust never panics on an input the proof covers. It proves neither "
     "constant time nor that keys are wiped. Rind checks the object code its proofs are about in its Linux "
-    "builds, and in its macOS ones where a proof covers macOS. No mark covers Windows, whose PE/COFF builds "
-    "nothing checks against the proofs and whose AVX2 SHA-2 is other assembly."
+    "builds, and in its macOS ones where a proof covers macOS. No mark covers Windows, where only the "
+    "assembly is checked against the proven one and AVX2 SHA-2 is other assembly."
 )
 
 
@@ -3370,7 +3371,7 @@ _SITE_REDACTIONS = (
 
 
 def sanitize_site_text(text):
-    """Keep banned external LLM-project names off the website (AGENTS.md)."""
+    """Keep LLM-project names out of site prose (AGENTS.md)."""
     for pattern, repl in _SITE_REDACTIONS:
         text = pattern.sub(repl, text)
     return text
@@ -3603,8 +3604,7 @@ def proof_audit(entry, replay):
 
 
 def _describe_ledger_group(foundation, arch_slug, arch_label, restates):
-    """Website-safe metadata for one checked ledger row. Never names
-    third-party LLM-generated proof projects on the website (AGENTS.md)."""
+    """Describe the ledger row without crediting LLM projects (AGENTS.md)."""
     if restates == "Rust calls to Lean-verified assembly":
         abi = "System V AMD64 (`CallDesc` and `X86_64/SysV` or `X86_64/Kraken/Call`)" if arch_slug == "x86_64" else (
             "AAPCS64 (`CallDesc`, `Aarch64/Aapcs64`, and `Aarch64/Machine`)")
@@ -4684,7 +4684,7 @@ def eligible(name):
 
 
 def swole_release(commit):
-    """The runner only speaks the protocol of its own harness release."""
+    """Harness changes can shift timings even when the wire protocol stays the same."""
     lock = tomllib.loads(output(["git", "-C", ROOT, "show", f"{commit}:Cargo.lock"]))
     (release,) = [p["version"] for p in lock["package"] if p["name"] == "swole"]
     return release
@@ -4762,7 +4762,8 @@ def pair(args):
     history.write_text(json.dumps({"references": refs}))
     release = swole_release("HEAD")
     if refs and release not in refs:
-        print(f"::warning::Starting new paired references for Swole {release} (different harness protocol)")
+        print(f"::warning::Starting new paired references for Swole {release}. "
+              "Pending slowdowns stay with the previous harness release.")
     rows = refs.setdefault(release, {}).setdefault(column, {})
     _, decisions = gap_entries(GAPS)
     groups = collections.defaultdict(list)

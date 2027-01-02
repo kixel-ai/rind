@@ -1131,6 +1131,16 @@ class Verified(unittest.TestCase):
         table = self.load(self.entry(theorems='["rind.bad"]', status='"assumed"', note='"unpermitted"'))
         self.assertEqual(table[0]["blockers"], ["unpermitted axiom Rind.X:bad", "unpermitted axiom Rind.Y:worse"])
 
+    def test_classification_blockers_are_not_axioms(self):
+        for blocker, expected in [
+            ("unclassified module Rind.New", "unclassified module Rind.New"),
+            ("unclassified definition Rind.Aes:new", "unclassified definition Rind.Aes:new"),
+            ("Rind.X:bad", "unpermitted axiom Rind.X:bad"),
+        ]:
+            with self.subTest(blocker), mock.patch.dict(EVIDENCE, {"rind.bad": evidence(blocker)}), \
+                    self.assertRaisesRegex(SystemExit, f"rind.bad reaches {expected},"):
+                self.load(self.entry(theorems='["rind.bad"]'))
+
     def test_an_assumption_needs_a_proof_in_its_entry(self):
         for theorems in ['["rind.open"]', '["rind.open", "rind.ok"]', '["rind.open", "rind.circular"]']:
             with self.subTest(theorems=theorems), \

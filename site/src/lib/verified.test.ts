@@ -9,8 +9,8 @@ import { html, lex } from "./markdown";
 import { auditMarkdown, auditPages, llmProject, twin } from "./pages";
 import { badge, badgeFor } from "./constant-time";
 import { freshness, type Replay, type Run, warning } from "./replay";
-import { read, root } from "./repo";
-import { audits, auditFor, markdown, hosts, marks, progress, proofHref, proofs, sections, show } from "./verified";
+import { read, repoUrl, root } from "./repo";
+import { audits, auditFor, coverage, markdown, hostCounts, hosts, marks, progress, proofHref, proofs, sections, show } from "./verified";
 
 // A cell a proof covers shows that proof's mark, styled and labelled by its status.
 test("a proof's cell shows its status's mark", () => {
@@ -70,7 +70,7 @@ test("every full Rind proof has an audit with its kernel verdicts and verbatim a
 		expect(coverage).toContain(`/verified/${audit.slug}`);
 		expect(audit.claim).toContain("Functional correctness and Rust panic-freedom");
 		expect(audit.claim).toContain("entry checks must pass");
-		expect(llmProject(page)).toBeUndefined();
+		expect(llmProject(`/verified/${audit.slug}.md`, page)).toBeUndefined();
 		expect(audit.theorems.length).toBeGreaterThan(0);
 		for (const t of audit.theorems) {
 			const arch = t.name.split(".")[1];
@@ -173,15 +173,37 @@ test("foundations group Rind/ABI axioms first and expose the /foundations catalo
 	expect(catalog.footnotes).toHaveLength(6);
 	expect(catalog.rind_specs.length).toBeGreaterThan(0);
 	expect(catalog.hand_models.length).toBeGreaterThan(0);
-	expect(llmProject(md)).toBeUndefined();
+	expect(llmProject("/foundations.md", md)).toBeUndefined();
 	if (checkmarkAxiomGroups.length > 0) {
 		expect(checkmarkAxiomGroups[0].category.upstream).toBe(false);
 	}
 });
 
 test("finds an LLM-generated project's name", () => {
-	for (const name of ["verified-garbage", "Verified-Garbage", "BAIF", "Beneficial AI"]) expect(llmProject(`Proven by ${name}'s Lean.`)).toBe(name);
-	for (const text of ["curve25519-dalek", "s2n-bignum", "baifs"]) expect(llmProject(text)).toBeUndefined();
+	for (const name of ["verified-garbage", "Verified-Garbage", "BAIF", "Beneficial AI"]) expect(llmProject("/index.md", `Proven by ${name}'s Lean.`)).toBe(name);
+	for (const text of ["curve25519-dalek", "s2n-bignum", "baifs"]) expect(llmProject("/index.md", text)).toBeUndefined();
+});
+
+test("only audit and ledger links may name the vendored proof directory", () => {
+	const name = "verified-garbage";
+	const source = `${repoUrl}/blob/main/proofs/${name}/ArmPilot/Address.lean#L1`;
+	const md = `[Source](${source})`;
+	for (const [ext, link] of [["md", md], ["html", html(lex(md))]]) {
+		for (const path of [auditPages[0].path, "/foundations", "/rigor/ledger"]) {
+			const file = `${path}.${ext}`;
+			expect(llmProject(file, link)).toBeUndefined();
+			expect(llmProject(file, `${link} audited by ${name}`)).toBe(name);
+			expect(llmProject(file, link.replace("Source", name))).toBe(name);
+			expect(llmProject(file, link.replace(repoUrl, "https://example.com"))).toBe(name);
+		}
+		expect(llmProject(`/index.${ext}`, link)).toBe(name);
+	}
+});
+
+test("only full proofs count, once each regardless of how many footnotes they carry", () => {
+	const full = report.verified.find((p) => p.status === "full")!;
+	const verified = [{ ...full, footnotes: [] }, { ...full, footnotes: ["sail", "abi"] }, { ...full, status: "assumed" as const }];
+	expect([0, 1, 2, { other_os: 0 }].map((cell) => coverage(cell, verified))).toEqual(["plain", "footnoted", "assumed", "other-os"]);
 });
 
 test("progress counts every timed primitive cell across benchmark hosts", () => {
@@ -190,10 +212,29 @@ test("progress counts every timed primitive cell across benchmark hosts", () => 
 		.flatMap((s) => s.operations.filter((op) => counted(op.id)))
 		.flatMap((op) => report.hosts.map((h, i) => show(h.grid[op.id].rind, hosts[i]).kind));
 	expect(progress.total).toBe(cells.filter((kind) => kind !== "untimed" && kind !== "refused").length);
-	expect(progress.rows.find((row) => row.kind === "full")!.count).toBe(cells.filter((kind) => kind === "full").length);
+	expect(progress.proven).toBe(cells.filter((kind) => kind === "full").length);
+	const checked = (i: number, primitive: boolean) => report.sections.flatMap((s) => s.operations
+		.filter((op) => !primitive || counted(op.id))
+		.map((op) => report.hosts[i].grid[op.id].rind)
+		.filter((cell): cell is number => typeof cell === "number" && report.verified[cell].status === "full"));
+	const summary = markdown();
+	expect(summary).toContain("| CPU | Plain ✓ | Footnoted ✓¹–⁶ |");
+	let total = 0;
+	for (const kind of ["plain", "footnoted"] as const) {
+		const matches = (cell: number) => (auditFor(cell)!.footnotes.length > 0) === (kind === "footnoted");
+		let count = 0;
+		for (const i of hosts.keys()) {
+			count += checked(i, true).filter(matches).length;
+			expect(hostCounts[i][kind]).toBe(checked(i, false).filter(matches).length);
+		}
+		expect(progress.rows.find((row) => row.kind === kind)!.count).toBe(count);
+		expect(summary).toContain(`${count} have a ${kind === "plain" ? "plain ✓" : "footnoted ✓¹–⁶"}`);
+		total += count;
+	}
+	expect(total).toBe(progress.proven);
 	expect(progress.hosts).toBe(hosts.length);
 	expect(progress.rows.reduce((sum, row) => sum + row.count, 0)).toBe(progress.total);
-	expect(progress.rows).toHaveLength(4);
+	expect(progress.rows).toHaveLength(5);
 	for (const row of progress.rows) expect(row.percentage).toMatch(/^\d+\.\d%$/);
 	// QUIC header protection is a primitive, and the tables keep every row.
 	const operations = report.sections.flatMap((s) => s.operations);

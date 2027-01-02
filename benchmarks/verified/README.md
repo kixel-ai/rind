@@ -70,9 +70,11 @@ states.
 
 No entry covers Windows, not even one without an `os`. `admin/prove-bytes` reads
 rind's object code in Linux ELF builds, `admin/apple-bytes` in Mach-O ones, and
-the drop-glue proofs in Linux ELF alone. Nothing compares a PE/COFF build with
-the proofs, and its AVX2 SHA-256 and SHA-512 are OpenSSL's Win64 flavor rather
-than the one proven.
+the drop-glue proofs in Linux ELF alone. `admin/pe-bytes` checks that the
+PE/COFF builds hold the Linux build's bytes for each proven routine but AVX2
+SHA-256 and SHA-512, which are OpenSSL's Win64 flavor rather than the one
+proven, and that their callers save the registers Windows expects kept. The
+proofs of rind's Rust are still of its Linux builds.
 
 ## Entry schema
 
@@ -187,8 +189,8 @@ shard entry's `status` gives its actual mark.
   loops finish—with signing's loop bounded at 65535/ℓ attempts per FIPS 204
   Appendix C and invalid signature length or out-of-range `z` refused before
   sampling; otherwise rind runs forever too.
-- **RSA:** `rsa.toml` covers x86_64, aarch64 (including RSA-2048 OAEP on Linux),
-  and portable (RSA-2048 verification and SPKI loading). RSA-2048 verification on x86_64 includes
+- **RSA:** `rsa.toml` covers x86_64, aarch64 (every CPU on Linux, and
+  CPUs with AES, PMULL, and SHA-256 elsewhere), and portable (RSA-2048 verification and SPKI loading). RSA-2048 verification on x86_64 includes
   loading the PKCS#1 key and is proven on every x86_64 CPU (s2n-bignum's
   Karatsuba products and VG's precompute with BMI2 and ADX, and rind's proven
   Montgomery routines and Rust precompute without them). The `since` commits

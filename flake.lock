@@ -104,17 +104,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1798564770,
-        "narHash": "sha256-Qq0ZxwCPC0owN8Kv6RI1Q24resf2nOvC1PAVUC/X6XI=",
+        "lastModified": 1798859667,
+        "narHash": "sha256-67m2I/B0mVUdBeIxwlWUKPyvMOBs9ElvqJ5m/XSq+Vk=",
         "owner": "kixel-ai",
         "repo": "swole",
-        "rev": "148b50bcd0bbc37fde242c0d63ee5a250c4f7fab",
+        "rev": "a13da59cec92e62838ba4a423fc450dacda48017",
         "type": "github"
       },
       "original": {
         "owner": "kixel-ai",
         "repo": "swole",
-        "rev": "148b50bcd0bbc37fde242c0d63ee5a250c4f7fab",
+        "rev": "a13da59cec92e62838ba4a423fc450dacda48017",
         "type": "github"
       }
     },

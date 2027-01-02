@@ -1660,17 +1660,45 @@ class EmptyProofTests(unittest.TestCase):
             pb.compare("x86_64", [pb.Insn(list(pb.X86_ENDBR64))], [], set(), naked=True)
 
 
+def flipped(path, at):
+    data = bytearray(path.read_bytes())
+    data[at] ^= 1
+    path.write_bytes(data)
+
+
+def moved_table(relocs):
+    text = relocs.read_text()
+    assert text.count("-0x4") == 1
+    relocs.write_text(text.replace("-0x4", "+0x4"))
+
+
+def changed_table(directory):
+    table, = (p for p in directory.iterdir() if p.suffix != ".sized")
+    flipped(table, 0)
+
+
+# Defects in what `admin/prove bytes` extracts from rind's build: the file to
+# change, how, and what the check must say of it.
+DEFECTS = [
+    ("x86_64/compute_iv_stdcall.bin", lambda p: flipped(p, 0), "compute_iv_stdcall: instruction 0:"),
+    # The last instruction the routine holds.
+    ("x86_64/sha3_keccak_f1600.bin", lambda p: flipped(p, -1), "sha3_keccak_f1600.*: instruction "),
+    ("aarch64/curve25519_x25519_byte_alt.bin", lambda p: flipped(p, 4096), "curve25519_x25519.*: instruction 1024:"),
+    ("x86_64/curve25519_x25519base.bin.relocs", moved_table, "curve25519_x25519base.*: addend 4, proven"),
+    ("x86_64/curve25519_x25519base.bin.data", changed_table, "curve25519_x25519base.*constant data"),
+]
+
+
 def smoke(out):
-    """Replay the driver's check with one changed byte, leaving its inputs intact."""
-    with tempfile.TemporaryDirectory(dir=out.parent) as work:
-        copy = shutil.copytree(out, Path(work) / "bytes")
-        code = copy / "x86_64/compute_iv_stdcall.bin"
-        data = bytearray(code.read_bytes())
-        data[0] ^= 1
-        code.write_bytes(data)
-        result = subprocess.run([sys.executable, CHECK, "check", copy], capture_output=True, text=True)
-        if result.returncode != 1 or "compute_iv_stdcall: instruction 0:" not in result.stderr:
-            sys.exit(f"admin/prove-bytes-test: expected a rejection of the flipped byte, got {result.returncode}: {result.stderr}")
+    """Replay the driver's check with each defect, leaving its inputs intact."""
+    for file, plant, message in DEFECTS:
+        with tempfile.TemporaryDirectory(dir=out.parent) as work:
+            copy = shutil.copytree(out, Path(work) / "bytes")
+            plant(copy / file)
+            routine = Path(file).name.partition(".")[0]
+            result = subprocess.run([sys.executable, CHECK, "check", copy, "--routine", routine], capture_output=True, text=True)
+            if result.returncode != 1 or not re.search(message, result.stderr):
+                sys.exit(f"admin/prove-bytes-test: expected {file}'s defect to fail with {message!r}, got {result.returncode}: {result.stderr}")
 
 
 class VpaesKeyTests(unittest.TestCase):
