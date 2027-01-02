@@ -318,6 +318,23 @@ the masked count of a shift by CL, then follows Kraken's effects for memory acce
 traces along a linked text with public code, entry and exit, including a
 branch the text takes on the complement of the source's condition. Leakage
 claims stay at `?`, and no functional proof imports them.
+[ObserverCheck](../../Rind/X86_64/Kraken/ObserverCheck.lean) checks the
+observer on Kraken itself. For any successful path through the effects of
+`Instr.interp`, every read and write start occurs in order, including both
+sides of a wrapping access. Jcc and JRCXZ disclose the actual continuation
+choice even at a branch to the next instruction. Relative calls and jumps
+always transfer to a target fixed by the public code and layout. Tests delete
+the first address and the conditional branch bit and prove each resulting
+observer fails its contract.
+
+The scalar and vector cases classify every constructor in the pin. Integer
+division, floating-point arithmetic, repeated string operations and indirect
+calls and jumps are refused. Kraken has no latency model. Timing still
+assumes the [platform conditions](../../../docs/platforms.md) for Intel DOITM
+and MXCSR-dependent timing, or equivalent behaviour on other processors.
+`admin/ct-vartime` checks the release code separately, including domination by
+the MCDT mitigation where required.
+
 A RET reveals its stack read address and the target it pops.
 `ret_targets_observed` checks that two returns reading the same slot but
 popping different targets are distinguished. The place of a routine in its

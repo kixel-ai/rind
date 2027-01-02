@@ -317,8 +317,32 @@ class DocsRsTests(unittest.TestCase):
 
 
 class PackagedTestsTests(unittest.TestCase):
+    def test_retains_the_features_on_the_same_target(self):
+        dev = {"dev-dependencies": {"x": {"path": "../x"}}}
+        package = {"package": {"name": "k"}}
+        dep = {"dependencies": {"x": {"version": "1", "default-features": False}}}
+        kept = {"dependencies": {"x": "1"}}
+        for case, count in [
+            ({**dev, **dep}, 1),
+            ({"target": {"cfg(unix)": {**dev, **dep}}}, 1),
+            ({"target": {"cfg(unix)": {**dev, **kept}}}, 0),
+            ({"target": {"cfg(unix)": dev, "cfg(windows)": kept}}, 1),
+            ({**dev, "target": {"cfg(unix)": kept}}, 1),
+        ]:
+            with self.subTest(case):
+                self.assertEqual(len(self.errors({**package, **case})), count)
+
     def errors(self, manifest, workspace_dependencies=None, has_tests=True, sources=()):
         return audit.packaged_tests_errors(manifest, workspace_dependencies or {}, has_tests, sources)
+
+    def test_inherited_defaults_must_match(self):
+        workspace = {"x": {"path": "../x", "default-features": False}}
+        inherited = {"workspace": True}
+        direct = {"path": "../x"}
+        for dev, normal, count in [(direct, inherited, 1), (inherited, direct, 1), (inherited, inherited, 0)]:
+            with self.subTest(dev=dev, normal=normal):
+                manifest = {"package": {"name": "k"}, "dev-dependencies": {"x": dev}, "dependencies": {"x": normal}}
+                self.assertEqual(len(self.errors(manifest, workspace)), count)
 
     def test_unit_tests_may_not_use_a_stripped_dev_dependency(self):
         dev = {"dev-dependencies": {"rind-x": {"path": "../rind-x"}, "y": {"version": "1", "path": "../y"}}}

@@ -243,6 +243,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** [sourceware bug 33855](https://sourceware.org/bugzilla/show_bug.cgi?id=33855), fixed in gdb 18.1.
 - **Goes when:** the flake's gdb is 18.1 or later.
 
+### BINSEC stalls with fixed aarch64 vector registers
+
+- **Breaks:** On aarch64 without SVE, gdb saves the initial vector registers in a `CORE` note of type `NT_FPREGSET`. Loading it stalls BINSEC 0.11.3 in RSA. With SVE, gdb writes `NT_ARM_SVE` instead and BINSEC leaves those registers symbolic.
+- **Reproduce:** On a Neoverse V3, add `q30 := 0x00000000000000000000000000000000` just after `starting from core with` in `admin/ct-binsec`'s script and run `sh/subshell.sh binsec -- admin/ct-binsec --timeout 65 rsa2048_oaep_refused`. On the same capture, fixing only q30 or supplying an all-zero `NT_FPREGSET` note timed out after 43,082 instructions. With only q31 fixed or all registers symbolic, the region finished in 19 seconds or less after 6,716,215 instructions. Neither FPSR nor FPCR needs to be fixed to reproduce the stall.
+- **Workaround:** `keep_first_thread` in `admin/ct-binsec` hides the aarch64 vector note. Symbolic public registers include every concrete starting value.
+- **Reported:** No.
+- **Goes when:** BINSEC completes the RSA and key encoding regions with the original note within the nightly 480-second budget.
+
 ### BINSEC stalls on AVX2 P-384 public-key derivation
 
 - **Breaks:** BINSEC 0.11.3 stalls in `vg_p384_mul4_avx2` while deriving the public key from the first private scalar in `ct_binsec_ecdsa_p384`. Both [weekly x86_64 builds](https://github.com/kixel-ai/rind/actions/runs/51959825540) reached 4,388 distinct instructions in 480 seconds without a solver query or a completed path.

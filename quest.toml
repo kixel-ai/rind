@@ -154,7 +154,7 @@ run = "sh/dispatch.sh task wasm-fixture"
 tier = "pr"
 paths = [
   ".github/workflows/ctgrind.yml",
-  "admin/check-vg-traces",
+  "admin/check-vg-traces", "rind/Cargo.toml",
   "admin/constant_time.py", "benchmarks/constant-time.toml",
   "admin/ct-binsec",
   "admin/ct-sde",
