@@ -113,5 +113,5 @@ sha2 = { version = "0.11", default-features = false }
 [target.'cfg(not(any(miri, target_family = "wasm")))'.dev-dependencies]
 aws-lc-rs = { version = "1.20", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips", "ring-io", "ring-sig-verify", "unstable"] }
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
-getrandom = { version = "0.4", features = ["wasm_js"] }
+rind = { version = "0.5.0", path = "../rind", default-features = false, features = ["wasm_js"] }
 wasm-bindgen-test = "0.3"

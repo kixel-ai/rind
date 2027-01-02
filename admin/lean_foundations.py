@@ -432,7 +432,6 @@ ENVIRONMENT = frozenset({
     "low.x86_64.cpu.HaveSha256.check",
     "low.x86_64.cpu.HaveSse41.check",
     "low.x86_64.cpu.HaveSsse3.check",
-    "low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe",
     "low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check",
     "low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check",
     "low.x86_64.curve25519_ifma.Curve25519Ifma.check",
