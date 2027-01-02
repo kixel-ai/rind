@@ -45,14 +45,23 @@ benchmarks paired with main's, on any host:
 nix run .#swole -- bench main -- -p rind-bench --bench sha2
 ```
 
-On x86_64 Linux, count a change's instructions against main's under SwoleSim, as the weekly bench does:
+On x86_64 or aarch64 Linux with glibc and 4 KiB pages, count a change's
+instructions against main's under SwoleSim.
 ```shell
 sh/subshell.sh bench -- swole sim main -- -p rind-bench --bench sha2
 ```
 
-For paired `bench` and `sim` runs, both checkouts must use the harness version
-that matches the runner. If the pins differ, run `bench` in each checkout with
-its own `nix run .#swole -- bench -- -p rind-bench --bench sha2`. For instruction
+The weekly bench counts on x86_64, where SwoleSim exposes the host's
+AVX-512 features only if it has AVX-512BW. On aarch64 it exposes the host's
+AES, PMULL, SHA-1, SHA-2, SHA-3 and SHA-512 instructions. It hides SVE,
+SVE2, DIT and SB, so counts omit the cost of entering and leaving DIT.
+
+For paired `bench` and `sim` runs, use the same Swole revision in both
+checkouts. Harness changes can affect measurements even when the
+[wire protocol](https://github.com/kixel-ai/swole/blob/main/docs/reference.md#wire-protocol)
+stays the same. If the pins differ, run
+`bench` in each checkout with its own
+`nix run .#swole -- bench -- -p rind-bench --bench sha2`. For instruction
 counts, run `sim` in each checkout with its own
 `sh/subshell.sh bench -- swole sim -- -p rind-bench --bench sha2`.
 Compare instruction counts only when their series labels match.
