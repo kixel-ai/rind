@@ -3,9 +3,10 @@
 rind's API is its own, shaped so that misuse fails to compile rather than at
 run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item to it.
 
-- Many operations take a `&'static` reference to an algorithm, such as
-  `&digest::SHA256` or `&agreement::X25519`. In `aead`, `kem` and `ml_dsa` the
-  algorithm or parameter set is a type, as in `aead::Key<Aes128Gcm>` or
+- Some operations take a `&'static` reference to an algorithm, such as
+  `&hmac::HMAC_SHA256`. In `digest`, `aead`, `kem` and `ml_dsa` the
+  algorithm or parameter set is a type, as in
+  `digest::Context<Sha256>`, `aead::Key<Aes128Gcm>` or
   `kem::DecapsulationKey<MlKem768>`, so a key holds and links only its own
   algorithm, takes key bytes of exactly its length, and a ciphertext or key of
   one set fails to compile against another's.

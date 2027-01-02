@@ -438,21 +438,21 @@ independent = ["crosschecks_rsa::rsa::oaep::encrypt_decrypt", "crosschecks_rsa::
 fuzz = ["oaep"]
 
 [oracles.sha2]
-exports = ['digest::SHA(256|384|512|512_256)']
+exports = ['digest::Sha(256|384|512|512_256)']
 no-wycheproof = "Wycheproof has no vectors of bare hashes; it::unit::high::digest runs NIST's"
 aws-lc = ["crosschecks_symmetric::hashes_match", "crosschecks_symmetric::hashes_every_length"]
 independent = ["crosschecks_symmetric::hashes_match", "crosschecks_symmetric::hashes_every_length"]
 fuzz = ["symmetric_kdf::sha2"]
 
 [oracles.sha3]
-exports = ['digest::SHA3_(256|384|512)']
+exports = ['digest::Sha3_(256|384|512)']
 no-wycheproof = "Wycheproof has no vectors of bare hashes; it::unit::high::digest runs NIST's"
 aws-lc = ["crosschecks_symmetric::hashes_match", "crosschecks_symmetric::hashes_every_length"]
 independent = ["crosschecks_symmetric::hashes_match", "crosschecks_symmetric::hashes_every_length"]
 fuzz = ["symmetric_kdf::sha3"]
 
 [oracles.legacy-hash]
-exports = ['digest::legacy::(MD5|SHA1)']
+exports = ['digest::legacy::(Md5|Sha1)']
 no-wycheproof = "Wycheproof has no vectors of bare hashes; it::unit::high::digest runs NIST's and RFC 1321's"
 aws-lc = ["crosschecks_symmetric::hashes_match", "crosschecks_symmetric::hashes_every_length"]
 independent = ["crosschecks_symmetric::hashes_match", "crosschecks_symmetric::hashes_every_length"]

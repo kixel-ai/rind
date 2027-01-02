@@ -27,7 +27,6 @@ impl Sha1HmacProvider for RindSha1Hmac {
 pub(crate) struct RindSha1;
 
 impl Sha1Provider for RindSha1 {
-    #[expect(clippy::expect_used, reason = "SHA-1's output is 20 bytes")]
     fn sha1(&self, data: &[u8]) -> [u8; 20] {
         *digest::digest::<digest::legacy::Sha1>(data).as_bytes()
     }
@@ -37,7 +36,6 @@ impl Sha1Provider for RindSha1 {
 pub(crate) struct RindSha256;
 
 impl Sha256Provider for RindSha256 {
-    #[expect(clippy::expect_used, reason = "SHA-256's output is 32 bytes")]
     fn sha256(&self, data: &[u8]) -> [u8; 32] {
         *digest::digest::<digest::Sha256>(data).as_bytes()
     }
