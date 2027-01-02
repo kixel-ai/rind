@@ -157,14 +157,17 @@ fn short<const ENC: bool>(
         auth[a + i] = if ENC { output } else { input };
     }
     if !tail.is_empty() {
-        let input = ghash::load_partial(tail);
-        ghash::store_partial(tail, xor(&input, &keystream[1 + whole]));
-        // Read back, the ciphertext is without the unused keystream.
-        auth[a + whole] = if ENC {
-            ghash::load_partial(tail)
+        let input = u128::from_le_bytes(ghash::partial_block(tail));
+        let output = input ^ u128::from_le_bytes(keystream[1 + whole]);
+        ghash::store_partial(tail, output.to_le_bytes());
+        // The ciphertext is without the unused keystream. Reading it back from
+        // `tail` instead would wait for the stores just made.
+        let hashed = if ENC {
+            output & (u128::MAX >> (128 - 8 * tail.len()))
         } else {
             input
         };
+        auth[a + whole] = ghash::one_store(hashed.to_le_bytes());
     }
     let lengths = ((aad.len() as u128 * 8) << 64) | (msg.len() as u128 * 8);
     auth[n] = ghash::one_store(lengths.to_be_bytes());
@@ -335,7 +338,9 @@ fn by8<const ENC: bool>(
 ///
 /// From here to 2 KB, the by-16 path that once ran below them took 0.97 to
 /// 1.41 times their time on a Ryzen 9 9950X
-/// ([rind#3080](https://github.com/kixel-ai/rind/pull/3080)).
+/// ([rind#3080](https://github.com/kixel-ai/rind/pull/3080)). On a Zen 4 EPYC
+/// 9V74, moving from it to them took 0.85 to 1.13 times as long
+/// ([rind#3299](https://github.com/kixel-ai/rind/pull/3299)).
 const VAES_AVX512_MINIMUM_CIPHER_LEN: usize = 256;
 
 /// How many message bytes rind's copies of BoringSSL's 256-bit kernels need to beat the AVX

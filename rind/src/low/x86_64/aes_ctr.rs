@@ -167,8 +167,7 @@ fn xor_blocks(data: &mut [u8], keystream: &[[u8; 16]]) {
         blocks[i] = xor(&blocks[i], &keystream[i]);
     }
     if !tail.is_empty() {
-        let last = ghash::load_partial(tail);
-        ghash::store_partial(tail, xor(&last, &keystream[whole]));
+        ghash::xor_partial(tail, &keystream[whole]);
     }
 }
 

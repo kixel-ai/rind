@@ -569,9 +569,11 @@ including the proof and test inputs that differ from the shipped code.
   counter block, GHASH accumulator, and data, and that, called in place as rind calls them, they
   write over the buffer, the AVX-512 ones' last block partial, its AES-CTR output from the counter
   block, and leave in the accumulator its GHASH from the accumulator's value, over the ciphertext's
-  blocks, the last zero-padded. They show the same of `gcm_hash_update_avx512`'s timing and GHASH.
-  [`proofs/`](proofs/README.md) restates those theorems as axioms and proves rind's AES-GCM API
-  around them, with the key setups' theorems, on CPUs with VAES, which so earns a ?.
+  blocks, the last zero-padded. They show that `gcm_hash_update_avx512` takes the same branches and
+  addresses given the same block count and pointers, and leaves in the accumulator its GHASH from
+  the accumulator's value over whole groups of sixteen blocks. [`proofs/`](proofs/README.md)
+  restates those theorems as axioms and proves rind's AES-GCM API around them, with the key setups'
+  theorems, on CPUs with VAES, which so earns a ?.
 
 ### [OpenSSL]
 
@@ -1581,7 +1583,9 @@ On cores with VAES, BoringSSL's kernels, which interleave AES-CTR and GHASH, tak
 long messages, as rind's structured copies of them: the 512-bit kernel from
 256 bytes on AVX-512 cores, and the 256-bit one from 256 bytes on the others.
 The by-16 AVX-512 code that rind once ran below 2 KB took 0.97-1.41x the
-512-bit kernel's time there on a Ryzen 9 9950X ([#3080]). That kernel's GHASH, cut out by
+512-bit kernel's time there on a Ryzen 9 9950X ([#3080]), and moving to the
+kernel took 0.85-1.13x as long on a Zen 4 EPYC 9V74
+([#3299](https://github.com/kixel-ai/rind/pull/3299)). That kernel's GHASH, cut out by
 itself, hashes 16 blocks or more at a time of what no kernel ciphers, such as
 long AAD.
 [verified-garbage]'s AVX-512 seal and open took 0.85-0.94x the 512-bit

@@ -231,23 +231,16 @@ theorem xor_blocks_spec (f : Nat → BitVec 8) (data : Slice U8) (ks : Slice (St
   · have some : tail.val.length ≠ 0 := none
     have short : tail.length < 16 := by change tail.val.length < 16; omega
     rw [ite_eq_right (by simpa using none)]
-    step with load_partial_slot tail.val 0 tail (by change tail.val.length < 16 at short; omega) (by simp)
-      as ⟨last, hlast⟩
     have inside : blocks.val.length < ks.val.length := by omega
     step with Slice.index_usize_spec ks (Slice.len blocks) inside as ⟨k, hk⟩
     have hk : k = ks.val[blocks.val.length]! := by rw [hk, getElem!_pos] <;> rfl
-    step with xor_spec as ⟨c, hc⟩
-    step with store_partial_spec tail c short as ⟨tail1, hl1, ht1⟩
-    have hl1' : tail1.val.length = tail.val.length := hl1
-    refine finish tail1 hl1' fun i hi => ?_
-    have hcl' : c.val.length = 16 := c.property
-    have at_i := congrArg (·[i]!) ht1
-    simp only [bvs] at at_i
-    rw [rind.modes.getElem!_bvs _ (by omega)] at at_i
-    have pad : last.val[i]!.bv = tail.val[i]!.bv := by
-      rw [hlast i (by omega), Nat.mul_zero, Nat.zero_add, yb_of_lt hi]
-    rw [at_i, ← stream _ (by omega) i (by omega), ← hk, ← pad, ← hc i (by omega), ← rind.modes.getElem!_bvs _ (by omega)]
-    simp [List.getElem!_eq_getElem?_getD, Slice.length, hi]
+    step with xor_partial_bits tail k short as ⟨tail1, hl1, ht1⟩
+    refine finish tail1 hl1 fun i hi => ?_
+    rw [← stream _ (by omega) i (by omega), ← hk]
+    apply BitVec.eq_of_getLsbD_eq
+    intro j hj
+    rw [ht1 i hi j hj, BitVec.getLsbD_xor, ← getLsbD_byte _ _ hj, byte_loadBytes _ (by omega), yb_of_lt (by simp; omega),
+      bit, show (8 * i + j) / 8 = i by omega, show (8 * i + j) % 8 = j by omega]
 
 /-- `xor_tail` XORs the keystream that starts at the counter it is given. -/
 theorem xor_tail_spec (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))

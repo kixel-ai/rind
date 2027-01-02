@@ -217,7 +217,7 @@ operations = ["aes128-gcm/*", "aes128-gcm-open/*", "aes256-gcm/*", "aes256-gcm-o
 arch = "x86_64"
 cpu = ["aes", "pclmulqdq", "ssse3", "sse4.1", "avx", "avx2", "bmi2", "movbe", "vaes", "vpclmulqdq"]
 status = "assumed"
-note = "results before #3299 ran AVX-512 AES-GCM for some lengths and GHASH for AAD through Rust's intrinsics, those before #2946 also AES-NI counter mode, and those before #3080 could run VG's prepared AVX-512 AES-GCM, all since replaced"
+note = "results before #3299 ran, on CPUs with AVX-512, AES-GCM for some lengths and GHASH for AAD through Rust's intrinsics, those before #2946 also AES-NI counter mode, and those before #3080 could run VG's prepared AVX-512 AES-GCM, all since replaced"
 proof = "rind's Lean proof of its AEAD API's AES-GCM over the VAES code that replaced VG's for these results' longer messages"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmVaes.lean"
 

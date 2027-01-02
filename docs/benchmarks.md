@@ -1779,7 +1779,7 @@ Every remaining open hypothesis (`unproven: ...`), unpermitted axiom, or histori
 | Blockers | TLS 1.3 rows | Rows | Rows nothing else blocks |
 |---|---|---|---|
 | `note: results before #2132 keyed HMAC with older builds of VG's routines, whose proofs rind has since replaced` | 12 | 12 | 12 |
-| `note: results before #2946 ran AES-NI counter mode through Rust's intrinsics, and those before #3080 could run VG's prepared AVX-512 AES-GCM, both since replaced` | 12 | 12 | 12 |
+| `note: results before #3299 ran, on CPUs with AVX-512, AES-GCM for some lengths and GHASH for AAD through Rust's intrinsics, those before #2946 also AES-NI counter mode, and those before #3080 could run VG's prepared AVX-512 AES-GCM, all since replaced` | 12 | 12 | 12 |
 | `note: results before #3107 stored the digest through Rust's intrinsics, outside the block its proof covers` | 9 | 9 | 9 |
 | `note: results before #2132 ran vg_ec_p384_public_key_adx and vg_ecdsa_p384_verify_adx on CPUs with BMI2 and ADX, which rind has since removed along with their proofs, and those before #3170 older s2n-bignum point routines` | 6 | 6 | 6 |
 | `note: results before #2132 ran older builds of VG's routines, whose proofs rind has since replaced` | 5 | 8 | 5 |
@@ -1796,7 +1796,7 @@ Every remaining open hypothesis (`unproven: ...`), unpermitted axiom, or histori
 
 | Operation | Blockers |
 |---|---|
-| `aes128-gcm/32B`, `aes128-gcm/1350B`, `aes128-gcm/16KB`, `aes128-gcm-open/32B`, `aes128-gcm-open/1350B`, `aes128-gcm-open/16KB`, `aes256-gcm/32B`, `aes256-gcm/1350B`, `aes256-gcm/16KB`, `aes256-gcm-open/32B`, `aes256-gcm-open/1350B`, `aes256-gcm-open/16KB` | `note: results before #2946 ran AES-NI counter mode through Rust's intrinsics, and those before #3080 could run VG's prepared AVX-512 AES-GCM, both since replaced` |
+| `aes128-gcm/32B`, `aes128-gcm/1350B`, `aes128-gcm/16KB`, `aes128-gcm-open/32B`, `aes128-gcm-open/1350B`, `aes128-gcm-open/16KB`, `aes256-gcm/32B`, `aes256-gcm/1350B`, `aes256-gcm/16KB`, `aes256-gcm-open/32B`, `aes256-gcm-open/1350B`, `aes256-gcm-open/16KB` | `note: results before #3299 ran, on CPUs with AVX-512, AES-GCM for some lengths and GHASH for AAD through Rust's intrinsics, those before #2946 also AES-NI counter mode, and those before #3080 could run VG's prepared AVX-512 AES-GCM, all since replaced` |
 | `chacha20poly1305/32B`, `chacha20poly1305/1350B`, `chacha20poly1305/16KB`, `xchacha20poly1305/32B`, `xchacha20poly1305/1350B`, `xchacha20poly1305/16KB` | `note: results before #2132 could run older builds of VG's routines, whose proofs rind has since replaced` |
 | `x25519-ecdh`, `ed25519-sign`, `rsa2048-pss-sha256-verify`, `rsa2048-pkcs1-sha256-verify`, `rsa2048-load-spki` | `note: results before #2132 ran older builds of VG's routines, whose proofs rind has since replaced` |
 | `p256-ecdh` | `note: results before #3183 ran VG's vg_ecdh_p256_adx or vg_ecdh_p256_ifma for agreement on CPUs with BMI2 and ADX, which rind has since removed along with their proofs` |

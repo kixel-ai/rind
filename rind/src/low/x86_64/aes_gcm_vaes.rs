@@ -29,7 +29,7 @@
 
 use super::aes::HwKey;
 use super::cpu::{HaveAvx512ForAesGcm, HaveVaesAvx2ForAesGcm};
-use super::ghash::{Clmul, Ghash, load_partial, one_store, store_partial};
+use super::ghash::{Clmul, Ghash, one_store, xor_partial};
 
 /// Which kernel runs, decided once from the CPU's features.
 #[derive(Clone, Copy)]
@@ -159,9 +159,7 @@ impl VaesKernel {
             if !ENC {
                 ghash.add(partial);
             }
-            let text = u128::from_le_bytes(load_partial(partial));
-            let text = text ^ u128::from_le_bytes(keystream);
-            store_partial(partial, text.to_le_bytes());
+            xor_partial(partial, &keystream);
             if ENC {
                 ghash.add(partial);
             }

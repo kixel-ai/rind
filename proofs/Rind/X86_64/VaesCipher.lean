@@ -140,22 +140,9 @@ def VaesBulkSpec (ENC : Bool) (kernel : VaesKernel) (hk : low.x86_64.aes.HwKey) 
 /-- A partial block XORed with the keystream's first bytes, as `cipher` does it. -/
 private theorem partial_spec (rest : Slice U8) (short : rest.length < 16) (alg : Algorithm) (kw : List (BitVec 32))
     (icb : Quad32) (ks : Std.Array U8 16#usize) (hks : loadBytes ks.val = aesEncrypt alg kw (reverseBytesQuad32 icb)) :
-    (do
-      let a ← low.x86_64.ghash.load_partial rest
-      low.x86_64.ghash.store_partial rest
-        (core.num.U128.to_le_bytes (core.num.U128.from_le_bytes a ^^^ core.num.U128.from_le_bytes ks))) ⦃ out =>
-      bvs out.val = gctrEncrypt icb (bvs rest.val) alg kw ⦄ := by
-  apply WP.spec_bind (load_partial_bits rest short)
-  intro a ha
-  apply WP.spec_mono (store_partial_bits rest _ short)
+    low.x86_64.ghash.xor_partial rest ks ⦃ out => bvs out.val = gctrEncrypt icb (bvs rest.val) alg kw ⦄ := by
+  apply WP.spec_mono (xor_partial_bits rest ks short)
   rintro out ⟨len, bits⟩
-  have xored : (core.num.U128.from_le_bytes a ^^^ core.num.U128.from_le_bytes ks).bv =
-      loadBytes a.val ^^^ aesEncrypt alg kw (reverseBytesQuad32 icb) := by
-    rw [← hks, ← from_le_bytes_bv, ← from_le_bytes_bv]
-    rfl
-  rw [to_le_bytes_eq, load_store] at bits
-  have bits (i : Nat) (hi : i < rest.length) (j : Nat) (hj : j < 8) := (bits i hi j hj).trans
-    (congrArg (BitVec.getLsbD · (8 * i + j)) xored)
   simp only [Slice.length] at len short bits
   refine eq_gctr _ _ _ _ _ (by simp [bvs, len]) fun j hj => ?_
   have hj : j < rest.val.length := by simpa [bvs] using hj
@@ -165,7 +152,7 @@ private theorem partial_spec (rest : Slice U8) (short : rest.length < 16) (alg :
   rw [get, get, ksByte, show j / 16 = 0 by omega, show j % 16 = j by omega, inc32_zero]
   apply BitVec.eq_of_getLsbD_eq
   intro k hk
-  rw [bits j hj k hk, BitVec.getLsbD_xor, ha _ (by omega), BitVec.getLsbD_xor, getLsbD_byte _ _ hk, bit,
+  rw [bits j hj k hk, hks, BitVec.getLsbD_xor, getLsbD_byte _ _ hk, bit,
     show (8 * j + k) / 8 = j by omega, show (8 * j + k) % 8 = k by omega]
 
 /-- `cipher` is GCTR and GHASH over the whole message, given its kernel's contract. -/
@@ -299,13 +286,6 @@ theorem vaes_cipher_of_bulk (ENC : Bool) (kernel : VaesKernel)
     rintro ⟨tb', acc⟩ ⟨ht, hacc⟩
     simp only at ht
     subst ht
-    suffices h : (do
-        let p ← (do
-          let a ← low.x86_64.ghash.load_partial rest
-          low.x86_64.ghash.store_partial rest (core.num.U128.to_le_bytes (core.num.U128.from_le_bytes a ^^^
-            core.num.U128.from_le_bytes (storeBytes (aesEncrypt alg kw (loadBytes ctr.val))))))
-        ok ((⟨tb', acc⟩ : low.x86_64.ghash.Ghash), back (out, p))) ⦃ _ ⦄ by
-      simpa only [Std.bind_assoc, bind_ok, uncurry_apply_pair] using h
     apply WP.spec_bind pad
     intro p hp
     obtain ⟨-, -, cipher⟩ := text p hp
@@ -313,14 +293,6 @@ theorem vaes_cipher_of_bulk (ENC : Bool) (kernel : VaesKernel)
     rw [hacc, low.x86_64.ghash.Ghash.poly, hhash, join _ _ rfl, ← whole]
     rfl
   · simp only [↓reduceIte] at hhash ⊢
-    suffices h : (do
-        let p ← (do
-          let a ← low.x86_64.ghash.load_partial rest
-          low.x86_64.ghash.store_partial rest (core.num.U128.to_le_bytes (core.num.U128.from_le_bytes a ^^^
-            core.num.U128.from_le_bytes (storeBytes (aesEncrypt alg kw (loadBytes ctr.val))))))
-        let g ← low.x86_64.ghash.Ghash.add ⟨tb, xi⟩ p
-        ok (g, back (out, p))) ⦃ _ ⦄ by
-      simpa only [Std.bind_assoc, bind_ok, uncurry_apply_pair] using h
     apply WP.spec_bind pad
     intro p hp
     obtain ⟨len, joined, cipher⟩ := text p hp

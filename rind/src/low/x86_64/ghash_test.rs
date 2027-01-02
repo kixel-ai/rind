@@ -63,8 +63,8 @@ fn hash_blocks_matches_model() {
     }
 }
 
-// Every path the CPU can take, through the whole dispatch, from a state other
-// than zero and at block counts around the 512-bit GHASH's groups of 16, with
+// Every table the CPU can use, and the ones for CPUs without AES-NI or SSSE3,
+// through the whole dispatch, from a state other than zero and at block counts around the 512-bit GHASH's groups of 16, with
 // and without a partial block after them.
 #[test]
 fn long_inputs_match_model() {
@@ -81,11 +81,7 @@ fn long_inputs_match_model() {
             want.add(message);
             let want = want.into_bytes();
 
-            let mut tables = vec![GhashTable::new(h)];
-            if let Some(hw) = HaveAesHardware::check() {
-                tables.push(GhashTable::Clmul(ClmulTable::new(h, hw)));
-            }
-            for table in &tables {
+            for table in &tables(h) {
                 let mut got = Ghash::new(table);
                 got.add(&first);
                 got.add(message);
@@ -153,13 +149,8 @@ fn partial_blocks() {
 
 // Checks the table the CPU picks, and every slower one it can run: the
 // integer and SSSE3 tables, and PCLMULQDQ where the CPU picks VAES.
-fn check(key: u128, input: &[u8]) {
-    println!("check: input={input:02x?}");
-    let tb = model::GhashTable::new(key);
-    let mut b = model::Ghash::new(&tb);
-    b.add(input);
-    let fb = b.into_bytes();
-
+/// The table the CPU picks for `key`, and each other it can run.
+fn tables(key: u128) -> Vec<GhashTable> {
     let mut tables = vec![
         GhashTable::new(key),
         GhashTable::Nohw(NohwTable::new(&key.to_be_bytes())),
@@ -173,7 +164,17 @@ fn check(key: u128, input: &[u8]) {
     if let Some(hw) = HaveAesHardware::check() {
         tables.push(GhashTable::Clmul(ClmulTable::new(key, hw)));
     }
-    for ta in &tables {
+    tables
+}
+
+fn check(key: u128, input: &[u8]) {
+    println!("check: input={input:02x?}");
+    let tb = model::GhashTable::new(key);
+    let mut b = model::Ghash::new(&tb);
+    b.add(input);
+    let fb = b.into_bytes();
+
+    for ta in &tables(key) {
         let mut a = Ghash::new(ta);
         a.add(input);
         let fa = a.current;

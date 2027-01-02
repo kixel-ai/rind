@@ -8,8 +8,8 @@ public import Rind.X86_64.HashBlocksBridge
 
 `store_block_correct`: rind's naked function `low::x86_64::ghash::store_block_asm`
 writes RSI and then RDX to the 16 bytes at RDI and nothing else, and its time
-depends on that pointer alone. So `store_words` and `one_store` are the block
-of their words, however they write it.
+depends on that pointer alone. So `one_store` is its block, however it writes
+it.
 -/
 
 open VG VG.X86_64 rind.vale rind.x86_64.asm rind.x86_64.hashBlocks
@@ -100,9 +100,6 @@ theorem store_block_eq (out : Std.Array U8 16#usize) (l h : U64) :
       simpa [row, Mem.readW_writeW_self _ _ 16 _ (by decide)] using this.symm
     rw [← value, store_decode]
 
-theorem store_words_eq (l h : U64) : low.x86_64.ghash.store_words l h = ok (storeBytes (h.bv ++ l.bv)) :=
-  store_block_eq _ l h
-
 /-- `one_store` changes how a block is written, not what is. -/
 theorem one_store_eq (b : Std.Array U8 16#usize) : low.x86_64.ghash.one_store b = ok b := by
   have join (x hi : U128) (h : hi.bv = x.bv >>> 64) :
@@ -119,7 +116,7 @@ theorem one_store_eq (b : Std.Array U8 16#usize) : low.x86_64.ghash.one_store b 
   unfold low.x86_64.ghash.one_store
   simp only [lift, bind_ok]
   step as ⟨hi, _, hhi⟩
-  rw [store_words_eq]
+  rw [store_block_eq]
   refine (WP.spec_ok _).2 ?_
   erw [join _ hi hhi, from_le_bytes_bv]
   exact store_decode b

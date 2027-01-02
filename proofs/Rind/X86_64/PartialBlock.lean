@@ -8,7 +8,7 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd
 /-!
 # GHASH's partial blocks
 
-`ghash::load_partial` zero-pads fewer than 16 bytes to a block from
+`ghash::partial_block` zero-pads fewer than 16 bytes to a block from
 overlapping 8-, 4-, and 1-byte loads, and `store_partial` writes a block's
 first bytes back with overlapping stores. These prove them so, at every length,
 first bit by bit and then as the bytes Vale's routines read and write.
@@ -56,9 +56,9 @@ theorem getLsbD_window (l : List U8) (a : List U8) {j w : Nat} (ha : a = List.sl
 
 @[step]
 theorem le64_step (bytes : Slice U8) (j : Usize) (h : j.val + 8 ≤ bytes.length) :
-    low.x86_64.ghash.load_partial.closure.Insts.CoreOpsFunctionFnTupleUsizeU64.call bytes j ⦃ r =>
+    low.x86_64.ghash.partial_block.closure.Insts.CoreOpsFunctionFnTupleUsizeU64.call bytes j ⦃ r =>
       ∀ t, r.bv.getLsbD t = (t < 64 && bit bytes.val (8 * j.val + t)) ⦄ := by
-  unfold low.x86_64.ghash.load_partial.closure.Insts.CoreOpsFunctionFnTupleUsizeU64.call
+  unfold low.x86_64.ghash.partial_block.closure.Insts.CoreOpsFunctionFnTupleUsizeU64.call
   step*
   · cases r <;> simp_all
   · have ha : a.val = s.val := by subst r_post; simp_all
@@ -71,9 +71,9 @@ theorem le64_step (bytes : Slice U8) (j : Usize) (h : j.val + 8 ≤ bytes.length
 
 @[step]
 theorem le32_step (bytes : Slice U8) (j : Usize) (h : j.val + 4 ≤ bytes.length) :
-    low.x86_64.ghash.load_partial.closure_1.Insts.CoreOpsFunctionFnTupleUsizeU64.call bytes j ⦃ r =>
+    low.x86_64.ghash.partial_block.closure_1.Insts.CoreOpsFunctionFnTupleUsizeU64.call bytes j ⦃ r =>
       ∀ t, r.bv.getLsbD t = (t < 32 && bit bytes.val (8 * j.val + t)) ⦄ := by
-  unfold low.x86_64.ghash.load_partial.closure_1.Insts.CoreOpsFunctionFnTupleUsizeU64.call
+  unfold low.x86_64.ghash.partial_block.closure_1.Insts.CoreOpsFunctionFnTupleUsizeU64.call
   step*
   · cases r <;> simp_all
   · have ha : a.val = s.val := by subst r_post; simp_all
@@ -84,9 +84,9 @@ theorem le32_step (bytes : Slice U8) (j : Usize) (h : j.val + 4 ≤ bytes.length
 
 @[step]
 theorem byte_step (bytes : Slice U8) (j : Usize) (h : j.val < bytes.length) (h8 : j.val < 8) :
-    low.x86_64.ghash.load_partial.closure_2.Insts.CoreOpsFunctionFnTupleUsizeU64.call bytes j ⦃ r =>
+    low.x86_64.ghash.partial_block.closure_2.Insts.CoreOpsFunctionFnTupleUsizeU64.call bytes j ⦃ r =>
       ∀ t, r.bv.getLsbD t = (8 * j.val ≤ t && t < 8 * j.val + 8 && bit bytes.val t) ⦄ := by
-  unfold low.x86_64.ghash.load_partial.closure_2.Insts.CoreOpsFunctionFnTupleUsizeU64.call
+  unfold low.x86_64.ghash.partial_block.closure_2.Insts.CoreOpsFunctionFnTupleUsizeU64.call
   simp only [lift, bind_ok, core.convert.num.FromU64U8.from]
   step*
   have hb : (bytes.val[j.val]!) = i := by rw [i_post]; simp [h]
@@ -107,12 +107,29 @@ theorem getLsbD_words (hi lo : U64) (k : Nat) :
     (hi.bv ++ lo.bv).getLsbD k = if k < 64 then lo.bv.getLsbD k else hi.bv.getLsbD (k - 64) := by
   rw [BitVec.getLsbD_append]
 
-/-- `load_partial` zero-pads its fewer than 16 bytes to a block: bit `k` is the
+theorem join_eq (l h : U64) : low.x86_64.ghash.join l h = ok (storeBytes (h.bv ++ l.bv)) := by
+  refine ok_of_spec_eq ?_
+  unfold low.x86_64.ghash.join
+  simp only [lift, bind_ok]
+  step as ⟨x, _, hx⟩
+  refine (to_le_bytes_eq _).trans (congrArg storeBytes ?_)
+  have joined : (x ||| core.convert.num.FromU128U64.from l).bv = h.bv.setWidth 128 <<< 64 ||| l.bv.setWidth 128 :=
+    congrArg (· ||| (core.convert.num.FromU128U64.from l).bv) hx
+  refine joined.trans ?_
+  apply BitVec.eq_of_getLsbD_eq
+  intro k hk
+  rw [getLsbD_words, BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth, BitVec.getLsbD_setWidth]
+  by_cases low : k < 64
+  · simp [low, hk]
+  · have high : l.bv.getLsbD k = false := BitVec.getLsbD_of_ge _ _ (Nat.le_of_not_lt low)
+    simp [low, hk, high, show k - 64 < 128 by omega]
+
+/-- `partial_block` zero-pads its fewer than 16 bytes to a block: bit `k` is the
 bytes' bit `k`. -/
-theorem load_partial_bits (bytes : Slice U8) (hn : bytes.length < 16) :
-    low.x86_64.ghash.load_partial bytes ⦃ v => ∀ k < 128, (loadBytes v.val).getLsbD k = bit bytes.val k ⦄ := by
+theorem partial_block_bits (bytes : Slice U8) (hn : bytes.length < 16) :
+    low.x86_64.ghash.partial_block bytes ⦃ v => ∀ k < 128, (loadBytes v.val).getLsbD k = bit bytes.val k ⦄ := by
   have hlen : bytes.len.val = bytes.length := Slice.len_val _
-  unfold low.x86_64.ghash.load_partial
+  unfold low.x86_64.ghash.partial_block
   step*
   by_cases h9 : 9#usize ≤ bytes.len
   · rw [ite_eq_left h9]
@@ -122,7 +139,7 @@ theorem load_partial_bits (bytes : Slice U8) (hn : bytes.length < 16) :
     step as ⟨s16, hs16, hs161⟩
     step as ⟨s, hs⟩
     step as ⟨hi, hhi, hhi1⟩
-    simp only [store_words_eq, WP.spec_ok, load_store]
+    simp only [join_eq, WP.spec_ok, load_store]
     intro k hk
     rw [getLsbD_words _ _ _]
     split
@@ -145,7 +162,7 @@ theorem load_partial_bits (bytes : Slice U8) (hn : bytes.length < 16) :
       step as ⟨b, hb⟩
       step as ⟨sh, hsh⟩
       step as ⟨c, hc, hc1⟩
-      simp only [store_words_eq, WP.spec_ok, load_store]
+      simp only [join_eq, WP.spec_ok, load_store]
       intro k hk
       rw [getLsbD_words _ _ _]
       have hcc : c.bv = b.bv <<< sh.val := hc1
@@ -173,7 +190,7 @@ theorem load_partial_bits (bytes : Slice U8) (hn : bytes.length < 16) :
         step as ⟨e, he, he1⟩
         step as ⟨c, hc, hc1⟩
         step as ⟨f, hf⟩
-        simp only [store_words_eq, WP.spec_ok, load_store]
+        simp only [join_eq, WP.spec_ok, load_store]
         intro k hk
         rw [getLsbD_words _ _ _]
         have he' : e.bv = a.bv ||| b.bv := he1
@@ -191,10 +208,21 @@ theorem load_partial_bits (bytes : Slice U8) (hn : bytes.length < 16) :
           simp
       · rw [ite_eq_right h1]
         have h0 : bytes.len.val = 0 := by scalar_tac
-        simp only [h0, bind_ok, store_words_eq]
+        simp only [h0, bind_ok, join_eq]
         refine (WP.spec_ok _).2 fun k hk => ?_
         rw [load_store, getLsbD_words _ _ _, bit_of_ge _ (by scalar_tac)]
         split <;> simp
+
+/-- `load_partial` is that block, in one store. -/
+theorem load_partial_eq (bytes : Slice U8) :
+    low.x86_64.ghash.load_partial bytes = low.x86_64.ghash.partial_block bytes := by
+  unfold low.x86_64.ghash.load_partial
+  cases low.x86_64.ghash.partial_block bytes <;> simp [one_store_eq]
+
+theorem load_partial_bits (bytes : Slice U8) (hn : bytes.length < 16) :
+    low.x86_64.ghash.load_partial bytes ⦃ v => ∀ k < 128, (loadBytes v.val).getLsbD k = bit bytes.val k ⦄ := by
+  rw [load_partial_eq]
+  exact partial_block_bits bytes hn
 
 /-- Bit `j` of byte `i` of a word's little-endian bytes. -/
 theorem le_byte_bit {ty : UScalarTy} (x : UScalar ty) {i j : Nat} (hi : 8 * i < ty.numBits) (hj : j < 8) :
@@ -380,3 +408,22 @@ theorem store_partial_spec (out : Slice U8) (block : Std.Array U8 16#usize) (hn 
   rw [BitVec.getLsbD_extractLsb', ← hb i hi j hj]
   simp [hj, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (show i < out'.val.length by
     simp only [Slice.length] at hlen hi; omega)]
+
+/-- `xor_partial` XORs the keystream's first bytes into all of `tail`. -/
+theorem xor_partial_bits (tail : Slice U8) (ks : Std.Array U8 16#usize) (hn : tail.length < 16) :
+    low.x86_64.ghash.xor_partial tail ks ⦃ out => out.length = tail.length ∧
+      ∀ i < tail.length, ∀ j < 8, (out.val[i]!).bv.getLsbD j =
+        (bit tail.val (8 * i + j) ^^ (loadBytes ks.val).getLsbD (8 * i + j)) ⦄ := by
+  unfold low.x86_64.ghash.xor_partial
+  apply WP.spec_bind (partial_block_bits tail hn)
+  intro a ha
+  simp only [lift, bind_ok]
+  apply WP.spec_mono (store_partial_bits tail _ hn)
+  rintro out ⟨len, bits⟩
+  refine ⟨len, fun i hi j hj => ?_⟩
+  have xored : (core.num.U128.from_le_bytes a ^^^ core.num.U128.from_le_bytes ks).bv =
+      loadBytes a.val ^^^ loadBytes ks.val := by
+    rw [← from_le_bytes_bv, ← from_le_bytes_bv]
+    rfl
+  rw [bits i hi j hj, to_le_bytes_eq, load_store, ← ha _ (by omega), ← BitVec.getLsbD_xor]
+  exact congrArg (BitVec.getLsbD · (8 * i + j)) xored

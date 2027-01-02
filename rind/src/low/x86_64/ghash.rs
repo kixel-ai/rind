@@ -540,7 +540,14 @@ impl<'a> Ghash<'a> {
     }
 }
 
-/// Loads `bytes`, fewer than 16, zero-padded to a block.
+/// Loads `bytes`, fewer than 16, zero-padded to a block that a 16-byte load
+/// reads next.
+#[inline]
+pub(crate) fn load_partial(bytes: &[u8]) -> [u8; 16] {
+    one_store(partial_block(bytes))
+}
+
+/// `bytes`, fewer than 16, zero-padded to a block, for arithmetic on its words.
 ///
 /// It builds the block in registers from overlapping loads, branching on the
 /// length alone. Copying to a zeroed block instead calls `memcpy`, whose
@@ -553,7 +560,7 @@ impl<'a> Ghash<'a> {
     reason = "n < 16, and each arm reads only within its n bytes and shifts by under 64"
 )]
 #[inline]
-pub(crate) fn load_partial(bytes: &[u8]) -> [u8; 16] {
+pub(super) fn partial_block(bytes: &[u8]) -> [u8; 16] {
     let n = bytes.len();
     assert!(n < 16);
     let le64 = |i: usize| u64::from_le_bytes(bytes[i..i + 8].try_into().unwrap());
@@ -569,7 +576,21 @@ pub(crate) fn load_partial(bytes: &[u8]) -> [u8; 16] {
         }
         0 => (0, 0),
     };
-    store_words(lo, hi)
+    join(lo, hi)
+}
+
+/// The block of words `lo` and `hi`, little-endian.
+#[inline(always)]
+fn join(lo: u64, hi: u64) -> [u8; 16] {
+    (u128::from(hi) << 64 | u128::from(lo)).to_le_bytes()
+}
+
+/// XORs `keystream` into `tail`, fewer than 16 bytes, in general registers:
+/// through a stored block, each step waits for the last one's store.
+#[inline]
+pub(super) fn xor_partial(tail: &mut [u8], keystream: &[u8; 16]) {
+    let text = u128::from_le_bytes(partial_block(tail)) ^ u128::from_le_bytes(*keystream);
+    store_partial(tail, text.to_le_bytes());
 }
 
 /// `block`, written by one full-width store where the compiler would write its
@@ -577,15 +598,8 @@ pub(crate) fn load_partial(bytes: &[u8]) -> [u8; 16] {
 #[inline]
 pub(super) fn one_store(block: [u8; 16]) -> [u8; 16] {
     let block = u128::from_le_bytes(block);
-    store_words(block as u64, (block >> 64) as u64)
-}
-
-/// The block of words `lo` and `hi`, little-endian, written by one full-width
-/// store, so the 16-byte loads that read it are forwarded.
-#[inline]
-fn store_words(lo: u64, hi: u64) -> [u8; 16] {
     let mut out = [0; 16];
-    store_block(&mut out, lo, hi);
+    store_block(&mut out, block as u64, (block >> 64) as u64);
     out
 }
 
