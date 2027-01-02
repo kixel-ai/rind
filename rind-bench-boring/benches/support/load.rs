@@ -26,7 +26,7 @@ macro_rules! load {
             }
             fn setup() {
                 let (pk, n) = load().public();
-                let expected = rind::ecdsa::KeyPair::$parse(&rind::ecdsa::sign::$alg, DER).unwrap();
+                let expected = rind::ecdsa::KeyPair::<rind::ecdsa::$alg>::$parse(DER).unwrap();
                 assert_eq!(&pk[..n], expected.public_key().as_ref());
             }
             #[swole::bench(setup = setup)]

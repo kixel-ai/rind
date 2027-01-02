@@ -20,7 +20,9 @@ algorithm, move it to a compatible provider before upgrading.
 | `salt.extract(secret)?` and `prk.expand(info, key_type)?` | Drop the `?` on both and the `Okm` conversion on `expand`, which returns the key directly. Keep handling errors from `prk.fill(info, out)`. |
 | `dyn hkdf::KeyType` | Use a generic `L: hkdf::KeyType` and return `L::Output`. |
 | Reusing a digest or HMAC context after `finish()` or `sign()` | These calls consume the context. Use `finish_reset()` or `sign_reset()` for another message. |
-| ECDSA `PublicKey::new` or `from_spki` with a borrowed algorithm | Pass a `&'static VerificationAlgorithm`. For `sign_digest` and `verify_digest`, keep the protocol's hash and load the key with a matching algorithm. For P-256 with SHA-384 and ASN.1 signatures, use `ecdsa::sign::P256_SHA384_ASN1` or `ecdsa::verify::P256_SHA384_ASN1` respectively. A hash mismatch returns `Error::Unsupported`. |
+| ECDSA constructors with a borrowed algorithm | Select a scheme by type, e.g. `ecdsa::PublicKey::<ecdsa::P256Sha384Asn1>::new(point)?`. Both digest methods require `Digest<S::Hash>`, here `Digest<Sha384>`. |
+| `ecdsa::KeyPair::from_scalar_and_public_key(alg, scalar, point)` | Parse `point` as a `PublicKey<S>` and pass `&S::ScalarBytes` and `&PublicKey<S>`. Use `key.to_scalar().as_bytes()` to borrow a scalar at its exact width. |
+| Matching `rind::KeyPair::EcdsaP256`, `EcdsaP384` or `EcdsaP521` | Match each arm separately. They carry keys for `P256Sha256Asn1`, `P384Sha384Asn1` and `P521Sha512Asn1` respectively. |
 | `rsa::PublicKey::new(der)` and `rsa::EncryptingKey::new(alg, der)` | Use `from_pkcs1` with the same arguments. Keep `from_spki` for SPKI. |
 | `rsa::EncryptingKey::encrypt(message, label)` and `rsa::DecryptingKey::decrypt(ciphertext, label)` with a `&[u8]` label | Pass `rsa::OaepLabel::EMPTY` for `b""`, or `rsa::OaepLabel::new(label)`. |
 | Constructing `rind::KeyPair::Rsa(key)` or an ML-DSA variant | Wrap the payload in `rind::Boxed::new(key)`. After matching, borrow through deref. Read heap-backed `Pkcs8` and `Spki` via `.as_ref()`. |
@@ -258,16 +260,16 @@ key pair before freeing the heap block, which moving the key pair out would not.
 
 | aws-lc-rs | rind |
 |---|---|
-| `UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, bytes).verify(m, s)` | `ecdsa::PublicKey::new(&ecdsa::verify::P256_SHA256_ASN1, bytes)?.verify(m, s)` |
+| `UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, bytes).verify(m, s)` | `ecdsa::PublicKey::<ecdsa::P256Sha256Asn1>::new(bytes)?.verify(m, s)` |
 | `UnparsedPublicKey::new(&ED25519, bytes).verify(m, s)` | `ed25519::PublicKey::new(bytes)?.verify(m, s)` |
 | `UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, der).verify(m, s)` | `rsa::PublicKey::from_pkcs1(der)?.verify(&rsa::verify::PKCS1_SHA256, m, s)` |
 | `UnparsedPublicKey::new(&ML_DSA_65, bytes).verify(m, s)` | `ml_dsa::PublicKey::<MlDsa65>::new(bytes)?.verify(ml_dsa::Context::EMPTY, m, s)` |
 | `UnparsedPublicKey::parse`, `ParsedPublicKey::new(alg, bytes)`, `verify_sig` | `PublicKey::new` for raw keys, `rsa::PublicKey::from_pkcs1` for PKCS#1, or `PublicKey::from_spki` for a `SubjectPublicKeyInfo`, then `verify` |
 | `VerificationAlgorithm` trait, `&'static dyn VerificationAlgorithm` | none: each module's own algorithm type, or none for Ed25519 and ML-DSA |
 | `ParsedPublicKey::as_der()` | `PublicKey::to_spki()` |
-| `ParsedPublicKey::algorithm()`, `KeyPair::algorithm()` | For ECDSA, `ecdsa::PublicKey::algorithm()` returns `&'static VerificationAlgorithm` and `ecdsa::KeyPair::algorithm()` returns `&'static SigningAlgorithm` |
+| `ParsedPublicKey::algorithm()`, `KeyPair::algorithm()` | The ECDSA scheme is the type parameter `S` on the key. |
 | `KeyPair` trait, `KeyPair::public_key()`, ring's `RsaKeyPair::public()` | inherent `public_key()`, a borrowed `PublicKey` of the same module |
-| `Ed25519PublicKey`, `EcdsaPublicKey`, `RsaSubjectPublicKey` | `ed25519::PublicKey`, `ecdsa::PublicKey`, `rsa::PublicKey` |
+| `Ed25519PublicKey`, `EcdsaPublicKey`, `RsaSubjectPublicKey` | `ed25519::PublicKey`, `ecdsa::PublicKey<S>`, `rsa::PublicKey` |
 | `generate_pkcs8(rng)`, `generate_pkcs8(alg, rng)`, `generate_pkcs8v1` | `generate(..)?.to_pkcs8()` |
 | Each key type's `from_pkcs8` in turn, as rustls's `any_supported_type` does | `rind::KeyPair::from_pkcs8(der)?`, which reads the algorithm identifier once and refuses a key that cannot sign, naming it; an ECDSA key signs with its curve's hash and ASN.1 signatures |
 | `to_pkcs8()`, `to_pkcs8v1()`, `public_key().as_der()`, each an allocated `Document` | `to_pkcs8()`, `to_pkcs8v1()` (Ed25519), `public_key().to_spki()`, each allocated to its length; `Pkcs8` is wiped on drop |
@@ -283,17 +285,17 @@ for ECDSA and RSA, and version 2 only with its public key for Ed25519.
 
 | aws-lc-rs | rind |
 |---|---|
-| `EcdsaKeyPair`, `EcdsaSigningAlgorithm`, `EcdsaVerificationAlgorithm` | `ecdsa::KeyPair`, `ecdsa::SigningAlgorithm`, `ecdsa::VerificationAlgorithm` |
-| `ECDSA_P256_SHA256_ASN1_SIGNING` and the other `_SIGNING` | `ecdsa::sign::P256_SHA256_ASN1` and so on |
-| `ECDSA_P256_SHA256_ASN1` and the other verification constants | `ecdsa::verify::P256_SHA256_ASN1` and so on, which `ecdsa::PublicKey::new` takes |
-| `UnparsedPublicKey::verify_digest`, `ParsedPublicKey::verify_digest_sig`, `EcdsaKeyPair::sign_digest` | `ecdsa::PublicKey::verify_digest`, `ecdsa::KeyPair::sign_digest`, which return `Error::Unsupported` if the digest's hash differs from the key's |
-| ECDSA signing, or `_FIXED`, with another SHA-2 hash than the curve's own | Load the key with the matching static descriptor, such as `ecdsa::sign::P256_SHA384_FIXED` or `ecdsa::verify::P256_SHA384_FIXED` |
+| `EcdsaKeyPair`, `EcdsaSigningAlgorithm`, `EcdsaVerificationAlgorithm` | `ecdsa::KeyPair<S>` for a scheme `S: ecdsa::Scheme` |
+| `ECDSA_P256_SHA256_ASN1_SIGNING` and the other `_SIGNING` | `ecdsa::KeyPair::<ecdsa::P256Sha256Asn1>` and so on |
+| `ECDSA_P256_SHA256_ASN1` and the other verification constants | `ecdsa::PublicKey::<ecdsa::P256Sha256Asn1>` and so on |
+| `UnparsedPublicKey::verify_digest`, `ParsedPublicKey::verify_digest_sig`, `EcdsaKeyPair::sign_digest` | `PublicKey::<S>::verify_digest` and `KeyPair::<S>::sign_digest` take a `&digest::Digest<S::Hash>` |
+| ECDSA signing, or `_FIXED`, with another SHA-2 hash than the curve's own | Use the matching scheme, e.g. `ecdsa::P256Sha384Fixed` |
 | ECDSA with SHA-1, SHA-224, or SHA-3, or on secp256k1 (`P256K1`) | none; open an issue if needed |
-| `EcdsaKeyPair::from_pkcs8(alg, der)`, ring's `(alg, der, rng)` | `ecdsa::KeyPair::from_pkcs8(&alg, der)` |
-| `EcdsaKeyPair::from_private_key_and_public_key`, ring's with an `rng` | `from_scalar_and_public_key(&alg, scalar, public_key)`, with no random source |
+| `EcdsaKeyPair::from_pkcs8(alg, der)`, ring's `(alg, der, rng)` | `ecdsa::KeyPair::<S>::from_pkcs8(der)` |
+| `EcdsaKeyPair::from_private_key_and_public_key`, ring's with an `rng` | `KeyPair::<S>::from_scalar_and_public_key(scalar, &public_key)` with a parsed `PublicKey<S>` |
 | `EcdsaKeyPair::from_private_key_der` | `from_sec1`, which refuses PKCS#8 |
 | `EcdsaKeyPair::private_key().as_der()` | `to_sec1()`, an `encoding::Sec1` wiped on drop |
-| `EcdsaKeyPair::private_key().as_be_bytes()` (not in ring) | `to_scalar()`, an `ecdsa::Scalar` wiped on drop |
+| `EcdsaKeyPair::private_key().as_be_bytes()` (not in ring) | `to_scalar()`, an `ecdsa::Scalar<S>` wiped on drop |
 | `EcdsaKeyPair::sign(rng, m)` | `sign(m)`, which takes no random source and returns an `ecdsa::Signature` |
 
 `ecdsa::PublicKey::new` takes a point uncompressed, compressed, or hybrid,
@@ -305,9 +307,9 @@ prefix to keep that.
 
 A key pair's loaders take its public key uncompressed, compressed, or hybrid,
 as aws-lc-rs does; ring, and so rind-ring, takes only the uncompressed one.
-`from_scalar_and_public_key` refuses a scalar that is not exactly the
-curve's length, as ring does, where aws-lc-rs takes leading zeros added or
-stripped.
+`from_scalar_and_public_key` takes a reference to a byte array of exactly
+32, 48 or 66 bytes for P-256, P-384 or P-521. When converting a slice, use
+`try_into()?` to check its length.
 
 ## ed25519
 
@@ -459,7 +461,7 @@ aws-lc-rs's `error::Unspecified` and `error::KeyRejected` become one
 | `Unspecified`, from `SystemRandom::fill` or `generate` | `Error::RngFailed` |
 | `Unspecified`, from `constant_time::verify_slices_are_equal` | `Error::NotEqual` |
 | `Unspecified`, from RSA signing or ECDH when an internal check fails | `Error::Fault` |
-| `Unspecified`, from ECDSA's `sign_digest` or `verify_digest` with a digest's hash it does not take | `Error::Unsupported` |
+| `Unspecified`, from ECDSA's `sign_digest` or `verify_digest` with a digest's hash it does not take | The compiler rejects mismatched digest types. |
 
 ## cpu
 

@@ -95,16 +95,15 @@ impl Curve {
     }
 
     /// Creates a reusable ECDSA signer and checks two consecutive signatures
-    /// against `rind`'s verifier `alg`.
-    pub fn signer<const PUB: usize, const MAX_SIG: usize>(
+    /// against `rind`'s verifier for `S`.
+    pub fn signer<S: rind::ecdsa::Scheme, const PUB: usize, const MAX_SIG: usize>(
         &mut self,
-        alg: &'static rind::ecdsa::VerificationAlgorithm,
         message: &[u8],
     ) -> ossl_evp::DigestSigner<Private> {
         let key = self.generate();
         let pub_bytes = ossl_evp::ec_public_key::<PUB, _>(&key);
         let mut signer = ossl_evp::DigestSigner::new(key, Some(self.digest_name));
-        let verifier = rind::ecdsa::PublicKey::new(alg, &pub_bytes).unwrap();
+        let verifier = rind::ecdsa::PublicKey::<S>::new(&pub_bytes).unwrap();
         let mut sig = [0u8; MAX_SIG];
         for _ in 0..2 {
             let len = signer.sign_into(message, &mut sig);

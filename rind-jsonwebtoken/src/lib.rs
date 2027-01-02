@@ -25,7 +25,7 @@ use jsonwebtoken::errors::{Error, ErrorKind, Result};
 use jsonwebtoken::jwk::{EllipticCurve, ThumbprintHash};
 use jsonwebtoken::signature::{self, Signer, Verifier};
 use jsonwebtoken::{Algorithm, DecodingKey, DecodingKeyKind, EncodingKey};
-use rind::ecdsa::{KeyPair as EcdsaKeyPair, SigningAlgorithm as EcdsaSigningAlgorithm};
+use rind::ecdsa::KeyPair as EcdsaKeyPair;
 use rind::ed25519::KeyPair as Ed25519KeyPair;
 use rind::rsa::{
     KeyPair as RsaKeyPair, PublicKeyComponents, SigningAlgorithm as RsaSigningAlgorithm,
@@ -111,10 +111,10 @@ fn new_signer(algorithm: &Algorithm, key: &EncodingKey) -> Result<Box<dyn JwtSig
 
     let algorithm = *algorithm;
     let der = key.as_bytes();
-    let ecdsa = |signing: &'static EcdsaSigningAlgorithm| -> Result<Box<dyn JwtSigner>> {
-        let key = EcdsaKeyPair::from_pkcs8(signing, der).map_err(|_| ErrorKind::InvalidEcdsaKey)?;
+    fn ecdsa<S: ecdsa::Scheme>(algorithm: Algorithm, der: &[u8]) -> Result<Box<dyn JwtSigner>> {
+        let key = EcdsaKeyPair::<S>::from_pkcs8(der).map_err(|_| ErrorKind::InvalidEcdsaKey)?;
         Ok(signer(algorithm, key))
-    };
+    }
     let rsa = |padding: &'static RsaSigningAlgorithm| -> Box<dyn JwtSigner> {
         match rsa_private_key(der) {
             Ok(key) => signer(algorithm, (key, padding)),
@@ -127,8 +127,8 @@ fn new_signer(algorithm: &Algorithm, key: &EncodingKey) -> Result<Box<dyn JwtSig
         Algorithm::HS256 => signer(algorithm, hmac::Key::new(&hmac::HMAC_SHA256, der)),
         Algorithm::HS384 => signer(algorithm, hmac::Key::new(&hmac::HMAC_SHA384, der)),
         Algorithm::HS512 => signer(algorithm, hmac::Key::new(&hmac::HMAC_SHA512, der)),
-        Algorithm::ES256 => ecdsa(&ecdsa::sign::P256_SHA256_FIXED)?,
-        Algorithm::ES384 => ecdsa(&ecdsa::sign::P384_SHA384_FIXED)?,
+        Algorithm::ES256 => ecdsa::<ecdsa::P256Sha256Fixed>(algorithm, der)?,
+        Algorithm::ES384 => ecdsa::<ecdsa::P384Sha384Fixed>(algorithm, der)?,
         Algorithm::EdDSA => signer(
             algorithm,
             Ed25519KeyPair::from_pkcs8(der).map_err(|_| ErrorKind::InvalidEddsaKey)?,
@@ -149,13 +149,16 @@ fn new_verifier(algorithm: &Algorithm, key: &DecodingKey) -> Result<Box<dyn JwtV
     }
 
     let algorithm = *algorithm;
-    let ecdsa = |verification: &'static ecdsa::VerificationAlgorithm| {
+    fn ecdsa<S: ecdsa::Scheme>(
+        algorithm: Algorithm,
+        key: &DecodingKey,
+    ) -> Result<Box<dyn JwtVerifier>> {
         let der = key.try_get_as_bytes()?;
         // The point or SPKI, as aws-lc-rs's verifier takes either.
-        let key = ecdsa::PublicKey::new(verification, der)
-            .or_else(|_| ecdsa::PublicKey::from_spki(verification, der));
+        let key =
+            ecdsa::PublicKey::<S>::new(der).or_else(|_| ecdsa::PublicKey::<S>::from_spki(der));
         Ok::<_, Error>(verifier(algorithm, key))
-    };
+    }
     let rsa = |verification: &'static RsaVerificationAlgorithm| {
         let key = match key.kind() {
             // PKCS#1 or SPKI, as aws-lc-rs's verifier takes either.
@@ -176,8 +179,8 @@ fn new_verifier(algorithm: &Algorithm, key: &DecodingKey) -> Result<Box<dyn JwtV
         Algorithm::HS256 => hmac(&hmac::HMAC_SHA256)?,
         Algorithm::HS384 => hmac(&hmac::HMAC_SHA384)?,
         Algorithm::HS512 => hmac(&hmac::HMAC_SHA512)?,
-        Algorithm::ES256 => ecdsa(&ecdsa::verify::P256_SHA256_FIXED)?,
-        Algorithm::ES384 => ecdsa(&ecdsa::verify::P384_SHA384_FIXED)?,
+        Algorithm::ES256 => ecdsa::<ecdsa::P256Sha256Fixed>(algorithm, key)?,
+        Algorithm::ES384 => ecdsa::<ecdsa::P384Sha384Fixed>(algorithm, key)?,
         Algorithm::EdDSA => {
             // The raw key or SPKI, as aws-lc-rs's verifier takes either.
             let der = key.try_get_as_bytes()?;
@@ -206,7 +209,7 @@ impl Verify for hmac::Key {
     }
 }
 
-impl Sign for EcdsaKeyPair {
+impl<S: ecdsa::Scheme> Sign for EcdsaKeyPair<S> {
     fn sign_message(&self, message: &[u8]) -> RindResult<Vec<u8>> {
         Ok(self.sign(message)?.as_ref().to_vec())
     }
@@ -226,7 +229,7 @@ impl Sign for (RsaKeyPair, &'static RsaSigningAlgorithm) {
     }
 }
 
-impl Verify for ecdsa::PublicKey {
+impl<S: ecdsa::Scheme> Verify for ecdsa::PublicKey<S> {
     fn verify_message(&self, message: &[u8], signature: &[u8]) -> RindResult<()> {
         self.verify(message, signature)
     }
@@ -315,12 +318,18 @@ fn ec_pub_components_from_private_key(
     der: &[u8],
     algorithm: Algorithm,
 ) -> Result<(EllipticCurve, Vec<u8>, Vec<u8>)> {
-    let (curve, signing) = match algorithm {
-        Algorithm::ES256 => (EllipticCurve::P256, &ecdsa::sign::P256_SHA256_FIXED),
-        Algorithm::ES384 => (EllipticCurve::P384, &ecdsa::sign::P384_SHA384_FIXED),
-        _ => return Err(ErrorKind::InvalidEcdsaKey.into()),
-    };
-    let key = EcdsaKeyPair::from_pkcs8(signing, der).map_err(|_| ErrorKind::InvalidEcdsaKey)?;
+    match algorithm {
+        Algorithm::ES256 => ec_components::<ecdsa::P256Sha256Fixed>(der, EllipticCurve::P256),
+        Algorithm::ES384 => ec_components::<ecdsa::P384Sha384Fixed>(der, EllipticCurve::P384),
+        _ => Err(ErrorKind::InvalidEcdsaKey.into()),
+    }
+}
+
+fn ec_components<S: ecdsa::Scheme>(
+    der: &[u8],
+    curve: EllipticCurve,
+) -> Result<(EllipticCurve, Vec<u8>, Vec<u8>)> {
+    let key = EcdsaKeyPair::<S>::from_pkcs8(der).map_err(|_| ErrorKind::InvalidEcdsaKey)?;
 
     // An uncompressed point is 0x04 || x || y.
     let point = key

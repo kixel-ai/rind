@@ -11,15 +11,15 @@
 //! # Quickstart
 //!
 //! ```
-//! use rind::ecdsa::{KeyPair, PublicKey, sign, verify};
+//! use rind::ecdsa::{KeyPair, P256Sha256Asn1, PublicKey};
 //!
 //! # fn main() -> Result<(), rind::Error> {
-//! let key_pair = KeyPair::generate(&sign::P256_SHA256_ASN1)?;
+//! let key_pair = KeyPair::<P256Sha256Asn1>::generate()?;
 //! let signature = key_pair.sign(b"hello")?;
 //!
 //! // The peer parses the public key for the algorithm it accepts.
 //! let encoded = key_pair.public_key().as_ref();
-//! let public_key = PublicKey::new(&verify::P256_SHA256_ASN1, encoded)?;
+//! let public_key = PublicKey::<P256Sha256Asn1>::new(encoded)?;
 //! public_key.verify(b"hello", signature.as_ref())?;
 //! # Ok(())
 //! # }
@@ -467,50 +467,28 @@ pub mod rsa {
 
 /// ECDSA signatures on P-256, P-384, and P-521.
 ///
-/// A key pair signs with an [`ecdsa::sign`] algorithm, and its public key,
-/// or a peer's parsed for an [`ecdsa::verify`] algorithm, verifies:
+/// A scheme selects the curve, hash and signature encoding for both keys.
 ///
 /// ```
 /// # fn main() -> Result<(), rind::Error> {
-/// use rind::ecdsa::{KeyPair, PublicKey, sign, verify};
+/// use rind::ecdsa::{KeyPair, P256Sha256Asn1, PublicKey};
 ///
-/// let key_pair = KeyPair::generate(&sign::P256_SHA256_ASN1)?;
+/// let key_pair = KeyPair::<P256Sha256Asn1>::generate()?;
 /// let signature = key_pair.sign(b"hello")?;
 ///
 /// let encoded = key_pair.public_key().as_ref();
-/// let public_key = PublicKey::new(&verify::P256_SHA256_ASN1, encoded)?;
+/// let public_key = PublicKey::<P256Sha256Asn1>::new(encoded)?;
 /// public_key.verify(b"hello", signature.as_ref())?;
 /// # Ok(())
 /// # }
 /// ```
 pub mod ecdsa {
     pub use crate::high::signature::ecdsa::{
-        KeyPair, PublicKey, Scalar, Signature, SigningAlgorithm, VerificationAlgorithm,
+        KeyPair, P256Sha256Asn1, P256Sha256Fixed, P256Sha384Asn1, P256Sha384Fixed, P256Sha512Asn1,
+        P256Sha512Fixed, P384Sha256Asn1, P384Sha256Fixed, P384Sha384Asn1, P384Sha384Fixed,
+        P384Sha512Asn1, P384Sha512Fixed, P521Sha256Asn1, P521Sha256Fixed, P521Sha384Asn1,
+        P521Sha384Fixed, P521Sha512Asn1, P521Sha512Fixed, PublicKey, Scalar, Scheme, Signature,
     };
-
-    /// Algorithms a key pair signs with.
-    ///
-    /// Each signs as the [`verify`] algorithm of the same name verifies.
-    pub mod sign {
-        pub use crate::high::signature::ecdsa::sign::{
-            P256_SHA256_ASN1, P256_SHA256_FIXED, P256_SHA384_ASN1, P256_SHA384_FIXED,
-            P256_SHA512_ASN1, P256_SHA512_FIXED, P384_SHA256_ASN1, P384_SHA256_FIXED,
-            P384_SHA384_ASN1, P384_SHA384_FIXED, P384_SHA512_ASN1, P384_SHA512_FIXED,
-            P521_SHA256_ASN1, P521_SHA256_FIXED, P521_SHA384_ASN1, P521_SHA384_FIXED,
-            P521_SHA512_ASN1, P521_SHA512_FIXED,
-        };
-    }
-
-    /// Algorithms a public key verifies with.
-    pub mod verify {
-        pub use crate::high::signature::ecdsa::verify::{
-            P256_SHA256_ASN1, P256_SHA256_FIXED, P256_SHA384_ASN1, P256_SHA384_FIXED,
-            P256_SHA512_ASN1, P256_SHA512_FIXED, P384_SHA256_ASN1, P384_SHA256_FIXED,
-            P384_SHA384_ASN1, P384_SHA384_FIXED, P384_SHA512_ASN1, P384_SHA512_FIXED,
-            P521_SHA256_ASN1, P521_SHA256_FIXED, P521_SHA384_ASN1, P521_SHA384_FIXED,
-            P521_SHA512_ASN1, P521_SHA512_FIXED,
-        };
-    }
 }
 
 /// Ed25519 signatures ([RFC 8032]).

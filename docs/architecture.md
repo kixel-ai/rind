@@ -86,8 +86,9 @@ The modules:
   or a modulus and exponent with `from_components`. `PublicKey::verify`
   refuses a modulus below the verification algorithm's floor.
 - `ecdsa`: ECDSA on P-256, P-384, and P-521, with a signature DER-encoded
-  or fixed-width. A caller-computed `digest` must match the hash chosen
-  when loading the key (SHA-256, SHA-384, or SHA-512). Key pairs load from
+  or fixed-width. The scheme type on a key selects its curve, encoding and
+  hash (SHA-256, SHA-384 or SHA-512). A precomputed digest must match
+  that hash at compile time. Key pairs load from
   and export as PKCS#8, SEC1, and a scalar.
 - `ed25519`: Ed25519 key pairs, from a seed or PKCS#8, and public keys,
   which refuse a point of small order.

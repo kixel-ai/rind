@@ -46,6 +46,8 @@ pub enum Error {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyRejected(pub(crate) KeyFormatError);
 
+/// Keep the same error type across Cargo features so both PKCS#8 loaders
+/// share the translated DER readers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum KeyFormatError {
     Asn1(crate::high::asn1::Error),
@@ -61,9 +63,15 @@ pub(crate) enum KeyFormatError {
     RsaPrimes,
     MultiPrimeRsa,
     MlKemModulus,
-    #[cfg(feature = "ml-dsa")]
+    #[cfg_attr(
+        not(feature = "ml-dsa"),
+        expect(dead_code, reason = "only ML-DSA loaders return it")
+    )]
     MlDsaSecretKey,
-    #[cfg(feature = "ml-dsa")]
+    #[cfg_attr(
+        not(feature = "ml-dsa"),
+        expect(dead_code, reason = "only ML-DSA loaders return it")
+    )]
     MismatchedMlDsaSeed,
     UnsupportedPkcs8Version,
     MismatchedPkcs8Algorithm,
@@ -77,9 +85,12 @@ pub(crate) enum KeyFormatError {
     UnknownPkcs8Algorithm,
     UnsupportedCurve,
     X25519CannotSign,
-    /// A key of an algorithm that the Cargo feature it names builds in.
-    #[cfg(not(feature = "ml-dsa"))]
-    FeatureDisabled(&'static str),
+    /// An ML-DSA key in a build without ML-DSA.
+    #[cfg_attr(
+        any(feature = "ml-dsa", not(feature = "alloc")),
+        expect(dead_code, reason = "only the PKCS#8 loader without ML-DSA returns it")
+    )]
+    MlDsaDisabled,
 }
 
 impl From<KeyFormatError> for Error {
@@ -118,11 +129,9 @@ impl core::fmt::Display for KeyRejected {
             KeyFormatError::RsaPrimes => write!(f, "unsupported RSA primes"),
             KeyFormatError::MultiPrimeRsa => write!(f, "a multi-prime RSA key"),
             KeyFormatError::MlKemModulus => write!(f, "an ML-KEM key failing the modulus check"),
-            #[cfg(feature = "ml-dsa")]
             KeyFormatError::MlDsaSecretKey => {
                 write!(f, "an ML-DSA private key failing its consistency check")
             }
-            #[cfg(feature = "ml-dsa")]
             KeyFormatError::MismatchedMlDsaSeed => {
                 write!(f, "an ML-DSA seed and expanded private key that disagree")
             }
@@ -148,11 +157,10 @@ impl core::fmt::Display for KeyRejected {
                 write!(f, "an EC key on a curve rind does not support")
             }
             KeyFormatError::X25519CannotSign => write!(f, "an X25519 key, which cannot sign"),
-            #[cfg(not(feature = "ml-dsa"))]
-            KeyFormatError::FeatureDisabled(feature) => {
+            KeyFormatError::MlDsaDisabled => {
                 write!(
                     f,
-                    "a key of an algorithm this build leaves out, rind's `{feature}` feature"
+                    "a key of an algorithm this build leaves out, rind's `ml-dsa` feature"
                 )
             }
         }

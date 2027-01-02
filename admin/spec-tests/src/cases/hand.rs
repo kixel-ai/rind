@@ -672,14 +672,14 @@ fn container((form, name): (&str, &str), secret: &[u8]) -> Vec<u8> {
     match (form, name) {
         ("spki", _) => key.public_key().to_spki().as_ref().to_vec(),
         ("pkcs8", _) => pkcs8,
-        (_, "p256") => sec1(&ecdsa::sign::P256_SHA256_ASN1, &pkcs8),
-        (_, "p384") => sec1(&ecdsa::sign::P384_SHA384_ASN1, &pkcs8),
-        _ => sec1(&ecdsa::sign::P521_SHA512_ASN1, &pkcs8),
+        (_, "p256") => sec1::<ecdsa::P256Sha256Asn1>(&pkcs8),
+        (_, "p384") => sec1::<ecdsa::P384Sha384Asn1>(&pkcs8),
+        _ => sec1::<ecdsa::P521Sha512Asn1>(&pkcs8),
     }
 }
 
-fn sec1(algorithm: &'static ecdsa::SigningAlgorithm, pkcs8: &[u8]) -> Vec<u8> {
-    let key = ecdsa::KeyPair::from_pkcs8(algorithm, pkcs8).unwrap();
+fn sec1<S: ecdsa::Scheme>(pkcs8: &[u8]) -> Vec<u8> {
+    let key = ecdsa::KeyPair::<S>::from_pkcs8(pkcs8).unwrap();
     key.to_sec1().as_ref().to_vec()
 }
 

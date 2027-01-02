@@ -526,45 +526,39 @@ fn ct_binsec_ed25519() {
 // Each key signs into both encodings: the fixed one, and ASN.1's DER, whose
 // length depends on `r` and `s`, so it must encode them only once they are
 // public.
-fn ecdsa(algorithms: [&'static crate::ecdsa::SigningAlgorithm; 2], pkcs8: &[u8]) {
-    use crate::ecdsa::*;
-
-    checked(|| {
-        for algorithm in algorithms {
-            let key = KeyPair::from_pkcs8(algorithm, pkcs8).unwrap();
-            black_box(key.sign(&secret::<40>(1)).is_ok());
-        }
-    });
+fn ecdsa<S: crate::ecdsa::Scheme>(pkcs8: &[u8]) {
+    let key = crate::ecdsa::KeyPair::<S>::from_pkcs8(pkcs8).unwrap();
+    black_box(key.sign(&secret::<40>(1)).is_ok());
 }
 
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_ecdsa_p256() {
-    use crate::ecdsa::sign::*;
-    ecdsa(
-        [&P256_SHA256_FIXED, &P256_SHA256_ASN1],
-        include_bytes!("../high/ecdsa/secp256r1.pkcs8.der"),
-    );
+    let der = include_bytes!("../high/ecdsa/secp256r1.pkcs8.der");
+    checked(|| {
+        ecdsa::<crate::ecdsa::P256Sha256Fixed>(der);
+        ecdsa::<crate::ecdsa::P256Sha256Asn1>(der);
+    });
 }
 
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_ecdsa_p384() {
-    use crate::ecdsa::sign::*;
-    ecdsa(
-        [&P384_SHA384_FIXED, &P384_SHA384_ASN1],
-        include_bytes!("../high/ecdsa/secp384r1.pkcs8.der"),
-    );
+    let der = include_bytes!("../high/ecdsa/secp384r1.pkcs8.der");
+    checked(|| {
+        ecdsa::<crate::ecdsa::P384Sha384Fixed>(der);
+        ecdsa::<crate::ecdsa::P384Sha384Asn1>(der);
+    });
 }
 
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_ecdsa_p521() {
-    use crate::ecdsa::sign::*;
-    ecdsa(
-        [&P521_SHA512_FIXED, &P521_SHA512_ASN1],
-        include_bytes!("../high/ecdsa/secp521r1.pkcs8.der"),
-    );
+    let der = include_bytes!("../high/ecdsa/secp521r1.pkcs8.der");
+    checked(|| {
+        ecdsa::<crate::ecdsa::P521Sha512Fixed>(der);
+        ecdsa::<crate::ecdsa::P521Sha512Asn1>(der);
+    });
 }
 
 // The Montgomery products RSA-4096's private operation runs at its CRT
@@ -735,7 +729,7 @@ fn ct_binsec_key_encodings() {
         black_box(&KeyPair::from_pkcs8(&marked_rsa(RSA)).unwrap());
 
         let sec1 = marked(SEC1, &[0x02, 0x01, 0x01, 0x04, 32], 32);
-        let key = ecdsa::KeyPair::from_sec1(&ecdsa::sign::P256_SHA256_ASN1, &sec1).unwrap();
+        let key = ecdsa::KeyPair::<ecdsa::P256Sha256Asn1>::from_sec1(&sec1).unwrap();
         black_box((key.to_pkcs8().as_ref(), key.to_sec1().as_ref()));
         let key =
             ed25519::KeyPair::from_pkcs8(&marked(ED25519, &[0x04, 34, 0x04, 32], 32)).unwrap();

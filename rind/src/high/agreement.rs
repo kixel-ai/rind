@@ -675,7 +675,7 @@ mod tests {
     use serde::Deserialize;
 
     use super::*;
-    use crate::ecdsa::{KeyPair as EcdsaKeyPair, sign};
+    use crate::ecdsa;
     use crate::test::{ExpectedResult, sharded, wycheproof};
 
     /// CAVP's ECC CDH primitive vectors, as no ACVP sample set holds a curve
@@ -797,27 +797,8 @@ mod tests {
 
     #[test]
     fn loads_ecdsa_keys() {
-        for (algorithm, signing, pkcs8, sec1) in [
-            (
-                &ECDH_P256,
-                &sign::P256_SHA256_ASN1,
-                &include_bytes!("ecdsa/secp256r1.pkcs8.der")[..],
-                &include_bytes!("ecdsa/secp256r1.der")[..],
-            ),
-            (
-                &ECDH_P384,
-                &sign::P384_SHA384_ASN1,
-                &include_bytes!("ecdsa/secp384r1.pkcs8.der")[..],
-                &include_bytes!("ecdsa/secp384r1.der")[..],
-            ),
-            (
-                &ECDH_P521,
-                &sign::P521_SHA512_ASN1,
-                &include_bytes!("ecdsa/secp521r1.pkcs8.der")[..],
-                &include_bytes!("ecdsa/secp521r1.der")[..],
-            ),
-        ] {
-            let ecdsa = EcdsaKeyPair::from_pkcs8(signing, pkcs8).unwrap();
+        fn check<S: ecdsa::Scheme>(algorithm: &'static Algorithm, pkcs8: &[u8], sec1: &[u8]) {
+            let ecdsa = ecdsa::KeyPair::<S>::from_pkcs8(pkcs8).unwrap();
             let from_pkcs8 = PrivateKey::from_pkcs8(algorithm, pkcs8).unwrap();
             let from_sec1 = PrivateKey::from_sec1(algorithm, sec1).unwrap();
             for key in [&from_pkcs8, &from_sec1] {
@@ -846,6 +827,21 @@ mod tests {
                 Some(KeyFormatError::MismatchedSec1Curve.into())
             );
         }
+        check::<ecdsa::P256Sha256Asn1>(
+            &ECDH_P256,
+            include_bytes!("ecdsa/secp256r1.pkcs8.der"),
+            include_bytes!("ecdsa/secp256r1.der"),
+        );
+        check::<ecdsa::P384Sha384Asn1>(
+            &ECDH_P384,
+            include_bytes!("ecdsa/secp384r1.pkcs8.der"),
+            include_bytes!("ecdsa/secp384r1.der"),
+        );
+        check::<ecdsa::P521Sha512Asn1>(
+            &ECDH_P521,
+            include_bytes!("ecdsa/secp521r1.pkcs8.der"),
+            include_bytes!("ecdsa/secp521r1.der"),
+        );
         assert_eq!(
             PrivateKey::from_sec1(
                 &ECDH_P256,

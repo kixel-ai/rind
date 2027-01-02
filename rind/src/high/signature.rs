@@ -25,6 +25,7 @@ pub(crate) mod rsa;
 #[cfg(test)]
 mod tests;
 
+#[cfg(feature = "alloc")]
 /// The hash a signature algorithm applies to the message.
 ///
 /// No variant is SHA-1, so SHA-1 never reaches signing or ECDSA: only
@@ -37,6 +38,7 @@ enum HashId {
     Sha512,
 }
 
+#[cfg(feature = "alloc")]
 impl HashId {
     /// The hash's output length, in bytes.
     const fn len(self) -> usize {
@@ -47,37 +49,6 @@ impl HashId {
         }
     }
 }
-
-/// Runs `$body` with `$H` naming the hash type for `$hash`.
-macro_rules! with_hash {
-    ($hash:expr, |$H:ident| $body:expr) => {
-        match $hash {
-            HashId::Sha256 => {
-                type $H = crate::high::hash::Sha256;
-                $body
-            }
-            HashId::Sha384 => {
-                type $H = crate::high::hash::Sha384;
-                $body
-            }
-            HashId::Sha512 => {
-                type $H = crate::high::hash::Sha512;
-                $body
-            }
-        }
-    };
-}
-use with_hash;
-
-/// Verifies with a key: `(key, signature, message)`.
-type Verify<K> = fn(&K, &[u8], &[u8]) -> Result<(), Error>;
-
-/// Signs a message into the start of an output and returns the signature:
-/// `(key, output, message)`.
-type Sign<K> = for<'a> fn(&K, &'a mut [u8], &[u8]) -> Result<&'a [u8], Error>;
-
-/// Writes to the start of an output and returns the written span.
-type Write<K> = for<'a> fn(&K, &'a mut [u8]) -> Result<&'a [u8], Error>;
 
 /// Up to `N` bytes, as the owned encodings and signatures hold them.
 #[derive(Clone, Copy)]

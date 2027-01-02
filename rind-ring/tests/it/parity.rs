@@ -654,19 +654,22 @@ fn ecdsa_api_parity() {
     }
 
     // Cross-hash verifiers (P256+SHA384 and P384+SHA256).
-    for (rind_alg, o_ver, t_ver) in [
-        (
-            &rind::ecdsa::sign::P256_SHA384_ASN1,
-            &ours::signature::ECDSA_P256_SHA384_ASN1,
-            &theirs::signature::ECDSA_P256_SHA384_ASN1,
-        ),
-        (
-            &rind::ecdsa::sign::P384_SHA256_ASN1,
-            &ours::signature::ECDSA_P384_SHA256_ASN1,
-            &theirs::signature::ECDSA_P384_SHA256_ASN1,
-        ),
-    ] {
-        let kp = rind::ecdsa::KeyPair::generate(rind_alg).unwrap();
+    check::<rind::ecdsa::P256Sha384Asn1>(
+        msg,
+        &ours::signature::ECDSA_P256_SHA384_ASN1,
+        &theirs::signature::ECDSA_P256_SHA384_ASN1,
+    );
+    check::<rind::ecdsa::P384Sha256Asn1>(
+        msg,
+        &ours::signature::ECDSA_P384_SHA256_ASN1,
+        &theirs::signature::ECDSA_P384_SHA256_ASN1,
+    );
+    fn check<S: rind::ecdsa::Scheme>(
+        msg: &[u8],
+        o_ver: &'static dyn ours::signature::VerificationAlgorithm,
+        t_ver: &'static dyn theirs::signature::VerificationAlgorithm,
+    ) {
+        let kp = rind::ecdsa::KeyPair::<S>::generate().unwrap();
         let sig = kp.sign(msg).unwrap();
         let pk = kp.public_key();
         assert!(
@@ -718,7 +721,7 @@ fn ecdsa_api_parity() {
         .is_err()
     );
 
-    let key = rind::ecdsa::KeyPair::generate(&rind::ecdsa::sign::P256_SHA256_ASN1).unwrap();
+    let key = rind::ecdsa::KeyPair::<rind::ecdsa::P256Sha256Asn1>::generate().unwrap();
     let scalar = key.to_scalar();
     let pub_bytes = key.public_key();
     let ec_pub_oid = der(0x06, &hex::decode("2a8648ce3d0201").unwrap());

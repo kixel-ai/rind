@@ -18,7 +18,7 @@ use crate::mid::mldsa::{MlDsa44, MlDsa65, MlDsa87};
 
 /// Declares [`KeyPair`] with one variant per ML-DSA parameter set built
 /// in, each named after its Cargo feature and boxed if marked so, and the
-/// table that loads each by its OID.
+/// match that loads each by its OID.
 macro_rules! key_pair {
     (@field boxed $key:ty) => { Boxed<$key> };
     (@field $key:ty) => { $key };
@@ -44,16 +44,17 @@ macro_rules! key_pair {
         /// # }
         /// ```
         #[non_exhaustive]
+        #[expect(
+            clippy::large_enum_variant,
+            reason = "ECDSA keys move out inline, with the enum size checked against P-521 below"
+        )]
         pub enum KeyPair {
-            /// An ECDSA key on P-256, which signs with
-            /// [`P256_SHA256_ASN1`](crate::ecdsa::sign::P256_SHA256_ASN1).
-            EcdsaP256(ecdsa::KeyPair),
-            /// An ECDSA key on P-384, which signs with
-            /// [`P384_SHA384_ASN1`](crate::ecdsa::sign::P384_SHA384_ASN1).
-            EcdsaP384(ecdsa::KeyPair),
-            /// An ECDSA key on P-521, which signs with
-            /// [`P521_SHA512_ASN1`](crate::ecdsa::sign::P521_SHA512_ASN1).
-            EcdsaP521(ecdsa::KeyPair),
+            /// An ECDSA key on P-256 using SHA-256 and ASN.1 signatures.
+            EcdsaP256(ecdsa::KeyPair<ecdsa::P256Sha256Asn1>),
+            /// An ECDSA key on P-384 using SHA-384 and ASN.1 signatures.
+            EcdsaP384(ecdsa::KeyPair<ecdsa::P384Sha384Asn1>),
+            /// An ECDSA key on P-521 using SHA-512 and ASN.1 signatures.
+            EcdsaP521(ecdsa::KeyPair<ecdsa::P521Sha512Asn1>),
             /// An Ed25519 key.
             Ed25519(ed25519::KeyPair),
             /// An RSA key.
@@ -65,18 +66,47 @@ macro_rules! key_pair {
             )*
         }
 
-        /// The ML-DSA OIDs, each with its loader.
-        static POST_QUANTUM: &[(&asn1::ObjectId, fn(&[u8]) -> Result<KeyPair, Error>)] = &[$(
-            #[cfg(feature = $feature)]
-            (
-                $module::KeyPair::<$set>::oid(),
-                |der| {
-                    let key = $module::KeyPair::<$set>::from_pkcs8(der)?;
-                    Ok(KeyPair::$variant(key_pair!(@new $($boxed)? key)))
-                },
-            ),
-        )*];
+        /// Every type we recognize, including disabled parameter sets.
+        enum KeyType {
+            EcdsaP256,
+            EcdsaP384,
+            EcdsaP521,
+            Ed25519,
+            Rsa,
+            $($variant,)*
+        }
 
+        fn post_quantum(id: &asn1::ObjectId) -> Result<KeyType, Error> {
+            $(
+                if *id == oid::$oid {
+                    return Ok(KeyType::$variant);
+                }
+            )*
+            Err(KeyFormatError::UnknownPkcs8Algorithm.into())
+        }
+
+        impl KeyPair {
+            fn load(key_type: KeyType, der: &[u8]) -> Result<Self, Error> {
+                match key_type {
+                    KeyType::EcdsaP256 => Ok(Self::EcdsaP256(ecdsa::KeyPair::from_pkcs8(der)?)),
+                    KeyType::EcdsaP384 => Ok(Self::EcdsaP384(ecdsa::KeyPair::from_pkcs8(der)?)),
+                    KeyType::EcdsaP521 => Ok(Self::EcdsaP521(ecdsa::KeyPair::from_pkcs8(der)?)),
+                    KeyType::Ed25519 => Ok(Self::Ed25519(ed25519::KeyPair::from_pkcs8(der)?)),
+                    KeyType::Rsa => Ok(Self::Rsa(Boxed::new(rsa::KeyPair::from_pkcs8(der)?))),
+                    $(
+                        #[cfg(feature = $feature)]
+                        KeyType::$variant => {
+                            let key = $module::KeyPair::<$set>::from_pkcs8(der)?;
+                            Ok(Self::$variant(key_pair!(@new $($boxed)? key)))
+                        }
+                        #[cfg(not(feature = $feature))]
+                        KeyType::$variant => Err(KeyFormatError::MlDsaDisabled.into()),
+                    )*
+                }
+            }
+        }
+
+        #[cfg(test)]
         /// The OIDs of the parameter sets this build leaves out, each with
         /// the Cargo feature that builds it in.
         #[cfg(not(feature = "ml-dsa"))]
@@ -113,7 +143,8 @@ key_pair! {
 // Every variant left inline is no larger than an ECDSA key pair, so the boxed
 // ones keep the enum to that size and a tag.
 #[cfg(target_pointer_width = "64")]
-const _: () = assert!(size_of::<KeyPair>() <= size_of::<ecdsa::KeyPair>() + 32);
+const _: () =
+    assert!(size_of::<KeyPair>() <= size_of::<ecdsa::KeyPair<ecdsa::P521Sha512Asn1>>() + 32);
 
 /// A heap allocation that lets callers borrow the value without moving it out.
 ///
@@ -171,42 +202,36 @@ impl KeyPair {
     /// feature.
     pub fn from_pkcs8(der: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        let algorithm = pkcs8::Key::parse(der)?.algorithm;
-        let id = &algorithm.oid;
-
-        if *id == oid::id_ecPublicKey {
-            let Some(asn1::Any::ObjectId(curve)) = &algorithm.parameters else {
-                return Err(KeyFormatError::MismatchedPkcs8Parameters.into());
-            };
-            let (signing, variant): (_, fn(_) -> _) = if *curve == oid::id_prime256v1 {
-                (&ecdsa::sign::P256_SHA256_ASN1, Self::EcdsaP256)
-            } else if *curve == oid::secp384r1 {
-                (&ecdsa::sign::P384_SHA384_ASN1, Self::EcdsaP384)
-            } else if *curve == oid::secp521r1 {
-                (&ecdsa::sign::P521_SHA512_ASN1, Self::EcdsaP521)
-            } else {
-                return Err(KeyFormatError::UnsupportedCurve.into());
-            };
-            return Ok(variant(ecdsa::KeyPair::from_pkcs8(signing, der)?));
-        }
-        if *id == oid::id_ed25519 {
-            return Ok(Self::Ed25519(ed25519::KeyPair::from_pkcs8(der)?));
-        }
-        if id.is_one_of(&crate::high::rsa::key_algorithms!()) {
-            return Ok(Self::Rsa(Boxed::new(rsa::KeyPair::from_pkcs8(der)?)));
-        }
-        if let Some((_, load)) = POST_QUANTUM.iter().find(|(oid, _)| *oid == id) {
-            return load(der);
-        }
-        #[cfg(not(feature = "ml-dsa"))]
-        if let Some(&(_, feature)) = LEFT_OUT.iter().find(|(oid, _)| *oid == id) {
-            return Err(KeyFormatError::FeatureDisabled(feature).into());
-        }
-        if *id == oid::id_X25519 {
-            return Err(KeyFormatError::X25519CannotSign.into());
-        }
-        Err(KeyFormatError::UnknownPkcs8Algorithm.into())
+        Self::load(key_type(der)?, der)
     }
+}
+
+// Decode the identifier with the other DER readers before invoking any loader.
+fn key_type(der: &[u8]) -> Result<KeyType, Error> {
+    let algorithm = pkcs8::Key::parse(der)?.algorithm;
+    let id = &algorithm.oid;
+
+    if *id == oid::id_ecPublicKey {
+        let Some(asn1::Any::ObjectId(curve)) = &algorithm.parameters else {
+            return Err(KeyFormatError::MismatchedPkcs8Parameters.into());
+        };
+        return match curve {
+            c if *c == oid::id_prime256v1 => Ok(KeyType::EcdsaP256),
+            c if *c == oid::secp384r1 => Ok(KeyType::EcdsaP384),
+            c if *c == oid::secp521r1 => Ok(KeyType::EcdsaP521),
+            _ => Err(KeyFormatError::UnsupportedCurve.into()),
+        };
+    }
+    if *id == oid::id_ed25519 {
+        return Ok(KeyType::Ed25519);
+    }
+    if id.is_one_of(&crate::high::rsa::key_algorithms!()) {
+        return Ok(KeyType::Rsa);
+    }
+    if *id == oid::id_X25519 {
+        return Err(KeyFormatError::X25519CannotSign.into());
+    }
+    post_quantum(id)
 }
 
 // The tests load every key type.
@@ -236,8 +261,8 @@ mod tests {
     type Own = fn(&[u8]) -> Result<Vec<u8>, Error>;
 
     fn keys() -> Vec<(Vec<u8>, &'static str, Own)> {
-        fn ecdsa(signing: &'static ecdsa::SigningAlgorithm, der: &[u8]) -> Result<Vec<u8>, Error> {
-            ecdsa::KeyPair::from_pkcs8(signing, der).map(|k| k.public_key().as_ref().to_vec())
+        fn ecdsa<S: ecdsa::Scheme>(der: &[u8]) -> Result<Vec<u8>, Error> {
+            ecdsa::KeyPair::<S>::from_pkcs8(der).map(|k| k.public_key().as_ref().to_vec())
         }
         macro_rules! pq {
             ($module:ident, $param:ident) => {
@@ -259,17 +284,17 @@ mod tests {
             (
                 include_bytes!("../ecdsa/secp256r1.pkcs8.der").to_vec(),
                 "EcdsaP256",
-                |der| ecdsa(&ecdsa::sign::P256_SHA256_ASN1, der),
+                ecdsa::<ecdsa::P256Sha256Asn1>,
             ),
             (
                 include_bytes!("../ecdsa/secp384r1.pkcs8.der").to_vec(),
                 "EcdsaP384",
-                |der| ecdsa(&ecdsa::sign::P384_SHA384_ASN1, der),
+                ecdsa::<ecdsa::P384Sha384Asn1>,
             ),
             (
                 include_bytes!("../ecdsa/secp521r1.pkcs8.der").to_vec(),
                 "EcdsaP521",
-                |der| ecdsa(&ecdsa::sign::P521_SHA512_ASN1, der),
+                ecdsa::<ecdsa::P521Sha512Asn1>,
             ),
             (
                 include_bytes!("../asn1/testdata/ed25519-p8v2.bin").to_vec(),
@@ -451,13 +476,11 @@ mod left_out_tests {
             let der = pkcs8::Key::construct(&[0x04, 0x00], None, algorithm.clone(), None)
                 .encode(&mut out)
                 .unwrap();
-            assert_eq!(
-                KeyPair::from_pkcs8(der).unwrap_err(),
-                KeyFormatError::FeatureDisabled(feature).into()
-            );
+            let error = KeyPair::from_pkcs8(der).unwrap_err();
+            assert_eq!(error, KeyFormatError::MlDsaDisabled.into());
+            assert!(error.to_string().contains(feature));
         }
         assert_eq!(LEFT_OUT.len(), 3);
-        assert_eq!(POST_QUANTUM.len(), 0);
 
         let ed25519 = include_bytes!("../asn1/testdata/ed25519-p8v2.bin");
         assert!(matches!(

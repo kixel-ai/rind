@@ -167,7 +167,7 @@ fn signature() {
     use rind::{digest, ecdsa, ed25519, ml_dsa};
 
     assert_redacted(|_| {
-        let pair = ecdsa::KeyPair::generate(&ecdsa::sign::P256_SHA256_ASN1).unwrap();
+        let pair = ecdsa::KeyPair::<ecdsa::P256Sha256Asn1>::generate().unwrap();
         assert_hides(&pair, pair.to_scalar().as_ref());
         let (pkcs8, sec1) = (pair.to_pkcs8(), pair.to_sec1());
         // Miri's 32-bit run signs and verifies with ECDSA only here.

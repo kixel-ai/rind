@@ -28,7 +28,7 @@ use rcgen::{
     Error, PKCS_ECDSA_P256_SHA256, PKCS_ECDSA_P384_SHA384, PKCS_ED25519, PKCS_RSA_SHA256,
     PKCS_RSA_SHA384, PKCS_RSA_SHA512, PublicKeyData, SignatureAlgorithm,
 };
-use rind::ecdsa::{KeyPair as EcdsaKeyPair, SigningAlgorithm as EcdsaSigningAlgorithm};
+use rind::ecdsa::KeyPair as EcdsaKeyPair;
 use rind::ed25519::KeyPair as Ed25519KeyPair;
 use rind::rsa::{KeyPair as RsaKeyPair, SigningAlgorithm as RsaSigningAlgorithm};
 use rind::{Boxed, ecdsa, rsa};
@@ -49,7 +49,8 @@ pub struct KeyPair {
     reason = "one key per `KeyPair`, so boxing ECDSA's would only add an allocation"
 )]
 enum Key {
-    Ecdsa(EcdsaKeyPair),
+    P256(EcdsaKeyPair<ecdsa::P256Sha256Asn1>),
+    P384(EcdsaKeyPair<ecdsa::P384Sha384Asn1>),
     Ed25519(Ed25519KeyPair),
     Rsa(Boxed<RsaKeyPair>, &'static RsaSigningAlgorithm),
 }
@@ -64,7 +65,8 @@ impl KeyPair {
     /// or RSA, whose modulus is then 2048 bits.
     pub fn generate_for(alg: &'static SignatureAlgorithm) -> Result<Self, Error> {
         let key = match signer(alg)? {
-            Signer::Ecdsa(signing) => EcdsaKeyPair::generate(signing).map(Key::Ecdsa),
+            Signer::P256 => EcdsaKeyPair::generate().map(Key::P256),
+            Signer::P384 => EcdsaKeyPair::generate().map(Key::P384),
             Signer::Ed25519 => Ed25519KeyPair::generate().map(Key::Ed25519),
             Signer::Rsa(padding) => RsaKeyPair::generate(rsa::KeySize::Rsa2048)
                 .map(|key| Key::Rsa(Boxed::new(key), padding)),
@@ -103,8 +105,11 @@ impl KeyPair {
     ) -> Result<Self, Error> {
         let der = pkcs8.secret_pkcs8_der();
         let key = match signer(alg)? {
-            Signer::Ecdsa(signing) => EcdsaKeyPair::from_pkcs8(signing, der)
-                .map(Key::Ecdsa)
+            Signer::P256 => EcdsaKeyPair::from_pkcs8(der)
+                .map(Key::P256)
+                .map_err(rejected),
+            Signer::P384 => EcdsaKeyPair::from_pkcs8(der)
+                .map(Key::P384)
                 .map_err(rejected),
             Signer::Ed25519 => Ed25519KeyPair::from_pkcs8(der)
                 .map(Key::Ed25519)
@@ -124,9 +129,13 @@ impl KeyPair {
         let loaded = match signer(alg)? {
             // As aws-lc-rs, which reads either for ECDSA whatever the key's
             // label, and PKCS#1 for RSA unless it is labeled PKCS#8.
-            Signer::Ecdsa(signing) => EcdsaKeyPair::from_pkcs8(signing, der)
-                .or_else(|_| EcdsaKeyPair::from_sec1(signing, der))
-                .map(Key::Ecdsa)
+            Signer::P256 => EcdsaKeyPair::from_pkcs8(der)
+                .or_else(|_| EcdsaKeyPair::from_sec1(der))
+                .map(Key::P256)
+                .map_err(rejected),
+            Signer::P384 => EcdsaKeyPair::from_pkcs8(der)
+                .or_else(|_| EcdsaKeyPair::from_sec1(der))
+                .map(Key::P384)
                 .map_err(rejected),
             Signer::Ed25519 => Ed25519KeyPair::from_pkcs8(der)
                 .map(Key::Ed25519)
@@ -218,7 +227,8 @@ impl KeyPair {
     ) -> Result<Self, Error> {
         let key = key.map_err(|_| Error::RingUnspecified)?;
         let pkcs8 = match &key {
-            Key::Ecdsa(key) => key.to_pkcs8(),
+            Key::P256(key) => key.to_pkcs8(),
+            Key::P384(key) => key.to_pkcs8(),
             Key::Ed25519(key) => key.to_pkcs8(),
             Key::Rsa(key, _) => key.to_pkcs8(),
         };
@@ -267,7 +277,8 @@ impl zeroize::Zeroize for KeyPair {
 
 /// How rind signs for an rcgen algorithm.
 enum Signer {
-    Ecdsa(&'static EcdsaSigningAlgorithm),
+    P256,
+    P384,
     Ed25519,
     Rsa(&'static RsaSigningAlgorithm),
 }
@@ -276,9 +287,9 @@ enum Signer {
 fn signer(algorithm: &SignatureAlgorithm) -> Result<Signer, Error> {
     // rcgen's algorithms are statics compared by value, so this can't match on them.
     Ok(if *algorithm == PKCS_ECDSA_P256_SHA256 {
-        Signer::Ecdsa(&ecdsa::sign::P256_SHA256_ASN1)
+        Signer::P256
     } else if *algorithm == PKCS_ECDSA_P384_SHA384 {
-        Signer::Ecdsa(&ecdsa::sign::P384_SHA384_ASN1)
+        Signer::P384
     } else if *algorithm == PKCS_ED25519 {
         Signer::Ed25519
     } else if *algorithm == PKCS_RSA_SHA256 {
@@ -323,7 +334,8 @@ impl PublicKeyData for KeyPair {
     // and PKCS#1 `RSAPublicKey` DER for RSA, which is rind's encoding of each.
     fn der_bytes(&self) -> &[u8] {
         match &self.key {
-            Key::Ecdsa(key) => key.public_key().as_ref(),
+            Key::P256(key) => key.public_key().as_ref(),
+            Key::P384(key) => key.public_key().as_ref(),
             Key::Ed25519(key) => key.public_key().as_ref(),
             Key::Rsa(key, _) => key.public_key().as_ref(),
         }
@@ -337,7 +349,8 @@ impl PublicKeyData for KeyPair {
 impl rcgen::SigningKey for KeyPair {
     fn sign(&self, msg: &[u8]) -> Result<Vec<u8>, Error> {
         let signature = match &self.key {
-            Key::Ecdsa(key) => key.sign(msg).map(|s| s.as_ref().to_vec()),
+            Key::P256(key) => key.sign(msg).map(|s| s.as_ref().to_vec()),
+            Key::P384(key) => key.sign(msg).map(|s| s.as_ref().to_vec()),
             Key::Ed25519(key) => Ok(key.sign(msg).as_ref().to_vec()),
             Key::Rsa(key, padding) => key.sign(padding, msg).map(|s| s.as_ref().to_vec()),
         };
@@ -390,18 +403,17 @@ impl TryFrom<&PrivateKeyDer<'_>> for KeyPair {
         // whatever the key's label, and for RSA PKCS#8 or PKCS#1 by its label.
         let (key, alg) = match rind::KeyPair::from_pkcs8(der) {
             Ok(rind::KeyPair::Ed25519(key)) => (Key::Ed25519(key), &PKCS_ED25519),
-            Ok(rind::KeyPair::EcdsaP256(key)) => (Key::Ecdsa(key), &PKCS_ECDSA_P256_SHA256),
-            Ok(rind::KeyPair::EcdsaP384(key)) => (Key::Ecdsa(key), &PKCS_ECDSA_P384_SHA384),
+            Ok(rind::KeyPair::EcdsaP256(key)) => (Key::P256(key), &PKCS_ECDSA_P256_SHA256),
+            Ok(rind::KeyPair::EcdsaP384(key)) => (Key::P384(key), &PKCS_ECDSA_P384_SHA384),
             Ok(rind::KeyPair::Rsa(key)) if pkcs8 && rsa_floor(&key) => {
                 (Key::Rsa(key, &rsa::sign::PKCS1_SHA256), &PKCS_RSA_SHA256)
             }
             // rcgen names P-521 only with its `aws_lc_rs` feature.
             Ok(rind::KeyPair::EcdsaP521(_)) => return Err(Error::CouldNotParseKeyPair),
             _ => {
-                let sec1 = |alg| EcdsaKeyPair::from_sec1(alg, der).map(Key::Ecdsa);
-                if let Ok(key) = sec1(&ecdsa::sign::P256_SHA256_ASN1) {
+                if let Ok(key) = EcdsaKeyPair::from_sec1(der).map(Key::P256) {
                     (key, &PKCS_ECDSA_P256_SHA256)
-                } else if let Ok(key) = sec1(&ecdsa::sign::P384_SHA384_ASN1) {
+                } else if let Ok(key) = EcdsaKeyPair::from_sec1(der).map(Key::P384) {
                     (key, &PKCS_ECDSA_P384_SHA384)
                 } else if let (false, Some(key)) =
                     (pkcs8, RsaKeyPair::from_pkcs1(der).ok().filter(rsa_floor))

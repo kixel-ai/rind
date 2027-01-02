@@ -24,6 +24,13 @@ pub(crate) fn decode<'a>(
     Ok(key)
 }
 
+/// Decodes a point whose SPKI names this EC curve. Keep ASN.1 parameter
+/// construction with the DER decoders for the shared Aeneas translation.
+pub(crate) fn decode_ec_point(der: &[u8], curve: asn1::ObjectId) -> Result<&[u8], Error> {
+    let parameters = Some(asn1::Any::ObjectId(curve));
+    decode(der, &[&asn1::oid::id_ecPublicKey], parameters)
+}
+
 /// The algorithm and key of any `SubjectPublicKeyInfo`, checking only its
 /// syntax.
 pub(crate) fn parse(der: &[u8]) -> Result<(Algorithm<'_>, &[u8]), asn1::Error> {

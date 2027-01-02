@@ -1794,8 +1794,6 @@ struct Curve {
     /// The group's order n, big-endian hex of `len` bytes (SEC 2).
     order: &'static str,
     ecdh: &'static rind::agreement::Algorithm,
-    sign: &'static rind::ecdsa::SigningAlgorithm,
-    verify: &'static rind::ecdsa::VerificationAlgorithm,
     hash: HashHex,
     hash_len: usize,
 }
@@ -1808,8 +1806,6 @@ const CURVES: &[Curve] = &[
         len: 32,
         order: "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
         ecdh: &rind::agreement::ECDH_P256,
-        sign: &rind::ecdsa::sign::P256_SHA256_FIXED,
-        verify: &rind::ecdsa::verify::P256_SHA256_FIXED,
         hash: hash_hex::<rind::digest::Sha256>,
         hash_len: 32,
     },
@@ -1820,8 +1816,6 @@ const CURVES: &[Curve] = &[
         len: 48,
         order: "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973",
         ecdh: &rind::agreement::ECDH_P384,
-        sign: &rind::ecdsa::sign::P384_SHA384_FIXED,
-        verify: &rind::ecdsa::verify::P384_SHA384_FIXED,
         hash: hash_hex::<rind::digest::Sha384>,
         hash_len: 48,
     },
@@ -1832,8 +1826,6 @@ const CURVES: &[Curve] = &[
         len: 66,
         order: "01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409",
         ecdh: &rind::agreement::ECDH_P521,
-        sign: &rind::ecdsa::sign::P521_SHA512_FIXED,
-        verify: &rind::ecdsa::verify::P521_SHA512_FIXED,
         hash: hash_hex::<rind::digest::Sha512>,
         hash_len: 64,
     },
@@ -2120,13 +2112,29 @@ fn ecdsa(run: &mut Run) {
 }
 
 fn ecdsa_random(run: &mut Run) {
+    use rind::ecdsa;
     for c in CURVES {
+        match c.name {
+            "p256" => check::<ecdsa::P256Sha256Fixed>(run, c),
+            "p384" => check::<ecdsa::P384Sha384Fixed>(run, c),
+            "p521" => check::<ecdsa::P521Sha512Fixed>(run, c),
+            _ => unreachable!(),
+        }
+    }
+    fn check<S: ecdsa::Scheme>(run: &mut Run, c: &Curve)
+    where
+        for<'a> &'a S::ScalarBytes: TryFrom<&'a [u8]>,
+    {
         for _ in 0..run.random {
             let scalar = nist_key(run, c);
-            let key = rind::ecdsa::KeyPair::from_scalar_and_public_key(
-                c.sign,
-                scalar.to_scalar().as_ref(),
-                scalar.public_key().as_ref(),
+            let parsed = ecdsa::PublicKey::<S>::new(scalar.public_key().as_ref()).unwrap();
+            let bytes = scalar.to_scalar();
+            let key = ecdsa::KeyPair::from_scalar_and_public_key(
+                bytes
+                    .as_ref()
+                    .try_into()
+                    .unwrap_or_else(|_| panic!("scalar width")),
+                &parsed,
             )
             .unwrap();
             let d = hex(key.to_scalar().as_ref());
@@ -2154,7 +2162,7 @@ fn ecdsa_random(run: &mut Run) {
             let k = hex(nist_key(run, c).to_scalar().as_ref());
             let e = (c.hash)(&m);
             let got = run.ask(Rind, &["ecdsa-sign", c.name, &d, &k, &e]);
-            let public = rind::ecdsa::PublicKey::new(c.verify, key.public_key().as_ref()).unwrap();
+            let public = ecdsa::PublicKey::<S>::new(key.public_key().as_ref()).unwrap();
             let ok = pair(&got, c.len).is_some_and(|(r1, s1)| {
                 public.verify(&m, &[unhex(r1), unhex(s1)].concat()).is_ok()
             });

@@ -1023,8 +1023,7 @@ fn p384_sha256_verification_reaches_the_verifier() {
     // A valid signature distinguishes the DTLS 1.2 P-384/SHA-256 path
     // from a verifier that rejects every signature.
     let (cert, key) = certificate(&rcgen::PKCS_ECDSA_P384_SHA384);
-    let signing =
-        rind::ecdsa::KeyPair::from_pkcs8(&rind::ecdsa::sign::P384_SHA256_ASN1, &key).unwrap();
+    let signing = rind::ecdsa::KeyPair::<rind::ecdsa::P384Sha256Asn1>::from_pkcs8(&key).unwrap();
     let signature = signing.sign(b"data").unwrap();
     rind()
         .signature_verification

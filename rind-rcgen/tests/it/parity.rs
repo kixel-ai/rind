@@ -93,12 +93,11 @@ fn encodings() -> Vec<(&'static str, Vec<u8>)> {
         ];
         out.push((name, der.concat()));
     }
-    for (name, alg) in [
-        ("P-256", &ecdsa::sign::P256_SHA256_ASN1),
-        ("P-384", &ecdsa::sign::P384_SHA384_ASN1),
-        ("P-521", &ecdsa::sign::P521_SHA512_ASN1),
-    ] {
-        let key = EcdsaKeyPair::generate(alg).unwrap();
+    add::<ecdsa::P256Sha256Asn1>(&mut out, "P-256");
+    add::<ecdsa::P384Sha384Asn1>(&mut out, "P-384");
+    add::<ecdsa::P521Sha512Asn1>(&mut out, "P-521");
+    fn add<S: ecdsa::Scheme>(out: &mut Vec<(&'static str, Vec<u8>)>, name: &'static str) {
+        let key = EcdsaKeyPair::<S>::generate().unwrap();
         let pkcs8 = key.to_pkcs8().as_ref().to_vec();
         out.push((name, pkcs8.clone()));
         out.push((name, with_version(&pkcs8, 1)));
@@ -117,7 +116,7 @@ fn encodings() -> Vec<(&'static str, Vec<u8>)> {
 /// Keys rcgen loads through AWS-LC that rind refuses: curves given by
 /// explicit parameters, and bytes after the key.
 fn refused() -> Vec<(&'static str, Vec<u8>)> {
-    let key = EcdsaKeyPair::generate(&ecdsa::sign::P256_SHA256_ASN1).unwrap();
+    let key = EcdsaKeyPair::<ecdsa::P256Sha256Asn1>::generate().unwrap();
     vec![
         (
             "P-256 SEC1 with a byte after it",

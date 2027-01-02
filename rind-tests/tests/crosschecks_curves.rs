@@ -119,7 +119,7 @@ macro_rules! ec_crosschecks {
             };
             use proptest::collection::vec;
             use proptest::prelude::*;
-            use rind::ecdsa::{self, sign, verify};
+            use rind::ecdsa;
 
             /// The oracle cases over every shard, unless `PROPTEST_CASES` sets them.
             const EC_ORACLE_CASES: u32 = 32;
@@ -162,7 +162,7 @@ macro_rules! ec_crosschecks {
                 let result = runner.run(&inputs, |(message, flip)| {
                     use sha2::Digest;
                     let oracle = crate::oracle::$curve();
-                    let ours = ecdsa::KeyPair::generate(&sign::$ours_fixed).unwrap();
+                    let ours = ecdsa::KeyPair::<ecdsa::$ours_fixed>::generate().unwrap();
                     let scalar = ours.to_scalar();
                     let scalar = scalar.as_ref();
                     let public = ours.public_key();
@@ -175,7 +175,7 @@ macro_rules! ec_crosschecks {
                     prop_assert!(crate::oracle::Nist::verify(&oracle, public, &digest, signature.as_ref()));
                     prop_assert!(!crate::oracle::Nist::verify(&oracle, public, &other, signature.as_ref()));
                     let theirs = crate::oracle::Nist::sign(&oracle, scalar, &digest);
-                    let verifier = ecdsa::PublicKey::new(&verify::$ours_fixed, public).unwrap();
+                    let verifier = ecdsa::PublicKey::<ecdsa::$ours_fixed>::new(public).unwrap();
                     prop_assert!(verifier.verify(&message, &theirs).is_ok());
                     prop_assert!(verifier.verify(&[&message[..], b"!"].concat(), &theirs).is_err());
 
@@ -211,7 +211,7 @@ macro_rules! ec_crosschecks {
                 fn ecdsa(message in vec(any::<u8>(), 0..300)) {
                     // aws-lc-rs accepts our key and derives the same public
                     // key, encodings, and scalar.
-                    let ours = ecdsa::KeyPair::generate(&sign::$ours_fixed).unwrap();
+                    let ours = ecdsa::KeyPair::<ecdsa::$ours_fixed>::generate().unwrap();
                     let encoded = ours.public_key();
                     let public = encoded.as_ref();
                     let theirs_from_ours = EcdsaKeyPair::from_pkcs8(
@@ -229,19 +229,15 @@ macro_rules! ec_crosschecks {
 
                     // We load its scalar and point as the same key, and refuse
                     // the scalar with another key's point.
-                    let reloaded = ecdsa::KeyPair::from_scalar_and_public_key(
-                        &sign::$ours_asn1,
-                        scalar.as_ref(),
-                        public,
+                    let reloaded = ecdsa::KeyPair::<ecdsa::$ours_asn1>::from_scalar_and_public_key(scalar.as_ref().try_into().unwrap(),
+                        &ecdsa::PublicKey::new(public).unwrap(),
                     )
                     .unwrap();
                     let (reloaded_pkcs8, ours_pkcs8) = (reloaded.to_pkcs8(), ours.to_pkcs8());
                     prop_assert_eq!(reloaded_pkcs8.as_ref(), ours_pkcs8.as_ref());
                     let other = EcdsaKeyPair::generate(&$fixed_signing).unwrap();
-                    prop_assert!(ecdsa::KeyPair::from_scalar_and_public_key(
-                        &sign::$ours_asn1,
-                        scalar.as_ref(),
-                        other.public_key().as_ref(),
+                    prop_assert!(ecdsa::KeyPair::<ecdsa::$ours_asn1>::from_scalar_and_public_key(scalar.as_ref().try_into().unwrap(),
+                        &ecdsa::PublicKey::new(other.public_key().as_ref()).unwrap(),
                     )
                     .is_err());
 
@@ -254,20 +250,17 @@ macro_rules! ec_crosschecks {
 
                     // We verify its signatures, in both encodings, and refuse
                     // one over another message.
-                    for (signing, ours_verification) in [
-                        (&$fixed_signing, &verify::$ours_fixed),
-                        (&$asn1_signing, &verify::$ours_asn1),
-                    ] {
-                        let theirs = EcdsaKeyPair::generate(signing).unwrap();
-                        let signature = theirs.sign(&SystemRandom::new(), &message).unwrap();
-                        let verifier =
-                            ecdsa::PublicKey::new(ours_verification, theirs.public_key().as_ref())
-                                .unwrap();
-                        verifier.verify(&message, signature.as_ref()).unwrap();
-                        prop_assert!(
-                            verifier.verify(&[&message[..], b"!"].concat(), signature.as_ref()).is_err()
-                        );
+                    macro_rules! check {
+                        ($sign:ident, $scheme:ident) => {{
+                            let theirs = EcdsaKeyPair::generate(&$sign).unwrap();
+                            let signature = theirs.sign(&SystemRandom::new(), &message).unwrap();
+                            let verifier = ecdsa::PublicKey::<ecdsa::$scheme>::new(theirs.public_key().as_ref()).unwrap();
+                            verifier.verify(&message, signature.as_ref()).unwrap();
+                            prop_assert!(verifier.verify(&[&message[..], b"!"].concat(), signature.as_ref()).is_err());
+                        }};
                     }
+                    check!($fixed_signing, $ours_fixed);
+                    check!($asn1_signing, $ours_asn1);
                 }
 
                 #[test]
@@ -337,7 +330,7 @@ macro_rules! ec_crosschecks {
                         }
 
                         // An ECDSA key pair loads it as the same key.
-                        let signing = ecdsa::KeyPair::from_pkcs8(&sign::$ours_asn1, ours_pkcs8.as_ref())
+                        let signing = ecdsa::KeyPair::<ecdsa::$ours_asn1>::from_pkcs8(ours_pkcs8.as_ref())
                             .unwrap();
                         let signing_public = signing.public_key();
                         prop_assert_eq!(signing_public.as_ref(), theirs_public.as_ref());
@@ -352,7 +345,7 @@ macro_rules! ec_crosschecks {
                 fn encodings(_case in any::<u8>()) {
                     let theirs = EcdsaKeyPair::generate(&$asn1_signing).unwrap();
                     let pkcs8 = theirs.to_pkcs8v1().unwrap();
-                    let ours = ecdsa::KeyPair::from_pkcs8(&sign::$ours_asn1, pkcs8.as_ref())
+                    let ours = ecdsa::KeyPair::<ecdsa::$ours_asn1>::from_pkcs8(pkcs8.as_ref())
                         .unwrap();
                     let sec1 = theirs.private_key().as_der().unwrap();
                     let ours_sec1 = ours.to_sec1();
@@ -361,7 +354,7 @@ macro_rules! ec_crosschecks {
                     let public = theirs.public_key();
                     let point = public.as_ref();
                     let spki = AsDer::<PublicKeyX509Der<'_>>::as_der(public).unwrap();
-                    let parsed = ecdsa::PublicKey::from_spki(&verify::$ours_asn1, spki.as_ref())
+                    let parsed = ecdsa::PublicKey::<ecdsa::$ours_asn1>::from_spki(spki.as_ref())
                         .unwrap();
                     prop_assert_eq!(parsed.as_ref(), point);
                     let ours_spki = parsed.to_spki();
@@ -405,10 +398,10 @@ macro_rules! ec_crosschecks {
                         ].concat())[..],
                         &crate::der(0x03, &[&[0][..], compressed].concat()),
                     ].concat());
-                    let parsed = ecdsa::PublicKey::from_spki(&verify::$ours_asn1, &compressed_spki)
+                    let parsed = ecdsa::PublicKey::<ecdsa::$ours_asn1>::from_spki(&compressed_spki)
                         .unwrap();
                     prop_assert_eq!(parsed.as_ref(), point);
-                    let parsed = ecdsa::PublicKey::new(&verify::$ours_asn1, compressed).unwrap();
+                    let parsed = ecdsa::PublicKey::<ecdsa::$ours_asn1>::new(compressed).unwrap();
                     prop_assert_eq!(parsed.as_ref(), point);
 
                     let ours_agreeing = rind::agreement::PrivateKey::from_scalar(
@@ -458,8 +451,8 @@ macro_rules! ec_crosschecks {
                             prop_assert_eq!(ours_secret.as_ref(), &theirs_secret[..]);
                         }
                         for ours_key in [
-                            ecdsa::PublicKey::new(&verify::$ours_asn1, encoded),
-                            ecdsa::PublicKey::from_spki(&verify::$ours_asn1, &spki(encoded)),
+                            ecdsa::PublicKey::<ecdsa::$ours_asn1>::new(encoded),
+                            ecdsa::PublicKey::<ecdsa::$ours_asn1>::from_spki(&spki(encoded)),
                         ] {
                             prop_assert_eq!(ours_key.is_ok(), takes);
                             if let Ok(key) = ours_key {
@@ -510,11 +503,9 @@ macro_rules! ec_crosschecks {
                         ].concat());
 
                         let ours = [
-                            ecdsa::KeyPair::from_scalar_and_public_key(
-                                &sign::$ours_asn1, scalar, &encoded,
-                            ),
-                            ecdsa::KeyPair::from_sec1(&sign::$ours_asn1, &sec1),
-                            ecdsa::KeyPair::from_pkcs8(&sign::$ours_asn1, &pkcs8),
+                            ecdsa::PublicKey::<ecdsa::$ours_asn1>::new(&encoded).and_then(|public|ecdsa::KeyPair::from_scalar_and_public_key(scalar.try_into().unwrap(), &public)),
+                            ecdsa::KeyPair::<ecdsa::$ours_asn1>::from_sec1(&sec1),
+                            ecdsa::KeyPair::<ecdsa::$ours_asn1>::from_pkcs8(&pkcs8),
                         ];
                         for ours in ours {
                             prop_assert_eq!(ours.is_ok(), takes, "{:02x?}", encoded);
@@ -559,8 +550,8 @@ ec_crosschecks!(
     ECDSA_P256_SHA256_FIXED,
     ECDSA_P256_SHA256_ASN1_SIGNING,
     ECDSA_P256_SHA256_ASN1,
-    P256_SHA256_FIXED,
-    P256_SHA256_ASN1,
+    P256Sha256Fixed,
+    P256Sha256Asn1,
     sha2::Sha256
 );
 
@@ -572,8 +563,8 @@ ec_crosschecks!(
     ECDSA_P384_SHA384_FIXED,
     ECDSA_P384_SHA384_ASN1_SIGNING,
     ECDSA_P384_SHA384_ASN1,
-    P384_SHA384_FIXED,
-    P384_SHA384_ASN1,
+    P384Sha384Fixed,
+    P384Sha384Asn1,
     sha2::Sha384
 );
 
@@ -585,8 +576,8 @@ ec_crosschecks!(
     ECDSA_P521_SHA512_FIXED,
     ECDSA_P521_SHA512_ASN1_SIGNING,
     ECDSA_P521_SHA512_ASN1,
-    P521_SHA512_FIXED,
-    P521_SHA512_ASN1,
+    P521Sha512Fixed,
+    P521Sha512Asn1,
     sha2::Sha512
 );
 
@@ -908,14 +899,14 @@ mod pkcs8_attributes {
     macro_rules! ecdsa {
         ($ours:ident, $theirs:ident) => {
             Key {
-                pkcs8: ecdsa::KeyPair::generate(&ecdsa::sign::$ours)
+                pkcs8: ecdsa::KeyPair::<ecdsa::$ours>::generate()
                     .unwrap()
                     .to_pkcs8()
                     .as_ref()
                     .to_vec(),
                 v2: false,
                 ours: |der| {
-                    let key = ecdsa::KeyPair::from_pkcs8(&ecdsa::sign::$ours, der);
+                    let key = ecdsa::KeyPair::<ecdsa::$ours>::from_pkcs8(der);
                     key.ok().map(|key| key.public_key().as_ref().to_vec())
                 },
                 theirs: |der| {
@@ -928,9 +919,9 @@ mod pkcs8_attributes {
 
     fn keys() -> [Key; 5] {
         [
-            ecdsa!(P256_SHA256_ASN1, ECDSA_P256_SHA256_ASN1_SIGNING),
-            ecdsa!(P384_SHA384_ASN1, ECDSA_P384_SHA384_ASN1_SIGNING),
-            ecdsa!(P521_SHA512_ASN1, ECDSA_P521_SHA512_ASN1_SIGNING),
+            ecdsa!(P256Sha256Asn1, ECDSA_P256_SHA256_ASN1_SIGNING),
+            ecdsa!(P384Sha384Asn1, ECDSA_P384_SHA384_ASN1_SIGNING),
+            ecdsa!(P521Sha512Asn1, ECDSA_P521_SHA512_ASN1_SIGNING),
             Key {
                 pkcs8: include_bytes!("../../rind/src/high/rsa/rsa2056.pkcs8.der").to_vec(),
                 v2: false,
@@ -1324,16 +1315,13 @@ mod ecdsa_digest {
     use proptest::prelude::*;
     use proptest::test_runner::TestCaseResult;
     use rind::digest::{self, Algorithm, Sha256, Sha384, Sha512};
-    use rind::ecdsa::{self, sign, verify};
+    use rind::ecdsa;
 
     // aws-lc-rs has no fixed-width algorithms for these pairs.
     #[test]
     fn fixed_cross_hash() {
-        fn check<H: Algorithm>(
-            signing: &'static ecdsa::SigningAlgorithm,
-            oracle: &dyn crate::oracle::Nist,
-        ) {
-            let key = ecdsa::KeyPair::generate(signing).unwrap();
+        fn check<H: Algorithm, S: ecdsa::Scheme<Hash = H>>(oracle: &dyn crate::oracle::Nist) {
+            let key = ecdsa::KeyPair::<S>::generate().unwrap();
             let digest = digest::digest::<H>(b"message");
             let signature = key.sign_digest(&digest).unwrap();
             assert!(oracle.verify(
@@ -1348,10 +1336,10 @@ mod ecdsa_digest {
         }
         let p256 = crate::oracle::p256();
         let p384 = crate::oracle::p384();
-        check::<Sha384>(&sign::P256_SHA384_FIXED, &p256);
-        check::<Sha512>(&sign::P256_SHA512_FIXED, &p256);
-        check::<Sha256>(&sign::P384_SHA256_FIXED, &p384);
-        check::<Sha512>(&sign::P384_SHA512_FIXED, &p384);
+        check::<Sha384, ecdsa::P256Sha384Fixed>(&p256);
+        check::<Sha512, ecdsa::P256Sha512Fixed>(&p256);
+        check::<Sha256, ecdsa::P384Sha256Fixed>(&p384);
+        check::<Sha512, ecdsa::P384Sha512Fixed>(&p384);
     }
 
     proptest! {
@@ -1363,18 +1351,18 @@ mod ecdsa_digest {
             let p256: Oracle = Some(|| Box::new(crate::oracle::p256()));
             let p384: Oracle = Some(|| Box::new(crate::oracle::p384()));
             let p521: Oracle = Some(|| Box::new(crate::oracle::p521()));
-            fn check<H: Algorithm>(
-                message: &[u8], signing: &'static ecdsa::SigningAlgorithm,
+            fn check<H: Algorithm,S: ecdsa::Scheme<Hash=H>>(
+                message: &[u8],
                 theirs: &'static theirs::EcdsaVerificationAlgorithm, oracle: Oracle,
             ) -> TestCaseResult {
-                let ours = ecdsa::KeyPair::generate(signing).unwrap();
+                let ours = ecdsa::KeyPair::<S>::generate().unwrap();
                 let digest = digest::digest::<H>(message);
                 let signature = ours.sign_digest(&digest).unwrap();
                 let public_key = ours.public_key();
                 let verifier = UnparsedPublicKey::new(theirs, public_key.as_ref());
                 prop_assert!(
                     verifier.verify(message, signature.as_ref()).is_ok(),
-                    "{:?}", signing
+                    "{}", core::any::type_name::<S>()
                 );
                 prop_assert!(verifier.verify(b"other", signature.as_ref()).is_err());
 
@@ -1386,27 +1374,27 @@ mod ecdsa_digest {
                 }
                 Ok(())
             }
-            check::<Sha256>(&message, &sign::P256_SHA256_ASN1, &theirs::ECDSA_P256_SHA256_ASN1, None)?;
-            check::<Sha384>(&message, &sign::P256_SHA384_ASN1, &theirs::ECDSA_P256_SHA384_ASN1, None)?;
-            check::<Sha512>(&message, &sign::P256_SHA512_ASN1, &theirs::ECDSA_P256_SHA512_ASN1, None)?;
-            check::<Sha256>(&message, &sign::P256_SHA256_FIXED, &theirs::ECDSA_P256_SHA256_FIXED, p256)?;
-            check::<Sha256>(&message, &sign::P384_SHA256_ASN1, &theirs::ECDSA_P384_SHA256_ASN1, None)?;
-            check::<Sha384>(&message, &sign::P384_SHA384_ASN1, &theirs::ECDSA_P384_SHA384_ASN1, None)?;
-            check::<Sha512>(&message, &sign::P384_SHA512_ASN1, &theirs::ECDSA_P384_SHA512_ASN1, None)?;
-            check::<Sha384>(&message, &sign::P384_SHA384_FIXED, &theirs::ECDSA_P384_SHA384_FIXED, p384)?;
-            check::<Sha256>(&message, &sign::P521_SHA256_ASN1, &theirs::ECDSA_P521_SHA256_ASN1, None)?;
-            check::<Sha384>(&message, &sign::P521_SHA384_ASN1, &theirs::ECDSA_P521_SHA384_ASN1, None)?;
-            check::<Sha512>(&message, &sign::P521_SHA512_ASN1, &theirs::ECDSA_P521_SHA512_ASN1, None)?;
-            check::<Sha256>(&message, &sign::P521_SHA256_FIXED, &theirs::ECDSA_P521_SHA256_FIXED, p521)?;
-            check::<Sha384>(&message, &sign::P521_SHA384_FIXED, &theirs::ECDSA_P521_SHA384_FIXED, p521)?;
-            check::<Sha512>(&message, &sign::P521_SHA512_FIXED, &theirs::ECDSA_P521_SHA512_FIXED, p521)?;
+            check::<Sha256,ecdsa::P256Sha256Asn1>(&message, &theirs::ECDSA_P256_SHA256_ASN1, None)?;
+            check::<Sha384,ecdsa::P256Sha384Asn1>(&message, &theirs::ECDSA_P256_SHA384_ASN1, None)?;
+            check::<Sha512,ecdsa::P256Sha512Asn1>(&message, &theirs::ECDSA_P256_SHA512_ASN1, None)?;
+            check::<Sha256,ecdsa::P256Sha256Fixed>(&message, &theirs::ECDSA_P256_SHA256_FIXED, p256)?;
+            check::<Sha256,ecdsa::P384Sha256Asn1>(&message, &theirs::ECDSA_P384_SHA256_ASN1, None)?;
+            check::<Sha384,ecdsa::P384Sha384Asn1>(&message, &theirs::ECDSA_P384_SHA384_ASN1, None)?;
+            check::<Sha512,ecdsa::P384Sha512Asn1>(&message, &theirs::ECDSA_P384_SHA512_ASN1, None)?;
+            check::<Sha384,ecdsa::P384Sha384Fixed>(&message, &theirs::ECDSA_P384_SHA384_FIXED, p384)?;
+            check::<Sha256,ecdsa::P521Sha256Asn1>(&message, &theirs::ECDSA_P521_SHA256_ASN1, None)?;
+            check::<Sha384,ecdsa::P521Sha384Asn1>(&message, &theirs::ECDSA_P521_SHA384_ASN1, None)?;
+            check::<Sha512,ecdsa::P521Sha512Asn1>(&message, &theirs::ECDSA_P521_SHA512_ASN1, None)?;
+            check::<Sha256,ecdsa::P521Sha256Fixed>(&message, &theirs::ECDSA_P521_SHA256_FIXED, p521)?;
+            check::<Sha384,ecdsa::P521Sha384Fixed>(&message, &theirs::ECDSA_P521_SHA384_FIXED, p521)?;
+            check::<Sha512,ecdsa::P521Sha512Fixed>(&message, &theirs::ECDSA_P521_SHA512_FIXED, p521)?;
         }
 
         #[test]
         fn ours_verify_theirs(message in vec(any::<u8>(), 0..300)) {
-            fn check<H: Algorithm>(
+            fn check<H: Algorithm,S: ecdsa::Scheme<Hash=H>>(
                 message: &[u8], signing: &'static theirs::EcdsaSigningAlgorithm,
-                theirs_hash: &'static theirs_digest::Algorithm, verification: &'static ecdsa::VerificationAlgorithm,
+                theirs_hash: &'static theirs_digest::Algorithm,
             ) -> TestCaseResult {
                 let theirs = theirs::EcdsaKeyPair::generate(signing).unwrap();
                 let signature = theirs
@@ -1415,28 +1403,28 @@ mod ecdsa_digest {
                 // A signature over the message is one over its digest too.
                 let over_message = theirs.sign(&SystemRandom::new(), message).unwrap();
                 let verifier =
-                    ecdsa::PublicKey::new(verification, theirs.public_key().as_ref()).unwrap();
+                    ecdsa::PublicKey::<S>::new(theirs.public_key().as_ref()).unwrap();
                 let digest = digest::digest::<H>(message);
                 for signature in [signature.as_ref(), over_message.as_ref()] {
                     prop_assert!(
                         verifier.verify_digest(&digest, signature).is_ok(),
-                        "{:?}", signing
+                        "{}", core::any::type_name::<S>()
                     );
                     let other = digest::digest::<H>(b"other");
                     prop_assert!(verifier.verify_digest(&other, signature).is_err());
                 }
                 Ok(())
             }
-            check::<Sha256>(&message, &theirs::ECDSA_P256_SHA256_ASN1_SIGNING, &theirs_digest::SHA256, &verify::P256_SHA256_ASN1)?;
-            check::<Sha256>(&message, &theirs::ECDSA_P256_SHA256_FIXED_SIGNING, &theirs_digest::SHA256, &verify::P256_SHA256_FIXED)?;
-            check::<Sha384>(&message, &theirs::ECDSA_P384_SHA384_ASN1_SIGNING, &theirs_digest::SHA384, &verify::P384_SHA384_ASN1)?;
-            check::<Sha384>(&message, &theirs::ECDSA_P384_SHA384_FIXED_SIGNING, &theirs_digest::SHA384, &verify::P384_SHA384_FIXED)?;
-            check::<Sha256>(&message, &theirs::ECDSA_P521_SHA256_ASN1_SIGNING, &theirs_digest::SHA256, &verify::P521_SHA256_ASN1)?;
-            check::<Sha256>(&message, &theirs::ECDSA_P521_SHA256_FIXED_SIGNING, &theirs_digest::SHA256, &verify::P521_SHA256_FIXED)?;
-            check::<Sha384>(&message, &theirs::ECDSA_P521_SHA384_ASN1_SIGNING, &theirs_digest::SHA384, &verify::P521_SHA384_ASN1)?;
-            check::<Sha384>(&message, &theirs::ECDSA_P521_SHA384_FIXED_SIGNING, &theirs_digest::SHA384, &verify::P521_SHA384_FIXED)?;
-            check::<Sha512>(&message, &theirs::ECDSA_P521_SHA512_ASN1_SIGNING, &theirs_digest::SHA512, &verify::P521_SHA512_ASN1)?;
-            check::<Sha512>(&message, &theirs::ECDSA_P521_SHA512_FIXED_SIGNING, &theirs_digest::SHA512, &verify::P521_SHA512_FIXED)?;
+            check::<Sha256,ecdsa::P256Sha256Asn1>(&message, &theirs::ECDSA_P256_SHA256_ASN1_SIGNING, &theirs_digest::SHA256)?;
+            check::<Sha256,ecdsa::P256Sha256Fixed>(&message, &theirs::ECDSA_P256_SHA256_FIXED_SIGNING, &theirs_digest::SHA256)?;
+            check::<Sha384,ecdsa::P384Sha384Asn1>(&message, &theirs::ECDSA_P384_SHA384_ASN1_SIGNING, &theirs_digest::SHA384)?;
+            check::<Sha384,ecdsa::P384Sha384Fixed>(&message, &theirs::ECDSA_P384_SHA384_FIXED_SIGNING, &theirs_digest::SHA384)?;
+            check::<Sha256,ecdsa::P521Sha256Asn1>(&message, &theirs::ECDSA_P521_SHA256_ASN1_SIGNING, &theirs_digest::SHA256)?;
+            check::<Sha256,ecdsa::P521Sha256Fixed>(&message, &theirs::ECDSA_P521_SHA256_FIXED_SIGNING, &theirs_digest::SHA256)?;
+            check::<Sha384,ecdsa::P521Sha384Asn1>(&message, &theirs::ECDSA_P521_SHA384_ASN1_SIGNING, &theirs_digest::SHA384)?;
+            check::<Sha384,ecdsa::P521Sha384Fixed>(&message, &theirs::ECDSA_P521_SHA384_FIXED_SIGNING, &theirs_digest::SHA384)?;
+            check::<Sha512,ecdsa::P521Sha512Asn1>(&message, &theirs::ECDSA_P521_SHA512_ASN1_SIGNING, &theirs_digest::SHA512)?;
+            check::<Sha512,ecdsa::P521Sha512Fixed>(&message, &theirs::ECDSA_P521_SHA512_FIXED_SIGNING, &theirs_digest::SHA512)?;
         }
     }
 }

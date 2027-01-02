@@ -38,18 +38,18 @@ fuzz_target!(|data: &[u8]| {
         return;
     };
     match loader {
-        0 => ecdsa_pkcs8(&P256, input),
-        1 => ecdsa_pkcs8(&P384, input),
-        2 => ecdsa_pkcs8(&P521, input),
-        3 => ecdsa_sec1(&P256, input),
-        4 => ecdsa_sec1(&P384, input),
-        5 => ecdsa_sec1(&P521, input),
-        6 => ecdsa_scalar(&P256, input),
-        7 => ecdsa_scalar(&P384, input),
-        8 => ecdsa_scalar(&P521, input),
-        9 => ecdsa_public(&P256, input),
-        10 => ecdsa_public(&P384, input),
-        11 => ecdsa_public(&P521, input),
+        0 => ecdsa_pkcs8::<ecdsa::P256Sha256Asn1>(&P256, input),
+        1 => ecdsa_pkcs8::<ecdsa::P384Sha384Asn1>(&P384, input),
+        2 => ecdsa_pkcs8::<ecdsa::P521Sha512Asn1>(&P521, input),
+        3 => ecdsa_sec1::<ecdsa::P256Sha256Asn1>(&P256, input),
+        4 => ecdsa_sec1::<ecdsa::P384Sha384Asn1>(&P384, input),
+        5 => ecdsa_sec1::<ecdsa::P521Sha512Asn1>(&P521, input),
+        6 => ecdsa_scalar::<ecdsa::P256Sha256Asn1>(&P256, input),
+        7 => ecdsa_scalar::<ecdsa::P384Sha384Asn1>(&P384, input),
+        8 => ecdsa_scalar::<ecdsa::P521Sha512Asn1>(&P521, input),
+        9 => ecdsa_public::<ecdsa::P256Sha256Asn1>(&P256, input),
+        10 => ecdsa_public::<ecdsa::P384Sha384Asn1>(&P384, input),
+        11 => ecdsa_public::<ecdsa::P521Sha512Asn1>(&P521, input),
         12 => rsa_private(
             input,
             our_rsa::KeyPair::from_pkcs8,
@@ -77,9 +77,9 @@ fuzz_target!(|data: &[u8]| {
         26 => ecdh_scalar(&P384.ecdh, input),
         27 => ecdh_scalar(&P521.ecdh, input),
         28 => x25519_pkcs8(input),
-        29 => ecdsa_spki(&P256, input),
-        30 => ecdsa_spki(&P384, input),
-        31 => ecdsa_spki(&P521, input),
+        29 => ecdsa_spki::<ecdsa::P256Sha256Asn1>(&P256, input),
+        30 => ecdsa_spki::<ecdsa::P384Sha384Asn1>(&P384, input),
+        31 => ecdsa_spki::<ecdsa::P521Sha512Asn1>(&P521, input),
         32 => ed25519_spki(input),
         33 => rsa_spki(&RSA_2048, input),
         34 => ecdh_public(&X25519, input),
@@ -122,9 +122,7 @@ fuzz_target!(|data: &[u8]| {
 
 /// One curve's algorithms on each side, and its scalar's length.
 struct Curve {
-    ours: &'static ecdsa::SigningAlgorithm,
     ecdh: Ecdh,
-    ours_verify: &'static ecdsa::VerificationAlgorithm,
     theirs: &'static theirs::EcdsaSigningAlgorithm,
     theirs_verify: &'static theirs::EcdsaVerificationAlgorithm,
     scalar_len: usize,
@@ -142,8 +140,6 @@ const P256: Curve = Curve {
         point: rustcrypto_p256::point,
         spki: rustcrypto_p256::spki,
     },
-    ours: &ecdsa::sign::P256_SHA256_ASN1,
-    ours_verify: &ecdsa::verify::P256_SHA256_ASN1,
     theirs: &theirs::ECDSA_P256_SHA256_ASN1_SIGNING,
     theirs_verify: &theirs::ECDSA_P256_SHA256_ASN1,
     scalar_len: 32,
@@ -160,8 +156,6 @@ const P384: Curve = Curve {
         point: rustcrypto_p384::point,
         spki: rustcrypto_p384::spki,
     },
-    ours: &ecdsa::sign::P384_SHA384_ASN1,
-    ours_verify: &ecdsa::verify::P384_SHA384_ASN1,
     theirs: &theirs::ECDSA_P384_SHA384_ASN1_SIGNING,
     theirs_verify: &theirs::ECDSA_P384_SHA384_ASN1,
     scalar_len: 48,
@@ -178,8 +172,6 @@ const P521: Curve = Curve {
         point: rustcrypto_p521::point,
         spki: rustcrypto_p521::spki,
     },
-    ours: &ecdsa::sign::P521_SHA512_ASN1,
-    ours_verify: &ecdsa::verify::P521_SHA512_ASN1,
     theirs: &theirs::ECDSA_P521_SHA512_ASN1_SIGNING,
     theirs_verify: &theirs::ECDSA_P521_SHA512_ASN1,
     scalar_len: 66,
@@ -440,8 +432,8 @@ fn split(input: &[u8]) -> Option<(&[u8], &[u8])> {
     rest.split_at_checked(usize::from(u16::from_be_bytes(*len)))
 }
 
-fn ecdsa_pkcs8(curve: &Curve, input: &[u8]) {
-    let ours = ecdsa::KeyPair::from_pkcs8(curve.ours, input);
+fn ecdsa_pkcs8<S: ecdsa::Scheme>(curve: &Curve, input: &[u8]) {
+    let ours = ecdsa::KeyPair::<S>::from_pkcs8(input);
     let theirs = theirs::EcdsaKeyPair::from_pkcs8(curve.theirs, input);
     let refused = trailing(input);
     let ecdh = ours_ecdh::PrivateKey::from_pkcs8(curve.ecdh.ours, input);
@@ -451,8 +443,8 @@ fn ecdsa_pkcs8(curve: &Curve, input: &[u8]) {
 
 /// An agreement key loads exactly the encodings an ECDSA key pair does, as
 /// the same key.
-fn same_key(
-    ecdsa: &Result<ecdsa::KeyPair, rind::Error>,
+fn same_key<S: ecdsa::Scheme>(
+    ecdsa: &Result<ecdsa::KeyPair<S>, rind::Error>,
     ecdh: &Result<ours_ecdh::PrivateKey, rind::Error>,
 ) {
     match (ecdsa, ecdh) {
@@ -468,8 +460,8 @@ fn same_key(
     }
 }
 
-fn ecdsa_sec1(curve: &Curve, input: &[u8]) {
-    let ours = ecdsa::KeyPair::from_sec1(curve.ours, input);
+fn ecdsa_sec1<S: ecdsa::Scheme>(curve: &Curve, input: &[u8]) {
+    let ours = ecdsa::KeyPair::<S>::from_sec1(input);
     let theirs = theirs::EcdsaKeyPair::from_private_key_der(curve.theirs, input);
     // aws-lc-rs's loader also takes PKCS#8; rind's caller always knows which
     // of the two it holds.
@@ -568,11 +560,20 @@ fn aws_lc_x25519_pkcs8(der: &[u8]) -> Result<[u8; 32], &'static str> {
     }
 }
 
-fn ecdsa_scalar(curve: &Curve, input: &[u8]) {
+fn ecdsa_scalar<S: ecdsa::Scheme>(curve: &Curve, input: &[u8])
+where
+    for<'a> &'a S::ScalarBytes: TryFrom<&'a [u8]>,
+{
     let Some((scalar, point)) = split(input) else {
         return;
     };
-    let ours = ecdsa::KeyPair::from_scalar_and_public_key(curve.ours, scalar, point);
+    let ours = scalar
+        .try_into()
+        .map_err(|_| rind::Error::WrongLength)
+        .and_then(|scalar| {
+            let public = ecdsa::PublicKey::<S>::new(point)?;
+            ecdsa::KeyPair::from_scalar_and_public_key(scalar, &public)
+        });
     let theirs = theirs::EcdsaKeyPair::from_private_key_and_public_key(curve.theirs, scalar, point);
     // aws-lc-rs takes leading zeros added or stripped, though its docs
     // require the curve's length.
@@ -580,9 +581,9 @@ fn ecdsa_scalar(curve: &Curve, input: &[u8]) {
     agree_ecdsa(curve, ours, theirs, refused.into());
 }
 
-fn agree_ecdsa(
+fn agree_ecdsa<S: ecdsa::Scheme>(
     curve: &Curve,
-    ours: Result<ecdsa::KeyPair, rind::Error>,
+    ours: Result<ecdsa::KeyPair<S>, rind::Error>,
     theirs: Result<theirs::EcdsaKeyPair, aws_lc_rs::error::KeyRejected>,
     expect: Expect,
 ) {
@@ -600,7 +601,7 @@ fn agree_ecdsa(
     let public = ours.public_key();
     let point = public.as_ref();
     let pkcs8 = ours.to_pkcs8();
-    let again = ecdsa::KeyPair::from_pkcs8(curve.ours, pkcs8.as_ref()).unwrap();
+    let again = ecdsa::KeyPair::<S>::from_pkcs8(pkcs8.as_ref()).unwrap();
     assert_eq!(again.public_key().as_ref(), point);
     let theirs = theirs::EcdsaKeyPair::from_pkcs8(curve.theirs, pkcs8.as_ref()).unwrap();
     assert_eq!(theirs.public_key().as_ref(), point);
@@ -609,7 +610,7 @@ fn agree_ecdsa(
         theirs.public_key().as_der().unwrap().as_ref()
     );
     let sec1 = ours.to_sec1();
-    let again = ecdsa::KeyPair::from_sec1(curve.ours, sec1.as_ref()).unwrap();
+    let again = ecdsa::KeyPair::<S>::from_sec1(sec1.as_ref()).unwrap();
     assert_eq!(again.public_key().as_ref(), point);
     assert_eq!(
         sec1.as_ref(),
@@ -637,16 +638,20 @@ fn agree_ecdsa(
     let compressed = [&[0x02 | parity][..], x].concat();
     let hybrid = [&[0x06 | parity][..], &point[1..]].concat();
     for point in [point, &compressed, &hybrid] {
-        ecdsa::KeyPair::from_scalar_and_public_key(curve.ours, scalar.as_ref(), point).unwrap();
+        ecdsa::KeyPair::<S>::from_scalar_and_public_key(
+            scalar.as_bytes(),
+            &ecdsa::PublicKey::new(point).unwrap(),
+        )
+        .unwrap();
         theirs::EcdsaKeyPair::from_private_key_and_public_key(curve.theirs, scalar.as_ref(), point)
             .unwrap();
     }
-    ecdsa_public(curve, point);
-    ecdsa_spki(curve, ours.public_key().to_spki().as_ref());
+    ecdsa_public::<S>(curve, point);
+    ecdsa_spki::<S>(curve, ours.public_key().to_spki().as_ref());
 }
 
-fn ecdsa_public(curve: &Curve, input: &[u8]) {
-    let ours = ecdsa::PublicKey::new(curve.ours_verify, input);
+fn ecdsa_public<S: ecdsa::Scheme>(curve: &Curve, input: &[u8]) {
+    let ours = ecdsa::PublicKey::<S>::new(input);
     let theirs = theirs::ParsedPublicKey::new(curve.theirs_verify, input);
     // aws-lc-rs takes a `SubjectPublicKeyInfo` here too.
     agree(&ours, &theirs, spki(input).into());
@@ -658,7 +663,7 @@ fn ecdsa_public(curve: &Curve, input: &[u8]) {
     if input.first() == Some(&4) {
         assert_eq!(ours.as_ref(), input);
     }
-    let again = ecdsa::PublicKey::new(curve.ours_verify, ours.as_ref()).unwrap();
+    let again = ecdsa::PublicKey::<S>::new(ours.as_ref()).unwrap();
     assert_eq!(again.as_ref(), ours.as_ref());
     assert_eq!(
         (curve.ecdh.point)(&rustcrypto_point(input)).as_deref(),
@@ -960,8 +965,8 @@ fn ed25519_spki(input: &[u8]) {
     ed25519_public(ours.as_ref());
 }
 
-fn ecdsa_spki(curve: &Curve, input: &[u8]) {
-    let ours = ecdsa::PublicKey::from_spki(curve.ours_verify, input);
+fn ecdsa_spki<S: ecdsa::Scheme>(curve: &Curve, input: &[u8]) {
+    let ours = ecdsa::PublicKey::<S>::from_spki(input);
     let theirs = theirs::ParsedPublicKey::new(curve.theirs_verify, input);
     // aws-lc-rs takes a bare point here too, and a curve's explicit
     // parameters in place of its name.
@@ -977,10 +982,10 @@ fn ecdsa_spki(curve: &Curve, input: &[u8]) {
     if !spki_point(input).is_some_and(hybrid) {
         assert_eq!((curve.ecdh.spki)(input).as_deref(), Some(ours.as_ref()));
     }
-    let again = ecdsa::PublicKey::new(curve.ours_verify, ours.as_ref()).unwrap();
+    let again = ecdsa::PublicKey::<S>::new(ours.as_ref()).unwrap();
     assert_eq!(again.as_ref(), ours.as_ref());
     let spki = ours.to_spki();
-    let again = ecdsa::PublicKey::from_spki(curve.ours_verify, spki.as_ref()).unwrap();
+    let again = ecdsa::PublicKey::<S>::from_spki(spki.as_ref()).unwrap();
     assert_eq!(again.as_ref(), ours.as_ref());
     let theirs = theirs::ParsedPublicKey::new(curve.theirs_verify, spki.as_ref()).unwrap();
     assert_eq!(theirs.as_der().unwrap().as_ref(), spki.as_ref());
@@ -1347,12 +1352,13 @@ fn any_pkcs8(input: &[u8]) {
             other => ("other", format!("{other:?}").into_bytes()),
         }
     }
-    let ecdsa =
-        |alg| ecdsa::KeyPair::from_pkcs8(alg, input).map(|k| k.public_key().as_ref().to_vec());
+    fn ecdsa<S: ecdsa::Scheme>(input: &[u8]) -> Result<Vec<u8>, rind::Error> {
+        ecdsa::KeyPair::<S>::from_pkcs8(input).map(|k| k.public_key().as_ref().to_vec())
+    }
     let own = [
-        ("P-256", ecdsa(&ecdsa::sign::P256_SHA256_ASN1)),
-        ("P-384", ecdsa(&ecdsa::sign::P384_SHA384_ASN1)),
-        ("P-521", ecdsa(&ecdsa::sign::P521_SHA512_ASN1)),
+        ("P-256", ecdsa::<ecdsa::P256Sha256Asn1>(input)),
+        ("P-384", ecdsa::<ecdsa::P384Sha384Asn1>(input)),
+        ("P-521", ecdsa::<ecdsa::P521Sha512Asn1>(input)),
         (
             "Ed25519",
             ed25519::KeyPair::from_pkcs8(input).map(|k| k.public_key().as_ref().to_vec()),

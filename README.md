@@ -150,14 +150,14 @@ cargo add rind
 Sign and verify a message with the [Rust API][docs].
 
 ```rust
-use rind::ecdsa::{KeyPair, PublicKey, sign, verify};
+use rind::ecdsa::{KeyPair, P256Sha256Asn1, PublicKey};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let key_pair = KeyPair::generate(&sign::P256_SHA256_ASN1)?;
+    let key_pair = KeyPair::<P256Sha256Asn1>::generate()?;
     let signature = key_pair.sign(b"hello")?;
 
     let encoded = key_pair.public_key().as_ref();
-    let public_key = PublicKey::new(&verify::P256_SHA256_ASN1, encoded)?;
+    let public_key = PublicKey::<P256Sha256Asn1>::new(encoded)?;
     public_key.verify(b"hello", signature.as_ref())?;
     Ok(())
 }

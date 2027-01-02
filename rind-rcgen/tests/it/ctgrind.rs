@@ -32,10 +32,10 @@ type Verify = fn(&[u8], &[u8], &[u8]) -> Result<(), rind::Error>;
 /// Each algorithm rind-rcgen generates keys for, and how rind verifies it.
 const ALGORITHMS: [(&SignatureAlgorithm, Verify); 3] = [
     (&PKCS_ECDSA_P256_SHA256, |key, message, signature| {
-        ecdsa::PublicKey::new(&ecdsa::verify::P256_SHA256_ASN1, key)?.verify(message, signature)
+        ecdsa::PublicKey::<ecdsa::P256Sha256Asn1>::new(key)?.verify(message, signature)
     }),
     (&PKCS_ECDSA_P384_SHA384, |key, message, signature| {
-        ecdsa::PublicKey::new(&ecdsa::verify::P384_SHA384_ASN1, key)?.verify(message, signature)
+        ecdsa::PublicKey::<ecdsa::P384Sha384Asn1>::new(key)?.verify(message, signature)
     }),
     (&PKCS_ED25519, |key, message, signature| {
         ed25519::PublicKey::new(key)?.verify(message, signature)

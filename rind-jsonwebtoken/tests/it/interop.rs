@@ -230,7 +230,7 @@ fn ec_spki_is_strict_where_aws_lc_is_not() {
     let point = (AWS_LC.key_utils.ec_pub_components_from_private_key)(pkcs8, Algorithm::ES256)
         .map(|(_, x, y)| [&[0x04][..], &x, &y].concat())
         .unwrap();
-    let named = rind::ecdsa::PublicKey::new(&rind::ecdsa::verify::P256_SHA256_FIXED, &point)
+    let named = rind::ecdsa::PublicKey::<rind::ecdsa::P256Sha256Fixed>::new(&point)
         .unwrap()
         .to_spki();
     let bit_string = [&[0x03, point.len() as u8 + 1, 0x00][..], &point].concat();

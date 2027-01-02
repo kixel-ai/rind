@@ -1,6 +1,6 @@
 use std::hint::black_box;
 
-use rind::ecdsa::{KeyPair, PublicKey, sign, verify};
+use rind::ecdsa::{self, KeyPair, PublicKey};
 use rind::{aead, agreement, digest};
 
 fn main() {
@@ -15,9 +15,9 @@ fn main() {
         .unwrap();
     key.open_in_place(&nonce, &[], &mut in_out).unwrap();
 
-    let key_pair = KeyPair::generate(&sign::P256_SHA256_ASN1).unwrap();
+    let key_pair = KeyPair::<ecdsa::P256Sha256Asn1>::generate().unwrap();
     let signature = key_pair.sign(message).unwrap();
-    PublicKey::new(&verify::P256_SHA256_ASN1, key_pair.public_key().as_ref())
+    PublicKey::<ecdsa::P256Sha256Asn1>::new(key_pair.public_key().as_ref())
         .unwrap()
         .verify(message, signature.as_ref())
         .unwrap();

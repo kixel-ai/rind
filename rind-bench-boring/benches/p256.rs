@@ -16,7 +16,7 @@ curve!(
     SHA256,
     32,
     b"123400",
-    P256_SHA256_FIXED,
+    P256Sha256Fixed,
     p256_keygen,
     p256_ecdh,
     p256_ecdh_stored,
@@ -35,7 +35,7 @@ mod load;
 load!(
     p256_ecdsa_load_pkcs8,
     "../../rind/src/high/ecdsa/secp256r1.pkcs8.der",
-    P256_SHA256_FIXED,
+    P256Sha256Fixed,
     from_pkcs8,
     true
 );
@@ -43,7 +43,7 @@ load!(
 load!(
     p256_ecdsa_load_sec1,
     "../../rind/src/high/ecdsa/secp256r1.der",
-    P256_SHA256_FIXED,
+    P256Sha256Fixed,
     from_sec1,
     false
 );

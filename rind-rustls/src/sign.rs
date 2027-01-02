@@ -5,7 +5,7 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
 
-use rind::ecdsa::{KeyPair as EcdsaKeyPair, SigningAlgorithm as EcdsaSigningAlgorithm};
+use rind::ecdsa::KeyPair as EcdsaKeyPair;
 use rind::ed25519::KeyPair as Ed25519KeyPair;
 use rind::ml_dsa::{KeyPair as MlDsaKeyPair, ParameterSet};
 use rind::rsa::{KeyPair as RsaKeyPair, SigningAlgorithm as RsaSigningAlgorithm};
@@ -44,13 +44,20 @@ pub fn any_ecdsa_type(der: &PrivateKeyDer<'_>) -> Result<Arc<dyn SigningKey>, ru
         PrivateKeyDer::Pkcs8(pkcs8) => ecdsa_key(der, load_pkcs8(der, pkcs8)?, "not an ECDSA key"),
         PrivateKeyDer::Sec1(sec1) => {
             // SEC1 has no rind call that reads its curve, so this tries each.
-            let mut errors = Vec::with_capacity(ECDSA_KEYS.len());
-            for keys in ECDSA_KEYS {
-                match EcdsaKeyPair::from_sec1(keys.algorithm, sec1.secret_sec1_der()) {
-                    Ok(key) => return Ok(Arc::new(Ecdsa::new(key, keys.scheme))),
-                    Err(err) => errors.push(format!("as {:?}: {err}", keys.scheme)),
-                }
+            let mut errors = Vec::new();
+            macro_rules! load {
+                ($key:ident,$scheme:ident) => {
+                    match EcdsaKeyPair::<ecdsa::$key>::from_sec1(sec1.secret_sec1_der()) {
+                        Ok(key) => return Ok(Arc::new(Ecdsa::new(key, SignatureScheme::$scheme))),
+                        Err(err) => {
+                            errors.push(format!("as {:?}: {err}", SignatureScheme::$scheme))
+                        }
+                    }
+                };
             }
+            load!(P256Sha256Asn1, ECDSA_NISTP256_SHA256);
+            load!(P384Sha384Asn1, ECDSA_NISTP384_SHA384);
+            load!(P521Sha512Asn1, ECDSA_NISTP521_SHA512);
             Err(unsupported(der, &errors.join("; ")))
         }
         _ => Err(unsupported(der, "not an ECDSA key encoding")),
@@ -83,13 +90,21 @@ fn ecdsa_key(
     key: rind::KeyPair,
     refusal: &str,
 ) -> Result<Arc<dyn SigningKey>, rustls::Error> {
-    let (key, keys) = match key {
-        rind::KeyPair::EcdsaP256(key) => (key, &ECDSA_P256_KEYS),
-        rind::KeyPair::EcdsaP384(key) => (key, &ECDSA_P384_KEYS),
-        rind::KeyPair::EcdsaP521(key) => (key, &ECDSA_P521_KEYS),
-        key => return Err(unsupported(der, &format!("{key:?}, {refusal}"))),
-    };
-    Ok(Arc::new(Ecdsa::new(key, keys.scheme)))
+    match key {
+        rind::KeyPair::EcdsaP256(key) => Ok(Arc::new(Ecdsa::new(
+            key,
+            SignatureScheme::ECDSA_NISTP256_SHA256,
+        ))),
+        rind::KeyPair::EcdsaP384(key) => Ok(Arc::new(Ecdsa::new(
+            key,
+            SignatureScheme::ECDSA_NISTP384_SHA384,
+        ))),
+        rind::KeyPair::EcdsaP521(key) => Ok(Arc::new(Ecdsa::new(
+            key,
+            SignatureScheme::ECDSA_NISTP521_SHA512,
+        ))),
+        key => Err(unsupported(der, &format!("{key:?}, {refusal}"))),
+    }
 }
 
 fn unsupported(der: &PrivateKeyDer<'_>, reason: &str) -> rustls::Error {
@@ -111,30 +126,6 @@ fn ml_dsa<P: ParameterSet>(
         key: Arc::new(key),
         scheme,
     })
-}
-
-/// Each curve's one scheme, since TLS 1.3 binds the hash to the curve.
-static ECDSA_KEYS: [&EcdsaKeys; 3] = [&ECDSA_P256_KEYS, &ECDSA_P384_KEYS, &ECDSA_P521_KEYS];
-
-static ECDSA_P256_KEYS: EcdsaKeys = EcdsaKeys {
-    algorithm: &ecdsa::sign::P256_SHA256_ASN1,
-    scheme: SignatureScheme::ECDSA_NISTP256_SHA256,
-};
-
-static ECDSA_P384_KEYS: EcdsaKeys = EcdsaKeys {
-    algorithm: &ecdsa::sign::P384_SHA384_ASN1,
-    scheme: SignatureScheme::ECDSA_NISTP384_SHA384,
-};
-
-static ECDSA_P521_KEYS: EcdsaKeys = EcdsaKeys {
-    algorithm: &ecdsa::sign::P521_SHA512_ASN1,
-    scheme: SignatureScheme::ECDSA_NISTP521_SHA512,
-};
-
-#[derive(Debug)]
-struct EcdsaKeys {
-    algorithm: &'static EcdsaSigningAlgorithm,
-    scheme: SignatureScheme,
 }
 
 /// The RSA schemes in preference order: PSS over PKCS#1, then the longest hash.
@@ -241,13 +232,13 @@ impl fmt::Debug for RsaSigner {
 
 /// An ECDSA key, which signs only with its curve's scheme.
 #[derive(Clone)]
-struct Ecdsa {
-    key: Arc<EcdsaKeyPair>,
+struct Ecdsa<S: ecdsa::Scheme> {
+    key: Arc<EcdsaKeyPair<S>>,
     scheme: SignatureScheme,
 }
 
-impl Ecdsa {
-    fn new(key: EcdsaKeyPair, scheme: SignatureScheme) -> Self {
+impl<S: ecdsa::Scheme> Ecdsa<S> {
+    fn new(key: EcdsaKeyPair<S>, scheme: SignatureScheme) -> Self {
         Self {
             key: Arc::new(key),
             scheme,
@@ -255,7 +246,7 @@ impl Ecdsa {
     }
 }
 
-impl sign::SigningKey for Ecdsa {
+impl<S: ecdsa::Scheme + Clone> sign::SigningKey for Ecdsa<S> {
     fn choose_scheme(
         &self,
         schemes: &[SignatureScheme],
@@ -278,7 +269,7 @@ impl sign::SigningKey for Ecdsa {
     }
 }
 
-impl sign::Signer for Ecdsa {
+impl<S: ecdsa::Scheme + Clone> sign::Signer for Ecdsa<S> {
     fn sign(&self, message: &[u8]) -> Result<Vec<u8>, rustls::Error> {
         let sig = self
             .key
@@ -293,7 +284,7 @@ impl sign::Signer for Ecdsa {
     }
 }
 
-impl fmt::Debug for Ecdsa {
+impl<S: ecdsa::Scheme + Clone> fmt::Debug for Ecdsa<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
         f.debug_struct("Ecdsa")
             .field("scheme", &self.scheme)
@@ -632,16 +623,20 @@ mod tests {
 
     #[test]
     fn test_ecdsa_signing_key() {
-        for (pkcs8, keys) in [
-            &include_bytes!("../../rind/src/high/ecdsa/secp256r1.pkcs8.der")[..],
-            &include_bytes!("../../rind/src/high/ecdsa/secp384r1.pkcs8.der")[..],
-            &include_bytes!("../../rind/src/high/ecdsa/secp521r1.pkcs8.der")[..],
-        ]
-        .into_iter()
-        .zip([&ECDSA_P256_KEYS, &ECDSA_P384_KEYS, &ECDSA_P521_KEYS])
-        {
-            let EcdsaKeys { algorithm, scheme } = *keys;
-            let ecdsa = Ecdsa::new(EcdsaKeyPair::from_pkcs8(algorithm, pkcs8).unwrap(), scheme);
+        check::<ecdsa::P256Sha256Asn1>(
+            include_bytes!("../../rind/src/high/ecdsa/secp256r1.pkcs8.der"),
+            SignatureScheme::ECDSA_NISTP256_SHA256,
+        );
+        check::<ecdsa::P384Sha384Asn1>(
+            include_bytes!("../../rind/src/high/ecdsa/secp384r1.pkcs8.der"),
+            SignatureScheme::ECDSA_NISTP384_SHA384,
+        );
+        check::<ecdsa::P521Sha512Asn1>(
+            include_bytes!("../../rind/src/high/ecdsa/secp521r1.pkcs8.der"),
+            SignatureScheme::ECDSA_NISTP521_SHA512,
+        );
+        fn check<S: ecdsa::Scheme + Clone>(pkcs8: &[u8], scheme: SignatureScheme) {
+            let ecdsa = Ecdsa::new(EcdsaKeyPair::<S>::from_pkcs8(pkcs8).unwrap(), scheme);
             println!("{:?}", ecdsa);
             assert_eq!(ecdsa.algorithm(), rustls::SignatureAlgorithm::ECDSA);
 

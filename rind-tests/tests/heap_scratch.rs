@@ -245,28 +245,27 @@ fn rsa_generate() {
 
 #[test]
 fn ecdsa() {
-    use rind::ecdsa::{KeyPair as EcdsaKeyPair, sign};
-    for algorithm in [
-        &sign::P256_SHA256_ASN1,
-        &sign::P384_SHA384_ASN1,
-        &sign::P521_SHA512_ASN1,
-    ] {
+    use rind::ecdsa;
+    fn check<S: ecdsa::Scheme>() {
         assert_zeroed("ECDSA key generation", || {
-            EcdsaKeyPair::generate(algorithm).unwrap()
+            ecdsa::KeyPair::<S>::generate().unwrap()
         });
         let pkcs8 = [(); 2].map(|()| {
-            let key = EcdsaKeyPair::generate(algorithm).unwrap();
+            let key = ecdsa::KeyPair::<S>::generate().unwrap();
             key.to_pkcs8().as_ref().to_vec()
         });
         assert_independent("ECDSA load", pkcs8.clone(), |der| {
-            EcdsaKeyPair::from_pkcs8(algorithm, der).unwrap()
+            ecdsa::KeyPair::<S>::from_pkcs8(der).unwrap()
         });
-        let keys = pkcs8.map(|der| EcdsaKeyPair::from_pkcs8(algorithm, &der).unwrap());
+        let keys = pkcs8.map(|der| ecdsa::KeyPair::<S>::from_pkcs8(&der).unwrap());
         assert_independent("ECDSA export", keys.each_ref(), |key| key.to_pkcs8());
         assert_independent("ECDSA signing", keys.each_ref(), |key| {
             key.sign(b"message").unwrap()
         });
     }
+    check::<ecdsa::P256Sha256Asn1>();
+    check::<ecdsa::P384Sha384Asn1>();
+    check::<ecdsa::P521Sha512Asn1>();
 }
 
 #[test]

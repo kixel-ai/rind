@@ -16,7 +16,7 @@ curve!(
     SHA512,
     64,
     b"sample",
-    P521_SHA512_FIXED,
+    P521Sha512Fixed,
     p521_keygen,
     p521_ecdh,
     p521_ecdh_stored,

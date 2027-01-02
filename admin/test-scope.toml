@@ -104,7 +104,7 @@ not-primitives = [
     'hpke::(Aead|EncapsulatedKey|Exporter|Kdf|Kem|PrivateKey|PrivateKeyBytes|PublicKey|Recipient|Sender|Suite)',
     'rsa::(Ciphertext|DecryptingKey|EncryptingKey|OaepAlgorithm|OaepLabel|Plaintext|KeyPair|KeyPairComponents|KeySize)',
     'rsa::(PssSaltLength|PublicKey|PublicKeyComponents|Signature|SigningAlgorithm|VerificationAlgorithm)',
-    'ecdsa::(KeyPair|PublicKey|Scalar|Signature|SigningAlgorithm|VerificationAlgorithm)',
+    'ecdsa::(KeyPair|PublicKey|Scalar|Signature)',
     'ed25519::(Seed|Signature)',
     'ml_dsa::(Context|KeyPair|ParameterSet|PublicKey|Seed|Signature|Signer|Verifier)',
     'digest::(Algorithm|Context|Digest|digest)', 'hmac::(Algorithm|Context|Key|Tag|sign|verify)',
@@ -359,7 +359,7 @@ independent = ["crosschecks_curves::p256::ec_oracle::", "crosschecks_curves::p38
 fuzz = ["kx", "keys"]
 
 [oracles.ecdsa]
-exports = ['ecdsa::(sign|verify)::P(256|384|521)_SHA(256|384|512)_(ASN1|FIXED)']
+exports = ['ecdsa::(Scheme|P(256|384|521)Sha(256|384|512)(Asn1|Fixed))']
 wycheproof = ["it::wycheproof::test_verify_ecdsa", "it::wycheproof::test_verify_ecdsa_digest"]
 aws-lc = ["crosschecks_curves::p256::ecdsa", "crosschecks_curves::p384::ecdsa", "crosschecks_curves::p521::ecdsa"]
 independent = ["crosschecks_curves::p256::ec_oracle::", "crosschecks_curves::p384::ec_oracle::", "crosschecks_curves::p521::ec_oracle::"]
