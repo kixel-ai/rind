@@ -230,10 +230,9 @@ CONTRACTS = {
         "ct_binsec_aes_ctr_vaes": {
             "vg_aes_ctr_vaes": ([PTR, LEN, PTR, 4, LEN, PTR], [(2, 16), (3, "vg4 * 16")], [(2, 12, 4)]),
         },
-        "ct_binsec_mlkem768_widths": {
-            "vg_mlkem768_check_ek": CHECK_EK,
+        "ct_binsec_mlkem768_avx2": {
             "vg_mlkem768_check_ek_avx2": CHECK_EK,
-            **{"vg_mlkem768_encaps" + suffix: ENCAPS for suffix in ("", "_avx", "_avx2")},
+            "vg_mlkem768_encaps_avx2": ENCAPS,
         },
         "ct_binsec_mlkem768_vg": MLKEM_AVX512,
         "ct_binsec_mlkem768_vg_fallback": MLKEM_AVX512,
@@ -739,6 +738,8 @@ LIBC_STUBS["bcmp"] = LIBC_STUBS["memcmp"]
 # NT_PRPSINFO, NT_AUXV, and NT_FILE, which describe the process.
 PROCESS_NOTES = {3, 6, 0x46494C45}
 NT_PRSTATUS = 1
+NT_FPREGSET = 2
+EM_AARCH64 = 183
 
 # Each target's word size, for the script's loop counters.
 WORD = {"x86_64": 64, "aarch64": 64, "arm": 32}
@@ -1050,7 +1051,12 @@ def got_offsets(exe):
 def keep_first_thread(path):
     """BINSEC starts from the registers of the core's last thread, and gdb
     lists the stopped thread first, so this renames every later thread's
-    notes to a type BINSEC ignores."""
+    notes to a type BINSEC ignores.
+
+    On aarch64 it renames the vector registers' note too. gdb writes that note
+    only on a core without SVE, and RSA's regions time out when BINSEC starts
+    from its fixed values. Without it the registers are unknown, as on a core
+    with SVE, so the check covers every value."""
     with open(path, "r+b") as f:
         data = bytearray(f.read())
         wide = data[4] == 2
@@ -1060,6 +1066,8 @@ def keep_first_thread(path):
         else:
             (phoff,) = struct.unpack_from("<I", data, 0x1C)
             phentsize, phnum = struct.unpack_from("<HH", data, 0x2A)
+        (machine,) = struct.unpack_from("<H", data, 0x12)
+        hidden = {NT_FPREGSET} if machine == EM_AARCH64 else set()
         threads = 0
         for i in range(phnum):
             at = phoff + i * phentsize
@@ -1073,7 +1081,7 @@ def keep_first_thread(path):
             while note < offset + size:
                 namesz, descsz, kind = struct.unpack_from("<III", data, note)
                 threads += kind == NT_PRSTATUS
-                if threads > 1 and kind not in PROCESS_NOTES:
+                if kind in hidden or (threads > 1 and kind not in PROCESS_NOTES):
                     struct.pack_into("<I", data, note + 8, 0x7FFFFFFF)
                 note += 12 + (namesz + 3 & ~3) + (descsz + 3 & ~3)
         f.seek(0)
