@@ -1950,6 +1950,21 @@ class HostScript(unittest.TestCase):
         self.assertEqual(os.listdir(self.work), ["target"])
 
 
+class Gate(unittest.TestCase):
+    def test_collect_runs_outside_one(self):
+        # The rule that sh/test-guards.sh checks of the shell scripts.
+        args = argparse.Namespace(commit="HEAD", host=["no-such-host"], match=None, out=None)
+        for admitted in (None, "", "0", "1"):
+            for lease in (None, "", "0", "cmd-1"):
+                names = {"QUEST_GATE_ADMITTED": admitted, "QUEST_GATE_LEASE": lease}
+                env = {name: value for name, value in os.environ.items() if name not in names}
+                env |= {name: value for name, value in names.items() if value is not None}
+                want = "outside quest gate" if admitted == "1" or lease else "unknown host no-such-host"
+                with self.subTest(**names), mock.patch.dict(os.environ, env, clear=True):
+                    with self.assertRaisesRegex(SystemExit, want):
+                        br.collect(args)
+
+
 class Platform(unittest.TestCase):
     def test_linux_cpu_without_model_name(self):
         with (

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercise the gates that sh/ci.sh and sh/dispatch.sh enter by themselves, and
+# Exercise the gates that sh/{ci,dispatch,prove}.sh enter by themselves, and
 # keep sh/ci.sh to the Bash 3.2 that macOS ships.
 set -euo pipefail
 
@@ -30,67 +30,89 @@ cat >"$tmp/quest/quest" <<'EOF'
 printf '%s\n' "$*" >>"$QUEST_CALLS"
 case "$1" in
     gate)
-        [[ "$*" == "gate -- env QUEST_GATE_ADMITTED=1 "* ]] || exit 91
+        [[ "$*" == "gate -- env QUEST_GATE_ADMITTED=1 "* || "$*" == "gate --timeout "*" -- admin/prove "* ]] || exit 91
         exit 0
         ;;
+    changed) git rev-parse HEAD ;;
     test)
         [[ " $* " != *" --json "* ]] || printf '%s\n' '{"include":[{"task":"shell","tier":"pr"}]}'
         ;;
 esac
 EOF
 chmod +x "$tmp/quest/quest"
-QUEST_CALLS="$tmp/quest.calls" PATH="$tmp/quest:$PATH" "$root/sh/ci.sh" --all
-[[ "$(cat "$tmp/quest.calls")" == gate* ]] || {
-    echo "sh/ci.sh did not auto-gate" >&2
-    exit 1
+# Whether a script, run with the stub and these variables, entered the gate.
+# Its output and exit status are in $tmp/out and $status.
+status=0
+gated() {
+    status=0
+    : >"$tmp/quest.calls"
+    env QUEST_CALLS="$tmp/quest.calls" PATH="$tmp/quest:$PATH" "$@" >"$tmp/out" 2>&1 || status=$?
+    [[ "$(head -n 1 "$tmp/quest.calls")" == gate* ]]
 }
-rm "$tmp/quest.calls"
-RIND_NO_GATE=1 QUEST_CALLS="$tmp/quest.calls" PATH="$tmp/quest:$PATH" "$root/sh/ci.sh" --all >/dev/null
-rm "$tmp/quest.calls"
-QUEST_CALLS="$tmp/quest.calls" PATH="$tmp/quest:$PATH" "$root/sh/ci.sh" --all --query >/dev/null
-if [[ -e "$tmp/quest.calls" ]] && [[ "$(head -n 1 "$tmp/quest.calls")" == gate* ]]; then
-    echo "sh/ci.sh --query unexpectedly auto-gated" >&2
-    exit 1
-fi
-rm -f "$tmp/quest.calls"
-for admitted in QUEST_GATE_ADMITTED QUEST_GATE_LEASE; do
-    env "$admitted=1" QUEST_CALLS="$tmp/quest.calls" PATH="$tmp/quest:$PATH" "$root/sh/ci.sh" --all
-    [[ "$(cat "$tmp/quest.calls")" != gate* ]] || {
-        echo "$admitted did not suppress the CI gate" >&2
+enters() {
+    gated "$@" || {
+        echo "did not enter the gate: $*" >&2
         exit 1
     }
-    rm "$tmp/quest.calls"
-done
-set +e
-QUEST_CALLS="$tmp/quest.calls" PATH="$tmp/quest:$PATH" ALLOW_HOST_TOOLCHAIN=1 \
-    "$root/sh/dispatch.sh" task no-such >/dev/null 2>&1
-status=$?
-set -e
-assert_status 2 "$status" 'dispatch task no-such'
-[[ ! -e "$tmp/quest.calls" ]] || {
-    echo "dispatch task unexpectedly auto-gated" >&2
-    exit 1
+    assert_status 0 "$status" "the gate of $*"
 }
-for action in check fix; do
-    QUEST_CALLS="$tmp/quest.calls" PATH="$tmp/quest:$PATH" ALLOW_HOST_TOOLCHAIN=1 CHECK_MODULES=bogus \
-        "$root/sh/dispatch.sh" "$action" --all >/dev/null 2>&1 || true
-    [[ -e "$tmp/quest.calls" && "$(head -n 1 "$tmp/quest.calls")" == gate* ]] || {
-        echo "dispatch $action did not auto-gate" >&2
-        exit 1
-    }
-    rm "$tmp/quest.calls"
-done
-for admitted in QUEST_GATE_ADMITTED QUEST_GATE_LEASE; do
-    set +e
-    env "$admitted=1" CHECK_MODULES=bogus ALLOW_HOST_TOOLCHAIN=1 QUEST_CALLS="$tmp/quest.calls" PATH="$tmp/quest:$PATH" \
-        "$root/sh/dispatch.sh" check --all >/dev/null 2>&1
-    status=$?
-    set -e
-    assert_status 2 "$status" 'dispatch check with an invalid module'
-    if [[ -e "$tmp/quest.calls" ]] && [[ "$(head -n 1 "$tmp/quest.calls")" == gate* ]]; then
-        echo "$admitted did not suppress the dispatch gate" >&2
+bypasses() {
+    if gated "$@"; then
+        echo "entered the gate: $*" >&2
         exit 1
     fi
+}
+
+ci=$root/sh/ci.sh
+enters "$ci" --all
+bypasses RIND_NO_GATE=1 "$ci" --all
+# A query needs no slot, whether or not it names a base.
+for base in "" HEAD --all; do
+    bypasses "$ci" ${base:+"$base"} --query
+    assert_status 0 "$status" "sh/ci.sh $base --query"
+    grep -q shell "$tmp/out" || {
+        echo "sh/ci.sh $base --query printed no task" >&2
+        exit 1
+    }
+done
+
+# check and fix enter it too, with a module that does not exist to stop them
+# right after. A task never does.
+dispatch=(ALLOW_HOST_TOOLCHAIN=1 CHECK_MODULES=bogus "$root/sh/dispatch.sh")
+bypasses "${dispatch[@]}" task no-such
+assert_status 2 "$status" 'dispatch task no-such'
+for action in check fix; do
+    enters "${dispatch[@]}" "$action" --all
+    bypasses RIND_NO_GATE=1 "${dispatch[@]}" "$action" --all
+    assert_status 2 "$status" "dispatch $action with an invalid module"
+    # Outside the dev shell they fail at once, and wait for no slot.
+    bypasses IN_RIND_DEV_SHELL= ALLOW_HOST_TOOLCHAIN= "$root/sh/dispatch.sh" "$action" --all
+    assert_status 1 "$status" "dispatch $action outside the dev shell"
+    [[ ! -s "$tmp/quest.calls" ]] || {
+        echo "dispatch $action called quest outside the dev shell" >&2
+        exit 1
+    }
+done
+
+# Only QUEST_GATE_ADMITTED=1, or a lease of any name, says that a gate admitted
+# the command. sh/prove.sh refuses to run in one, and starts its own otherwise.
+# admin/bench-report-test checks `collect` for the same.
+for admitted in "" 0 1; do
+    for lease in "" 0 cmd-1; do
+        vars=(QUEST_GATE_ADMITTED="$admitted" QUEST_GATE_LEASE="$lease")
+        prove=("${vars[@]}" RIND_PROVE_NO_PREFLIGHT=1 bash "$root/sh/prove.sh" lean)
+        if [[ "$admitted" == 1 || -n "$lease" ]]; then
+            bypasses "${vars[@]}" "$ci" --all
+            bypasses "${vars[@]}" "${dispatch[@]}" check --all
+            assert_status 2 "$status" 'dispatch check with an invalid module'
+            bypasses "${prove[@]}"
+            assert_status 2 "$status" 'sh/prove.sh in a gate'
+        else
+            enters "${vars[@]}" "$ci" --all
+            enters "${vars[@]}" "${dispatch[@]}" check --all
+            enters "${prove[@]}"
+        fi
+    done
 done
 
 echo 'test-guards: passed'

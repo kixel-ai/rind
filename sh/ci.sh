@@ -16,6 +16,7 @@
 set -euo pipefail
 
 usage="usage: sh/ci.sh [BASE|--all] [--query]"
+[[ "${1:-}" != --query ]] || set -- "" "$@"
 base=${1:-}
 query=${2:-}
 if [[ $# -gt 2 || (-n "$query" && "$query" != --query) ]]; then
@@ -24,7 +25,7 @@ if [[ $# -gt 2 || (-n "$query" && "$query" != --query) ]]; then
 fi
 
 if [[ -z "$query" && -z "${CHECK_QUEUE:-}" && "${GITHUB_ACTIONS:-}" != true &&
-    -z "${QUEST_GATE_ADMITTED:-}${QUEST_GATE_LEASE:-}" && "${RIND_NO_GATE:-}" != 1 ]] &&
+    "${QUEST_GATE_ADMITTED:-}" != 1 && -z "${QUEST_GATE_LEASE:-}" && "${RIND_NO_GATE:-}" != 1 ]] &&
     command -v quest >/dev/null 2>&1; then
     exec quest gate -- env QUEST_GATE_ADMITTED=1 "$0" "$@"
 fi

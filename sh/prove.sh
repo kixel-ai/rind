@@ -3,8 +3,10 @@
 # deadline that outlasts the longest wait for a Lean slot and the time budget
 # the run starts once it has one (`hold_lean_host`).
 set -euo pipefail
-# Quest 0.39 names the gate a command runs in QUEST_GATE_LEASE.
-if [[ -n ${QUEST_GATE_ADMITTED:-}${QUEST_GATE_LEASE:-} ]]; then
+# Quest 0.39 names the gate a command runs in QUEST_GATE_LEASE, and rind's scripts
+# set QUEST_GATE_ADMITTED=1 in theirs. sh/test-guards.sh checks that each script
+# reads the two alike.
+if [[ ${QUEST_GATE_ADMITTED:-} == 1 || -n ${QUEST_GATE_LEASE:-} ]]; then
     echo "just prove: run this outside \`quest gate\`: it starts its own, and an outer one's deadline would also count the wait for a Lean slot" >&2
     exit 2
 fi
