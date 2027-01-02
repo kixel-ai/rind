@@ -69,4 +69,3 @@ After all `## Required` quests land:
 
 - [Fix nightly prove/lean 6-hour timeout and partial verdict persistence](/quest/m0/proof-speed/fix-nightly-prove-lean-timeout.md) - unblocks nightly `prove / lean` stability behind `#3209`
 - [Gate stable with release-checks.yml and publish from it daily](/quest/m0/release-gate.md) - moves publishing onto `stable`
-- [Tighten README positioning, fix broken proof links, and remove stale benchmark bullets](/quest/m0/readme-positioning-and-checked-claims.md) - cleans up the `README.md` shipping with `0.6.0`
