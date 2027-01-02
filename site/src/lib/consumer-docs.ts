@@ -11,17 +11,22 @@ const platformUrl = `${repoUrl}/blob/main/docs/platforms.md`;
 const randomnessUrl = `${repoUrl}/blob/main/docs/randomness.md`;
 const readmeRandomness = `${repoUrl}/blob/main/README.md#supplying-randomness`;
 const withoutDefinitions = (tokens: Token[]) => tokens.filter((token) => token.type !== "def");
+// The anchors of these blocks' headings. A page that quotes part of a document
+// keeps the links to its own headings and sends the others to GitHub.
+function anchors(tokens: Token[]): Set<string> {
+	const slug = slugger();
+	return new Set(tokens.flatMap((token) => token.type === "heading" ? [slug(token as Tokens.Heading)] : []));
+}
 
 function apiMapMarkdown(): string {
 	const guide = lex(read(guidePath));
 	const end = guide.findIndex((token) => token.type === "heading" && token.text === survey);
 	if (end < 0) throw new Error(`${guidePath} has no "${survey}" heading`);
 	const excerpt = withoutDefinitions(guide.slice(0, end));
-	const slug = slugger();
-	const anchors = new Set(excerpt.flatMap((token) => token.type === "heading" ? [slug(token as Tokens.Heading)] : []));
+	const kept = anchors(excerpt);
 	const markdown = [definitions(excerpt, guide), blocks(excerpt)].filter(Boolean).join("\n\n");
 	return rebase(markdown, (href) => {
-		if (href.startsWith("#")) return anchors.has(href.slice(1)) ? href : `${guideUrl}${href}`;
+		if (href.startsWith("#")) return kept.has(href.slice(1)) ? href : `${guideUrl}${href}`;
 		const target = new URL(href, guideUrl).href;
 		if (target === `${platformUrl}#webassembly`) return "/platforms#webassembly";
 		if (target === readmeRandomness) return "/platforms#supplying-randomness";
@@ -49,12 +54,15 @@ function platformsMarkdown(): string {
 		...platformSections.map(({ topic, body }) => `## ${topic}\n\n${blocks(body)}`),
 	].filter(Boolean).join("\n\n");
 
+	const randomnessSection = `## ${randomnessHeading}\n\n${randomnessText}`;
+	const kept = anchors(lex(`${randomnessSection}\n\n${platformText}`));
+
 	return [
 		"# Platforms and setup",
 		`See the [full platform guide](${platformUrl}) for tested targets and CPU requirements. This page describes \`main\`, whose version and features the newest release may lack; [docs.rs](https://docs.rs/rind/) describes that release.`,
-		`## ${randomnessHeading}\n\n${rebase(randomnessText, (href) => href.startsWith("#") ? href : new URL(href, randomnessUrl).href)}`,
+		rebase(randomnessSection, (href) => href.startsWith("#") && kept.has(href.slice(1)) ? href : new URL(href, randomnessUrl).href),
 		rebase(platformText, (href) => {
-			if (href.startsWith("#")) return href;
+			if (href.startsWith("#") && kept.has(href.slice(1))) return href;
 			const target = new URL(href, platformUrl).href;
 			return target === randomnessUrl ? "#supplying-randomness" : target;
 		}),

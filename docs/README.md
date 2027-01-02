@@ -7,6 +7,7 @@ Map of the repository's documentation.
 - [README](../README.md) — overview, proof summary, headline benchmarks, supported algorithms, and quickstart.
 - [Migration guide](migrating/guide.md) — mapping from `ring` and `aws-lc-rs` to `rind`, 0.5→0.6 upgrade notes, adapters, and ecosystem crate survey.
 - [Agent migration playbook](migrating/agent-playbook.md) — step-by-step instructions for coding agents migrating a repository to `rind`.
+- [Cookbook](cookbook.md) — Rust recipes for authenticated encryption, key agreement, signatures, and password hashing.
 - [Supplying randomness](randomness.md) — `getrandom` 0.4, Web Crypto on `wasm32`, custom CSPRNG backends, and seed inputs.
 - [Stability](stability.md) — semver policy, MSRV, release checks, pre-1.0 criteria, and security backports.
 

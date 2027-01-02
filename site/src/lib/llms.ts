@@ -2,7 +2,7 @@ import { headline, subline } from "./landing";
 import { link } from "./markdown";
 import type { Page } from "./pages";
 import { published } from "./registry";
-import { origin, repoUrl } from "./repo";
+import { origin } from "./repo";
 import { routes, twinPath } from "./routes";
 
 const direct = new Set(["/", "/platforms", "/cookbook"]);
