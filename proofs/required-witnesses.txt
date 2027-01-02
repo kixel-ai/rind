@@ -565,6 +565,10 @@ rind.mcu.rsa_signature_from_spki_panic_free
 rind.mcu.rsa_signature_from_spki_spec
 rind.mcu.rsa_spki_verify_panic_free
 rind.mcu.seals_aad
+rind.mcu.sha3Family_fips202
+rind.mcu.sha3_family_context
+rind.mcu.sha3_family_digest
+rind.mcu.sha3_family_finish_reset
 rind.portable.MlDsaApi.context_new_spec
 rind.portable.MlDsaKeygen.keygen_44
 rind.portable.MlDsaKeygen.keygen_65

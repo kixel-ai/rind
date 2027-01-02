@@ -136,7 +136,7 @@ theorem drbg_sha256 (h : Sha256Blocks) : Drbg Sha256Hash 32#usize :=
       simp [high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.ID,
         high.digest.RawDigest.zeroed]⟩ _ (by decide)
 
-/-- `Digest::zeroed` for SHA-384. -/
+/-- `RawDigest::zeroed` for SHA-384. -/
 private theorem sha384_zeroed :
     ∃ d, high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.zeroed_output = ok d :=
   ⟨⟨.Sha384, Array.repeat 64#usize 0#u8⟩, by
@@ -148,7 +148,7 @@ theorem drbg_sha384 (h : RunsHmac512) :
     Drbg high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State 48#usize :=
   drbg_spec (sha384_hashSpec h.sha512) (key_sha384_spec h) (by decide) sha384_zeroed _ (by decide)
 
-/-- `Digest::zeroed` for SHA-512. -/
+/-- `RawDigest::zeroed` for SHA-512. -/
 private theorem sha512_zeroed :
     ∃ d, high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.zeroed_output = ok d :=
   ⟨⟨.Sha512, Array.repeat 64#usize 0#u8⟩, by

@@ -266,7 +266,8 @@ impl Id {
     }
 }
 
-/// Scratch output for the internal hash trait used by HMAC and the KDFs.
+/// Scratch output for the internal hash traits. HMAC and the KDFs need
+/// one buffer size across algorithms. RSA and ECDSA use the same traits.
 #[derive(Clone, Copy)]
 pub(crate) struct RawDigest {
     // An `Id`, not the algorithm, so a digest links no hash's code, and
