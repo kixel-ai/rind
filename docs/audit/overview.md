@@ -267,9 +267,10 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
 - **`admin/pe-bytes`**, for a change to the library, builds the release library for
   each Windows target. It compares each proven routine, its relocations, and the
   tables it reads with Linux's. On x86_64, it checks that each compiled function
-  that calls one saves rdi, rsi, and xmm6 to xmm15, which the routine may
-  overwrite, by the function's unwind directives. On aarch64, it checks that no
-  instruction writes x18.
+  that calls assembly of System V's convention, proven or not, saves rdi, rsi,
+  and xmm6 to xmm15, which that may overwrite, by the function's unwind
+  directives. On aarch64, it checks that no instruction uses x18 but to load
+  through it.
 - **`admin/ct-vartime`**, in the nightly check, scans the release builds of every
   Linux target rind builds, and `thumbv6m-none-eabi`, for divisions and
   floating point, against an allowlist of public operands; on `thumbv6m`
