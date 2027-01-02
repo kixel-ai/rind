@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.6](https://github.com/kixel-ai/rind/compare/rind-dimpl-v0.9.5...rind-dimpl-v0.9.6) - 2027-01-01
+
+### Added
+
+- [**breaking**] add additive alloc and wasm_js features ([#3256](https://github.com/kixel-ai/rind/pull/3256))
+- [**breaking**] monomorphic typed cipher and AES key-wrap APIs with move-only stream nonces ([#3164](https://github.com/kixel-ai/rind/pull/3164))
+- *(aead)* [**breaking**] monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey ([#2970](https://github.com/kixel-ai/rind/pull/2970))
+- [**breaking**] move Valgrind client requests behind a test cfg ([#3143](https://github.com/kixel-ai/rind/pull/3143))
+- [**breaking**] pin ECDSA digest hashes to the key’s algorithm ([#1972](https://github.com/kixel-ai/rind/pull/1972))
+
+### Fixed
+
+- *(adapters)* keep uncompilable tests out of published crates ([#3243](https://github.com/kixel-ai/rind/pull/3243))
+- *(release)* regenerate rind 0.6.0 and all eight adapter releases ([#3113](https://github.com/kixel-ai/rind/pull/3113))
+- black_box zeroing leak canaries and drop stale ML-DSA ct-vartime entries ([#3016](https://github.com/kixel-ai/rind/pull/3016))
+- *(adapters)* wipe owned private-key encodings in rustls, dimpl, object_store, and rcgen adapters ([#1793](https://github.com/kixel-ai/rind/pull/1793))
+
+### Other
+
+- Check every module for turned-off panic lints ([#3281](https://github.com/kixel-ai/rind/pull/3281))
+- Fix rind-str0m wasm32 clock panic and unblock adapter wasm32 tests ([#3051](https://github.com/kixel-ai/rind/pull/3051))
+- *(armv7)* route 32-bit ARM to the portable backend ([#3126](https://github.com/kixel-ai/rind/pull/3126))
+- *(tests)* share test helpers through rind-test-support ([#3073](https://github.com/kixel-ai/rind/pull/3073))
+- lint `#[allow]`, so an exception that stops firing is an error ([#2999](https://github.com/kixel-ai/rind/pull/2999))
+- give rind its own crate page and show which feature each item needs ([#2935](https://github.com/kixel-ai/rind/pull/2935))
+- check five repository rules that were only prose ([#2925](https://github.com/kixel-ai/rind/pull/2925))
+- Derive the published crate lists from manifest metadata ([#1852](https://github.com/kixel-ai/rind/pull/1852))
+- Extract integration tests and differential oracles into rind-tests ([#2045](https://github.com/kixel-ai/rind/pull/2045))
+- compress committed JSON/RSP/TXT test vectors with zstd ([#2082](https://github.com/kixel-ai/rind/pull/2082))
+- consolidate non-proof documentation into docs/ and preserve published brand and prompt URLs ([#1902](https://github.com/kixel-ai/rind/pull/1902))
+- The nightly coverage gate passes, and stops failing on drift alone ([#1779](https://github.com/kixel-ai/rind/pull/1779))
+- lead with Lean proofs and benchmarks on rind.kixel.me and in the README ([#1835](https://github.com/kixel-ai/rind/pull/1835))
+- release ([#1555](https://github.com/kixel-ai/rind/pull/1555))
+- *(tests)* collapse integration test binaries into tests/it ([#1765](https://github.com/kixel-ai/rind/pull/1765))
+- cut redundant tests, duplicated test scaffolding, and unread CI machinery ([#1552](https://github.com/kixel-ai/rind/pull/1552))
+
 ## [0.9.5](https://github.com/kixel-ai/rind/compare/rind-dimpl-v0.9.4...rind-dimpl-v0.9.5) - 2026-12-04
 
 ### Added

@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.6](https://github.com/kixel-ai/rind/compare/rind-object-store-v0.14.5...rind-object-store-v0.14.6) - 2027-01-01
+
+### Added
+
+- [**breaking**] add additive alloc and wasm_js features ([#3256](https://github.com/kixel-ai/rind/pull/3256))
+- [**breaking**] move Valgrind client requests behind a test cfg ([#3143](https://github.com/kixel-ai/rind/pull/3143))
+
+### Fixed
+
+- *(adapters)* keep uncompilable tests out of published crates ([#3243](https://github.com/kixel-ai/rind/pull/3243))
+- *(release)* regenerate rind 0.6.0 and all eight adapter releases ([#3113](https://github.com/kixel-ai/rind/pull/3113))
+- black_box zeroing leak canaries and drop stale ML-DSA ct-vartime entries ([#3016](https://github.com/kixel-ai/rind/pull/3016))
+- *(adapters)* wipe owned private-key encodings in rustls, dimpl, object_store, and rcgen adapters ([#1793](https://github.com/kixel-ai/rind/pull/1793))
+
+### Other
+
+- Check every module for turned-off panic lints ([#3281](https://github.com/kixel-ai/rind/pull/3281))
+- Audit and fix adapter parity candidates, PEM upfront allocation bounds, and README notes ([#3287](https://github.com/kixel-ai/rind/pull/3287))
+- Fix rind-str0m wasm32 clock panic and unblock adapter wasm32 tests ([#3051](https://github.com/kixel-ai/rind/pull/3051))
+- *(tests)* share test helpers through rind-test-support ([#3073](https://github.com/kixel-ai/rind/pull/3073))
+- Raise rind-object-store MSRV to 1.95 and bump object_store to 0.14.3 ([#3040](https://github.com/kixel-ai/rind/pull/3040))
+- lint `#[allow]`, so an exception that stops firing is an error ([#2999](https://github.com/kixel-ai/rind/pull/2999))
+- *(deps)* Bump the crates group across 1 directory with 6 updates ([#2967](https://github.com/kixel-ai/rind/pull/2967))
+- give rind its own crate page and show which feature each item needs ([#2935](https://github.com/kixel-ai/rind/pull/2935))
+- Derive the published crate lists from manifest metadata ([#1852](https://github.com/kixel-ai/rind/pull/1852))
+- Extract integration tests and differential oracles into rind-tests ([#2045](https://github.com/kixel-ai/rind/pull/2045))
+- consolidate non-proof documentation into docs/ and preserve published brand and prompt URLs ([#1902](https://github.com/kixel-ai/rind/pull/1902))
+- The nightly coverage gate passes, and stops failing on drift alone ([#1779](https://github.com/kixel-ai/rind/pull/1779))
+- lead with Lean proofs and benchmarks on rind.kixel.me and in the README ([#1835](https://github.com/kixel-ai/rind/pull/1835))
+- release ([#1555](https://github.com/kixel-ai/rind/pull/1555))
+- *(tests)* collapse integration test binaries into tests/it ([#1765](https://github.com/kixel-ai/rind/pull/1765))
+
 ## [0.14.5](https://github.com/kixel-ai/rind/compare/rind-object-store-v0.14.4...rind-object-store-v0.14.5) - 2026-12-04
 
 ### Other

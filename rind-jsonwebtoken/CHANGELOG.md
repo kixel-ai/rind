@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [12.1.0](https://github.com/kixel-ai/rind/compare/rind-jsonwebtoken-v12.0.1...rind-jsonwebtoken-v12.1.0) - 2027-01-01
+
+### Added
+
+- [**breaking**] add additive alloc and wasm_js features ([#3256](https://github.com/kixel-ai/rind/pull/3256))
+- [**breaking**] move Valgrind client requests behind a test cfg ([#3143](https://github.com/kixel-ai/rind/pull/3143))
+- [**breaking**] name RSA public key DER loaders from_pkcs1 ([#1976](https://github.com/kixel-ai/rind/pull/1976))
+- *(ecdsa)* PublicKey::new takes compressed and hybrid SEC 1 points ([#1638](https://github.com/kixel-ai/rind/pull/1638))
+
+### Fixed
+
+- *(adapters)* keep uncompilable tests out of published crates ([#3243](https://github.com/kixel-ai/rind/pull/3243))
+- *(release)* regenerate rind 0.6.0 and all eight adapter releases ([#3113](https://github.com/kixel-ai/rind/pull/3113))
+- black_box zeroing leak canaries and drop stale ML-DSA ct-vartime entries ([#3016](https://github.com/kixel-ai/rind/pull/3016))
+
+### Other
+
+- Check every module for turned-off panic lints ([#3281](https://github.com/kixel-ai/rind/pull/3281))
+- Audit and fix adapter parity candidates, PEM upfront allocation bounds, and README notes ([#3287](https://github.com/kixel-ai/rind/pull/3287))
+- Fix rind-str0m wasm32 clock panic and unblock adapter wasm32 tests ([#3051](https://github.com/kixel-ai/rind/pull/3051))
+- *(armv7)* route 32-bit ARM to the portable backend ([#3126](https://github.com/kixel-ai/rind/pull/3126))
+- Expose rsa::PublicKey component accessors and retire duplicate adapter DER parsers ([#3163](https://github.com/kixel-ai/rind/pull/3163))
+- *(tests)* share test helpers through rind-test-support ([#3073](https://github.com/kixel-ai/rind/pull/3073))
+- Accept RSA SPKI in rind-jsonwebtoken JWK export and align decode error classification ([#3046](https://github.com/kixel-ai/rind/pull/3046))
+- wipe copied KeyPair public keys on drop and sync CT/platform docs ([#3002](https://github.com/kixel-ai/rind/pull/3002))
+- lint `#[allow]`, so an exception that stops firing is an error ([#2999](https://github.com/kixel-ai/rind/pull/2999))
+- give rind its own crate page and show which feature each item needs ([#2935](https://github.com/kixel-ai/rind/pull/2935))
+- Derive the published crate lists from manifest metadata ([#1852](https://github.com/kixel-ai/rind/pull/1852))
+- consolidate non-proof documentation into docs/ and preserve published brand and prompt URLs ([#1902](https://github.com/kixel-ai/rind/pull/1902))
+- lead with Lean proofs and benchmarks on rind.kixel.me and in the README ([#1835](https://github.com/kixel-ai/rind/pull/1835))
+- release ([#1555](https://github.com/kixel-ai/rind/pull/1555))
+- *(tests)* collapse integration test binaries into tests/it ([#1765](https://github.com/kixel-ai/rind/pull/1765))
+
 ## [12.0.1](https://github.com/kixel-ai/rind/compare/rind-jsonwebtoken-v12.0.0...rind-jsonwebtoken-v12.0.1) - 2026-12-04
 
 ### Other

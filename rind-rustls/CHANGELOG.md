@@ -7,6 +7,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.6](https://github.com/kixel-ai/rind/compare/rind-rustls-v0.23.5...rind-rustls-v0.23.6) - 2027-01-01
+
+Added `SECP384R1MLKEM1024`. Update rustls to 0.23.49 or newer in the 0.23 series (`rustls >= 0.23.49`).
+
+### Added
+
+- [**breaking**] add additive alloc and wasm_js features ([#3256](https://github.com/kixel-ai/rind/pull/3256))
+- *(rind)* [**breaking**] make seed constructors infallible and remove public kem::Message ([#3153](https://github.com/kixel-ai/rind/pull/3153))
+- *(aead)* [**breaking**] monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey ([#2970](https://github.com/kixel-ai/rind/pull/2970))
+- *(rind)* [**breaking**] Type ML-DSA context strings ([#3165](https://github.com/kixel-ai/rind/pull/3165))
+- *(rind)* [**breaking**] type HPKE encapsulations and enforce must-use outputs ([#3162](https://github.com/kixel-ai/rind/pull/3162))
+- [**breaking**] move Valgrind client requests behind a test cfg ([#3143](https://github.com/kixel-ai/rind/pull/3143))
+- [**breaking**] consume digest and HMAC contexts on finalization ([#2041](https://github.com/kixel-ai/rind/pull/2041))
+- [**breaking**] return HKDF keys directly from extract and expand ([#2047](https://github.com/kixel-ai/rind/pull/2047))
+- [**breaking**] box RSA and ML-DSA key pairs and store PKCS#8 and SPKI in exact-sized slices ([#1979](https://github.com/kixel-ai/rind/pull/1979))
+- [**breaking**] name RSA public key DER loaders from_pkcs1 ([#1976](https://github.com/kixel-ai/rind/pull/1976))
+- [**breaking**] pin ECDSA digest hashes to the key’s algorithm ([#1972](https://github.com/kixel-ai/rind/pull/1972))
+- *(ecdsa)* PublicKey::new takes compressed and hybrid SEC 1 points ([#1638](https://github.com/kixel-ai/rind/pull/1638))
+- *(hpke)* [**breaking**] HPKE's post-quantum KEMs ([#1442](https://github.com/kixel-ai/rind/pull/1442))
+
+### Fixed
+
+- *(adapters)* keep uncompilable tests out of published crates ([#3243](https://github.com/kixel-ai/rind/pull/3243))
+- *(release)* regenerate rind 0.6.0 and all eight adapter releases ([#3113](https://github.com/kixel-ai/rind/pull/3113))
+- complete adapter key zeroing ([#3043](https://github.com/kixel-ai/rind/pull/3043))
+- black_box zeroing leak canaries and drop stale ML-DSA ct-vartime entries ([#3016](https://github.com/kixel-ai/rind/pull/3016))
+- *(rind-rustls)* match rustls's suite and signature order, and open empty tickets ([#2914](https://github.com/kixel-ai/rind/pull/2914))
+- *(rind-rustls)* build without tls12 again ([#1818](https://github.com/kixel-ai/rind/pull/1818))
+- *(adapters)* wipe owned private-key encodings in rustls, dimpl, object_store, and rcgen adapters ([#1793](https://github.com/kixel-ai/rind/pull/1793))
+- *(rind-rustls)* TLS 1.3 HKDF on rind::hkdf, leaving no unwiped heap PRK ([#1639](https://github.com/kixel-ai/rind/pull/1639))
+- *(rind-rustls)* import SignatureScheme only where wasm builds use it ([#1600](https://github.com/kixel-ai/rind/pull/1600))
+
+### Other
+
+- Check every module for turned-off panic lints ([#3281](https://github.com/kixel-ai/rind/pull/3281))
+- cut redundant primitive tests and Debug wording checks ([#3077](https://github.com/kixel-ai/rind/pull/3077))
+- *(tests)* share test helpers through rind-test-support ([#3073](https://github.com/kixel-ai/rind/pull/3073))
+- *(rind-rustls)* hold a hybrid exchange's keys in one box ([#3000](https://github.com/kixel-ai/rind/pull/3000))
+- lint `#[allow]`, so an exception that stops firing is an error ([#2999](https://github.com/kixel-ai/rind/pull/2999))
+- *(deps)* Bump the crates group across 1 directory with 6 updates ([#2967](https://github.com/kixel-ai/rind/pull/2967))
+- give rind its own crate page and show which feature each item needs ([#2935](https://github.com/kixel-ai/rind/pull/2935))
+- delete the coverage, Kani, spec-fuzz and scheduled timing workflows ([#2818](https://github.com/kixel-ai/rind/pull/2818))
+- Derive the published crate lists from manifest metadata ([#1852](https://github.com/kixel-ai/rind/pull/1852))
+- Extract integration tests and differential oracles into rind-tests ([#2045](https://github.com/kixel-ai/rind/pull/2045))
+- Borrow ML-KEM encapsulation key bytes in rind-rustls ([#1896](https://github.com/kixel-ai/rind/pull/1896))
+- consolidate non-proof documentation into docs/ and preserve published brand and prompt URLs ([#1902](https://github.com/kixel-ai/rind/pull/1902))
+- The nightly coverage gate passes, and stops failing on drift alone ([#1779](https://github.com/kixel-ai/rind/pull/1779))
+- lead with Lean proofs and benchmarks on rind.kixel.me and in the README ([#1835](https://github.com/kixel-ai/rind/pull/1835))
+- *(deps)* bump the crates group across 1 directory with 6 updates ([#1794](https://github.com/kixel-ai/rind/pull/1794))
+- retire rind-fips, rind-acvp, and rind's FIPS glue ([#1823](https://github.com/kixel-ai/rind/pull/1823))
+- release ([#1555](https://github.com/kixel-ai/rind/pull/1555))
+- *(tests)* collapse integration test binaries into tests/it ([#1765](https://github.com/kixel-ai/rind/pull/1765))
+- *(release)* set rind-rustls 0.23.6, rind-openmls 0.6.2, rind-openssl 3.0.1 by hand ([#1747](https://github.com/kixel-ai/rind/pull/1747))
+- cut redundant tests, duplicated test scaffolding, and unread CI machinery ([#1552](https://github.com/kixel-ai/rind/pull/1552))
+
 ## [0.23.5](https://github.com/kixel-ai/rind/compare/rind-rustls-v0.23.4...rind-rustls-v0.23.5) - 2026-12-04
 
 ### Added
