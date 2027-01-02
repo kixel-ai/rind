@@ -10,7 +10,10 @@ Non-goals: duplicating completed scheduled-workflow cleanup or `quest/m0/proof-s
 
 Most quests in this group are independent and can land in parallel.
 
+Decided 2027-01-01 (Maintainer, `/quest-plan` root-causes & physics-limits audit): ✅ treat the in-flight `sh/subshell.sh` Nix dev-shell env cache stopgap (`#3325`) as a temporary bridge with an explicit deletion trigger tracked by [retire-proof-caches-and-caps](/quest/m0/proof-speed/retire-proof-caches-and-caps.md), reject new cache/cap/workaround quests (dropping the lightweight Lean cgroup slot profile from `cache-subshell-env-and-dedup-local-check.md` and `--fast` skip-replay from `cut-local-prove-cpu-burn-and-verdict-reruns.md`), and fix root causes directly (measuring and reducing uncached shell startup, shrinking proof/replay runtime, and cutting duplicate CI tasks) instead of stacking caches on slow paths.
+
 ## Related
 
 - [proof-speed](/quest/m0/proof-speed/README.md) - complementary Lean proof build and kernel-replay speedups
+- [retire-proof-caches-and-caps](/quest/m0/proof-speed/retire-proof-caches-and-caps.md) - deletion trigger for retiring temporary cache/cap crutches once root-cause fixes make builds and proofs fast
 - [release-gate](/quest/m0/release-gate.md) - replaces `prove.yml` push and `release.yml` stopgaps on cutover
