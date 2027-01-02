@@ -91,10 +91,36 @@ fn pkcs1_spki(input: &[u8]) -> Option<u8> {
 
 /// The object identifier of a `SubjectPublicKeyInfo`'s algorithm.
 fn spki_oid(input: &[u8]) -> Option<&[u8]> {
-    match element(sequence(sequence(input)?)?)? {
-        (0x06, oid, _) => Some(oid),
-        _ => None,
-    }
+    spki_algorithm(input).map(|(oid, _)| oid)
+}
+
+/// The object identifier and parameters of a `SubjectPublicKeyInfo`'s
+/// algorithm.
+pub fn spki_algorithm(input: &[u8]) -> Option<(&[u8], &[u8])> {
+    let (tag, oid, parameters) = element(sequence(sequence(input)?)?)?;
+    (tag == 0x06).then_some((oid, parameters))
+}
+
+/// Whether the `SubjectPublicKeyInfo` `input` gives its curve's parameters
+/// in place of its name, which aws-lc-rs takes for a curve it knows. See
+/// [`refused_private`] for a private key's.
+pub fn spki_explicit_curve(input: &[u8]) -> bool {
+    spki_algorithm(input).is_some_and(|(_, parameters)| parameters.first() == Some(&0x30))
+}
+
+/// Whether `key`, a PKCS#8 document or a `SubjectPublicKeyInfo`, names DSA,
+/// or Diffie-Hellman by PKCS#3's name, the one aws-lc reads.
+pub fn dsa_or_dh(key: &[u8]) -> bool {
+    const DSA: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x38, 0x04, 0x01];
+    const DH: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x03, 0x01];
+    let pkcs8_oid = || {
+        let (0x30, algorithm) = elements(sequence(key)?).nth(1)? else {
+            return None;
+        };
+        let (tag, oid, _) = element(algorithm)?;
+        (tag == 0x06).then_some(oid)
+    };
+    matches!(spki_oid(key).or_else(pkcs8_oid), Some(DSA | DH))
 }
 
 /// An ECDSA signature as `r || s`, each `len` bytes, from its algorithm's

@@ -7,7 +7,7 @@
 use aws_lc_rs::signature as verify;
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
 use rcgen::{PublicKeyData, SignatureAlgorithm, SigningKey};
-use rustls_pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
+use rustls_pki_types::{PrivateKeyDer, PrivatePkcs1KeyDer, PrivatePkcs8KeyDer, PrivateSec1KeyDer};
 
 mod der;
 mod edit;
@@ -29,6 +29,16 @@ enum Load {
     Pem(pem::Text),
     Pkcs8Pem(pem::Text),
     PemAndAlgorithm(pem::Text),
+    /// Under a label of its own, which may not be the key's encoding.
+    Labeled(Label, fixtures::Material),
+}
+
+/// The encodings `rustls_pki_types` labels a private key with.
+#[derive(Arbitrary, Debug)]
+enum Label {
+    Pkcs1,
+    Sec1,
+    Pkcs8,
 }
 
 /// The algorithms rind-rcgen has, and aws-lc-rs's verifiers of them.
@@ -77,9 +87,7 @@ fuzz_target!(|input: Input| {
             let Ok(der) = PrivateKeyDer::try_from(&key[..]) else {
                 return;
             };
-            both!(&input, &key, |KeyPair| KeyPair::from_der_and_sign_algo(
-                &der, algorithm
-            ));
+            labeled(&input, &key, &der, algorithm);
         }
         Load::Pem(text) => with_pem(text, |pem, key| {
             both!(&input, key, |KeyPair| KeyPair::from_pem(pem));
@@ -96,8 +104,30 @@ fuzz_target!(|input: Input| {
                 pem, algorithm
             ));
         }),
+        Load::Labeled(label, key) => {
+            let key = key.bytes();
+            let der = match label {
+                Label::Pkcs1 => PrivatePkcs1KeyDer::from(&key[..]).into(),
+                Label::Sec1 => PrivateSec1KeyDer::from(&key[..]).into(),
+                Label::Pkcs8 => PrivatePkcs8KeyDer::from(&key[..]).into(),
+            };
+            labeled(&input, &key, &der, algorithm);
+        }
     }
 });
+
+/// Loads `der`, which holds `key`, for `algorithm` and for whichever it fits.
+fn labeled(
+    input: &Input,
+    key: &[u8],
+    der: &PrivateKeyDer<'_>,
+    algorithm: &'static SignatureAlgorithm,
+) {
+    both!(input, key, |KeyPair| KeyPair::from_der_and_sign_algo(
+        der, algorithm
+    ));
+    both!(input, key, |KeyPair| KeyPair::try_from(der));
+}
 
 /// Runs `check` on `text` and the DER in it, if it is UTF-8, as rcgen takes it.
 fn with_pem(text: &pem::Text, check: impl Fn(&str, &[u8])) {
