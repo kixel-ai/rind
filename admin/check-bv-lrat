@@ -9,25 +9,27 @@
 # its header says what stays trusted. Run from a Lake workspace after its
 # build, so `lake env` finds the modules.
 #
-# Usage: admin/check-bv-lrat [--proofs] [--allow-empty] [-j <jobs>] <dir> <modules>
+# Usage: admin/check-bv-lrat [--proofs] [--allow-empty] [--verdict-dir <dir>] [-j <jobs>] <dir> <modules>
 #
 # `<dir>` must be new or one an earlier run made, which each run empties. `-j`
-# caps the modules extracted at once, each of which imports that module's
-# closure, as its build did, and then the cake_lpr runs at once, each of which
+# caps the processes that extract at once, each of which imports its share of one
+# target's modules together, and then the cake_lpr runs at once, each of which
 # takes at most about 3 GiB; it defaults to one per CPU, so a caller short of memory
 # passes fewer. First it checks fixtures under `<dir>/fixtures`:
 # two real certificates must pass, and must fail once one's LRAT is emptied or
 # its CNF is the other's, and the whole check must fail on a forged axiom
 # pairing one's expression with the other's certificate, on a formula or a
 # certificate whose compiled code is another's, on a formula that depends on the
-# host, and on an axiom named for `bv_decide` that states something else. A pass is cached in
-# `~/.cache/rind/bv-lrat/` under the hash of the CNF, the certificate and the
-# checker, so a rerun checks only what changed; the fixtures read no cache.
+# host, and on an axiom named for `bv_decide` that states something else. With a
+# verdict directory, a pass is cached in its `bv-lrat/` under the hash of the
+# CNF, the certificate and the checker, so a rerun checks only what changed.
+# Without one, and for the fixtures, every certificate is checked.
 set -euo pipefail
 
 jobs=$(nproc)
 allow_empty=
 proofs=
+verdicts=
 while [[ $# -gt 0 ]]; do
     case $1 in
     --allow-empty) allow_empty=1; shift ;;
@@ -37,11 +39,16 @@ while [[ $# -gt 0 ]]; do
         jobs=$2
         shift 2
         ;;
+    --verdict-dir)
+        [[ $# -ge 2 && -n $2 ]] || break
+        verdicts=$2
+        shift 2
+        ;;
     *) break ;;
     esac
 done
 if [[ $# -ne 2 || ! $jobs =~ ^[1-9][0-9]*$ ]]; then
-    echo "usage: admin/check-bv-lrat [--proofs] [--allow-empty] [-j <jobs>] <dir> <modules>" >&2
+    echo "usage: admin/check-bv-lrat [--proofs] [--allow-empty] [--verdict-dir <dir>] [-j <jobs>] <dir> <modules>" >&2
     exit 2
 fi
 extractor=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/check-bv-lrat.lean
@@ -52,11 +59,17 @@ if ! checker=$(command -v cake_lpr); then
     exit 1
 fi
 checker=$(realpath -e "$checker")
-cache=${XDG_CACHE_HOME:-$HOME/.cache}/rind/bv-lrat
-mkdir -p "$cache"
-find "$cache" -type f -mtime +14 -delete
+# Keeps passes in the verdict directory `$1`, or none where it is empty.
+use_cache() {
+    cache='' nocache=1
+    [[ -n $1 ]] || return 0
+    cache=$(realpath -m "$1")/bv-lrat nocache=''
+    mkdir -p "$cache"
+    find "$cache" -type f -mtime +14 -delete
+}
+use_cache "$verdicts"
 checker_hash=$(sha256sum "$checker" | cut -d' ' -f1)
-export checker checker_hash cache
+export checker checker_hash cache nocache
 
 # Checks `$1.cnf` against `$1.lrat` and prints `$1` with how: `checked`, or
 # `cached` where a pass under the same key is in the cache, which `nocache`
@@ -93,10 +106,17 @@ run_check() {
     local work=$1 list=$2 expected found cached
     rm -rf "$work"
     mkdir -p "$work/out" || return
-    "${lake[@]}" env lean --run "$extractor" --scan "@$list" >"$work/scan.tsv" || return
+    "${lean[@]}" --run "$extractor" --scan "@$list" >"$work/scan.tsv" || return
     expected=$(awk -F'\t' '{ n += $2 } END { print n + 0 }' "$work/scan.tsv") || return
-    cut -f1 "$work/scan.tsv" |
-        xargs -r -P "$jobs" -I{} "${lake[@]}" env lean --run "$extractor" "--extract=$work/out/{}" {} || return
+    # A share per job of each target's modules. The translations for two targets
+    # declare the same names, so no process can import both.
+    mkdir -p "$work/shares" || return
+    awk -F'\t' -v jobs="$jobs" -v dir="$work/shares" '{
+        split($1, part, "."); target = part[1] "." part[2]
+        print $1 > (dir "/" target "." (n[target]++ % jobs))
+    }' "$work/scan.tsv" || return
+    find "$work/shares" -type f -print0 |
+        xargs -0r -P "$jobs" -I{} "${lean[@]}" --run "$extractor" "--extract=$work/out" "@{}" || return
     find "$work/out" -name '*.cnf' -print0 | sed -z 's/\.cnf$//' |
         xargs -0r -P "$jobs" -n 1 bash -c 'check_one "$1"' _ >"$work/results" || return
     found=$(wc -l <"$work/results") || return
@@ -127,8 +147,27 @@ expect_failure() {
     fi
 }
 
+# Sets `lean` to stock Lean and exports the workspace's environment for it, as
+# `lake env` does, which Lake, loading each dependency's configuration, need say
+# only once.
+resolve() {
+    local pair name
+    lean=()
+    while IFS= read -r -d '' pair; do
+        name=${pair%%=*}
+        # Not what the shell keeps itself, nor an exported function.
+        [[ $name =~ ^[A-Za-z_][A-Za-z_0-9]*$ && ! $name =~ ^(_|SHLVL|PWD|OLDPWD)$ ]] || continue
+        [[ $name != LEAN ]] || lean=("${pair#*=}")
+        [[ ${!name-} == "${pair#*=}" ]] || export "$pair"
+    done < <("${lake[@]}" env env -0)
+    if [[ ${#lean[@]} -eq 0 ]]; then
+        echo "check-bv-lrat: lake env names no Lean" >&2
+        exit 1
+    fi
+}
+
 fixtures() {
-    local fx=$dir/fixtures m ms stems
+    local fx=$dir/fixtures m ms stems key
     mkdir -p "$fx/tampered"
     # Two widths, so neither certificate can refute the other's CNF by chance.
     cat >"$fx/BvLratGood.lean" <<'LEAN'
@@ -227,12 +266,13 @@ import Lean
 theorem noCertificates : True := True.intro
 LEAN
     # The forgeries import `BvLratForge`, and that `BvLratGood`.
+    export LEAN_PATH=$fx nocache=1
+    resolve
     for ms in BvLratGood BvLratForge "BvLratForged BvLratSwapped BvLratSwappedCert BvLratNamed BvLratHost BvLratShape BvLratEmpty"; do
         # shellcheck disable=SC2086 # one module a word
-        printf '%s\n' $ms | LEAN_PATH=$fx xargs -P "$jobs" -I{} lake env lean --root="$fx" -o "$fx/{}.olean" "$fx/{}.lean"
+        printf '%s\n' $ms | xargs -P "$jobs" -I{} "${lean[@]}" --root="$fx" -o "$fx/{}.olean" "$fx/{}.lean"
         for m in $ms; do echo "$m" >"$fx/$m.modules"; done
     done
-    export LEAN_PATH=$fx nocache=1
     if [[ $(run_check "$fx/good" "$fx/BvLratGood.modules") != "2 0" ]]; then
         echo "check-bv-lrat: cake_lpr did not verify both real fixture certificates" >&2
         exit 1
@@ -253,6 +293,20 @@ LEAN
     echo "a certificate against another CNF" >"$fx/tampered/swapped.name"
     expect_failure "cake_lpr rejected the certificate of an emptied certificate" check_one "$fx/tampered/empty"
     expect_failure "cake_lpr rejected the certificate of a certificate against another CNF" check_one "$fx/tampered/swapped"
+    # A planted pass counts with its verdict directory, which shows that this
+    # plants it under the right name, and not without one.
+    mkdir -p "$fx/planted/bv-lrat"
+    key=$(printf '%s %s %s\n' "$checker_hash" "$(sha256sum <"$fx/tampered/swapped.cnf")" "$(sha256sum <"$fx/tampered/swapped.lrat")" |
+        sha256sum | cut -d' ' -f1)
+    : >"$fx/planted/bv-lrat/$key"
+    use_cache "$fx/planted"
+    if [[ $(check_one "$fx/tampered/swapped") != "$fx/tampered/swapped cached" ]]; then
+        echo "check-bv-lrat: the planted pass has another name" >&2
+        exit 1
+    fi
+    use_cache ''
+    expect_failure "cake_lpr rejected the certificate of a certificate against another CNF" \
+        check_one "$fx/tampered/swapped"
     expect_failure "Lean's checker rejects the certificate of mismatch._native.bv_decide.ax_1" \
         run_check "$fx/forged" "$fx/BvLratForged.modules"
     expect_failure "Lean's checker rejects the certificate of formula._native.bv_decide.ax_1" \
@@ -282,6 +336,7 @@ lake=(lake)
 # Only the real certificates in proofs/ read slean's library. The fixtures
 # and standalone workspaces always run in their stock Lake environment.
 if [[ -n $proofs ]]; then lake+=(-f .lake/replay.toml); fi
+resolve
 start=$SECONDS
 result=$(run_check "$dir/check" "$modules") || exit 1
 read -r found cached <<<"$result"

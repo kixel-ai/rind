@@ -12,12 +12,13 @@ which checks each pair with cake_lpr.
   prints `<module>\t<count>` for each module that declares certificate axioms.
   It fails on any axiom whose name or statement mentions `bv_decide`'s checker
   but is not exactly a certificate axiom, so none goes unchecked.
-- `--extract=<dir> <module>` imports the module and, for its `n`th certificate
-  axiom `verifyBVExpr exprDef certDef = true`, reads both definitions as the
+- `--extract=<dir> (<module> | @<file of modules>)...` imports the modules
+  together, which must be able to share an environment, and, for the `n`th
+  certificate axiom of each `verifyBVExpr exprDef certDef = true`, reads both definitions as the
   kernel has them, checks that Lean's own checker accepts the pair, as the axiom
-  says, and writes `<dir>/<n>.cnf`, the CNF `verifyBVExpr` checks the
-  certificate against, as DIMACS; `<dir>/<n>.lrat`, the certificate as textual
-  LRAT, which cake_lpr reads; and `<dir>/<n>.name`, the axiom's name.
+  says, and writes `<dir>/<module>/<n>.cnf`, the CNF `verifyBVExpr` checks the
+  certificate against, as DIMACS; `<n>.lrat` beside it, the certificate as
+  textual LRAT, which cake_lpr reads; and `<n>.name`, the axiom's name.
 
 Soundness boundary. Lean proves in its kernel that `verifyBVExpr bv cert =
 true` makes `bv` unsatisfiable (`unsat_of_verifyBVExpr_eq_true`), through the
@@ -141,15 +142,11 @@ unsafe def formula (lean env : Environment) (ax n : Name) : IO BVLogicalExpr := 
     throw <| IO.userError s!"check-bv-lrat: the kernel does not confirm the value {n} of {ax} compiles to"
   return bv
 
-unsafe def extract (dir : System.FilePath) (module : Name) : IO Unit := do
+/-- Writes `module`'s certificates from `env`, which imports it, to `dir`. -/
+unsafe def extractModule (lean env : Environment) (dir : System.FilePath) (module : Name) : IO Unit := do
   let certs ← certificates module (← readModule module)
   if certs.isEmpty then
     throw <| IO.userError s!"check-bv-lrat: {module} declares no bv_decide certificate"
-  -- `loadExts` needs it, and each import turns it off again.
-  enableInitializersExecution
-  let lean ← importModules #[{ module := `Std.Tactic.BVDecide }] {} (loadExts := true)
-  -- Without `loadExts`, none of the module's initializers or extensions runs.
-  let env ← importModules #[{ module, importAll := true }] {} (loadExts := false)
   IO.FS.createDirAll dir
   for (ax, expr, cert) in certs, i in [0:certs.size] do
     let bv ← formula lean env ax expr
@@ -167,27 +164,41 @@ unsafe def extract (dir : System.FilePath) (module : Name) : IO Unit := do
     IO.FS.writeFile (dir / s!"{i}.lrat") lrat
     IO.FS.writeFile (dir / s!"{i}.name") ax.toString
 
+unsafe def extract (dir : System.FilePath) (modules : Array Name) : IO Unit := do
+  -- `loadExts` needs it, and each import turns it off again.
+  enableInitializersExecution
+  let lean ← importModules #[{ module := `Std.Tactic.BVDecide }] {} (loadExts := true)
+  -- Without `loadExts`, none of the module's initializers or extensions runs.
+  let env ← importModules (modules.map ({ module := ·, importAll := true })) {} (loadExts := false)
+  for module in modules do
+    extractModule lean env (dir / module.toString) module
+
+/-- The modules that `args` name, each itself or `@` a file of them. -/
+def modulesOf (args : List String) : IO (Array Name) := do
+  let mut names := #[]
+  for arg in args do
+    if arg.startsWith "@" then
+      for line in ← IO.FS.lines (String.ofList (arg.toList.drop 1)) do
+        names := names.push line.toName
+    else
+      names := names.push arg.toName
+  if names.isEmpty || names.any (·.isAnonymous) then
+    throw <| IO.userError "check-bv-lrat: no modules, or a name that is none"
+  return names
+
 unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   let usage := IO.userError
-    "usage: check-bv-lrat (--scan (<module> | @<file of modules>)... | --extract=<dir> <module>)"
+    "usage: check-bv-lrat (--scan (<module> | @<file of modules>)... | --extract=<dir> (<module> | @<file of modules>)...)"
   match args with
   | "--scan" :: rest =>
-    let mut names : Array Name := #[]
-    for arg in rest do
-      if arg.startsWith "@" then
-        for line in ← IO.FS.lines (String.ofList (arg.toList.drop 1)) do
-          names := names.push line.toName
-      else
-        names := names.push arg.toName
-    if names.isEmpty || names.any (·.isAnonymous) then throw usage
-    for m in names do
+    for m in ← modulesOf rest do
       let certs ← certificates m (← readModule m)
       unless certs.isEmpty do
         IO.println s!"{m}\t{certs.size}"
     return 0
-  | [mode, module] =>
-    unless mode.startsWith "--extract=" && !module.toName.isAnonymous do throw usage
-    extract (mode.drop 10).toString module.toName
+  | mode :: rest =>
+    unless mode.startsWith "--extract=" do throw usage
+    extract (mode.drop 10).toString (← modulesOf rest)
     return 0
   | _ => throw usage

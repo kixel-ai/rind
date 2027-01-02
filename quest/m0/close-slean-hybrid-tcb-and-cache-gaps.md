@@ -9,7 +9,7 @@ Close the verified trust-boundary and cache-recovery gaps introduced by hybrid `
 3. **Stock dependency/checker cache integrity (`admin/lake-cache-sync`, `admin/artifact-cache/upload.mjs`, `.github/workflows/prove.yml:625-641`):** Stop restoring un-replayed executable `.ir`/checker artifacts from the shared-token `artifacts.kixel.quest` cache (build them locally, or verify them against a digest from a trust root outside the shared-token cache, since `admin/lake-cache-sync:1071,1098` already checks the cache's own recorded SHA-256 which any shared-token writer can forge), and deduplicate `slean_caches()` between `admin/lake-cache-sync:1463-1492` and `admin/lean_cache.py:92-116`.
 4. **Fix broken empty-artifact retry for `proofs` (`admin/lean_cache.py:191, 234-247`):** Pass `env` through `proofs()` and extend `unlink_empty()` to scan `SLEAN / LIB` as well as stock `libraries()` so an empty `slean` `.olean` triggers clean recovery instead of failing permanently.
 
-Non-goals: disabling `slean` hybrid builds, replacing `admin/lake-cache-sync` before upstream Lake `v4.38.0` ([lake-on-demand-cache](/quest/m4/lake-on-demand-cache.md)), duplicating `lake env` / `.olean` reload caching in [eliminate-replay-lake-env-and-olean-reloads](/quest/m0/proof-speed/eliminate-replay-lake-env-and-olean-reloads.md) ([PR #3305](https://github.com/kixel-ai/rind/pull/3305)), or rewriting `admin/kernel-replay.lean`'s chunking ([PR #3294](https://github.com/kixel-ai/rind/pull/3294)).
+Non-goals: disabling `slean` hybrid builds, replacing `admin/lake-cache-sync` before upstream Lake `v4.38.0` ([lake-on-demand-cache](/quest/m4/lake-on-demand-cache.md)), duplicating `lake env` / `.olean` reload caching in `eliminate-replay-lake-env-and-olean-reloads` ([PR #3305](https://github.com/kixel-ai/rind/pull/3305)), or rewriting `admin/kernel-replay.lean`'s chunking ([PR #3294](https://github.com/kixel-ai/rind/pull/3294)).
 
 ## Plan
 
@@ -34,5 +34,4 @@ Implementation steps (coordinate cleanly with open [PR #3294](https://github.com
 
 ## Related
 
-- [Eliminate repeated lake env startups and per-module .olean reloads across Lean replay and audits](/quest/m0/proof-speed/eliminate-replay-lake-env-and-olean-reloads.md) - coordinate edits to `admin/prove_lib/lake.py` and `admin/lean_cache.py` ([PR #3305](https://github.com/kixel-ai/rind/pull/3305))
 - [Retire admin/lake-cache-sync once Lake supports on-demand cache](/quest/m4/lake-on-demand-cache.md) - eventual replacement of `admin/lake-cache-sync`

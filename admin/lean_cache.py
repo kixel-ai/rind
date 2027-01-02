@@ -4,6 +4,7 @@ and run the isolated proof build under admin/prove's checkout lock.
 See "Lake restores empty artifacts" in UPSTREAM.md.
 """
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,18 @@ import tomllib
 LIB = Path(".lake/build/lib/lean")
 OLEANS = (".olean", ".olean.server", ".olean.private")
 STOCK_PARTS = (*OLEANS, ".ir", ".ir.sig")
+# The workspace that reads the proof build, which `proofs` writes.
+REPLAY = Path(".lake/replay.toml")
+
+
+def environment(workspace, proofs=False):
+    """The variables that `lake env` sets in `workspace`, or None where Lake
+    fails, whose own run then says why. Lake loads every dependency's
+    configuration to answer, so callers ask once for many runs of Lean."""
+    dump = [sys.executable, "-c", "import json, os; print(json.dumps(dict(os.environ)))"]
+    result = subprocess.run(["lake", *(["-f", REPLAY] if proofs else []), "env", *dump], cwd=workspace,
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    return None if result.returncode else json.loads(result.stdout)
 
 
 def libraries(workspace=Path(".")):
@@ -129,10 +142,69 @@ def link_modules(modules, libraries, dest, parts=OLEANS):
     return True
 
 
-def proof_config(config, targets):
+def toolchain(binary):
+    """A copy of slean's toolchain in the checkout, which takes the modules in
+    its library directory for Lean's own. Its programs are copies, since a
+    program finds that directory from where its own file is."""
+    source, copy = binary.parent.resolve(), SLEAN / "toolchain"
+    origin, lib = copy / "origin", copy / "lib/lean"
+    if not (origin.is_symlink() and origin.readlink() == source):
+        # First, so that an interrupted removal leaves no copy that looks whole.
+        origin.unlink(missing_ok=True)
+        if copy.exists():
+            shutil.rmtree(copy)
+        lib.mkdir(parents=True)
+        for path in source.iterdir():
+            if path.name == "bin":
+                shutil.copytree(path, copy / "bin", symlinks=True)
+                (copy / "bin").chmod(0o755)
+            elif path.name != "lib":
+                (copy / path.name).symlink_to(path)
+        for path in (source / "lib").iterdir():
+            if path.name != "lean":
+                (copy / "lib" / path.name).symlink_to(path)
+        for path in (source / "lib/lean").iterdir():
+            (lib / path.name).symlink_to(path)
+        origin.symlink_to(source)
+    for path in lib.iterdir():  # Another scope's packages.
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        elif path.readlink().parent != source / "lib/lean":
+            path.unlink()
+    return (copy / "bin").absolute(), lib
+
+
+def pinned():
+    """The library directories of the packages that the manifest pins to a
+    commit, and a digest of those pins. One whose checkout is edited, or at
+    another commit, is not pinned."""
+    import git_env  # Only a proof build needs it.
+
+    git_env.clear()
+    manifest = json.loads(Path("lake-manifest.json").read_text())
+    names, pins = set(), []
+    for package in manifest["packages"]:
+        name = package["name"].strip("«»")
+        if package["type"] != "git":
+            continue
+        pins.append([name, package["url"], package["rev"], package["subDir"] or ""])
+        git = ["git", "-C", Path(manifest["packagesDir"]) / name]
+        found = [subprocess.run([*git, *args], capture_output=True, text=True)
+                 for args in (["rev-parse", "HEAD"], ["status", "--porcelain"])]
+        if not any(run.returncode for run in found) and [run.stdout.strip() for run in found] == [package["rev"], ""]:
+            names.add(name)
+        else:
+            pins[-1].append("edited")
+    return [path for name, path in libraries() if name in names], hashlib.sha256(json.dumps(sorted(pins)).encode()).hexdigest()
+
+
+def proof_config(config, targets, pins):
     """Preserve the libraries' Lean options but give slean explicit globs.
     A stock checker import must have no slean target, even transitively."""
     header = 'name = "rind"\nenableArtifactCache = true\nrestoreAllArtifacts = true\n'
+    # Every module's trace holds the arguments. Lean ignores a `weak` option it
+    # does not know.
+    header += f'moreLeanArgs = ["-Dweak.rind.packages={pins}"]\n'
     header += '[[require]]\nname = "stock"\npath = "stock"\n'
     generated = {glob for lib in tomllib.loads(config)["lean_lib"] if lib["name"] == "RindGenerated"
                  for glob in lib["globs"]}
@@ -158,16 +230,30 @@ def proofs(modules):
         sys.exit("only Rind proof modules may be built by slean")
     config = Path("lakefile.toml").read_text()
     if targets:
-        # Lake hashes these installed files, including transitive imports,
-        # into the importing modules' traces.
+        # For each import, slean's Lake hashes every installed file it reaches,
+        # 8 GB with Mathlib, into the importer's trace, and keeps none of it for
+        # the next import. It takes those beside Lean's own library as part of
+        # the toolchain, so the packages at pinned commits go there, with the
+        # pins in every trace instead. Only the modules that change stay here.
+        # Replay reads stock's files, whatever slean read.
         stock = SLEAN / "stock"
         if stock.exists():
             shutil.rmtree(stock)
         stock.mkdir(parents=True)
         (stock / "lakefile.toml").write_text('name = "stock"\n')
-        if not link_modules(dependencies, [path for _, path in libraries()], stock / LIB, STOCK_PARTS):
+        outside, pins = pinned()
+        # slean tells its library's modules by the first part of their names, so
+        # a name that both hold keeps all of its modules here, and so does one of
+        # Lean's own, whose directory the copy only links.
+        fixed = {m for m in dependencies if any((lib / f"{m.replace('.', '/')}.olean").is_file() for lib in outside)}
+        mixed = {"Init", "Lake", "Lean", "Std", *(path.name for path in (binary.parent / "lib/lean").iterdir())}
+        mixed |= {m.split(".", 1)[0] for m in (*dependencies, *targets) if m not in fixed}
+        fixed = [m for m in sorted(fixed) if m.split(".", 1)[0] not in mixed]
+        binary, lib = toolchain(binary)
+        if not link_modules(fixed, outside, lib, STOCK_PARTS) or not link_modules(
+                sorted(set(dependencies) - set(fixed)), [path for _, path in libraries()], stock / LIB, STOCK_PARTS):
             return 1
-        (SLEAN / "lakefile.toml").write_text(proof_config(config, targets))
+        (SLEAN / "lakefile.toml").write_text(proof_config(config, targets, pins))
         for name in ("Rind", ".generated"):
             link = SLEAN / name
             link.unlink(missing_ok=True)
@@ -188,7 +274,7 @@ def proofs(modules):
     root = [m for m in dependencies if m.startswith(("Rind.", "Foundations."))]
     if not link_modules(root, [LIB], replay, STOCK_PARTS) or not link_modules(targets, [SLEAN / LIB], replay):
         return 1
-    Path(".lake/replay.toml").write_text('buildDir = ".lake/replay"\n' + config)
+    REPLAY.write_text('buildDir = ".lake/replay"\n' + config)
     return 0
 
 
@@ -220,8 +306,12 @@ def run(args):
         # For CI to restore the shared mappings of slean's own scope into.
         print(proof_cache(slean()))
         return 0
+    # The caller runs this in `environment`'s variables already, so the first
+    # attempt needs no Lake. A retry has another cache, and asks Lake again.
+    direct = args[1:] if args[0].startswith("in-") else None
+    args = [args[0].removeprefix("in-"), *args[1:]]
     if args[0] == "proof-env":
-        args = ["-f", ".lake/replay.toml", "env", *args[1:]]
+        args = ["-f", str(REPLAY), "env", *args[1:]]
     # Lean's stdout can be JSON or an inventory. Discard the failed attempt's
     # partial output on recovery and keep rebuild progress off that stream.
     build = args[0] == "build"
@@ -229,6 +319,8 @@ def run(args):
     def attempt(env, stdout=None):
         if args[0] == "proofs":
             return proofs(args[1:])
+        if direct and env is os.environ:
+            return subprocess.run(direct, env=env, stdout=stdout).returncode
         return lake(args, env, stdout=stdout).returncode
 
     with tempfile.TemporaryFile() as output:

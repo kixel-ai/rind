@@ -8,7 +8,7 @@ import platform
 import shutil
 import sys
 
-from prove_lib import host, lake
+from prove_lib import host, lake, pins
 from prove_lib.host import OUT, ROOT, Failed, run, say
 from prove_lib.lake import PROOFS, VG
 
@@ -51,7 +51,7 @@ def replay_modules(directory, modules, mode, extra, options, *, jobs, cwd=PROOFS
     for path in (hits, markers):
         path.write_text("")
     if options.verdict_dir:
-        run([*lake.environment(cwd, proofs=True), "python3", CACHE, options.verdict_dir, markers, manifest, hits, mode], cwd=cwd)
+        lake.inside(["python3", CACHE, options.verdict_dir, markers, manifest, hits, mode], cwd=cwd, proofs=True)
     lake.lean(["-j", jobs, "--run", REPLAY, f"--workers={jobs}", f"--skip-replay={hits}", f"--markers={markers}", *extra, f"@{manifest}"],
               cwd=cwd, proofs=True)
     if options.verdict_dir:
@@ -153,8 +153,11 @@ def fixture_wave(directory, names, check):
 
 
 def fixture_lean(directory, args, log, **options):
-    return host.status_of(["lake", "env", "lean", *args], cwd=PROOFS, env=dict(os.environ, LEAN_PATH=str(directory)),
-                          **{"stdout": log, "stderr": log, **options})
+    command, env = ["lake", "env", "lean"], dict(os.environ, LEAN_PATH=str(directory))
+    if found := lake.variables():
+        # As Lake does, search the caller's path after the workspace's.
+        command, env = [found["LEAN"]], dict(found, LEAN_PATH=os.pathsep.join([found["LEAN_PATH"], str(directory)]))
+    return host.status_of([*command, *args], cwd=PROOFS, env=env, **{"stdout": log, "stderr": log, **options})
 
 
 def compile_fixture(directory, name, log):
@@ -202,10 +205,8 @@ def olean_audit_fixtures():
     source, library = ROOT / "admin/olean-audit-fixtures", "OleanAuditFixture"
     (directory / library).mkdir()
     for name in ("Pinned", "ImplementedBy", "TrustCompiler", "Module"):
-        run(["lake", "env", "lean", f"--root={source}", "-o", directory / library / f"{name}.olean",
-             source / library / f"{name}.lean"], cwd=PROOFS)
-    run(["lake", "env", "lean", f"--root={FIXTURES}", "-o", directory / "LocalWitness.olean",
-         FIXTURES / "LocalWitness.lean"], cwd=PROOFS)
+        lake.lean([f"--root={source}", "-o", directory / library / f"{name}.olean", source / library / f"{name}.lean"], recover=False)
+    lake.lean([f"--root={FIXTURES}", "-o", directory / "LocalWitness.olean", FIXTURES / "LocalWitness.lean"], recover=False)
     audit = ["--run", ROOT / "admin/olean-audit.lean", source / "allowlist"]
     witnesses = directory / "witnesses"
     write_lines(witnesses, [f"{owner} rind.test.contract" for owner in (f"{library}.Module", "LocalWitness", f"{library}.Absent")])
@@ -236,7 +237,9 @@ class Certificates:
 
     SKIPPED = "the bv_decide LRAT certificates (flake.nix builds cake_lpr only for Linux)"
 
-    def __init__(self):
+    def __init__(self, verdicts=""):
+        # Where the modules whose certificates passed keep their markers.
+        self.verdicts = verdicts
         self.absent = shutil.which("cake_lpr") is None
         # Whether a check that was due did not run.
         self.missed = False
@@ -253,7 +256,10 @@ class Certificates:
         measures them, run as many as fit at 3 GiB each past a 3 GiB base. The same
         cap then bounds the cake_lpr runs, whose heap and stack
         `admin/check-bv-lrat` limits to 3 GiB together. With `allow_empty`, as for
-        a scoped replay, the modules may have no certificates.
+        a scoped replay, the modules may have no certificates. With a verdict
+        directory, skip a module whose certificates passed before, with the same
+        extractor, checker and compiled imports. A module without any gets no
+        marker, so a marker always stands for a certificate.
         """
         if self.absent:
             # A scoped run misses nothing where its modules hold no certificate.
@@ -263,9 +269,26 @@ class Certificates:
             self.missed = True
             say(f"no cake_lpr on this host, so {self.SKIPPED} are not checked")
             return
+        passed, modules = None, manifest.read_text().splitlines()
+        if self.verdicts and (env := lake.variables(cwd, proofs=True)):
+            tools = [ROOT / "admin/check-bv-lrat", ROOT / "admin/check-bv-lrat.lean", shutil.which("cake_lpr")]
+            loads = {name: {name, *names} for name, names in lake.transitive_imports(modules, cwd).items()}
+            passed = pins.Passed(self.verdicts, env, "lrat", [pins.file_digest(tool).hex() for tool in tools], loads)
+            due = [name for name in modules if not passed.has(name)]
+            say(f"checking the bv_decide certificates of {len(due)} of {len(modules)} modules")
+            if not due:
+                return
+            # A skipped module holds one, so what is left may hold none.
+            allow_empty = allow_empty or len(due) < len(modules)
+            modules, manifest = due, manifest.with_name(f"{manifest.name}.due")
+            write_lines(manifest, modules)
         run([ROOT / "admin/check-bv-lrat", *(["--proofs"] if cwd == PROOFS else []),
-             *(["--allow-empty"] if allow_empty else []), "-j", host.jobs_fitting(3, 3, 4),
-             directory, manifest], cwd=cwd)
+             *(["--allow-empty"] if allow_empty else []), *(["--verdict-dir", self.verdicts] if self.verdicts else []),
+             "-j", host.jobs_fitting(3, 3, 4), directory, manifest], cwd=cwd)
+        if passed:
+            scan = (directory / "check/scan.tsv").read_text().splitlines()
+            passed.save([line.split("\t")[0] for line in scan])
+            pins.evict(self.verdicts)
 
 
 # ------------------------------------------------------------- the Arm pilot

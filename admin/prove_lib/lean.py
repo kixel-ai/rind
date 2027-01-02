@@ -162,7 +162,7 @@ class Lean:
             if self.skipped:
                 raise Failed(f"no key for a host that cannot run {' '.join(self.skipped)}")
         elif not self.modules or self.options.replay or self.changed or self.modules == ["ArmPilot"]:
-            self.certificates = replay.Certificates()
+            self.certificates = replay.Certificates(self.options.verdict_dir)
 
     # ------------------------------------------------------------------- proving
 
@@ -263,7 +263,7 @@ class Lean:
             # What the panic guard's fixture imports and, where the guard or its
             # manifest changed, every module whose theorems it must read again.
             roots += ["Rind.PanicFree", *(self.builds if self.due("panic") else [])]
-        closure = lake.build_proofs(roots, drivers)
+        closure = lake.build_proofs(roots, drivers, self.options.verdict_dir)
         for routine in sha1:
             words = ROOT / OUT / f"sha1-{routine}.bin"
             read = [words, f"{words}.relocs", f"{words}.data"] if routine == "hw" else [words]
