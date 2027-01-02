@@ -58,8 +58,8 @@ def main(options):
 
 
 # The most modules of this repository, what it imports included, that a run naming
-# its modules may build in half a Lean slot. The 130-odd modules measured under it
-# peaked at 11.6 GiB, where one with 1,267 imports took 13.5.
+# its modules may build in half a Lean slot. Of about 120 measured under it, none
+# passed 11.6 GiB of anonymous memory, where one with 1,267 imports took 13.5.
 LIGHT_MODULES = 300
 
 
