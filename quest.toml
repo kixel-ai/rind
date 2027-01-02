@@ -420,11 +420,11 @@ cache = false
 paths = [
   "docs/benchmarks.md", "README.md", "benchmarks/", "admin/verified.py", "quest/", "rind-rustls/tests/allocations.rs",
   "proofs/", "thirdparty/s2n-bignum/", "rind/src/", "rind/build.rs", "rind/Cargo.toml",
-  "Cargo.toml", "Cargo.lock", "flake.nix", ".github/workflows/prove.yml", "sh/release-proved.sh",
+  "Cargo.toml", "Cargo.lock", "flake.nix", ".github/workflows/prove.yml", ".github/workflows/bench.yml", "sh/release-proved.sh",
 ]
 inputs = [
   "admin/constant_time.py", "admin/replay_status.py", "ALGORITHMS.md",
-  "admin/bench-report", "admin/s2n_fork.py", "admin/proof-docs-test",
+  "admin/bench-report", "admin/bench-live-test", "admin/apple-bytes", "admin/git_env.py", "admin/s2n_fork.py", "admin/proof-docs-test",
   "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/prove_lib/", "admin/prove-bytes", "admin/kernel-replay*", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
   "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/proof-quotes-hand-models",
   "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/drop-cosim*",
@@ -436,20 +436,16 @@ inputs = [
 ]
 run = "sh/dispatch.sh task bench"
 
-# The scripts' self-tests, apart from `bench` so that a diff outside what they
-# read, as most to quest/ and proofs/ are, skips them. They also need each quest
-# and proof that benchmarks/ links to exist, which `bench` checks.
+# The self-tests use synthetic fixtures. The bench task checks the real
+# reports, verified inventory, replay records and Apple assembly.
 [tests.bench-test]
 tier = "pr"
 paths = [
-  "admin/constant_time.py", "admin/replay_status.py", "ALGORITHMS.md",
-  "rind/src/test/binsec.rs", "rind/src/mid/xwing.rs", "rind/src/high/signature/any.rs",
-  "proofs/Rind/*/*Ct.lean", "proofs/Rind/*/*Asm.lean", "proofs/Rind/Aarch64/AesBlock.lean",
-  "README.md", "benchmarks/", "flake.nix", "quest/m2/README.md", "rind-rustls/tests/allocations.rs", "rind/src/low/", "thirdparty/s2n-bignum/",
-  "proofs/Rind/*/Generated/", "proofs/Rind/Sha3.lean", "proofs/copies.toml", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven.lean", "proofs/verified-garbage/RindIsa/Proven/",
-  "admin/bench-report", "admin/ledger", "admin/proof-quotes", "admin/tcb-allowlist", "proofs/allowed-axioms.jsonl", "admin/bench-report-test", "admin/verified.py", "admin/verified-test", "admin/git_env.py", "admin/s2n_fork.py", "admin/apple-bytes", "admin/apple-bytes-test",
-  "admin/hol-axioms", "admin/hol-axioms*.toml", "admin/import-vg", "admin/lean-copies", "admin/lean_*.py", "admin/prove-bytes", "admin/prove_lib/", "proofs/extract/", "admin/wrapper-abi/manifest.py",
-  ".github/workflows/bench.yml",
+  "admin/constant_time.py", "admin/replay_status.py",
+  "admin/bench-report", "admin/bench-report-test", "admin/verified.py", "admin/verified-test",
+  "admin/git_env.py", "admin/s2n_fork.py",
+  "admin/apple-bytes", "admin/apple-bytes-test", "admin/hol-axioms", "admin/import-vg",
+  "admin/lean_*.py", "admin/prove-bytes", "admin/prove_lib/", "admin/wrapper-abi/manifest.py",
 ]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/bench-test.sh"]
 run = "sh/dispatch.sh task bench-test"
@@ -524,11 +520,15 @@ inputs = [
   "admin/import-sail",
   "admin/audit",
   "flake.nix",
+  "admin/git_env.py",
   "admin/hol-axioms*.toml",
+  "admin/kernel-replay-fixtures/LocalWitness.lean",
   "admin/lean-modules",
+  "admin/lean-translations",
   "admin/lean-heartbeats-allowlist",
   "admin/lean_dependencies.py",
   "admin/ledger",
+  "admin/ledger-test",
   "admin/olean-audit.lean",
   "admin/olean-audit-fixtures/",
   "admin/proof-quotes",
@@ -537,7 +537,11 @@ inputs = [
   "admin/prove-bytes",
   "admin/prove-bytes-test",
   "admin/tcb-allowlist",
+  "admin/test-hol-axioms*.lean",
+  "admin/test-scope.toml",
+  "admin/test-vg-programs.lean",
   "admin/vg-bridges",
+  "admin/vg-contracts.lean",
   "sh/dispatch.sh",
   "sh/tasks/lib.sh",
   "sh/tasks/ledger.sh",
@@ -567,17 +571,17 @@ cache = false
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ledger-ratchet.sh", "admin/lean_copies.py", "admin/lean_source.py", "admin/lean-modules", "admin/lean-heartbeats-allowlist"]
 run = "sh/dispatch.sh task ledger-ratchet"
 
-# The self-tests that read every Lean file, as `ledger` does, but run beside it.
+# The ledger task checks the live proof tree and Rust bindings. These
+# scripts build their own copies, quotes, translations and source files.
 [tests.ledger-test]
 tier = "pr"
 paths = [
-  "proofs/", "rind/src/low/", ".gitignore", "**/.gitignore",
-  "admin/ledger", "admin/ledger-test", "admin/verified.py", "admin/x86-inventory", "admin/audit", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean_*.py", "admin/test-scope.toml", "admin/assembly-wrapper-bindings", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
-  "benchmarks/lean-proofs/", "benchmarks/verified/", "thirdparty/s2n-bignum/RIND.md",
-  "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-quote.sh", "admin/proof-quotes-hand-models", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove_lib/", "admin/prove-bytes",
+  "admin/ledger", "admin/ledger-test", "admin/verified.py", "admin/x86-inventory", "admin/audit",
+  "admin/audit-scope", "admin/lean_*.py",
+  "admin/test-scope.toml", "admin/s2n_fork.py", "admin/prove_lib/",
+  "admin/proof-quotes", "admin/proof-quotes-test", "admin/proof-quotes-hand-models",
+  "admin/import-fiat", "admin/import-proof-quotes",
   "admin/lean-translations", "admin/lean-translations-test", "admin/lean-modules", "admin/git_env.py",
-  "admin/hol-axioms", "admin/wrapper-abi/", "admin/test-vg-programs.lean",
-  "admin/test-hol-axioms*.lean", "admin/vg-contracts.lean",
 ]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ledger-test.sh"]
 run = "sh/dispatch.sh task ledger-test"
@@ -697,6 +701,8 @@ paths = [
   "proofs/Foundations/",
   "proofs/verified-garbage/",
   "docs/migrating/guide.md",
+  "docs/platforms.md",
+  "docs/randomness.md",
   "admin/bench-report",
   "admin/constant_time.py",
   "admin/replay_status.py",
