@@ -289,6 +289,7 @@ def self_test():
         ('// "\n#[test]\nfn a() {}\n/* " */\n#[test]\nfn b() { let _ = "}"; }', {"a", "b"}),
         ('#[test]\nfn a() { let _ = "/* "; }\n#[test]\nfn b() { let _ = " */"; }', {"a", "b"}),
         ('macro_rules! m { ($n:ident) => { mod $n { #[test] #[ignore = "x"] fn ct_sde_t() {} } }; }\nmod tests { m!(sub); }', {"tests::sub::ct_sde_t"}),
+        ("/* /* x */ #[test]\nfn hidden() {} */\n#[test]\nfn a() {}\n/* /**/ /* x */ */\n#[test]\nfn b() {}", {"a", "b"}),
         ("#[ignore]\n#[test]\nfn ct_qemu_a() {}\n#[test]\nfn ct_qemu_b() {}", {"ct_qemu_a"}),
         ('#[cfg_attr(not(x = "y"), test)]\n#[cfg_attr(not(x = "y"), ignore = "z")]\npub(crate) fn a() {}\n#[cfg_attr(x, inline)]\nfn b() {}', {"a"}),
     ]

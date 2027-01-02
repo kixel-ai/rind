@@ -165,6 +165,13 @@ class Check(unittest.TestCase):
                 self.assertIn("by 4104", failed)
         self.assertEqual([], failures("subq\t$0x1000, %rsp", "leaq\t0x10(%rbp), %rsp", "subq\t$0x1000, %rsp"))
 
+    def test_counts_how_far_below_another_register_it_goes(self):
+        self.assertEqual([], failures("movq\t%rsp, %rbp", "leaq\t-0x1000(%rbp), %rsp"))
+        [failed] = failures("movq\t%rsp, %rbp", "leaq\t-0x2000(%rbp), %rsp")
+        self.assertIn("by 8192", failed)
+        [failed] = failures("leaq\t-0x1000(%rbp), %rsp", "subq\t$0x8, %rsp")
+        self.assertIn("by 4104", failed)
+
     def test_allows_the_rest(self):
         self.assertEqual([], failures("leaq\t-0x1000(%rsp), %rsp"))
         self.assertEqual([], failures("subq\t$0x1000, %rsp"))

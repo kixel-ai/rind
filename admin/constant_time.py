@@ -204,11 +204,25 @@ LEXEME = re.compile(
 def strip_literals(text, keep=()):
     """`text` with each comment a space and each literal outside `keep` empty,
     so only code's own braces, items, and attributes remain."""
-    def mask(m):
-        if m.lastgroup == "comment":
-            return " "
-        return m[0] if m[0] in keep else '""'
-    return LEXEME.sub(mask, text)
+    out, at = [], 0
+    while m := LEXEME.search(text, at):
+        out.append(text[at : m.start()])
+        at = m.end()
+        if m["literal"] is not None:
+            out.append(m[0] if m[0] in keep else '""')
+            continue
+        out.append(" ")
+        if m[0].startswith("/*"):
+            # Block comments nest, and LEXEME ends one at its first `*/`.
+            depth = 0
+            for mark in re.finditer(r"/\*|\*/", text[m.start() :]):
+                depth += 1 if mark[0] == "/*" else -1
+                if depth == 0:
+                    at = m.start() + mark.end()
+                    break
+            else:
+                at = len(text)
+    return "".join(out) + text[at:]
 
 
 def harness(name, checks=CHECKS):

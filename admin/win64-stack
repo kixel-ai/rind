@@ -18,8 +18,9 @@
 # along forward branches only, so it misses a loop that grows the stack. It
 # cannot judge an address with an index register, one through another register
 # that `lea` points below the stack pointer, as the biased pointers of
-# `ecp_nistz256_point_add_affinex` do, or a stack pointer set from other
-# registers, as the page walk of `bn_mul4x_mont` does.
+# `ecp_nistz256_point_add_affinex` do, or where another register points when
+# the stack pointer is set from it, as in the page walk of `bn_mul4x_mont`. It
+# does count how far below that register a `lea` goes.
 
 import importlib.machinery
 import importlib.util
@@ -79,8 +80,11 @@ def move(insn, untouched, aligned, function):
     if not insn.endswith("%rsp") or "%esp" in source:
         raise Unsized
     if op == "lea" and "%rsp" not in source:
-        # Back to a frame, or a page walk, which this does not judge.
-        return 0, 1
+        # Back to a frame, or a page walk, which this does not judge, but for
+        # how far below the register it goes. A register copied from rsp after
+        # an untouched `sub` hides that `sub`'s distance.
+        below = re.match(r"-(\w+)\(", source)
+        return int(below[1], 0) if below else 0, 1
     # This routine saves rsp in r11 before aligning it, then restores it.
     if function == "rind::low::x86_64::sha3_keccak4_f1600_alt::sha3_keccak4_f1600" and insn == "movq %r11, %rsp":
         return 0, 1
