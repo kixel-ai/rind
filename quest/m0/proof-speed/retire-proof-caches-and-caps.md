@@ -41,7 +41,6 @@ Implementation steps:
 ## Required
 
 - [Drop public Mathlib.Tactic umbrellas and trim transitive Mathlib imports](/quest/m0/proof-speed/drop-mathlib-tactic-and-trim-imports.md) - trims transitive `.olean` bloat
-- [Replace slow decide +kernel reductions in MlDsaSeed and top replay hotspots](/quest/m0/proof-speed/replace-mldsa-seed-decide-kernel.md) - eliminates the ~1,900 CPU-s `MlDsaSeed` replay bottleneck
 - [Factor target-independent mid/high proofs out of copies.toml duplication](/quest/m0/proof-speed/factor-copies-toml-shared-proofs.md) - shares proof work across one to three extra copies per listed module
 - [Profile per-module kernel-replay term blowups after per-module replay lands](/quest/m0/proof-speed/profile-kernel-replay-term-blowup.md) - shrinks `ChaCha20Poly1305Rounds4` / `VgAes` / `Rsaz*` / bignum term blowups
 - [Prune unused declarations from kept VG modules and measure final prove lean times](/quest/m0/proof-speed/prune-vg-proofs/trim-unused-vg-declarations.md) - shrinks kept `VerifiedGarbage/` `.olean` footprint
