@@ -120,7 +120,7 @@ paths = [
   "rind/Cargo.toml", "rind-tests/Cargo.toml", "Cargo.toml", "Cargo.lock",
   "flake.nix", "flake.lock",
 ]
-inputs = ["rind/src/", "rind-test-support/", "rind-tests/tests/", "thirdparty/", "clippy.toml", ".config/nextest.toml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/abi-check-extended.sh"]
+inputs = ["rind/src/", "rind-test-support/", "rind-tests/src/", "rind-tests/tests/", "thirdparty/", "clippy.toml", ".config/nextest.toml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/abi-check-extended.sh"]
 run = "sh/dispatch.sh task abi-check-extended"
 
 # admin/test-scope.toml's map against the tests nextest lists: on a change to

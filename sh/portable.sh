@@ -28,7 +28,7 @@ export CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true
 export CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true
 SLOW_TESTS=1 cargo nextest run -p rind-tests "${packages[@]}" --locked --release --target "$target"
 # nextest runs no doc tests; this bounds theirs (.config/nextest.toml).
-timeout 5m cargo test --doc "${packages[@]}" --locked --release --target "$target"
+timeout 5m cargo test --doc -p rind-tests "${packages[@]}" --locked --release --target "$target"
 
 # 64-bit targets run Graviola's 64-bit-limb Poly1305; `rind_limb="32"` selects the 26-bit
 # one `aead::Sealer` runs on 32-bit targets, so the AEADs meet Wycheproof's

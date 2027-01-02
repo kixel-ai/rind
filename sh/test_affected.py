@@ -265,6 +265,7 @@ class Agreement(unittest.TestCase):
         self.assertEqual(rs["paths"], extended["paths"])
         self.assertEqual(rs["paths"], full["paths"])
         self.assertEqual(rs["unit_inputs"], full["unit_inputs"])
+        self.assertNotIn("rind-tests", rs["unit_inputs"])
         self.assertEqual({**rs["unit_inputs"], "rind-tests": ["docs/cookbook.md"]}, extended["unit_inputs"])
         self.assertFalse(selector(MANIFEST, "rs")("docs/cookbook.md"))
 
