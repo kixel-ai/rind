@@ -28,7 +28,7 @@ theorem ct_compare_16_spec (a b : Std.Array U8 16#usize) :
   have rest := p.frame.others
   simp only [asm.others, Prod.mk.injEq] at rest
   obtain ⟨y, z, yh, zh, -⟩ := rest
-  refine ⟨fun r keep => p.frame.gpr r ?_, ?_, fun r => by rw [yh, zh], fun r out => ?_⟩
+  refine ⟨⟨fun r keep => p.frame.gpr r ?_, ?_, fun r => by rw [yh, zh]⟩, fun r out => ?_⟩
   · cases r <;> first | decide | exact absurd (.head _) keep | exact absurd (.tail _ (.head _)) keep
   · funext r
     simp only [VG.X86_64.State.zmm, VG.X86_64.State.ymm, p.frame.xmm, y, z]

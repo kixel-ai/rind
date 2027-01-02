@@ -37,6 +37,9 @@ pub(crate) struct Split {
 }
 
 /// Splits `k < 2^255` as [`Split`] describes.
+// Kept out of line because `admin/ct-vartime.toml` lists it by name, and
+// whether LLVM inlines it can depend on the build host.
+#[inline(never)]
 #[expect(
     clippy::arithmetic_side_effects,
     reason = "big.r >= small.r >= 2^128 in the loop, so big.r.bits() >= small.r.bits(), shift is positive when it falls, and |t| < 2^127 + 1 keeps big.t + (small.t << shift) within u128, as the comment above the loop shows"

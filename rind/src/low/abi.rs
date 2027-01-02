@@ -25,10 +25,11 @@
     reason = "the ABI test harness uses fixed register layouts and panics on violations"
 )]
 
-use alloc::{format, string::String, vec::Vec};
 use core::cell::UnsafeCell;
 use core::mem::offset_of;
 use std::sync::{Mutex, PoisonError};
+// Not from `alloc`, which a build without that feature lacks.
+use std::{format, string::String, vec::Vec};
 
 type Word = usize;
 
@@ -408,7 +409,7 @@ use arch::{State, trampoline};
 
 #[cfg(target_arch = "x86_64")]
 mod arch {
-    use alloc::{string::String, vec::Vec};
+    use std::{string::String, vec::Vec};
 
     use super::{Convention, STATE, Word, canary, compare, offset_of};
 
@@ -689,7 +690,7 @@ mod arch {
 
 #[cfg(target_arch = "aarch64")]
 mod arch {
-    use alloc::{string::String, vec::Vec};
+    use std::{string::String, vec::Vec};
 
     use super::{Convention, STATE, Word, canary, compare, offset_of};
 

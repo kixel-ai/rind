@@ -115,9 +115,18 @@ fn encodings() -> Vec<(&'static str, Vec<u8>)> {
 }
 
 /// Keys rcgen loads through AWS-LC that rind refuses: curves given by
-/// explicit parameters.
+/// explicit parameters, and bytes after the key.
 fn refused() -> Vec<(&'static str, Vec<u8>)> {
+    let key = EcdsaKeyPair::generate(&ecdsa::sign::P256_SHA256_ASN1).unwrap();
     vec![
+        (
+            "P-256 SEC1 with a byte after it",
+            [key.to_sec1().as_ref(), &[0]].concat(),
+        ),
+        (
+            "P-256 PKCS#8 with a byte after it",
+            [key.to_pkcs8().as_ref(), &[0]].concat(),
+        ),
         (
             "P-256 SEC1 with explicit parameters",
             include_bytes!("../data/p256-explicit.sec1.der").to_vec(),

@@ -29,5 +29,4 @@ Implementation steps:
 
 ## Related
 
-- [Sync slean Lake cache through artifacts.kixel.quest and raise slean build concurrency](/quest/m0/proof-speed/slean-cache-and-concurrency.md) - further cuts cold/warm scoped wall times on queue runners
-- [Share Lake builds with on-demand lake cache get/put](/quest/m0/proof-speed/lake-on-demand-cache.md) - replaces custom cache sync once Lean 4.38 lands
+- [Share Lake builds with on-demand lake cache get/put](/quest/m4/lake-on-demand-cache.md) - replaces custom cache sync once Lean 4.38 lands

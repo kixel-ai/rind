@@ -1,13 +1,15 @@
 ## Trust base
 
-Beyond Lean's kernel and the [upstream foundations](#upstream-foundations), the items below. Those that trust a Rind-authored spec
-to transliterate a standard, rather than an audited upstream spec, are
-unaudited until a proof shows the spec equal to an audited one, as
-[`admin/lean_foundations.py`](../../admin/lean_foundations.py) records:
-`admin/bench-report` marks a theorem stated in one ? at best, however many
-vectors the spec passes. Whatever of `proofs/`'s own a ✓ rests on also needs the
-maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
-[the ledger](https://rind.kixel.me/rigor/reviews) lists.
+Beyond Lean's kernel and the [upstream foundations](#upstream-foundations), the
+items below make up Rind's trusted computing base. Every non-standard Lean
+`axiom` a proof reaches must be allowlisted in `proofs/allowed-axioms.jsonl`
+and is published verbatim on [Foundations & Axioms](https://rind.kixel.me/foundations)
+and each proof's `/verified/<id>` page. Non-upstream trust-base dependencies
+(Arm Sail ISA `¹`, cosimulated x86-64 ISA `²`, ABI call axioms `³`,
+Rind-authored specs `⁴`, Rind/forked HOL Light proofs `⁵`, SIMD/Rust hand
+models `⁶`) are disclosed mechanically via `TRUST_FOOTNOTES` in
+[`admin/lean_foundations.py`](../../admin/lean_foundations.py)
+([axioms and footnotes](../../CONTRIBUTING.md#axioms-and-footnotes)).
 
 `admin/prove` runs on Linux, and its `lean` target also runs on aarch64 macOS.
 
@@ -39,8 +41,8 @@ the stack pointer.
 - Charon and Aeneas's translation, and Aeneas's models of `core`, with
   the models in `Rind/Core/`.
 - That each hand model computes what the Rust it quotes does. They add no
-  axiom. Those that [compute on data](https://rind.kixel.me/rigor/computing-hand-models) keep
-  a theorem at ?.
+  axiom. Those that [compute on data](https://rind.kixel.me/rigor/computing-hand-models) and
+  the rest alike give a ✓ footnote `⁶`.
 - That the [API policies](https://rind.kixel.me/rigor/policies) accept the inputs they should:
   each limit there cites its source.
 - For the theorems that rest on `bv_decide`, the bitsliced AES's among them,
@@ -161,8 +163,8 @@ the stack pointer.
   `Rind/Der/X690.lean` proves every DER reader of rind's equal to it for
   documents of up to 65539 bytes, the longest they read. EverParse has only
   `subjectPublicKeyInfo`, so the schemas of PKCS#1, PKCS#8, SEC 1, ML-DSA and
-  ECDSA values over it are rind's own. No ✓ counts on either yet: the
-  maintainer has signed neither.
+  ECDSA values over it are rind's own. Any ✓ stated over
+  them carries footnote `⁴`.
 - That `Rind/HaclRfc8439.lean` transliterates HACL*'s
   `Spec.Chacha20.fst`, `Spec.Poly1305.fst`, and `Spec.Chacha20Poly1305.fst`
   at commit [f557259007db9933442dde10aa995c1b00bd3446](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446),
@@ -209,9 +211,8 @@ the stack pointer.
 - For `Rind/X86_64/Generated/S2n*.lean` and their AArch64 counterparts,
   the [generator's rules](hol-light.md#axioms-generated-from-hol-light). These trust that loading an
   upstream proof file with `prove` admitting each goal prints the statement
-  upstream proves, and that upstream's CI proves it. For rind's own proofs, and
-  the [upstream ones a ✓ rests on](hol-light.md#replayed-upstream-proofs), the
-  real proof run checks the statements instead. All rely on the TOML vocabulary, the conjuncts
+  upstream proves, and that upstream's CI proves it. For rind's own and forked
+  proofs (footnote `⁵`), the real proof run checks the statements instead. All rely on the TOML vocabulary, the conjuncts
   `DROPPED` lists, the Rust binding and the frame check.
 - For the Lean proofs of rind's assembly, VG's models, which
   `admin/prove vg` checks against the CPU, and rind's extension of them in
@@ -226,8 +227,8 @@ the stack pointer.
   and aarch64's P-521 select, AES instructions, VPAES, one-pass AES-GCM,
   NEON ChaCha20-Poly1305, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and
   VG's aarch64 SHA-512, ChaCha20, ChaCha20-Poly1305 and P-384, VG's x86_64
-  AES-CTR, ChaCha20, ChaCha20-Poly1305, Poly1305, HMAC-SHA-2 key setups, Curve25519 and RSA, which run on VG's own model, and both targets'
-  mixed additions and aarch64's 16-byte comparison, one rule per target for how Rust
+  AES-CTR, ChaCha20, ChaCha20-Poly1305, Poly1305, HMAC-SHA-2 key setups, Curve25519 and RSA, which run on VG's own model, and aarch64's
+  mixed additions and 16-byte comparison, one rule per target for how Rust
   enters assembly, what it relies on afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
   `Rind/X86_64/SysV.lean` (including `CallDesc.callWith` for a returned integer
@@ -241,12 +242,11 @@ the stack pointer.
   description has an entry state and a result, on aarch64 a machine loaded with
   the code, so no such rule is vacuous.
 - For x86_64's AES-NI key schedules, single blocks and three-, five- and eight-block
-  CTR, the same rule as `sysv_x86_64_call.aesni`, for the 15 calls
-  `Rind/X86_64/Generated/AesNiLinked.lean` describes and no other. Four of these kernels,
-  `xor_ctr8` and `aes{128,192,256}_encrypt`, are `#[inline(always)]`. The byte check reads
-  the out-of-line copy a `#[used]` static keeps, and nothing compares the inlined copies
-  callers run, so trust that the compiler assembles both from the one template alike.
-  [A quest](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) plans to close this gap.
+  CTR, the same rule as `sysv_x86_64_call.aesni`, for the calls
+  `Rind/X86_64/Generated/AesNiLinked.lean` describes and no other. As for every
+  function and block `rind_isa` compares, `standalone` in `admin/prove_lib/asm.py`
+  fails unless each is naked or `#[inline(never)]`, so LLVM copies none into its
+  callers, past the comparison.
 - The x86_64 Montgomery calls in `Rind/X86_64/Generated/MontLinked.lean` that
   set `SysV.CallDesc.limit` to `some (2 ^ 63)` assume a lower-half user-space
   virtual address layout. For every read and write range in the entry state,
@@ -257,8 +257,8 @@ the stack pointer.
   with the release build through `admin/aarch64-words`. The rule covers a link whose
   calls between these routines use no veneer, which `admin/linked-words` checks of
   rind's own link.
-- For x86_64 scalar SHA-1, SHA-256 and SHA-512, the scalar Montgomery product and
-  the 16-byte comparison (an `asm!` block),
+- For x86_64 scalar SHA-1, SHA-256 and SHA-512, the scalar Montgomery product, and
+  two kinds of `asm!` block, the 16-byte comparison and the P-256 and P-384 mixed additions,
   `Rind/X86_64/Kraken/Call.lean` states how Rust calls the code in `Rind/X86_64/Release/`. [The calling rule](../Foundations/Isa/README.md#calls-from-rust)
   describes how GNU objdump and Kraken's parser pair instructions with bytes.
   The classifier checks the Kraken revision against `PINNED_UPSTREAM` in
@@ -305,9 +305,10 @@ though the Rust does.
 ## Upstream foundations
 
 These upstream projects are publicly maintained with named human reviewers.
-A ✓ may rest on them within the scope below, with one exception.
+A ✓ may rest on them within the scope below.
 **Arm ASL via Sail** is a source for Rind's unaudited AArch64 model, `ArmPilot`.
-No ✓ may rely on it until [all three conditions](aarch64-sail.md#the-aarch64-sail-pilot) hold.
+A ✓ that relies on that model carries footnote `¹`, which
+[three conditions](aarch64-sail.md#the-aarch64-sail-pilot) would retire.
 
 `AUDITED_FOUNDATIONS` in [`admin/lean_foundations.py`](../../admin/lean_foundations.py)
 lists them, and `admin/ledger fix` renders the table with the revisions rind pins.
@@ -321,9 +322,9 @@ lists them, and `admin/ledger fix` renders the table with the revisions rind pin
 | Aeneas | AeneasVerif | [b434e6e83413](https://github.com/AeneasVerif/aeneas/tree/b434e6e83413c88a359dd15a2068885ccc4744c2) | `proofs/lakefile.toml` | `flake.nix` takes the same revision's release |
 | Charon | AeneasVerif | [d8d7ce8db0d3](https://github.com/AeneasVerif/charon/tree/d8d7ce8db0d39b017f79d139ecf838134e22c14e) | `admin/lean_foundations.py` | The release bundles Charon at the revision in Aeneas's `charon-pin` |
 | Kraken | AeneasVerif | [2d43729d743c](https://github.com/AeneasVerif/kraken/tree/2d43729d743c5c28a1f66ccb71de275c95ddcc2e) | `proofs/lakefile.toml` |  |
-| Arm ASL via Sail | REMS, from Arm's published ASL | [329d5009fe33](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8) | `admin/import-sail` | Source for unaudited `ArmPilot`. No ✓ may rely on it until [all three conditions](aarch64-sail.md#the-aarch64-sail-pilot) hold. |
-| HOL Light | John Harrison | [a4e3638841f8](https://github.com/jrh13/hol-light/tree/a4e3638841f84c246c7fd58f092f1f2734a0514d) | `flake.nix` | Over unmodified upstream audited models, such as s2n-bignum's and mlkem-native's |
-| s2n-bignum | AWS | [8426974d94b1](https://github.com/awslabs/s2n-bignum/tree/8426974d94b1d64539658dffcba70ae8eca135f0) | `thirdparty/s2n-bignum/RIND.md` | Not a theorem whose proof or routine rind's fork changes, which the pin's file lists |
+| Arm ASL via Sail | REMS, from Arm's published ASL | [329d5009fe33](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8) | `admin/import-sail` | Source for Rind's AArch64 `ArmPilot` slice, cosimulated against hardware and QEMU (footnote ¹) |
+| HOL Light | John Harrison | [a4e3638841f8](https://github.com/jrh13/hol-light/tree/a4e3638841f84c246c7fd58f092f1f2734a0514d) | `flake.nix` | Upstream runs the s2n-bignum and mlkem-native proofs; rind replays only its own and forked ones |
+| s2n-bignum | AWS | [8426974d94b1](https://github.com/awslabs/s2n-bignum/tree/8426974d94b1d64539658dffcba70ae8eca135f0) | `thirdparty/s2n-bignum/RIND.md` | Forked proofs and routines listed in `RIND.md` carry footnote ⁵ |
 | mlkem-native | Post-Quantum Cryptography Alliance | [7665bc06b6a3](https://github.com/pq-code-package/mlkem-native/tree/7665bc06b6a3e7ed83b76fefa6bb16d7dc8f5613) | `admin/import-mlkem-native` |  |
 | HACL\* and Vale | Project Everest | [f557259007db](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446) | `admin/import-hacl` |  |
 | fiat-crypto | MIT | [67316f05d771](https://github.com/mit-plv/fiat-crypto/tree/67316f05d771f7f2db62beede59e9b56406a9efd) | `admin/import-fiat` |  |

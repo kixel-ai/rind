@@ -162,7 +162,10 @@ class Callers(unittest.TestCase):
         # Keep each skipped PR command in the corresponding unscoped task.
         check = next(s["run"] for s in suite("check")["jobs"]["check"]["steps"] if s.get("name") == "Check")
         covered = {"wasm-fixture": "wasm", "drop-listings": "drop-listings-full"}
-        self.assertEqual(set(re.findall(r"--skip ([\w-]+)", check)), covered.keys())
+        self.assertEqual(set(re.findall(r"--skip ([\w-]+)", check)), covered.keys() | {"prove-bytes"})
+        # prove.yml, which the nightly run also calls, runs that one.
+        self.assertIn("prove", NIGHTLY["jobs"])
+        self.assertTrue(any("admin/prove bytes" in s.get("run", "") for s in suite("prove")["jobs"]["bytes"]["steps"]))
 
         def commands(name):
             script = """
@@ -399,7 +402,8 @@ esac
             })
 
     def test_portable_replay_and_mutation(self):
-        targets = ["keys", "verify", "sign", "hpke", "oaep", "kem", "kx", "rustls", "dimpl", "str0m", "symmetric_kdf"]
+        targets = ["keys", "verify", "sign", "hpke", "oaep", "kem", "kx", "rustls", "dimpl", "str0m",
+                   "aws_lc_rs", "jsonwebtoken", "object_store", "rcgen", "ring", "symmetric_kdf"]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             binaries = root / "inputs/fuzz-targets-portable"

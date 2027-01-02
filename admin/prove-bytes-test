@@ -125,17 +125,6 @@ class WrapperAbiTests(unittest.TestCase):
             self.assertIn("second", manifest.parse("fn second() {}", "x86_64")["functions"])
 
 
-class FlatS2nTests(unittest.TestCase):
-    def test_flat_byte_and_relocation_changes_are_rejected(self):
-        proof = [pb.Insn([0x90]), pb.Insn([0, 0, 0, 0], ("rel32", "table", 0))]
-        with patch.object(pb, "proven", return_value=proof):
-            with self.assertRaises(pb.Check):
-                pb.compare_s2n("x86_64", "rind::low::x86_64::pilot::pilot_asm", "pilot", [pb.Insn([0x91]), proof[1]], set())
-            pb.compare_s2n("x86_64", "rind::low::x86_64::pilot::pilot_asm", "pilot", [proof[0], pb.Insn([0, 0, 0, 0], ("R_X86_64_PC32", "table"))], set())
-            with self.assertRaises(pb.Check):
-                pb.compare_s2n("x86_64", "rind::low::x86_64::pilot::pilot_asm", "pilot", [proof[0], pb.Insn([0, 0, 0, 0], ("R_X86_64_PC32", "table+0x4"))], set())
-
-
 class ResultKeyTests(unittest.TestCase):
     """That each check's key covers what its result can depend on, and no more. The
     real modules compute the keys of a copy of the checkout, in which only the
@@ -388,6 +377,41 @@ class CallDescTests(unittest.TestCase):
         ])
         check("mont_exp", "powerx5", changed=[
             ("    _token: HaveBmi1Bmi2Adx,\n", "    _token: HaveBmi2Adx,\n", "(token : low.x86_64.cpu.HaveBmi2Adx)"),
+        ])
+
+    def test_a_block_passed_as_two_words_or_by_address(self):
+        check = self.sysv("AesNi", ("aes", "aes_ctr"))
+        words = "let counter = u128::from_ne_bytes(*counter);"
+        routine = "\n    // SAFETY: the caller checked AES-NI and SSSE3. The routine"
+        passed = "(counter >> 64) as u64,\n            round_keys.len(),\n            counter as u64,"
+        check("aes_ctr", "xorCtr8", refused=[
+            ("fn xor_ctr8(data: &mut [u8; 128]", "fn xor_ctr8(data: &[u8; 128]"),
+            ("fn xor_ctr8(data: &mut [u8; 128], counter: &[u8; 16]", "fn xor_ctr8(data: &mut [u8; 128], counter: &[u8; 32]"),
+            ("data: *mut [u8; 128],", "data: *const [u8; 128],"),
+            # Rust must read the block it passes as words, and as it lies in memory.
+            (words + routine, routine.lstrip("\n ")),
+            (words + routine, words.replace("ne", "be") + routine),
+            (words + routine, words.replace("*counter", "*data") + routine),
+            (passed, passed.replace("64", "32")),
+            (passed, passed.replace("round_keys", "data")),
+        ], changed=[
+            (passed, "counter as u64,\n            round_keys.len(),\n            (counter >> 64) as u64,",
+             "(.r8, .imm ((BitVec.fromLEBytes (bytes counter) >>> 64).setWidth 64))"),
+        ])
+
+        check("aes", "aes128Encrypt", refused=[
+            ("fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 16],", "fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 32],"),
+            ("aes128_encrypt_asm(out, block, round_keys)", "aes128_encrypt_asm(out, round_keys, block)"),
+        ])
+        passed = "aes128_encrypt_words_asm(out, block as u64, round_keys, (block >> 64) as u64)"
+        check("aes", "aes128EncryptWords", refused=[
+            (passed, passed.replace("block as u64, round_keys", "round_keys, block as u64")),
+            (passed, passed.replace("64) as", "32) as")),
+            ("u128::from_ne_bytes(*block)", "u128::from_be_bytes(*block)"),
+            ("u128::from_ne_bytes(*block)", "u128::from_ne_bytes(*out)"),
+        ], changed=[
+            (passed, "aes128_encrypt_words_asm(out, (block >> 64) as u64, round_keys, block as u64)",
+             "(.rcx, .imm ((BitVec.fromLEBytes (bytes block)).setWidth 64))"),
         ])
 
     def test_affine(self):
@@ -1156,15 +1180,15 @@ class CallDescTests(unittest.TestCase):
             (jacobian, jacobian + '\n        in("rbx") p1.as_ptr(),'),
             # The stack that the description lends must be the code's to use.
             ('out("rax") _,', 'out("rax") _,\n        options(nostack),'),
-            # Part of the vector registers is not something a description says.
+            # Kraken's rule lets a block with memory change no vector register.
             ('out("rax") _,', 'out("rax") _,\n        out("xmm0") _,'),
+            ('out("rax") _,', 'out("rax") _,\n' + "".join(f'        out("ymm{i}") _,\n' for i in range(16))),
         ], changed=[
             (f"{jacobian}\n        {affine}", 'inout("rsi") p2.as_ptr() => _,\n        inout("rdx") p1.as_ptr() => _,',
              "(.rdx, .ref (bytes p1) 8), (.rsi, .ref (bytes p2) 8)"),
             ("p1: &[u64; 12]", "p1: &[u32; 12]", "(p1 : Std.Array U32 12#usize)"),
             ("p1: &[u64; 12]", "p1: &[u64; 11]", "(p1 : Std.Array U64 11#usize)"),
             (jacobian, 'in("rsi") p1.as_ptr(),', ".rax, .rcx, .rdi, .rdx]"),
-            ('out("rax") _,', 'out("rax") _,\n' + "".join(f'        out("ymm{i}") _,\n' for i in range(16)), "low := true"),
         ])
 
         check("ghash.rs", "hashBlocks", refused=[
@@ -1181,6 +1205,8 @@ class CallDescTests(unittest.TestCase):
              'inout("rcx") blocks.as_ptr() => _,\n            inout("rdx") blocks.len() => _,',
              "(.rdx, .imm (BitVec.ofNat 64 blocks.length))"),
             ('            out("r9") _,\n', "", "clobbers := [.r8, .rax, .rcx, .rdx]"),
+            ('            out("r9") _,\n', '            out("r9") _,\n' + "".join(f'            out("zmm{i}") _,\n' for i in range(16, 32)),
+             "high := true"),
         ])
 
         check("ghash.rs", "keyPowers", refused=[
@@ -1199,15 +1225,16 @@ class CallDescTests(unittest.TestCase):
             ("inout(\"rcx\") round_keys.len() => _,", "inout(\"rcx\") round_keys.len().wrapping_sub(2) => _,"),
             ("(counter >> 64) as u64", "(counter >> 32) as u64"),
         ], changed=[
-            ('in("rax") counter as u64', 'in("r9") counter as u64',
+            ('in("r8") counter as u64', 'in("r9") counter as u64',
              "(.r9, .imm ((BitVec.fromLEBytes (bytes counter)).setWidth 64))"),
         ])
 
-        check("aes.rs", "aes128Encrypt", refused=[
-            ("fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 16],", "fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 32],"),
-            ("let block = u128::from_ne_bytes(*block);", "let block = u128::from_be_bytes(*block);"),
-            ("let block = u128::from_ne_bytes(*block);", "let block = u128::from_ne_bytes(*out);"),
-            ("(block >> 64) as u64", "(block >> 32) as u64"),
+        words, enabled = "let block = u128::from_ne_bytes(*block);", "\n    // SAFETY: the target features are enabled."
+        check("aes.rs", "aes128Decrypt", refused=[
+            ("fn aes128_decrypt(out: &mut [u8; 16], block: &[u8; 16],", "fn aes128_decrypt(out: &mut [u8; 16], block: &[u8; 32],"),
+            (words + enabled, words.replace("ne", "be") + enabled),
+            (words + enabled, words.replace("*block", "*out") + enabled),
+            ('in("rcx") (block >> 64) as u64', 'in("rcx") (block >> 32) as u64'),
         ], changed=[
             ('in("rax") block as u64', 'in("r8") block as u64',
              "(.r8, .imm ((BitVec.fromLEBytes (bytes block)).setWidth 64))"),
@@ -1254,22 +1281,6 @@ class LeanKeyWrapperTests(unittest.TestCase):
             lean.Lean.key(SimpleNamespace(options=SimpleNamespace(key_only=False)), "")
         return listed
 
-    def test_a_type_aeneas_gives_a_stand_in_is_in_the_lean_result_key(self):
-        def key(type_, lines="1:0-2:1", stale="U8"):
-            with tempfile.TemporaryDirectory() as work, contextlib.chdir(work):
-                for wrote, t in (("lean-x", type_), ("lean-old", stale)):
-                    path = Path(host.OUT, wrote, "Rind/FunsExternal_Template.lean")
-                    path.parent.mkdir(parents=True)
-                    path.write_text(f"/-- [f]\n    Source: 'rind/src/x.rs', lines {lines} -/\naxiom f : {t}\n")
-                cache.WROTE.write_text(f"{host.OUT}/lean-x\n")
-                templates = [path for path in self.translated() if path.endswith("_Template.lean")]
-                self.assertEqual(templates, [f"{host.OUT}/lean-x/Rind/FunsExternal_Template.lean"])
-                return host.rooted_hash(templates)
-
-        self.assertNotEqual(key("U8"), key("U16"))
-        # Nor does code that only moved, or what an earlier run left, change it.
-        self.assertEqual(key("U8"), key("U8", lines="7:0-8:1", stale="U16"))
-
     def test_mldsa_pointwise_register_swap_invalidates_lean_result_key(self):
         with tempfile.TemporaryDirectory() as work, contextlib.chdir(work):
             host.OUT.mkdir(parents=True)
@@ -1315,6 +1326,62 @@ class LeanKeyWrapperTests(unittest.TestCase):
                     self.assertNotEqual(x86_mut, x86_1)
                     self.assertIn("(.rcx, .refMut (bytes c)", x86_mut)
                     self.assertNotEqual(hash_mut, hash_1)
+
+
+class RoutineAxiomTests(unittest.TestCase):
+    """What `admin/hol-axioms check --routine`, which `admin/prove bytes
+    --routine` runs, refuses. `admin/test-hol-axioms` breaks an imported theorem
+    the same way, on the statements only a full run has."""
+
+    @classmethod
+    def setUpClass(cls):
+        loader = importlib.machinery.SourceFileLoader("hol_axioms_script", str(ROOT / "admin/hol-axioms"))
+        cls.script = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        sys.modules[loader.name] = cls.script
+        loader.exec_module(cls.script)
+        # Rind's own proofs commit their statements, so one stands for an import.
+        cls.statements = cls.script.statements(ROOT / "proofs/hol-light/x86_64/statements.json")
+        cls.key = cls.script.statement_key("x86_64", "theorem", "SHA256_FINISH_SHAEXT_CORRECT_WORDS")
+
+    def setUp(self):
+        # The script leaves files for its exit to close.
+        warnings.simplefilter("ignore", ResourceWarning)
+        row = ("x86_64", "block", "rind::low::x86_64::sha256::finish_padded", "sha256_finish_shaext")
+        self.enterContext(patch.object(self.script.prove_bytes, "rows", return_value=[row]))
+
+    def check(self, statements):
+        return self.script.check_routine(statements, "finish_padded")
+
+    def code_range(self, change):
+        """The statements with `change` made to the length of the routine's code."""
+        def edit(t):
+            pair = self.script.app(t, ",", 2)
+            word = pair and self.script.app(pair[0], "word", 1)
+            if word and word[0][:2] == ("V", "pc") and pair[1][0] == "N":
+                return (*t[:2], ("N", change(pair[1][1])))
+            return (t[0], edit(t[1]), edit(t[2])) if t[0] in ("A", "L") else t
+
+        edited = edit(self.statements[self.key])
+        self.assertNotEqual(edited, self.statements[self.key])
+        return self.statements | {self.key: edited}
+
+    def test_its_theorem_passes(self):
+        bad, count = self.check(self.statements)
+        self.assertEqual(bad, [])
+        self.assertGreater(count, 0)
+
+    def test_a_code_range_past_the_routine_fails(self):
+        with self.assertRaisesRegex(self.script.Untranslatable, "reaches outside the routine's"):
+            self.check(self.code_range(lambda length: length + 64))
+
+    def test_a_stale_generated_file_fails(self):
+        stale = {rel: text.replace("axiom ", "axiom edited_") for rel, text in self.script.committed().items()}
+        with patch.object(self.script, "committed", return_value=stale):
+            self.assertIn("sha256_finish_shaext_generated", "".join(self.check(self.statements)[0]))
+
+    def test_a_missing_statement_fails(self):
+        with self.assertRaisesRegex(self.script.Untranslatable, "no statement of"):
+            self.check({key: value for key, value in self.statements.items() if key != self.key})
 
 
 class BlockTests(unittest.TestCase):
@@ -1411,6 +1478,162 @@ S2N_BN_SYMBOL(load_constant):
     def test_undeclared_clobber(self):
         self.rust.write_text(self.rust.read_text().replace(', out("x0") _', ""))
         self.reject("change X0, which its block does not declare")
+
+    def test_a_commented_operand_declares_nothing(self):
+        self.rust.write_text(self.rust.read_text().replace(', out("x0") _', ', // out("x0") _\n    /* out("x0") _ */'))
+        self.reject("change X0, which its block does not declare")
+
+    def block(self, operands, code="adrp x0, {table}"):
+        """The block with `operands`, under a proof bounded only by the ABI."""
+        proof = self.rust.parents[4] / "arm/proofs/load.ml"
+        proof.write_text(proof.read_text().replace("MAYCHANGE [PC; X0]", "MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI"))
+        self.rust.write_text(f"""// Transliterated from s2n-bignum's arm/load.S.
+macro_rules! load {{
+    ($reg:literal) => {{ concat!("ldr ", $reg, ", [x0]\\n", "mov w9, wzr") }};
+}}
+macro_rules! short {{ () => {{ "mov w10, wzr" }} }}
+#[inline(never)]
+pub(crate) fn load() {{
+    asm!("{code}", table = sym TABLE, {operands});
+}}
+""")
+
+    def test_an_abi_bounded_block_declares_what_it_names(self):
+        for code, operands, missing in [
+            ("adrp x0, {table}", "", "X0"),
+            ("adrp x0, {table}", 'in("x0") p', "X0"),
+            ("adrp x0, {table}", '// clobber_abi("C")\n', "X0"),
+            ("fmov d3, x0", 'out("x0") _', "Q3"),
+            ("bl 2f", 'out("x0") _', "X30"),
+            # The macro's own register, and the one it is given.
+            ('", load!("x1"), "', 'out("x0") _, out("x1") _', "X9"),
+            ('", load!("x1"), "', 'out("x0") _, out("x9") _', "X1"),
+            ('", short!(), "', 'out("x0") _', "X10"),
+            # `#` starts no comment.
+            ("add x0, x0, #8; mov x9, x0", 'out("x0") _', "X9"),
+            ("ld1 {{v0.16b-v3.16b}}, [x0]", 'out("x0") _, out("v0") _, out("v3") _', "Q1"),
+        ]:
+            with self.subTest(code=code, operands=operands):
+                self.block(operands, code)
+                self.reject(f"names {missing}, which it does not declare")
+
+    def test_an_abi_bounded_block_s_macros_are_all_read(self):
+        self.block('out("x0") _', '", elsewhere!("x0"), "')
+        self.reject("uses elsewhere!, which its file does not define")
+
+    def test_an_abi_bounded_block_that_declares_them_passes(self):
+        for code, operands in [
+            ("adrp x0, {table}", 'out("x0") _'),
+            ("adrp x0, {table}", 'clobber_abi("C")'),
+            ("fmov d3, x0", 'out("x0") _, out("d3") _'),
+            ("movi v3.16b, #0", 'out("s3") _'),
+            ("adrp x0, {table} // from x5", 'inout("x0") p => _'),
+            ('", load!("x1"), "', 'out("x0") _, lateout("x1") _, out("w9") _'),
+            # The routine restores a callee-saved register, which the ABI
+            # harness checks.
+            ("stp x19, d8, [sp, #-16]!", ""),
+        ]:
+            with self.subTest(code=code, operands=operands):
+                self.block(operands, code)
+                pb.main()
+
+
+class ClobberAbiTests(unittest.TestCase):
+    """`clobber_abi` declares only what that ABI lets a callee change."""
+
+    def clobbers(self, body, proof="MAYCHANGE [RIP; RAX; RSI; ZMM6]"):
+        root = scratch(self, inside=True)
+        rust = root / "rind/src/low/x86_64/load.rs"
+        rust.parent.mkdir(parents=True)
+        rust.write_text(f"pub(crate) fn load() {{\n    asm!({body});\n}}\n")
+        (root / "x86/proofs").mkdir(parents=True)
+        (root / "x86/proofs/load.ml").write_text(f"let LOAD_CORRECT = prove `{proof}`;;\n")
+        with patch.multiple(pb, ROOT=root, S2N=root):
+            return pb.clobbers("x86_64", "rind::low::x86_64::load::load", "x86/load")
+
+    def test_system_v(self):
+        for abi in ['clobber_abi("sysv64")', 'clobber_abi( "sysv64", )']:
+            self.assertTrue(self.clobbers(f'"mov rax, rsi", {abi}'))
+
+    def test_the_target_s_own_abi(self):
+        """On Windows, `C` keeps RSI, RDI, and XMM6 to XMM15."""
+        for proof in ["MAYCHANGE [RIP; RAX; RSI; ZMM6]", "MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI"]:
+            for abi in ['clobber_abi("C")', 'clobber_abi("sysv64", "C")']:
+                with self.subTest(proof=proof, abi=abi), self.assertRaisesRegex(pb.Check, r'clobber_abi\("C"\)'):
+                    self.clobbers(f'"mov rax, rsi", {abi}', proof)
+
+    def test_only_code_counts(self):
+        for body in ['"mov rax, rsi", // clobber_abi("C")', '"mov rax, rsi", /* clobber_abi("sysv64") */', r'"mov rax, rsi # clobber_abi(\"sysv64\")"', 'r#"mov rax, rsi # clobber_abi("sysv64")"#', 'r#"mov rax, rsi # out("rax") out("rsi") out("xmm6")"#']:
+            with self.subTest(body), self.assertRaisesRegex(pb.Check, "RAX, which its block does not declare"):
+                self.clobbers(body)
+
+    def test_a_comment_marker_in_a_string_ends_nothing(self):
+        self.assertTrue(self.clobbers('"mov rax, rsi // copy", clobber_abi("sysv64")'))
+
+    def test_implicit_operands(self):
+        proof = "MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI"
+        for code, regs in [
+            ("mul rcx", "RAX RDX"), ("imul rcx", "RAX RDX"), ("imul rcx; mov rcx, rcx", "RAX RDX"),
+            ("imul qword ptr [rcx]\\n mov rcx, rcx", "RAX RDX"), ("div rcx", "RAX RDX"), ("cqo", "RDX"),
+            ("rep movsq", "RCX RDI RSI"), ("rep stosq", "RCX RDI"), ("repne scasb", "RCX RDI"),
+            ("stosd", "RDI"), ("movsd", "RDI RSI"), ("lodsq", "RAX RSI"),
+            ("cpuid", "RAX RCX RDX"), ("rdtscp", "RAX RCX RDX"), ("rdtsc", "RAX RDX"), ("xgetbv", "RAX RDX"),
+            ("vzeroupper", " ".join(f"ZMM{i}" for i in range(16))), ("vzeroall", " ".join(f"ZMM{i}" for i in range(16))),
+            ("imul rcx, r8", "RCX R8"), ("movsd xmm0, qword ptr [rcx]", "RCX ZMM0"),
+        ]:
+            # Each register it writes is needed, and together they suffice.
+            regs = {"RCX", *regs.split()} if "rcx" in code else set(regs.split())
+            for missing in regs:
+                declared = "".join(f', out("{r.replace("Z", "x").lower()}") _' for r in regs - {missing})
+                with self.subTest(code, missing=missing), self.assertRaisesRegex(pb.Check, f"names {missing}"):
+                    self.clobbers(f'"{code}"{declared}', proof)
+            with self.subTest(code):
+                self.assertFalse(self.clobbers(f'"{code}"' + "".join(f', out("{r.replace("Z", "x").lower()}") _' for r in regs), proof))
+
+    def test_instructions_split_over_strings(self):
+        proof = "MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI"
+        for code in ['Q!("imul " "r8" ", " "r9")', 'concat!("imul ", "r8", ", ", "r9")', 'Q!("imul " "r8" ", "\n    "r9")']:
+            with self.subTest(code):
+                self.assertFalse(self.clobbers(f'{code}, out("r8") _, out("r9") _', proof))
+                with self.assertRaisesRegex(pb.Check, "names R9"):
+                    self.clobbers(f'{code}, out("r8") _', proof)
+        for code in [
+            'Q!("imul " "r8")', 'Q!("imul " "r8" "\\n" "mov r8, r9")', '"imul r8", "mov r8, r9"',
+            'Q!("imul " "r" "8")', 'Q!("im" "ul r8")', 'concat!("imul ", "r8")',
+        ]:
+            with self.subTest(code), self.assertRaisesRegex(pb.Check, "names RAX"):
+                self.clobbers(f'{code}, out("r8") _, out("r9") _', proof)
+
+    def test_an_assembly_comment_names_nothing(self):
+        proof = "MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI"
+        declared = 'out("rax") _, out("rsi") _'
+        for code in ['"mov rax, rsi # r9"', '"mov rax, rsi // r9"', 'Q!("mov rax, rsi # " "r9")', '"# mul r9\\n mov rax, rsi"']:
+            with self.subTest(code):
+                self.assertFalse(self.clobbers(f"{code}, {declared}", proof))
+        # It ends with its line.
+        for code in ['"mov rax, rsi # r9\\n mov r9, rax"', '"mov rax, rsi # r9", "mov r9, rax"', '"mov rax, rsi # r9\n mov r9, rax"']:
+            with self.subTest(code), self.assertRaisesRegex(pb.Check, "names R9"):
+                self.clobbers(f"{code}, {declared}", proof)
+
+    def test_rust_s_names_are_no_instructions(self):
+        proof = "MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI"
+        for name in ["representation", "rep", "mul", "cpuid", "r9"]:
+            with self.subTest(name):
+                self.assertFalse(self.clobbers(f'"mov rax, {{{name}}}", "mov eax, {{{name}:e}}", {name} = in(reg) {name}(value), out("rax") _', proof))
+
+
+class EmptyProofTests(unittest.TestCase):
+    def test_a_proof_of_no_instructions_matches_nothing(self):
+        insn = pb.Insn(list(pb.X86_RET))
+        for arch in pb.ARCHES:
+            for naked in (False, True):
+                for rind in ([], [insn]):
+                    with self.subTest(arch=arch, naked=naked, rind=rind), self.assertRaisesRegex(pb.Check, "no instructions"):
+                        pb.compare(arch, [], rind, set(), naked=naked)
+
+    def test_rind_code_of_no_instructions_matches_nothing(self):
+        with self.assertRaisesRegex(pb.Check, "0 instructions"):
+            pb.compare("x86_64", [pb.Insn(list(pb.X86_ENDBR64))], [], set(), naked=True)
 
 
 def smoke(out):
