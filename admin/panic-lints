@@ -24,7 +24,7 @@ from typing import NamedTuple
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from rust_tokens import CLOSE, ITEMS, MODIFIERS, NAME, RustError, Token, arguments, closing, tokens
+from rust_tokens import CLOSE, ITEMS, MODIFIERS, NAME, RustError, Token, arguments, tokens
 
 ROOT = Path(__file__).resolve().parent.parent
 ALWAYS = {"allow_attributes", "allow_attributes_without_reason", "expect_used", "indexing_slicing", "panic", "todo", "unimplemented", "unwrap_used"}
