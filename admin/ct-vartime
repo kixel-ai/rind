@@ -2368,6 +2368,16 @@ def check(tool, target, rind, others, public, branches):
         for function, counts in planted.items():
             findings[function].update(counts)
 
+    # LLVM omits the default 32-bit counter width when demangling. Both
+    # stream operations must be among the sections this scan starts at.
+    streams = {
+        "<rind::mid::aes::AesCtr<rind::cipher::Aes256>>::stream",
+        "<rind::mid::aes::AesCtrStream<rind::cipher::Aes256>>::apply_keystream",
+    }
+    for missing in sorted(streams - {objects.name(label) for node in starts for _, label in objects.labels[node]}):
+        lines.append(f"FAIL {missing}: missing AES-CTR stream instance")
+        failed = True
+
     listed = {e["function"]: e["holds"][target] for e in public if target in e["holds"]}
     for function, where in PLANTED.items():
         if target in where and function not in findings:

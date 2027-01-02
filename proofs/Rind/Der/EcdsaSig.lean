@@ -1,6 +1,8 @@
 module
 public import Rind.Der.Funs
 public import Rind.Bytes
+import Rind.Core.Num
+import Rind.PanicFree
 public import Mathlib.Data.Nat.Digits.Lemmas
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -188,6 +190,41 @@ theorem read_int_spec (input : Slice U8) :
           h, hc, minimalInt]
   · simp_all [Takes, readInt]
 
+/-- The translated zero test flips the top bit of the OR of a word with
+its negation. For a nonzero word at least one operand reaches 2^63. -/
+private theorem is_zero_eq (x : U64) :
+    low.ct.is_zero x = ok (if x.val = 0 then 1#u64 else 0#u64) := by
+  suffices hs : low.ct.is_zero x ⦃ r => r = if x.val = 0 then 1#u64 else 0#u64 ⦄ by
+    obtain ⟨r, hr, he⟩ := spec_eq_ok hs
+    rw [he] at hr
+    exact hr
+  simp only [low.ct.is_zero, u64_zero_sub, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque,
+    low.ct.opaque_u64, lift, bind_ok]
+  step as ⟨i, hi, _⟩
+  split
+  · rename_i h
+    have : x = 0#u64 := UScalar.eq_of_val_eq (by simpa using h)
+    subst x
+    have : i = 0#u64 := UScalar.eq_of_val_eq (by rw [hi]; rfl)
+    rw [this]
+    rfl
+  · rename_i h
+    have : i = 1#u64 := by
+      apply UScalar.eq_of_val_eq
+      rw [hi]
+      change (x.bv ||| -x.bv).toNat >>> 63 = 1
+      change x.bv.toNat ≠ 0 at h
+      have bound := (x.bv ||| -x.bv).isLt
+      have left : x.bv.toNat ≤ (x.bv ||| -x.bv).toNat := by
+        rw [BitVec.toNat_or]; exact Nat.left_le_or
+      have right : (-x.bv).toNat ≤ (x.bv ||| -x.bv).toNat := by
+        rw [BitVec.toNat_or]; exact Nat.right_le_or
+      rw [BitVec.toNat_neg] at right
+      rw [Nat.shiftRight_eq_div_pow]
+      omega
+    rw [this]
+    rfl
+
 /-- `der::read_secret_int` takes what `read_int` does: its masks compute the
 same test. -/
 theorem read_secret_int_spec (input : Slice U8) :
@@ -210,22 +247,22 @@ theorem read_secret_int_spec (input : Slice U8) :
         subst this
         have hw : core.num.U8.wrapping_sub 0#u8 0#u8 = 0#u8 := by decide
         by_cases ha : a = 0#u8
-        · simp [hw, ha, low.ct.into_public, low.ct.is_zero, Takes, readInt, h, hc, minimalInt, hb,
+        · simp [hw, ha, low.ct.into_public, is_zero_eq, Takes, readInt, h, hc, minimalInt, hb,
             lift]
         · have ha' : a.val ≠ 0 := fun h => ha (UScalar.eq_of_val_eq (by simp [h]))
-          simp [hw, low.ct.into_public, low.ct.is_zero, Takes, readInt, h, hc, minimalInt, hb, lift,
+          simp [hw, low.ct.into_public, is_zero_eq, Takes, readInt, h, hc, minimalInt, hb, lift,
             ha']
       · have : i = 1#u8 := UScalar.eq_of_val_eq (by simp [hi]; omega)
         subst this
         have hw : core.num.U8.wrapping_sub 0#u8 1#u8 = 255#u8 := by decide
         by_cases ha : a = 255#u8
-        · simp [hw, ha, low.ct.into_public, low.ct.is_zero, Takes, readInt, h, hc, minimalInt, hb,
+        · simp [hw, ha, low.ct.into_public, is_zero_eq, Takes, readInt, h, hc, minimalInt, hb,
             lift]
         · have ha' : a.val ≠ 255 := fun h => ha (UScalar.eq_of_val_eq (by simp [h]))
           have hx : a.val ^^^ 255 ≠ 0 := fun h => ha' (by
             have := congrArg (· ^^^ 255) h
             simpa [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero, Nat.zero_xor] using this)
-          simp [hw, low.ct.into_public, low.ct.is_zero, Takes, readInt, h, hc, minimalInt, hb, lift,
+          simp [hw, low.ct.into_public, is_zero_eq, Takes, readInt, h, hc, minimalInt, hb, lift,
             ha', hx]
   · simp_all [Takes, readInt]
 
