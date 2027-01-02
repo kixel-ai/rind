@@ -139,14 +139,14 @@ bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test --tier nightly --base $parent --json
 test --tier nightly --base $parent --only rs --only semver --only site"
 
-# The site, which most diffs reach, runs only for its own code, and the fuzz
-# targets and the benches for theirs.
+# The site, which most diffs reach, runs only for its own code and the prose that
+# deploys it, and the fuzz targets and the benches for theirs.
 git checkout -q -b owed "$parent"
 PICKED='{"include":[{"task":"site","tier":"nightly"},{"task":"rs-extended","tier":"nightly"},{"task":"rs-extended-full","tier":"nightly"}]}'
 bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test --tier nightly --base $parent --json
 test --tier nightly --base $parent --only rs-extended"
-for owed in site:site/page.ts site:sh/site.sh rs-extended-full:fuzz/a.rs rs-extended-full:rind-bench/a.rs rs-extended-full:rind-bench-common/a.rs; do
+for owed in site:site/page.ts site:sh/site.sh site:docs/platforms.md rs-extended-full:fuzz/a.rs rs-extended-full:rind-bench/a.rs rs-extended-full:rind-bench-common/a.rs; do
     mkdir -p "$(dirname "${owed#*:}")"
     touch "${owed#*:}"
     bash sh/ci.sh "$parent" >/dev/null 2>&1

@@ -706,8 +706,9 @@ run = "sh/dispatch.sh task semver"
 # repository file it reads or links with an anchor, which site/inputs.txt
 # lists (sh/test_affected.py checks they agree). It also renders the benchmark
 # report, which reads files, such as benchmarks/lean-proofs/, that can fail
-# the render but not change it; `bench` checks those. `just ci` also runs it on
-# a diff that deletes a file, since its link check catches a link to one gone.
+# the render but not change it; `bench` checks those. `just ci` runs it only for
+# its own code, for the prose whose merge deploys it, and for a deleted file,
+# since its link check catches a link to one gone.
 [tests.site]
 tier = "nightly"
 paths = [

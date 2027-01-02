@@ -133,7 +133,8 @@ None replaces `just check` or `just ci`.
 Its `pr` tier is the merge queue's set, which tests every crate the diff
 changes and every dependent; `just ci` adds the Rust targets' other builds and
 the docs (`rs-extended`) and the semver marks, and the site, the fuzz targets,
-and the benches when the diff edits them. Quest keeps each
+and the benches when the diff edits them. It builds the site for the prose
+whose merge deploys it too, and for a deleted file. Quest keeps each
 passing task's result on this host, keyed on what it reads, so a rerun on
 unchanged inputs, such as the pre-push hook's after a `just ci`, takes
 seconds. `just ci --all` runs every task over the whole tree with no reuse,
