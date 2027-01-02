@@ -415,6 +415,15 @@ class Graph:
         )
         return [format_name(owner), committed_file]
 
+    def trust_source(self, tag, owner, name):
+        """The committed file behind a tagged declaration, including target copies."""
+        rel = source_file(owner)
+        if rel.startswith(GENERATED):
+            chains = lineages(format_name(owner), self.tracked)
+            if chains:
+                return tag, lean_path(chains[0][0]), format_name(name)
+        return tag, f"proofs/{rel}", format_name(name)
+
     def classify(self, roots, glue=None):
         """Propagate blockers, axioms, trust footnotes, and upstream foundations
         in one fixed-point pass over the dependency graph."""
@@ -436,15 +445,17 @@ class Graph:
                     am |= bit(axiom_idx, key)
                     if key not in axiom_records:
                         axiom_records[key] = self.axiom_record(owner, name)[1]
-                    _, ax_trust, ax_up, _ = known
+                    _, ax_trust, ax_up, source = known
                     for tag in ax_trust:
-                        tm |= bit(trust_idx, tag)
+                        tm |= bit(trust_idx, self.trust_source(tag, owner, name))
+                        if tag == "rind-hol":
+                            tm |= bit(trust_idx, (tag, source, self.hol_entries[name]["theorem"]))
                     for up in ax_up:
                         um |= bit(up_idx, up)
                 if stated or (kind == "axiom" and name not in STANDARD):
                     rel = f"proofs/{source_file(owner).removeprefix(GENERATED)}"
                     for tag in module_trust_tags(owner, name, kind, rel):
-                        tm |= bit(trust_idx, tag)
+                        tm |= bit(trust_idx, self.trust_source(tag, owner, name))
                     for up in module_upstream(owner):
                         um |= bit(up_idx, up)
             b_reach[name, stated] = bm
@@ -466,14 +477,14 @@ class Graph:
                     b_reach[node], a_reach[node], t_reach[node], u_reach[node] = bm, am, tm, um
                     changed = True
 
-        def unpack(index, reach, key_fn=None):
-            names = sorted(index, key=key_fn)
+        def unpack(index, reach):
+            names = sorted(index)
             return {root: [n for n in names if reach[self.start(root)] >> index[n] & 1] for root in roots}
 
         return (
             unpack(blocker_idx, b_reach),
             unpack(axiom_idx, a_reach),
-            unpack(trust_idx, t_reach, key_fn=lambda t: TRUST_FOOTNOTE_ORDER.get(t, 99)),
+            unpack(trust_idx, t_reach),
             unpack(up_idx, u_reach),
             axiom_records,
         )
@@ -572,6 +583,13 @@ def group_evidence(path, wanted, sources, required=frozenset(), allowed_axioms=N
     )
 
 
+def footnote_sources(references):
+    sources = {}
+    for tag, file, declaration in sorted(references):
+        sources.setdefault(tag, {}).setdefault(file, []).append(declaration)
+    return sources
+
+
 def evidence_of(directory, roots, declared=None, sources=ROOT / "proofs", owners=None, workers=1, allowed_axioms=None, glue=None):
     """Compute per-theorem blockers, axioms, trust footnotes, upstream
     foundations, locations, and statement assumptions across all replay groups."""
@@ -619,7 +637,8 @@ def evidence_of(directory, roots, declared=None, sources=ROOT / "proofs", owners
             "axioms": {k: axiom_records[k] for k in sorted(axioms[root])},
             "blockers": sorted(blockers[root]),
             "location": locations[root],
-            "trust": sorted(trust[root], key=lambda t: TRUST_FOOTNOTE_ORDER.get(t, 99)),
+            "trust": sorted({tag for tag, _, _ in trust[root]}, key=TRUST_FOOTNOTE_ORDER.get),
+            "footnote_sources": footnote_sources(trust[root]),
             "upstream": sorted(up[root]),
         }
         for root in sorted(roots)
@@ -1068,6 +1087,13 @@ def valid_evidence(e):
             and names(r.get("by")) and names(r.get("within", [])) and isinstance(r.get("parts", []), list) and all(map(assumed, r.get("parts", [])))
         )
 
+    def linked(files):
+        return isinstance(files, dict) and bool(files) and all(
+            isinstance(file, str) and file.endswith((".lean", ".ml"))
+            and names(decls) and decls and decls == sorted(set(decls))
+            for file, decls in files.items()
+        )
+
     loc = e.get("location")
     valid_loc = (
         isinstance(loc, list) and len(loc) == 2
@@ -1075,14 +1101,42 @@ def valid_evidence(e):
         and isinstance(loc[1], str) and loc[1].strip()
     )
     return (
-        e.keys() == {"assumes", "axioms", "blockers", "location", "trust", "upstream"}
+        e.keys() == {"assumes", "axioms", "blockers", "location", "trust", "footnote_sources", "upstream"}
         and names(e["blockers"])
         and names(e["axioms"]) and e["axioms"] == sorted(set(e["axioms"]))
         and names(e["trust"]) and all(t in TRUST_FOOTNOTE_ORDER for t in e["trust"])
+        and isinstance(e["footnote_sources"], dict) and e["footnote_sources"].keys() == set(e["trust"])
+        and all(linked(files) and (tag == "rind-hol" or all(f.endswith(".lean") for f in files))
+                for tag, files in e["footnote_sources"].items())
         and names(e["upstream"]) and e["upstream"] == sorted(set(e["upstream"]))
         and valid_loc
         and isinstance(e["assumes"], list) and all(map(assumed, e["assumes"]))
     )
+
+
+def check_footnote_sources(root, evidence):
+    """Validate links against the index and checkout, even in an offline render.
+    Only replay can check the complete set of reached definitions."""
+    root = Path(root)
+    tracked = set(subprocess.check_output(
+        ["git", "ls-files", "-z", "--", "proofs/", "thirdparty/s2n-bignum/"], cwd=root, text=True
+    ).split("\0"))
+    checked = set()
+    for name, row in evidence.items():
+        sources = row["footnote_sources"]
+        for tag in row["trust"]:
+            files = sources.get(tag)
+            if not files or (tag == "rind-hol" and not any(f.endswith(".ml") for f in files)):
+                raise ValueError(f"{name}: no source for {tag}")
+            for file in files:
+                if file in checked:
+                    continue
+                path = root / file
+                if (file not in tracked or not re.fullmatch(r"[\w./-]+", file)
+                        or not path.is_file() or path.is_symlink()):
+                    raise ValueError(f"{name}: missing or untracked {tag} source {file}")
+                checked.add(file)
+    return tracked
 
 
 def valid_axiom(r):
@@ -1219,7 +1273,7 @@ def changes_to(old, new):
         return lines
 
     lost, gained = facts(old) - facts(new), facts(new) - facts(old)
-    fields = [f for f in ("assumes", "axioms", "trust", "upstream", "location") if old.get(f) != new.get(f)]
+    fields = [f for f in ("assumes", "axioms", "trust", "footnote_sources", "upstream", "location") if old.get(f) != new.get(f)]
     lines = [f"- {x}" for x in sorted(lost)] + [f"+ {x}" for x in sorted(gained)]
     lines += [f"{f} differ only in structure" for f in fields if not any(x.startswith(f) for x in lost | gained)]
     return lines, bool(fields) or bool(old["blockers"]) != bool(new["blockers"])

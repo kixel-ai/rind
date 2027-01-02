@@ -1,0 +1,44 @@
+---
+import type { FootnoteSources } from "../lib/benchmarks";
+import { sourceLinks } from "../lib/footnotes";
+
+interface Props {
+	files: FootnoteSources[string];
+}
+const links = sourceLinks(Astro.props.files);
+---
+
+{links.length > 0 && (
+	<details>
+		<summary>{links.length} source {links.length === 1 ? "file" : "files"}</summary>
+		{links.map(({ href, label, declarations }) => (
+			<div>
+				<a href={href}>{label}</a>
+				<details>
+					<summary>{declarations.length} {declarations.length === 1 ? "declaration" : "declarations"}</summary>
+					<code>{declarations.join("\n")}</code>
+				</details>
+			</div>
+		))}
+	</details>
+)}
+
+<style>
+	details {
+		margin-top: 0.35rem;
+		font-size: 0.92rem;
+		overflow-wrap: anywhere;
+	}
+	summary {
+		cursor: pointer;
+		color: var(--accent);
+	}
+	div {
+		margin-top: 0.5rem;
+		padding-left: 0.75rem;
+		border-left: 2px solid var(--border);
+	}
+	code {
+		white-space: pre-wrap;
+	}
+</style>

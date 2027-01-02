@@ -137,6 +137,9 @@ export interface Gap {
 	reason: string | null;
 }
 
+// Footnote ID → repository path → qualified declarations in the replay.
+export type FootnoteSources = Record<string, Record<string, string[]>>;
+
 export interface TrustFootnote {
 	id: string;
 	symbol: string;
@@ -216,6 +219,7 @@ export interface HandModel {
 }
 
 export interface FoundationCatalog {
+	footnote_sources: FootnoteSources;
 	footnotes: CatalogFootnote[];
 	axiom_categories: AxiomCategory[];
 	checkmark_axioms: CatalogAxiom[];
@@ -237,6 +241,7 @@ export interface AuditTheorem {
 }
 
 export interface Audit {
+	footnote_sources: FootnoteSources;
 	index: number;
 	slug: string;
 	title: string;

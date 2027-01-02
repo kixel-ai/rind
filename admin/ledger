@@ -52,6 +52,7 @@ from unittest.mock import patch
 import lean_copies
 import lean_registry
 from lean_axioms import load_allowed
+import lean_dependencies
 from lean_dependencies import hol_axioms
 from lean_foundations import (
     AUDITED_FOUNDATIONS,
@@ -867,12 +868,19 @@ def check_translation_boundaries():
         sys.exit(f"error: aes_gcm.rs translations {translated} != {expected}")
 
 
+def check_proof_links():
+    entries = lean_dependencies.load_verified_inventory(ROOT / "benchmarks/verified")
+    evidence = lean_dependencies.read_summary(lean_dependencies.theorem_roots(entries), check_inputs=False)
+    lean_dependencies.check_footnote_sources(ROOT, evidence)
+
+
 def main():
     match sys.argv[1:]:
         case ["check"] | ["render", "--site"]:
             check_listed_definitions()
             check_vendored_and_translated()
             try:
+                check_proof_links()
                 check_stated_modules()
                 lean_registry.check()
             except ValueError as error:

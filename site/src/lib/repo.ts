@@ -19,6 +19,7 @@ export const repoUrl = "https://github.com/kixel-ai/rind";
 // watches so an edit to one reloads the page.
 export const sources = [
 	"README.md",
+	"docs/benchmarks.md",
 	"docs/cookbook.md",
 	"benchmarks/tiers-intro.md",
 	"benchmarks/lean-proofs/",

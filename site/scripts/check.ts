@@ -10,6 +10,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { Lexer, type Tokens, walkTokens } from "marked";
+import { type FootnoteSources, report } from "../src/lib/benchmarks";
+import { checkFootnotes } from "../src/lib/check-footnotes";
 import { hrefs, lex, slugger } from "../src/lib/markdown";
 import { llmProject, origin, pages, twinPath } from "../src/lib/pages";
 import { covers, read, repoUrl, root, sources } from "../src/lib/repo";
@@ -59,6 +61,16 @@ for (const page of pages) {
 	if (!llms.includes(`](${origin}${twinPath(page)})`)) fail(`llms.txt does not list ${twinPath(page)}`);
 	if (!sitemap.includes(`<loc>${origin}${page.path}</loc>`)) fail(`sitemap.xml does not list ${page.path}`);
 }
+
+// Check the catalog against the union of the individual proofs, so a missing
+// file in the catalog data cannot make its own link check disappear.
+const expected: FootnoteSources = {};
+for (const audit of report.audits) {
+	const ids = report.verified[audit.index].footnotes ?? [];
+	checkFootnotes(text(`/verified/${audit.slug}.html`), ids, audit.footnote_sources);
+	for (const id of ids) Object.assign(expected[id] ??= {}, audit.footnote_sources[id]);
+}
+checkFootnotes(text("/foundations.html"), Object.keys(expected), expected);
 
 // A function of a file that runs once per file: a page can take hundreds of
 // links into itself, and each would otherwise read and parse it again.
@@ -129,7 +141,7 @@ function links(markdown: string): string[] {
 }
 
 // Check one link found in `from`, resolved against it as a browser would.
-function check(from: string, url: string) {
+function check(from: string, url: string, twin = from.endsWith(".md")) {
 	let u: URL;
 	let target: string;
 	let fragment: string;
@@ -144,7 +156,7 @@ function check(from: string, url: string) {
 		const file = target.endsWith("/") ? `${target}index.html` : target;
 		const found = [file, `${file}.html`].find((f) => files.includes(f));
 		if (!found) return fail(`${from}: ${url} is not in the build`);
-		if (from.endsWith(".md") && found.endsWith(".html")) fail(`${from}: ${url} is a page, so a twin links its Markdown`);
+		if (twin && found.endsWith(".html")) fail(`${from}: ${url} is a page, so a twin links its Markdown`);
 		if (fragment && !ids(found).has(fragment)) fail(`${from}: ${found} has no id "${fragment}"`);
 		return;
 	}
@@ -276,6 +288,13 @@ for (const { crate } of routes) {
 		}
 	}
 }
+// Benchmark links live in the repository, outside dist/.
+for (const from of ["README.md", "docs/benchmarks.md"]) {
+	for (const href of new Set(links(read(from)))) {
+		if (href.startsWith(`${origin}/`) && /#(?:footnote-|trust-base-footnotes)/.test(href)) check(`/${from}`, href, false);
+	}
+}
+
 for (const m of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) check("/sitemap.xml", m[1]);
 
 if (errors.size > 0) {

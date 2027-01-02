@@ -872,6 +872,7 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
                 "blockers": ["Rind.New"] if name in changed else [],
                 "location": ["Rind.Test", "proofs/Rind/Abi.lean"],
                 "trust": [],
+                "footnote_sources": {},
                 "upstream": [],
             }
             for name in names

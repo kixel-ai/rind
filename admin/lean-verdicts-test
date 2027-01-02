@@ -49,6 +49,7 @@ def proof(*blockers, assumes=(), axioms=None, trust=(), upstream=(), location=No
         "blockers": sorted(blockers),
         "location": list(location or ["Rind.Test", "proofs/Rind/Abi.lean"]),
         "trust": list(trust),
+        "footnote_sources": {tag: {"proofs/Rind/Abi.lean": ["x"]} for tag in trust},
         "upstream": sorted(upstream),
     }
 
