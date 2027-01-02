@@ -74,6 +74,9 @@ impl Interleaved {
     /// eight states in place for the next permutation.
     #[inline(always)]
     pub(crate) fn store(&self, j: usize, output: &mut [u8]) {
+        assert!(j < 8);
+        assert!(output.len() <= 200);
+        assert!(output.len().is_multiple_of(8));
         let (words, _) = output.as_chunks_mut::<8>();
         Self::store_words(words, &self.lanes.0, j);
     }

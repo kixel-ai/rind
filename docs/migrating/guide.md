@@ -28,7 +28,7 @@ algorithm, move it to a compatible provider before upgrading.
 | Comparing algorithm addresses with `core::ptr::eq` | Compare values with `==`. Agreement's `X25519` and `ECDH_*`, HPKE's `DHKEM_*`, `ML_KEM_*` and `MLKEM768_X25519`, and RSA's `sign`, `verify` and `OAEP_*` algorithms are constants with no stable address. |
 | Relying on the internal `Plain` bounds of `A: kem::Algorithm` | Add `core::panic::UnwindSafe` or `RefUnwindSafe` explicitly to the generic algorithm or associated type that crosses the unwind boundary. |
 | `rind` with `default-features = false`, for RSA, ML-KEM, X-Wing, HPKE, `rind::KeyPair`, `rind::Boxed`, `to_pkcs8`, or `to_spki` | Add `features = ["alloc"]`. Without it, rind needs no global allocator. `ml-dsa` turns it on. |
-| Xtensa builds | Switch to a [supported target](../platforms.md) or use another backend on Xtensa. |
+| Xtensa builds | Switch to a [supported target](../platforms.md#ci-target-coverage) or use another backend on Xtensa. |
 
 Move `blind_rsa`, `frost`, `oprf`, `vrf`, `spake2plus` and `opaque` to
 implementations of the same protocol and suite. Check existing keys, records
@@ -464,7 +464,7 @@ aws-lc-rs's `error::Unspecified` and `error::KeyRejected` become one
 
 ring and aws-lc-rs detect CPU features and fall back to slower code, down
 to portable C. rind picks its path per CPU too, down to what the target
-enables at compile time (see [docs/platforms.md](../platforms.md)), so it runs on every
+enables at compile time (see [docs/platforms.md](../platforms.md#backends-and-cpu-tiers)), so it runs on every
 CPU the target does.
 
 | aws-lc-rs | rind |
@@ -507,7 +507,7 @@ Each builds for `wasm32-wasip2` and `wasm32-unknown-unknown`, the browser,
 where aws-lc-rs does not build and ring needs a C compiler targeting wasm.
 In the browser, rind needs its JavaScript random source,
 `rind = { version = "0.6", default-features = false, features = ["wasm_js"] }`, or rind-ring's
-`wasm32_unknown_unknown_js`, as ring does; [docs/platforms.md](../platforms.md)
+`wasm32_unknown_unknown_js`, as ring does; [docs/platforms.md](../platforms.md#webassembly)
 lists what each adapter's upstream needs there with any backend.
 
 ### rind-ring

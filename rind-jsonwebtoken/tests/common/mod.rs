@@ -7,6 +7,7 @@ use aws_lc_rs::signature::{
     ECDSA_P256_SHA256_FIXED_SIGNING, ECDSA_P384_SHA384_FIXED_SIGNING, EcdsaKeyPair,
     EcdsaSigningAlgorithm, Ed25519KeyPair, KeyPair,
 };
+use jsonwebtoken::crypto::CryptoProvider;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey};
 use rind::{ecdsa, ed25519, rsa};
 
@@ -19,6 +20,13 @@ pub const RSA: [Algorithm; 6] = [
     Algorithm::PS384,
     Algorithm::PS512,
 ];
+
+/// What gives a test RSA key's modulus and exponent: jsonwebtoken's own provider,
+/// so that they check rind's parsing, where aws-lc builds.
+#[cfg(not(target_family = "wasm"))]
+const COMPONENTS: &CryptoProvider = &jsonwebtoken::crypto::aws_lc::DEFAULT_PROVIDER;
+#[cfg(target_family = "wasm")]
+const COMPONENTS: &CryptoProvider = &rind_jsonwebtoken::DEFAULT_PROVIDER;
 
 /// A key pair for one algorithm, labelled with where it came from.
 pub struct Key {
@@ -135,12 +143,7 @@ pub fn all() -> Vec<Key> {
     }
 
     let (private, public) = rsa_key();
-    // Extract through the provider under test, then feed the components back
-    // through jsonwebtoken's raw-component API.
-    let (n, e) = (rind_jsonwebtoken::DEFAULT_PROVIDER
-        .key_utils
-        .rsa_pub_components_from_public_key)(public)
-    .unwrap();
+    let (n, e) = (COMPONENTS.key_utils.rsa_pub_components_from_public_key)(public).unwrap();
     for algorithm in RSA {
         keys.push(Key::new(
             algorithm,
@@ -197,10 +200,7 @@ pub fn public_api() {
     let (_, public) = rsa_key();
     let spki = rsa::PublicKey::from_pkcs1(public).unwrap().to_spki();
     let alg = Some(Algorithm::RS256);
-    let (n, e) = (rind_jsonwebtoken::DEFAULT_PROVIDER
-        .key_utils
-        .rsa_pub_components_from_public_key)(public)
-    .unwrap();
+    let (n, e) = (COMPONENTS.key_utils.rsa_pub_components_from_public_key)(public).unwrap();
     let expected =
         Jwk::from_decoding_key(&DecodingKey::from_rsa_raw_components(&n, &e), alg).unwrap();
     for der in [public, spki.as_ref()] {

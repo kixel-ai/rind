@@ -89,6 +89,8 @@ class Lean:
         self.vectors = False
         self.certificates = None
         self.inputs = ""
+        # The whole check's key, which `finish` writes once everything passed.
+        self.passing = ""
 
     def due(self, step):
         """Whether this run includes the full run's step `step`, a key of CHECKS in
@@ -450,6 +452,8 @@ class Lean:
         self.fail_partial()
         if self.compared:
             raise Failed("this is not a proof failure: correct the mark named above, or review and commit the new verdicts", host.STALE)
+        if self.passing:
+            write("lean", self.passing, self.options)
         if self.changed:
             host.remove(OUT / "changed-replay")
             say("the affected proofs pass (partial Lean check)")
@@ -467,7 +471,8 @@ class Lean:
     # ----------------------------------------------------------------------- key
 
     def key(self, reused):
-        """Write the whole check's key, and what `--reuse-key` needs to trust it.
+        """Compute the whole check's key, and with `key` write it and what
+        `--reuse-key` needs to trust it. A check leaves it to `finish`.
 
         The key hashes what the run translated, not the Rust it came from, so an
         edit to the Rust that changes no translation keeps it. `proofs/` pins the
@@ -485,7 +490,11 @@ class Lean:
         inputs = OUT / "lean-inputs"
         inputs.write_text(capture(["python3", DEPENDENCIES, "--pass-inputs"]) + "\n")
         key = "lean-" + host.sha256(host.files_hash([NORMALIZED, "benchmarks/lean-proofs", inputs]))
-        write("lean", key, self.options)
+        if self.options.key_only:
+            write("lean", key, self.options)
+        else:
+            self.passing = key
+            (OUT / "keys/lean").unlink(missing_ok=True)
         if reused and key != reused:
             raise Failed(f"what {reused} covered changed since, so its key is now {key}; rerun without --reuse-key")
         # Only once: the check writes its logs among the files the key hashes.

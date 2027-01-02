@@ -1,23 +1,32 @@
 #![no_main]
 
 //! RSA-OAEP decryption against aws-lc-rs's and RustCrypto's, of ciphertexts
-//! aws-lc-rs encrypted and the fuzzer tampered with.
+//! aws-lc-rs encrypted and the fuzzer tampered with, and their decryption of
+//! what rind encrypts.
 //!
 //! All three load the same key, so for every ciphertext they must agree on
 //! whether it decrypts and to what. The first byte picks the algorithm, and
-//! the rest is the message, the label, and then the edit.
+//! the rest is the message, the label, the edit, and then the key.
 
 use std::sync::LazyLock;
 
 use aws_lc_rs::rsa::{self as theirs, OaepPrivateDecryptingKey, OaepPublicEncryptingKey};
-use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use libfuzzer_sys::arbitrary::{self, Arbitrary, Unstructured};
+use libfuzzer_sys::fuzz_target;
 use rind::rsa as ours;
 use rsa::pkcs8::DecodePrivateKey;
 use sha2::digest::{Digest, FixedOutputReset};
 
 mod edit;
 
-const PKCS8: &[u8] = include_bytes!("../../rind/src/high/rsa/rsa2048.pkcs8.der");
+/// The test keys, the first the only one older corpora pick.
+const PKCS8: [&[u8]; 4] = [
+    include_bytes!("../../rind/src/high/rsa/rsa2048.pkcs8.der"),
+    include_bytes!("../../rind/src/high/rsa/rsa3072.pkcs8.der"),
+    include_bytes!("../../rind/src/high/rsa/rsa4096.pkcs8.der"),
+    // A modulus one bit over a whole number of bytes.
+    include_bytes!("../../rind/src/high/rsa/rsa2049.pkcs8.der"),
+];
 
 /// Each side's algorithms, ours bound to our key, and RustCrypto's
 /// decryption under the same hash for the label and MGF1.
@@ -57,21 +66,26 @@ fn rustcrypto<D: Digest + FixedOutputReset>(
         .ok()
 }
 
-static KEYS: LazyLock<(
+/// One key on each side, ours for each of [`ALGORITHMS`].
+type Keys = (
     [ours::DecryptingKey; 4],
     OaepPrivateDecryptingKey,
     OaepPublicEncryptingKey,
     rsa::PrivateKey,
-)> = LazyLock::new(|| {
-    let theirs = theirs::PrivateDecryptingKey::from_pkcs8(PKCS8).unwrap();
-    let public = OaepPublicEncryptingKey::new(theirs.public_key()).unwrap();
-    (
-        ALGORITHMS
-            .map(|(algorithm, ..)| ours::DecryptingKey::from_pkcs8(algorithm, PKCS8).unwrap()),
-        OaepPrivateDecryptingKey::new(theirs).unwrap(),
-        public,
-        rsa::PrivateKey::from_pkcs8_der(PKCS8).unwrap(),
-    )
+);
+
+static KEYS: LazyLock<[Keys; PKCS8.len()]> = LazyLock::new(|| {
+    PKCS8.map(|pkcs8| {
+        let theirs = theirs::PrivateDecryptingKey::from_pkcs8(pkcs8).unwrap();
+        let public = OaepPublicEncryptingKey::new(theirs.public_key()).unwrap();
+        (
+            ALGORITHMS
+                .map(|(algorithm, ..)| ours::DecryptingKey::from_pkcs8(algorithm, pkcs8).unwrap()),
+            OaepPrivateDecryptingKey::new(theirs).unwrap(),
+            public,
+            rsa::PrivateKey::from_pkcs8_der(pkcs8).unwrap(),
+        )
+    })
 });
 
 #[derive(Arbitrary, Debug)]
@@ -82,10 +96,15 @@ struct Input {
     edit: edit::Edit,
 }
 
-fuzz_target!(|input: Input| {
+// The key comes last, so corpora from before there was a choice still decode
+// alike: with no bytes left, it is the first.
+fuzz_target!(|data: &[u8]| {
+    let Ok((input, key)) = <(Input, u8)>::arbitrary(&mut Unstructured::new(data)) else {
+        return;
+    };
     let index = usize::from(input.algorithm % 4);
     let (_, theirs_algorithm, independent) = ALGORITHMS[index];
-    let (ours, theirs, public, independent_key) = &*KEYS;
+    let (ours, theirs, public, independent_key) = &KEYS[usize::from(key) % PKCS8.len()];
     let ours = &ours[index];
 
     let message = &input.message[..input
@@ -125,5 +144,35 @@ fuzz_target!(|input: Input| {
     }
     if !changed {
         assert_eq!(expected.as_deref(), Some(message));
+    }
+
+    // Both decrypt what rind encrypts, and it refuses a longer message than
+    // aws-lc-rs takes, as RFC 8017's `k - 2hLen - 2` has it.
+    let encrypting = ours.public_key();
+    assert_eq!(
+        encrypting.max_message_len(),
+        public.max_plaintext_size(theirs_algorithm)
+    );
+    let label = rind::rsa::OaepLabel::new(&input.label);
+    match encrypting.encrypt(&input.message, label) {
+        Ok(ciphertext) => {
+            assert_eq!(message, input.message);
+            let mut plaintext = vec![0; theirs.min_output_size()];
+            let theirs = theirs.decrypt(
+                theirs_algorithm,
+                ciphertext.as_ref(),
+                &mut plaintext,
+                Some(&input.label),
+            );
+            assert_eq!(theirs.ok().as_deref(), Some(message));
+            assert_eq!(
+                independent(independent_key, ciphertext.as_ref(), &input.label).as_deref(),
+                Some(message)
+            );
+        }
+        Err(e) => {
+            assert!(message.len() < input.message.len(), "{e:?}");
+            assert_eq!(e, rind::Error::WrongLength);
+        }
     }
 });

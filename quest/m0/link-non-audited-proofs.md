@@ -45,7 +45,9 @@ to every non-audited proof/model/spec as the transparency middle ground
 (rejected: keeping manual maintainer signing via `foundation-signature-gate`;
 holding `✓` at 5/157 entries behind manual review).
 
-Implementation steps once PR `#3224` lands:
+Amended 2027-01-01 (maintainer, `/quest-plan` vision backlog audit): ✅ promote from `m1/foundations/` to `m0` beside [tighten-proof-bar-site-and-stated-modules](/quest/m0/tighten-proof-bar-site-and-stated-modules.md) and drop the stale `## Waiting` on [PR #3224](https://github.com/kixel-ai/rind/pull/3224) (merged at `7562c263a5`) so direct source links land immediately behind every `✓¹–⁶` footnote without blocking `0.6.0`'s release gate.
+
+Implementation steps:
 
 1. **Emit per-footnote non-audited source links in `admin/lean_dependencies.py`:**
    - Extend the theorem summary emitted by `Graph` so every triggered footnote
@@ -87,12 +89,7 @@ Implementation steps once PR `#3224` lands:
 
 - linux - runs `admin/test-lean-dependencies`, `admin/bench-report-test`, site checks, and `just ci`
 
-## Waiting
-
-- kixel-ai/rind: [PR #3224](https://github.com/kixel-ai/rind/pull/3224) lands on `main`, establishing the loosened `VISION.md` / `AGENTS.md` policy and `TRUST_FOOTNOTES` (`¹–⁶`) pipeline this quest extends. Check with `gh pr view 3224 --repo kixel-ai/rind --json state`.
-
 ## Related
 
 - [Minimize and quarantine Rind's proof foundations](/quest/m1/foundations/README.md) - parent foundation epic
 - [The correctness post and rind.kixel.me are announced](/quest/m2/correctness-announcement.md) - relies on transparent non-audited proof links on `rind.kixel.me`
-- [Tighten README positioning, fix broken proof links, and remove stale benchmark bullets](/quest/m0/readme-positioning-and-checked-claims.md) - aligns README proof claims and links

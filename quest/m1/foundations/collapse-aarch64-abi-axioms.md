@@ -2,7 +2,7 @@
 
 ## Goal
 
-Collapse all per-family AArch64 ABI axioms (`aapcs64_call.*` in `proofs/Rind/Aarch64/Abi/<Family>.lean`, currently 19 after [#3176](https://github.com/kixel-ai/rind/pull/3176) dropped `vgp256` and `vgpbkdf2`) into **one** audited Sail axiom (`aapcs64_call`), shrinking the maintainer's AArch64 ABI axiom signing surface to a single axiom independently of x86_64 ABI unification.
+Collapse all per-family AArch64 ABI axioms (`aapcs64_call.*` in `proofs/Rind/Aarch64/Abi/<Family>.lean`, currently 19 after [#3176](https://github.com/kixel-ai/rind/pull/3176) dropped `vgp256` and `vgpbkdf2`) into **one** Sail ABI axiom (`aapcs64_call`), shrinking the AArch64 ABI axiom surface published on `/foundations` to a single axiom independently of x86_64 ABI unification.
 
 Non-goals: collapsing x86_64 `sysv_x86_64_call.*` axioms (owned by [collapse-x86-64-abi-axioms](/quest/m1/foundations/collapse-x86-64-abi-axioms.md)), or weakening `#check_spec_boundary` satisfiability checks.
 
