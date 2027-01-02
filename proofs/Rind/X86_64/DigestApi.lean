@@ -61,6 +61,17 @@ def DigestResult (data : Slice U8) (P : List U8 → Prop) : Prop :=
     let d ← high.digest.digest a data
     high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref a d) ⦃ b => P b.val ⦄
 
+theorem digest_result (data : Slice U8) (P : List U8 → Prop)
+    (ha : a.coreconvertAsRefSelf_OutputSliceU8Inst = Array.Insts.CoreConvertAsRefSlice U8 n)
+    (hh : a.OperationsInst.hash data ⦃ d => P d.val ⦄)
+    (he : low.entry.Entry.new_secret ⦃ _ => True ⦄) :
+    DigestResult a data P := by
+  simp only [DigestResult, high.digest.digest, Std.bind_assoc, bind_ok]
+  step with he as ⟨e⟩
+  step with hh as ⟨d, hd⟩
+  rw [(digest_views a ha d).2]
+  exact (WP.spec_ok _).mpr (by simpa [Array.val_to_slice] using hd)
+
 /-- The public streaming operation, observed through its byte view. -/
 def StreamResult (chunks : List (Slice U8)) (P : List U8 → Prop) : Prop :=
   (do
@@ -160,15 +171,21 @@ theorem sha256_context (hb : Sha256Blocks) (chunks : List (Slice U8))
 abbrev Sha1Algorithm := high.digest.Sha1.Insts.RindHighDigestAlgorithmArrayU820Sha1Context
 abbrev Sha1Context := high.digest.Context high.digest.Sha1 (Array U8 20#usize) mid.sha1.Sha1Context
 
+theorem sha1_hash_spec (hb : Sha1Blocks) (data : Slice U8) (hl : data.length ≤ maxInput) :
+    high.digest.Sha1.Insts.RindHighDigestOperationsArrayU820Sha1Context.hash data
+      ⦃ d => bv d.val = sha1.hash (bv data.val) ⦄ := by
+  unfold high.digest.Sha1.Insts.RindHighDigestOperationsArrayU820Sha1Context.hash
+  step with sha1_new_spec as ⟨s, hs⟩
+  step with sha1_finish_with_spec hb [] s data hs
+    (by simp only [List.length_nil, Nat.zero_add]; unfold maxInput at hl; omega) as ⟨r, hr⟩
+  exact hr
+
 theorem sha1_digest_spec (hb : Sha1Blocks) (data : Slice U8) (hl : data.length ≤ maxInput) :
     high.digest.digest Sha1Algorithm data ⦃ d => bv d.val = sha1.hash (bv data.val) ⦄ := by
   obtain ⟨e, he⟩ := hb.entry
   unfold high.digest.digest
   rw [he, bind_ok]
-  simp only [high.digest.Sha1.Insts.RindHighDigestOperationsArrayU820Sha1Context.hash]
-  step with sha1_new_spec as ⟨s, hs⟩
-  step with sha1_finish_with_spec hb [] s data hs
-    (by simp only [List.length_nil, Nat.zero_add]; unfold maxInput at hl; omega) as ⟨r, hr⟩
+  step with sha1_hash_spec hb data hl as ⟨r, hr⟩
   exact hr
 
 theorem sha1_context_new :

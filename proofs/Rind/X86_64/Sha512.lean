@@ -60,36 +60,45 @@ abbrev Sha384Algorithm := high.digest.Sha384.Insts.RindHighDigestAlgorithmArrayU
 abbrev Sha512Algorithm := high.digest.Sha512.Insts.RindHighDigestAlgorithmArrayU864Sha512Context
 abbrev Sha512_256Algorithm := high.digest.Sha512_256.Insts.RindHighDigestAlgorithmArrayU832Sha512_256Context
 
+theorem sha384_hash_spec (h : RunsSha512) (data : Slice U8)
+    /- bound -/ (size : data.length < 2 ^ 63) /- end -/ :
+    high.digest.Sha384.Insts.RindHighDigestOperationsArrayU848Sha384Context.hash data
+      ⦃ t => t.val = sha384 data.val ⦄ := by
+  unfold high.digest.Sha384.Insts.RindHighDigestOperationsArrayU848Sha384Context.hash
+  step with sha384_initial_spec as ⟨st, hh, hn⟩
+  step with finish_initial_spec h _ st hh hn data /- bound -/ size /- end -/ as ⟨r, hr⟩
+  apply WP.spec_mono (sha384_truncate_spec r)
+  intro t ht
+  rw [ht, hr, sha384]
+
+theorem sha512_hash_spec (h : RunsSha512) (data : Slice U8)
+    /- bound -/ (size : data.length < 2 ^ 63) /- end -/ :
+    high.digest.Sha512.Insts.RindHighDigestOperationsArrayU864Sha512Context.hash data
+      ⦃ t => t.val = sha512 data.val ⦄ := by
+  unfold high.digest.Sha512.Insts.RindHighDigestOperationsArrayU864Sha512Context.hash
+  step with sha512_initial_spec as ⟨st, hh, hn⟩
+  exact finish_initial_spec h _ st hh hn data /- bound -/ size /- end -/
+
+theorem sha512_256_hash_spec (h : RunsSha512) (data : Slice U8)
+    /- bound -/ (size : data.length < 2 ^ 63) /- end -/ :
+    high.digest.Sha512_256.Insts.RindHighDigestOperationsArrayU832Sha512_256Context.hash data
+      ⦃ t => t.val = sha512_256 data.val ⦄ := by
+  unfold high.digest.Sha512_256.Insts.RindHighDigestOperationsArrayU832Sha512_256Context.hash
+  step with sha512_256_initial_spec as ⟨st, hh, hn⟩
+  step with finish_initial_spec h _ st hh hn data /- bound -/ size /- end -/ as ⟨r, hr⟩
+  apply WP.spec_mono (sha512_256_truncate_spec r)
+  intro t ht
+  rw [ht, hr, sha512_256]
+
 /-- Each typed one-shot call returns its own FIPS 180-4 output. -/
 theorem sha512_family_digest (h : RunsSha512) (data : Slice U8)
     /- bound -/ (size : data.length < 2 ^ 63) /- end -/ :
     DigestResult Sha384Algorithm data (· = sha384 data.val) ∧
     DigestResult Sha512Algorithm data (· = sha512 data.val) ∧
     DigestResult Sha512_256Algorithm data (· = sha512_256 data.val) := by
-  refine ⟨?_, ?_, ?_⟩
-  · simp only [DigestResult, high.digest.digest, high.digest.Sha384.Insts.RindHighDigestOperationsArrayU848Sha384Context.hash,
-      Std.bind_assoc, bind_ok]
-    step with sha512_new_secret_spec h as ⟨e⟩
-    step with sha384_initial_spec as ⟨st, hh, hn⟩
-    step with finish_initial_spec h _ st hh hn data /- bound -/ size /- end -/ as ⟨r, hr⟩
-    step with sha384_truncate_spec as ⟨t, ht⟩
-    rw [(digest_views Sha384Algorithm rfl t).2]
-    simp only [WP.spec_ok, Array.val_to_slice, ht, hr, sha384]
-  · simp only [DigestResult, high.digest.digest, high.digest.Sha512.Insts.RindHighDigestOperationsArrayU864Sha512Context.hash,
-      Std.bind_assoc, bind_ok]
-    step with sha512_new_secret_spec h as ⟨e⟩
-    step with sha512_initial_spec as ⟨st, hh, hn⟩
-    step with finish_initial_spec h _ st hh hn data /- bound -/ size /- end -/ as ⟨r, hr⟩
-    rw [(digest_views Sha512Algorithm rfl r).2]
-    simp only [WP.spec_ok, Array.val_to_slice, hr, sha512]
-  · simp only [DigestResult, high.digest.digest, high.digest.Sha512_256.Insts.RindHighDigestOperationsArrayU832Sha512_256Context.hash,
-      Std.bind_assoc, bind_ok]
-    step with sha512_new_secret_spec h as ⟨e⟩
-    step with sha512_256_initial_spec as ⟨st, hh, hn⟩
-    step with finish_initial_spec h _ st hh hn data /- bound -/ size /- end -/ as ⟨r, hr⟩
-    step with sha512_256_truncate_spec as ⟨t, ht⟩
-    rw [(digest_views Sha512_256Algorithm rfl t).2]
-    simp only [WP.spec_ok, Array.val_to_slice, ht, hr, sha512_256]
+  exact ⟨digest_result _ _ _ rfl (sha384_hash_spec h data /- bound -/ size /- end -/) (sha512_new_secret_spec h),
+    digest_result _ _ _ rfl (sha512_hash_spec h data /- bound -/ size /- end -/) (sha512_new_secret_spec h),
+    digest_result _ _ _ rfl (sha512_256_hash_spec h data /- bound -/ size /- end -/) (sha512_new_secret_spec h)⟩
 
 /-- All three contexts hash the concatenation of any list of valid slices. -/
 theorem sha512_family_context (h : RunsSha512) (chunks : List (Slice U8))
