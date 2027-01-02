@@ -505,9 +505,14 @@ def half(arch, page):
     return "" if arch == "x86_64" else "'s page" if page else "'s place in its page"
 
 
+# The relocations of a direct call or jump in an ELF object.
+CALLS = {"R_X86_64_PLT32", "R_AARCH64_CALL26", "R_AARCH64_JUMP26"}
+
+
 def linux_tables(arch, naked):
-    """{compiled function: {(static it reaches, offset, which half)}} of the Linux build."""
-    triple, found = ab.LINUX[arch], {}
+    """{compiled function: {(static it reaches, offset, which half)}} of the
+    Linux build, and {function: what it calls}."""
+    triple, found, calls = ab.LINUX[arch], {}, {}
     tables = {name for name, where in ab.defs(triple).items() if is_table(name, where[0][2])}
     homes = {(where[0][0], where[0][2]) for name, where in ab.defs(triple).items() if name in tables}
     for name, where in ab.index(triple).items():
@@ -517,6 +522,7 @@ def linux_tables(arch, naked):
         for path, symbol in where:
             start, size = next((at, size) for at, _, size, other in ab.symbols(path) if other == symbol)
             names = ab.demangled(path)
+            calls.setdefault(name, set()).update(names[target] for _, kind, target, _ in ab.relocations(path, symbol, start, start + size) if kind in CALLS and target in names)
             # A relocation names a table or the section it is in.
             near = {at for at, _, target, _ in ab.relocations(path, symbol, start, start + size) if (path, target) in homes or names.get(target) in tables}
             if not near:
@@ -527,7 +533,7 @@ def linux_tables(arch, naked):
                 if at in near:
                     to_end = ends[start + at] - start - at
                     reach.add((*ab.resolve(path, target, ab.effective(arch, False, kind, addend, 0, to_end)), half(arch, kind == "R_AARCH64_ADR_PREL_PG_HI21")))
-    return found
+    return found, calls
 
 
 def windows_tables(arch, naked):
@@ -591,19 +597,34 @@ def half_addresses(triple):
     return failures
 
 
-def misplaced(linux, windows, calls):
-    """Fails each function that both builds compile and that reaches other
-    tables in Windows'. One may leave a table to its callers, if each reaches
-    it: LLVM can make a table that a function always passes on an argument."""
+def misplaced(linux, windows, linux_calls, windows_calls):
+    """Fails each function that both builds compile and that reaches a table in
+    one of them alone, unless LLVM only moved where it is taken. LLVM can give a
+    function a table that every caller passes it, or the reverse, and inline a
+    callee in one build alone. So a caller may have it instead, if each does, or
+    a callee that does not in the other build, or that the function does not
+    call there."""
     failures = []
-    shown = lambda refs: ", ".join(f"{name}+{offset:#x}{part}" for name, offset, part in sorted(refs))
+    shown = lambda ref: f"{ref[0]}+{ref[1]:#x}{ref[2]}"
+
+    def moved(name, ref, here, here_calls, there, there_calls):
+        """Whether `here`, which lacks `ref` in `name`, has it beside `name`."""
+        above = [caller for caller, callees in here_calls.items() if name in callees and caller != name]
+        if above and all(ref in here.get(caller, ()) for caller in above):
+            return True
+        return any(
+            ref in here.get(callee, ()) and not (callee in there_calls.get(name, ()) and ref in there.get(callee, ()))
+            for callee in here_calls.get(name, ())
+            if callee != name
+        )
+
     for name in sorted(linux.keys() & windows.keys()):
-        if more := windows[name] - linux[name]:
-            failures.append(f"{name} reaches {shown(more)}, which it does not in the Linux build")
+        for ref in sorted(windows[name] - linux[name]):
+            if not moved(name, ref, linux, linux_calls, windows, windows_calls):
+                failures.append(f"{name} reaches {shown(ref)}, which it does not in the Linux build")
         for ref in sorted(linux[name] - windows[name]):
-            above = [caller for caller, callees in calls.items() if name in callees and caller != name]
-            if not above or any(ref not in windows[caller] for caller in above):
-                failures.append(f"{name} reaches {shown([ref])} in the Linux build alone")
+            if not moved(name, ref, windows, windows_calls, linux, linux_calls):
+                failures.append(f"{name} reaches {shown(ref)} in the Linux build alone")
     return failures
 
 
@@ -866,10 +887,10 @@ def main():
             results[arch, name, path] = compare(arch, kind, path, linux_idx)
         naked = {path for _, kind, path, _ in mine.values() if kind == "naked" and path in definitions(WINDOWS[arch])}
         wrong, line = convention(arch, naked)
-        linux, (windows, calls) = linux_tables(arch, whole | naked), windows_tables(arch, whole | naked)
+        (linux, linux_calls), (windows, calls) = linux_tables(arch, whole | naked), windows_tables(arch, whole | naked)
         if not any(linux.values()):
             stop(f"no compiled function of the {arch} Linux build reaches a table, so this read some other build")
-        wrong += misplaced(linux, windows, calls)
+        wrong += misplaced(linux, windows, linux_calls, calls)
         failures += [f"{arch} {why}" for why in wrong]
         if not wrong:
             print(f"{arch}: {line}")

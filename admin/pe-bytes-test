@@ -291,8 +291,8 @@ class Tables(unittest.TestCase):
 
     K, L = ("rind::low::x86_64::K", 0, ""), ("rind::low::x86_64::L", 0, "")
 
-    def check(self, linux, windows, **calls):
-        return pe.misplaced(linux, windows, {name: set(calls.get(name, ())) for name in windows})
+    def check(self, linux, windows, linux_calls={}, **calls):
+        return pe.misplaced(linux, windows, {name: set(linux_calls.get(name, ())) for name in linux}, {name: set(calls.get(name, ())) for name in windows})
 
     def test_the_same_tables_pass(self):
         self.assertEqual(self.check({"f": {self.K}, "inlined": {self.L}}, {"f": {self.K}, "g": {self.L}}), [])
@@ -309,6 +309,30 @@ class Tables(unittest.TestCase):
         self.assertEqual(self.check(linux, linux | {"f": set()}, g=["f"], h=["f"]), [])
         self.assertIn("in the Linux build alone", self.check(linux, linux | {"f": set()})[0])
         self.assertEqual(len(self.check({"f": {self.K}, "g": {self.K}}, {"f": set(), "g": {self.K}, "h": set()}, g=["f"], h=["f"])), 1)
+
+    def test_a_table_may_move_into_a_callee(self):
+        """As `mldsa_ntt`'s does, which Linux's callers pass it."""
+        passed, own = {"f": {self.K}, "g": {self.K}, "ntt": set()}, {"f": set(), "g": set(), "ntt": {self.K}}
+        calls = {"f": ["ntt"], "g": ["ntt"]}
+        self.assertEqual(self.check(passed, own, calls, **calls), [])
+        self.assertEqual(self.check(own, passed, calls, **calls), [])
+        # One build inlines the callee, or both do in some callers.
+        self.assertEqual(self.check({"f": {self.K}, "ntt": {self.K}}, {"f": set(), "ntt": {self.K}}, {}, f=["ntt"]), [])
+        self.assertEqual(self.check({"f": set(), "ntt": {self.K}}, {"f": {self.K}, "ntt": {self.K}}, {"f": ["ntt"]}), [])
+        self.assertEqual(self.check({"f": {self.K}}, {"f": set(), "ntt": {self.K}}, {}, f=["ntt"]), [])
+
+    def test_a_callee_explains_no_other_table(self):
+        calls = {"f": ["ntt"]}
+        for linux, windows, linux_calls, count in [
+            # The callee has its own in both builds, so the function lost one.
+            ({"f": {self.K}, "ntt": {self.K}}, {"f": set(), "ntt": {self.K}}, calls, 1),
+            ({"f": {self.K}, "ntt": set()}, {"f": set(), "ntt": {self.L}}, calls, 2),
+            ({"f": {self.K}, "ntt": set()}, {"f": set(), "ntt": set()}, calls, 1),
+            # A caller of the callee does not pass it on Linux.
+            ({"f": {self.K}, "g": set(), "ntt": set()}, {"f": set(), "g": set(), "ntt": {self.K}}, {**calls, "g": ["ntt"]}, 1),
+        ]:
+            with self.subTest(linux=linux, windows=windows):
+                self.assertEqual(len(self.check(linux, windows, linux_calls, **calls)), count)
 
     def test_the_windows_side_is_read_from_the_object(self):
         """`leaq K+8(%rip), %rcx`, as a wrapper of an `asm!` block loads one."""
@@ -357,7 +381,7 @@ class Halves(unittest.TestCase):
             kept = [self.PAIR[at]]
             with self.subTest(kept):
                 found, failures = self.windows(kept)
-                self.assertEqual(len(pe.misplaced(whole, found, {"f": set()})), 1)
+                self.assertEqual(len(pe.misplaced(whole, found, {}, {"f": set()})), 1)
                 self.assertIn(why, failures[0])
 
     def test_a_half_lost_beside_a_whole_address_fails(self):
