@@ -7,7 +7,7 @@ task() {
             # What `rs` leaves to `just ci` and the nightly run, for the same
             # crates: the other targets' builds, rind's feature sets, the doc
             # tests, and the docs.
-            local units=" ${QUEST_UNITS:?} " out unit targets
+            local units=" ${QUEST_UNITS:?} " out unit targets libs
             # shellcheck disable=SC2206 # Quest's `-p <package ID>` pairs
             packages=(${QUEST_CARGO_PACKAGES:?})
             # The fuzz targets and the benches build in `rs-extended-full`, and
@@ -25,7 +25,16 @@ task() {
                     | .targets[] | select(.kind[0] == "bin") | "--bin", .name') || return 1
             mapfile -t targets <<<"$out"
             [[ -n "$out" ]] || targets=()
-            run cargo build "${packages[@]}" --lib --tests --examples ${targets[@]+"${targets[@]}"} --locked --profile test-fast
+            # Cargo refuses --lib of packages that have none, as `rind-tests` has not.
+            # A plain assignment, so a failed query fails the task rather than
+            # reading as no library.
+            out=$(cargo metadata --format-version 1 --no-deps --locked |
+                jq -r --arg units "$units" '.packages[] | select(any(.targets[]; .kind | index("lib")))
+                    | .name as $name | select($units | contains(" \($name) ")) | "-p", $name') || return 1
+            mapfile -t libs <<<"$out"
+            [[ -n "$out" ]] || libs=()
+            ((!${#libs[@]})) || targets+=(--lib)
+            run cargo build "${packages[@]}" --tests --examples ${targets[@]+"${targets[@]}"} --locked --profile test-fast
             if [[ "$units" == *" rind "* || "$units" == *" rind-tests "* ]]; then
                 # rind's `zeroize` feature, whose impls the zeroing test holds
                 # to their claim: it requires `ZeroizeOnDrop` of every type it
@@ -43,13 +52,6 @@ task() {
                 run cargo clippy -p rind --no-default-features --lib --locked --profile test-fast -- --deny warnings
             fi
             # Doc tests need a library.
-            # A plain assignment, so a failed query fails the task rather than
-            # reading as no library.
-            out=$(cargo metadata --format-version 1 --no-deps --locked |
-                jq -r --arg units "$units" '.packages[] | select(any(.targets[]; .kind | index("lib")))
-                    | .name as $name | select($units | contains(" \($name) ")) | "-p", $name') || return 1
-            mapfile -t libs <<<"$out"
-            [[ -n "$out" ]] || libs=()
             ((${#libs[@]})) || return 0
             # Keep the all-targets package set for feature unification.
             # Cargo skips non-libraries for --doc, but dropping them here

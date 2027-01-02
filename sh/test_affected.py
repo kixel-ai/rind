@@ -177,11 +177,13 @@ class Selection(unittest.TestCase):
 
     def test_win64_stack(self):
         self.check("win64-stack", ["rind/src/low/x86_64/aes_gcm.rs", "admin/win64-stack"], ["admin/win64-stack-test"])
-        self.check("win64-stack-test", ["admin/win64-stack", "admin/win64-stack-test", "admin/ct-vartime"], ["rind/src/low/x86_64/aes_gcm.rs"])
+        self.check("win64-stack-test", [
+            "admin/win64-stack", "admin/win64-stack-test", "admin/ct-vartime", "rind/src/low/x86_64/openssl/sha256_block_data_order_avx2.windows.s",
+        ], ["rind/src/low/x86_64/aes_gcm.rs"])
 
     def test_dependencies(self):
-        self.check("deny", ["Cargo.lock", "admin/parse-asm/Cargo.lock", "deny.toml"], ["rind/Cargo.toml"])
-        self.check("vet", ["Cargo.lock", "supply-chain/audits.toml"], ["rind/Cargo.toml"])
+        self.check("deny", ["Cargo.lock", "admin/parse-asm/Cargo.lock", "deny.toml", "rind/Cargo.toml"], ["rind-tests/Cargo.toml"])
+        self.check("vet", ["Cargo.lock", "supply-chain/audits.toml", "rind/Cargo.toml"], ["rind-tests/Cargo.toml"])
 
     def test_prove_bytes(self):
         self.check("prove-bytes", [
