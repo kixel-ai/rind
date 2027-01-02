@@ -2,13 +2,14 @@
 
 Leave the provider's code alone. rustls 0.23's traits require almost every
 allocation and copy that `rind-rustls` makes. What they don't require comes to
-about 0.6% of a handshake.
+less than 1% of a handshake.
 
 ## Allocations
 
 Counted in one handshake with an ECDSA P-256 certificate and X25519MLKEM768,
 both peers and the tickets included, by the innermost frame outside Rust's
-standard library.
+standard library, on the Ryzen 5 7535HS. Zen 5 makes one fewer for rind, as
+its ML-KEM-768 makes none.
 
 | | rind, full | rind, resumed | aws-lc-rs, full | aws-lc-rs, resumed |
 | --- | ---: | ---: | ---: | ---: |
@@ -50,18 +51,28 @@ On a Ryzen 5 7535HS:
 | 1 KiB | 167.9 | 34.9 | 222.7 | 170.5 | 189.0 | 614 | 898 |
 | 16 KiB | 1751 | 160 | 1959 | 1811 | 1838 | 4939 | 7834 |
 
-Both open columns include restoring the ciphertext, 3 to 133 ns.
+On a Ryzen AI 9 HX 470 (Zen 5):
+
+| Payload | Raw seal | Buffer | Provider's seal | Raw open | Provider's open | Whole record | With aws-lc-rs |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 B | 48.4 | 11.9 | 80.9 | 49.0 | 59.5 | 251 | 276 |
+| 256 B | 58.7 | 12.4 | 92.0 | 55.3 | 62.8 | 270 | 329 |
+| 1 KiB | 104.7 | 36.6 | 161.6 | 98.2 | 116.0 | 395 | 527 |
+| 16 KiB | 1021 | 107 | 1143 | 1084 | 1087 | 2946 | 3106 |
+
+Both open columns include restoring the ciphertext, 2 to 133 ns.
 
 What is left of a 64-byte seal is the nonce, the associated data, the type
 byte, and the moves of the returned buffer.
 
 ## What could go
 
-| | Ryzen 5 7535HS |
-| --- | ---: |
-| A constant early secret, with SHA-384, for both peers | 1.7 µs |
-| One 1,216-byte `Vec` | 0.03 µs |
-| A full handshake | 282 µs |
+| | Ryzen 5 7535HS | Ryzen AI 9 HX 470 |
+| --- | ---: | ---: |
+| A constant early secret, with SHA-384, for both peers | 1.7 µs | 1.2 µs |
+| One 1,216-byte `Vec` | 0.03 µs | 0.03 µs |
+| A full handshake | 282 µs | 165 µs |
+| The two together | 0.6% | 0.7% |
 
 Without a ticket, the early secret is the same for every handshake, so a
 static could hold it. A resumed handshake derives its own.
@@ -71,7 +82,8 @@ static could hold it. A resumed handshake derives its own.
 `overhead.sh` at 34c1a5d2d3, on main at 0d4e32694d, with rustls 0.23.49 and
 aws-lc-rs 1.20.0. Each time is the median of five rounds, which alternate
 the providers. Allocation counts are the fewest of 32 handshakes in a debug
-build. No server CPU was measured, and no cycle profile was taken.
+build. The Zen 5 laptop was also running a browser; its record and handshake
+rounds agree within 5%. No server CPU was measured, and no cycle profile was taken.
 
 Don't compare providers with the number `rind-rustls/tests/allocations.rs`
 prints under `ALLOCATIONS_PROVIDER=aws-lc-rs`: it subtracts rind's own first
