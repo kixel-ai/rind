@@ -210,7 +210,7 @@ class Target:
         objects = capture(["admin/prove-fork-dependents", "--objects", tree, sub, *targets]).splitlines()
         targets = capture(["admin/prove-fork-dependents", tree, sub, *targets]).splitlines()
         copy = DIR / f"s2n-bignum-{self.arch}"
-        shutil.copytree(tree, copy, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        shutil.copytree(tree, copy, symlinks=True, ignore=shutil.ignore_patterns(".git", "*.correct", "*.native", "*.o", "*.obj"))
         for tool in (copy / "tools").glob("*.sh"):
             text = tool.read_text()
             if text.startswith("#!/bin/bash\n"):

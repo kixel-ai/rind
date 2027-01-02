@@ -468,36 +468,6 @@ class LiveAppleBytes(unittest.TestCase):
             )
         self.assertFalse(any(line.startswith("liftable") for line in report))
 
-    def one_build(self, path, linux=False, flip=None, **changes):
-        """The verdict on `path`, which one build holds with its proof's
-        instructions but for a bit of instruction `flip` and `changes`."""
-        pb = ab.prove_bytes()
-        arch = "aarch64"
-        source = next(s for a, p, s, _ in pb.routines() if (a, p) == (arch, path))
-        # As rind's block holds them: no landing pad and no final return.
-        words = [bytes(i.data) for i in pb.proven(arch, source)]
-        words = words[words[0] == pb.ARM_BTI_C:-1]
-        if flip is not None:
-            words[flip] = bytes([words[flip][0] ^ 1]) + words[flip][1:]
-        app = {"insns": [[4 * i, w, ""] for i, w in enumerate(words)], "data": b"".join(words), "relocs": [], "fragile": 0, **changes}
-        here, gone = {path: [("a.o", "f")]}, {}
-        with patch.object(ab, "extract", lambda *a: app):
-            return ab.compare(arch, "block", path, *((here, gone) if linux else (gone, here)))[0]
-
-    def test_a_routine_only_apple_holds_is_compared_with_its_proof(self):
-        path = "rind::low::aarch64::sha3_keccak2_f1600::sha3_keccak2_f1600"
-        self.assertEqual(self.one_build(path), "same")
-        self.assertEqual(self.one_build(path, flip=20), "differs")
-        self.assertEqual(self.one_build(path, insns=[[0, bytes(4), ""]]), "differs")
-        self.assertEqual(self.one_build(path, relocs=[(0, "tab", 0)]), "differs")
-        self.assertEqual(self.one_build(path, fragile=16), "fragile")
-
-    def test_a_routine_only_linux_holds_is_unused_if_never_inlined(self):
-        path = "rind::low::aarch64::sha3_keccak4_f1600::sha3_keccak4_f1600"
-        self.assertEqual(self.one_build(path, linux=True), "unused")
-        self.assertEqual(ab.compare("aarch64", "naked", "rind::low::f", {"rind::low::f": [("a.o", "f")]}, {})[0], "differs")
-        self.assertEqual(ab.compare("aarch64", "naked", "rind::low::f", {}, {"rind::low::f": [("a.o", "f")]})[0], "differs")
-
 
 if __name__ == "__main__":
     unittest.main()

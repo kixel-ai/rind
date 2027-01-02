@@ -4155,7 +4155,15 @@ def differences(files, old):
     return out
 
 
+def fetch_fork():
+    """Check out the fork as the overlay stands, where `S2N` reads it."""
+    subprocess.run(["admin/upstream", "s2n-bignum-fork"], cwd=ROOT, check=True)
+
+
 def main():
+    match sys.argv[1:]:
+        case ["program" | "check" | "fix", _, *_]:
+            fetch_fork()
     match sys.argv[1:]:
         case ["program", dir]:
             program(dir)

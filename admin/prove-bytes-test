@@ -1388,7 +1388,7 @@ class RoutineAxiomTests(unittest.TestCase):
 class BlockTests(unittest.TestCase):
     def setUp(self):
         root = scratch(self, inside=True)
-        self.enterContext(patch.multiple(pb, ROOT=root, S2N=root, NAKED=[], MLKEM_COMPRESS=[]))
+        self.enterContext(patch.multiple(pb, ROOT=root, S2N=root, fetch_fork=lambda: None, NAKED=[], MLKEM_COMPRESS=[]))
         self.enterContext(patch.object(sys, "argv", [str(CHECK), "check", str(root)]))
         self.enterContext(redirect_stdout(io.StringIO()))
         self.rust = root / "rind/src/low/aarch64/load.rs"

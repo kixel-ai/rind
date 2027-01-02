@@ -26,8 +26,15 @@ admin/upstream s2n-bignum-fork
 git clone "file://$(realpath .tmp/upstream/s2n-bignum-fork)" fork
 ```
 
-To move the base, run `git fetch --depth 1 https://github.com/awslabs/s2n-bignum
-<commit>` there and `git cherry-pick HEAD` onto it from the clone's branch,
+To move the base, there run
+
+```shell
+changes=$(git rev-parse HEAD)
+git fetch --depth 1 https://github.com/awslabs/s2n-bignum <commit>
+git checkout --detach FETCH_HEAD
+git cherry-pick "$changes"
+```
+
 resolving what conflicts, and set the base above. For either, write each changed
 file back with `git diff --full-index <base> -- <file>`, delete a change upstream
 has merged, and run `admin/regenerate` and `admin/prove`.

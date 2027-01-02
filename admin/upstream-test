@@ -126,6 +126,39 @@ class ForkTests(unittest.TestCase):
                 self.assertEqual((fork / "x86/other.ml").read_text(), "other\n")
                 self.assertFalse((fork / "x86/new.ml").exists())
 
+    def test_another_clean_fork_is_made_again(self):
+        """One commit on the same base, as an amended checkout would hold."""
+        fork = self.made()
+        for file, text in (("x86/other.ml", "edited\n"), ("x86/spec.ml", "another spec\n")):
+            with self.subTest(file=file):
+                subprocess.run(["chmod", "-R", "u+w", fork.resolve()], check=True)
+                (fork / file).write_text(text)
+                self.git("-C", fork, "commit", "-q", "-a", "--amend", "-m", "other changes")
+                self.assertEqual(self.git("-C", fork, "status", "--porcelain"), "")
+                fork = self.made()
+                self.assertEqual((fork / "x86/other.ml").read_text(), "other\n")
+                self.assertEqual((fork / "x86/spec.ml").read_text(), "a spec\n")
+
+    def test_a_symlink_in_the_overlay(self):
+        """A proof's cache key leaves out what one points to."""
+        outside = self.work / "outside"
+        for file in ("x86/spec.ml", "x86/model.ml.patch"):
+            with self.subTest(file=file):
+                path = self.overlay / file
+                text = path.read_text()
+                outside.write_text(text)
+                path.unlink()
+                path.symlink_to(outside)
+                self.refused(f"{file} is not a regular file")
+                path.unlink()
+                path.write_text(text)
+
+    def test_an_executable_file(self):
+        (self.overlay / "x86/spec.ml").chmod(0o755)
+        fork = self.made()
+        self.assertTrue(os.access(fork / "x86/spec.ml", os.X_OK))
+        self.assertEqual(self.made().resolve(), fork.resolve())
+
     def test_a_file_the_ledger_does_not_list(self):
         self.write("x86/extra.ml", "extra\n")
         self.refused(r"(?s)\+x86/extra.ml.*RIND.md lists other files")

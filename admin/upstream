@@ -64,6 +64,9 @@ overlay_digest() {
 }
 if [[ $1 == s2n-bignum-fork ]]; then
     overlay=thirdparty/s2n-bignum
+    # The proofs' cache keys hash its regular files alone.
+    odd=$(find "$overlay" ! -type d ! -type f -print -quit)
+    [[ -z $odd ]] || { echo "admin/upstream: $odd is not a regular file" >&2; exit 1; }
     digest=$(overlay_digest)
     key+=-$digest
 fi
@@ -96,8 +99,31 @@ clean() {
     # A fork's one commit sits on the base.
     [[ ! -L $1 && -d $1/.git && $(git -C "$1" rev-parse "HEAD${overlay:+^}") == "$rev" ]] &&
         status=$(git --no-optional-locks -C "$1" status --porcelain --untracked-files=all --ignored) &&
-        [[ -z $status ]]
+        [[ -z $status ]] &&
+        [[ -z $overlay || $(git -C "$1" rev-parse 'HEAD^{tree}') == "$(overlay_tree "$1")" ]]
 }
+
+# The tree that the overlay makes of the base in the checkout `$1`, which it only reads.
+overlay_tree() (
+    set -e
+    scratch=$(mktemp -d)
+    trap 'rm -rf -- "$scratch"' EXIT
+    objects=$(git -C "$1" rev-parse --absolute-git-dir)/objects
+    export GIT_INDEX_FILE=$scratch/index GIT_OBJECT_DIRECTORY=$scratch GIT_ALTERNATE_OBJECT_DIRECTORIES=$objects
+    git -C "$1" read-tree "$rev"
+    while IFS= read -r file; do
+        path=${file#"$overlay/"}
+        if [[ $path == *.patch ]]; then
+            git -C "$1" apply --cached --whitespace=nowarn - <"$file"
+        else
+            mode=100644
+            [[ ! -x $file ]] || mode=100755
+            blob=$(git hash-object -w --no-filters -- "$file")
+            git -C "$1" update-index --add --cacheinfo "$mode,$blob,$path"
+        fi
+    done < <(find "$overlay" ! -type d ! -path "$overlay/RIND.md")
+    git -C "$1" write-tree
+)
 
 # Makes the checkout `$1` of the base the fork: commits rind's files to it, once it
 # has checked that they are the ones `RIND.md` lists, that each patch changes only the
