@@ -2,14 +2,19 @@
 """Tests admin/apple-bytes's policy, layout reading, and byte masking on
 synthetic input.
 
-Usage: admin/apple-bytes-test
+Usage: admin/apple-bytes-test [--smoke]
+
+`--smoke` instead changes real routines in the builds `admin/apple-bytes check`
+leaves, which `admin/prove bytes` runs first, and expects each to be refused.
 """
 
 import argparse
 import importlib.machinery
 import importlib.util
 import os
+from pathlib import Path
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -585,5 +590,56 @@ class ImportVgAppleSection(unittest.TestCase):
         self.assertNotEqual(section, self.importer["apple_text_section"]("vg_sha256_compress_sha2"))
 
 
+# Routines whose Apple copy is changed: in their instructions, or in the table they read.
+DEFECTS = [
+    ("x86_64", "rind::low::x86_64::sha3_keccak_f1600::sha3_keccak_f1600", "code"),
+    ("aarch64", "rind::low::aarch64::curve25519_x25519::curve25519_x25519", "code"),
+    ("x86_64", "rind::low::x86_64::curve25519_x25519base::curve25519_x25519base", "table"),
+]
+
+
+def refused(arch, kind, path, name):
+    """Whether the check fails this routine as the builds now hold it, and why."""
+    for cached in (ab.demangled, ab.defs, ab.section_bytes, ab.sections, ab.symbols):
+        getattr(cached, "cache_clear", lambda: None)()
+    state = ab.compare(arch, kind, path, ab.index(ab.LINUX[arch]), ab.index(ab.APPLE[arch]))
+    return (arch, name) in ab.judge({(arch, name, path): state})[0], state
+
+
+def smoke():
+    routines = {(arch, path): (kind, name) for arch, kind, path, name in ab.routines()}
+    for arch, path, part in DEFECTS:
+        kind, name = routines[arch, path]
+        failed, state = refused(arch, kind, path, name)
+        if failed:
+            sys.exit(f"admin/apple-bytes-test: {path} fails before its defect: {state}")
+        triple = ab.APPLE[arch]
+        app = ab.extract(arch, triple, kind, path, ab.index(triple))
+        if part == "code":
+            obj, held = ab.index(triple)[path][0][0], b"".join(raw for _, raw, _ in app["insns"])
+        else:
+            # rustc may put a static in another object than the function that reads it.
+            table, held = next(iter(app["statics"].items()))
+            obj = ab.defs(triple)[table][0][0]
+        with tempfile.TemporaryDirectory() as work:
+            for build in (ab.LINUX[arch], triple):
+                shutil.copytree(Path(ab.ASM) / f"{build}-units", Path(work) / f"{build}-units")
+                # The listings beside them, which no defect here changes.
+                os.symlink(Path(ab.ASM, build).resolve(), Path(work, build))
+            changed = Path(work, f"{triple}-units", Path(obj).name)
+            data = bytearray(changed.read_bytes())
+            if data.count(held) != 1:
+                sys.exit(f"admin/apple-bytes-test: {obj} holds {path}'s {part} {data.count(held)} times")
+            data[data.index(held) + len(held) // 2] ^= 1
+            changed.write_bytes(data)
+            with patch.object(ab, "ASM", work):
+                failed, state = refused(arch, kind, path, name)
+        if not failed or state[0] != "differs":
+            sys.exit(f"admin/apple-bytes-test: a changed byte in the {part} of {path} passed: {state}")
+
+
 if __name__ == "__main__":
-    unittest.main()
+    if sys.argv[1:] == ["--smoke"]:
+        smoke()
+    else:
+        unittest.main()
