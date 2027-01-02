@@ -262,6 +262,12 @@ class LeanSchedulingTests(unittest.TestCase):
     def setUp(self):
         self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(host, "OUT", self.work))
+        self.enterContext(patch.object(host, "ROOT", self.work))
+        self.enterContext(patch.object(host, "CACHE", self.work / "cache"))
+        proofs = self.work / "proofs"
+        proofs.mkdir()
+        (proofs / "lean-toolchain").write_text("leanprover/lean4:v4.36.0\n")
+        (proofs / "lake-manifest.json").write_text('{"name":"rind","packages":[]}')
         self.enterContext(patch.object(host, "held", {}))
         self.enterContext(patch.object(lean, "say"))
         self.enterContext(patch.dict(os.environ))
@@ -307,6 +313,33 @@ class LeanSchedulingTests(unittest.TestCase):
             lean.Lean(cli.parse(["lean", "Rind"])).prove_modules([])
         return steps
 
+    def test_switching_to_local_cache_retires_previously_restored_builds(self):
+        proofs = self.work / "proofs"
+        (proofs / "lake-manifest.json").write_text(
+            '{"name":"rind","packages":[{"name":"dep","type":"path","dir":"dep"}]}')
+        for workspace in (proofs, proofs / "dep", proofs / "spec", proofs / ".lake/slean"):
+            path = workspace / ".lake/build/lib/lean/Check.ir"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"previously restored")
+        os.environ["LAKE_CACHE_DIR"] = str(self.work / "synced")
+        with patch.object(host, "CACHE", self.work / "private"):
+            host.hold("lake")
+            self.assertFalse(list(proofs.rglob("Check.ir")))
+            self.assertTrue(Path(os.environ["LAKE_CACHE_DIR"]).is_relative_to(self.work / "private"))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"local")
+            host.release("lake")
+            host.hold("lake")
+            self.assertEqual(path.read_bytes(), b"local")
+            host.release("lake")
+            # Plain Lake could have populated these same directories from
+            # a synced cache between two proof invocations.
+            path.write_bytes(b"restored by another process")
+            with patch.object(host, "held", {}):
+                host.hold("lake")
+                os.close(host.held["lake"])
+            self.assertFalse(path.exists())
+
     def test_only_cold_dependencies_wait_for_the_slot(self):
         self.assertEqual(self.steps(warm=True), ["restore", "check", "save", "slot", "build"])
         self.assertEqual(self.steps(warm=False), ["restore", "check", "slot", "check", "fetch", "fetch", "fetch", "save", "build"])
@@ -327,8 +360,27 @@ class LeanSchedulingTests(unittest.TestCase):
                 self.assertEqual((drops.called, slot.called, rest.called), (bool(modules), bool(modules), not modules))
 
     def test_vg_holds_lake_only_while_it_builds(self):
-        with patch.object(vg, "run"), patch.object(vg, "DIR", self.work / "vg"), patch("platform.machine", return_value="x86_64"), \
-                patch.object(vg.lake, "build", side_effect=self.lake_held) as build, \
+        binaries = self.work / "bin"
+        binaries.mkdir()
+        programs = ("vg-cosim", "vg-print", "rind-asm")
+
+        def build_tools(*args, **kwargs):
+            self.lake_held()
+            for name in programs:
+                (binaries / name).write_text(name)
+
+        def after_release(args):
+            if "--hol-flags" in args:
+                self.other_command()
+                # A new proof invocation now clears Lake's checkout builds.
+                for name in programs:
+                    (binaries / name).unlink()
+                    self.assertEqual((vg.DIR / name).read_text(), name)
+                self.assertEqual(args[0], vg.DIR / "vg-cosim")
+
+        with patch.object(vg, "run", side_effect=after_release), patch.object(vg, "DIR", self.work / "vg"), \
+                patch.object(vg.isa, "BIN", binaries), patch("platform.machine", return_value="x86_64"), \
+                patch.object(vg.lake, "build", side_effect=build_tools) as build, \
                 patch.object(vg.lake, "olean_audit", side_effect=self.lake_held) as audit, \
                 patch.object(host, "status_of", side_effect=lambda *_: self.other_command()), \
                 patch.object(vg, "check_bytes", side_effect=InterruptedError), self.assertRaises(InterruptedError):
@@ -341,7 +393,7 @@ class LeanSchedulingTests(unittest.TestCase):
         for environment, want in [({}, 4), ({"LEAN_NUM_THREADS": "3"}, 3), ({"LEAN_NUM_THREADS": "3", "RIND_PROVE_BUILD_THREADS": "2"}, 2)]:
             with self.subTest(environment), patch.dict(os.environ), patch.object(host, "cpus", return_value=64), \
                     patch.object(host, "memory_gib", return_value=512), patch.object(host, "each") as each, \
-                    patch.object(lean.lake.lean_cache, "libraries", return_value=[]):
+                    patch.object(lean.lake.lean_cache, "build_libraries", return_value=[]):
                 os.environ.update(environment)
                 proof.post_build_checks()
                 self.assertEqual(each.call_args.args[0], want)
@@ -363,7 +415,7 @@ class LeanSchedulingTests(unittest.TestCase):
                 return lean.lake.lean_cache.fitting({}, *lean.lake.lean_cache.SLEAN_THREADS)
 
         def check_slots(gib):
-            with patch.object(host, "each") as each, patch.object(lean.lake.lean_cache, "libraries", return_value=[]):
+            with patch.object(host, "each") as each, patch.object(lean.lake.lean_cache, "build_libraries", return_value=[]):
                 lean.Lean(cli.parse(["lean"])).post_build_checks()
                 return each.call_args.args[0]
 
@@ -450,7 +502,7 @@ class LeanSchedulingTests(unittest.TestCase):
                 raise failure
 
         with patch.object(lean, "hold_lean_host_after_deps"), patch.object(proof, "build"), patch.object(lean, "run"), \
-                patch.object(host, "jobs_fitting", return_value=2), patch.object(lean.lake.lean_cache, "libraries", return_value=[]), \
+                patch.object(host, "jobs_fitting", return_value=2), patch.object(lean.lake.lean_cache, "build_libraries", return_value=[]), \
                 patch.object(lean.lake, "lean", side_effect=check) as checks, patch.object(lean.replay, "kernel_replay") as replay, \
                 self.assertRaises(Failed) as raised:
             proof.prove_all([], None)
@@ -477,6 +529,11 @@ class LeanSchedulingTests(unittest.TestCase):
             self.assertEqual("LocalWitness.lean" in [Path(driver).name for driver in build.call_args.args[1]], wanted)
         self.assertIn("Rind.HypothesisWitness", list(lean.lake.checker_imports([lean.replay.FIXTURES / "LocalWitness.lean"])))
 
+    def test_example_modifiers_cannot_skip_stock_lean(self):
+        for prefix in ("private ", "noncomputable ", "@[attr] ", "/-- doc -/ ", "private /- why -/ "):
+            with self.subTest(prefix=prefix):
+                self.assertRegex((prefix + "example : True := trivial").encode(), lean.lake.PIN_CHECK)
+
     def test_every_stock_recheck_runs_and_a_rejection_fails_the_build(self):
         names = ["Rind.A", "Rind.B", "Rind.C"]
         pins = {name: (Path("."), Path(f"{name}.lean")) for name in names}
@@ -488,7 +545,7 @@ class LeanSchedulingTests(unittest.TestCase):
             with patch.object(lean.lake, "graph", return_value=(set(names), set())), \
                     patch.object(lean.lake, "stock_checks", return_value=(set(), pins)), \
                     patch.object(lean.lake, "run"), patch.object(lean.lake, "local_modules", return_value=names), \
-                    patch.object(lean.lake, "PROOFS", self.work), patch.object(lean.lake.lean_cache, "libraries", return_value=[]), \
+                    patch.object(lean.lake, "PROOFS", self.work), patch.object(lean.lake.lean_cache, "build_libraries", return_value=[]), \
                     patch.object(host, "jobs_fitting", return_value=2), patch.object(lean.lake, "lean", side_effect=check) as lean_run:
                 if bad:
                     self.assertRaises(Failed, lean.lake.build_proofs, names)

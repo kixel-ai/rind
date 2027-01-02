@@ -265,7 +265,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 - **Breaks:** Two slean builds of the same module and imports can write different `.olean` parts, usually only `.olean.server` or `.olean.private`. Of 1,757 modules, 81 differed between azure-x64's build and the shared cache's. Lake hashes a module's imports into its key, so every importer of the other copy misses the cache.
 - **Reproduce:** Build the proofs twice with separate empty `LAKE_CACHE_DIR`s and compare the outputs that both caches map from one input.
-- **Workaround:** `admin/lake-cache-sync` keeps the first build that was shared and replaces a host's own with it, so hosts of one architecture converge on one copy.
+- **Workaround:** Keep complete build outputs local. Replay hashes every part and all imports, so verdicts saved by another host may miss even with identical sources.
 - **Reported:** No.
 - **Goes when:** slean writes the same bytes for the same input.
 

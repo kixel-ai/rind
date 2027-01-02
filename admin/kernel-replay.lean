@@ -72,6 +72,34 @@ structure Replayed where
   weight : Nat
   deriving Inhabited
 
+/-- Lean.AddDecl may export a declaration as just its signature. In all
+other cases require the whole kernel declaration, including any body. -/
+def matchesExport (full view : ConstantInfo) : Bool :=
+  full == view || match view with
+  | .axiomInfo ax =>
+    (full matches .defnInfo _ | .thmInfo _ | .opaqueInfo _) &&
+    ax.toConstantVal == full.toConstantVal && ax.isUnsafe == (full.isUnsafe || full.isPartial)
+  | _ => false
+
+/-- Check even cache hits. Stock checks may import a different level from
+the kernel. Lean.mkModuleData emits the same exports at both lower levels. -/
+def checkParts (module : Name) (pub server full : ModuleData) : IO Unit := do
+  for part in #[pub, server, full] do
+    unless part.isModule && part.imports == full.imports &&
+        part.constNames == part.constants.map (·.name) do
+      throw <| IO.userError s!"kernel-replay: inconsistent module data in {module}"
+  unless pub.constants == server.constants do
+    throw <| IO.userError s!"kernel-replay: inconsistent exports in {module}"
+  let mut decls : Std.HashMap Name ConstantInfo := {}
+  for ci in full.constants do
+    decls := decls.insert ci.name ci
+  unless decls.size == full.constants.size do
+    throw <| IO.userError s!"kernel-replay: duplicate declaration in {module}"
+  for ci in pub.constants do
+    unless decls[ci.name]?.any (matchesExport · ci) do
+      throw <| IO.userError s!"kernel-replay: inconsistent export {ci.name} in {module}"
+    decls := decls.erase ci.name
+
 unsafe def readModule (module : Name) : IO Replayed := do
   let mFile ← findOLean module
   unless (← mFile.pathExists) do
@@ -92,6 +120,9 @@ unsafe def readModule (module : Name) : IO Replayed := do
     throw <| IO.userError s!"kernel-replay: {module} has no .olean.private beside {mFile}"
   -- A file that left the module system can keep stale parts beside its `.olean`.
   let some (last, _) := (if first.isModule then parts.back? else parts[0]?) | unreachable!
+  if first.isModule then
+    let some (server, _) := parts[1]? | unreachable!
+    checkParts module first server last
   let ranges := (last.entries.find? (·.1 == `Lean.declRangeExt)).elim #[] (·.2)
   let mut weight := 0
   for f in fnames do

@@ -11,6 +11,9 @@ inputs:
   restore:
     description: Whether a check whose key main lacks reuses read-only verdicts under main's last one, checking only what changed since. Only main may save a verdict.
     default: "false"
+  require-hit:
+    description: Fail a cold hosted branch check unless the release suite needs the full verification.
+    default: "false"
   partial:
     description: Whether a failed `lean` check on main saves the verdicts of the modules it got to, and the next one restores them. No lookup reads that entry as a pass.
     default: "false"
@@ -33,6 +36,15 @@ runs:
         path: .tmp/prove/keys
         key: ${{ inputs.key }}
         lookup-only: true
+
+    # No shared Lake mappings. A hosted branch build can exhaust its six
+    # hours compiling from cold. Keep exact main passes usable off main.
+    - name: Refuse a cold branch Lean build
+      if: inputs.check == 'lean' && inputs.require-hit == 'true' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        echo "::error::No complete Lean verdict for this branch. Run 'just prove lean --changed' locally."
+        exit 1
 
     # Start cold even on a reused runner. Only `restore` brings prior module
     # verdicts back.

@@ -1,19 +1,11 @@
 #!/usr/bin/env python3
-import base64
-import contextlib
 import importlib.machinery
-import io
-import hashlib
-import http.client
-import http.server
 import importlib.util
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
-import threading
 import time
 import unittest
 from unittest import mock
@@ -30,19 +22,10 @@ def load(name, path):
 
 
 sync = load('lake_cache_sync', ADMIN / 'lake-cache-sync')
-intact = sync.intact
-
-TOKEN = 'a' * 64
-R2 = 'ab' * 16 + '.r2.cloudflarestorage.com'
 TOOLCHAIN = 'leanprover--lean4---v4.35.0'
 SLEAN = 'vjeux--slean---v4.35.0-slean.1.2.0'
-# The build IDs of one slean release on two platforms.
-ARM, X86 = 'slean-' + 'a' * 16, 'slean-' + 'b' * 16
+ARM = 'slean-' + 'a' * 16
 DAY = 86400
-
-
-def module_output(olean, ilean):
-    return {'o': [f'{olean}.olean'], 'm': False, 'i': f'{ilean}.ilean'}
 
 
 def lake(content):
@@ -57,22 +40,14 @@ def art(content, ext='olean'):
     return f'{lake(content)}.{ext}'
 
 
-def checksum(content):
-    return base64.b64encode(hashlib.sha256(content).digest()).decode()
-
-
 class Host:
     """One host's elan toolchain cache and sync state."""
 
-    def __init__(self, root, name, token=TOKEN, scope=TOOLCHAIN, slean=None):
+    def __init__(self, root, name, scope=TOOLCHAIN, slean=None):
         # The build ID of this host's slean, if its cache is one of slean's.
         self.scope, self.slean = scope, slean
         self.cache = root / name / 'cache'
         self.state = root / name / 'state'
-        self.token = root / name / 'token'
-        if token:
-            self.token.parent.mkdir(parents=True, exist_ok=True)
-            self.token.write_text(token + '\n')
 
     def build(self, package, key, data, artifacts, mtime=None):
         """Writes what Lake writes after building a module: its artifacts and mapping."""
@@ -98,106 +73,11 @@ class Host:
     def toolchain(self):
         return sync.Toolchain(self.scope, self.cache, self.state)
 
-    def sync(self, base, room=None):
-        toolchain = self.toolchain()
-        toolchain.room = room
-        remote = sync.Remote(base, self.token)
-        try:
-            self.full = toolchain.sync(remote, time.time_ns())
-        finally:
-            remote.connection.close()
-        return toolchain.stats
-
-
-class Quiet(http.server.BaseHTTPRequestHandler):
-    def handle(self):
-        try:
-            super().handle()
-        except ConnectionResetError:
-            # The sync closes the connection once it gives up.
-            pass
-
-    def log_message(self, *args):
-        pass
-
-
-class Lake(Quiet):
-    """Only the sync client's HTTP surface. Worker tests cover publication rules."""
-
-    def reply(self, body, etag=None, status=200, checksum=None):
-        self.send_response(status)
-        if checksum:
-            self.send_header(sync.CHECKSUM, checksum)
-        if etag:
-            self.send_header('ETag', etag)
-        self.send_header('Content-Length', str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def do_HEAD(self):
-        if self.path not in self.server.artifacts:
-            return self.send_error(404)
-        self.send_response(200)
-        if self.path in self.server.checksums:
-            self.send_header(sync.CHECKSUM, self.server.checksums[self.path])
-        self.send_header('Content-Length', str(len(self.server.artifacts[self.path])))
-        self.end_headers()
-
-    def do_GET(self):
-        if self.path.startswith('/a/'):
-            if self.path not in self.server.artifacts:
-                return self.send_error(404)
-            failures = self.server.artifact_failures.get(self.path)
-            if failures:
-                status = failures.pop(0)
-                if not failures:
-                    del self.server.artifact_failures[self.path]
-                return self.reply(b'R2 internal error', status=status)
-            return self.reply(self.server.artifacts[self.path], checksum=self.server.checksums.get(self.path))
-        _, _, toolchain, package, *_ = self.path.split('/')
-        maps = self.server.maps
-        if not package:
-            index = {pkg: str(len(entries)) for (tc, pkg), entries in maps.items() if tc == toolchain}
-            return self.reply(json.dumps(index).encode())
-        entries = maps[toolchain, package]
-        lines = [sync.MAP_SCHEMA, *(json.dumps(pair) for pair in entries.items())]
-        self.reply(('\n'.join(lines) + '\n').encode(), str(len(entries)))
-
-    def do_PUT(self):
-        if self.headers.get('Authorization') != f'Bearer {TOKEN}':
-            return self.send_error(401)
-        body = self.rfile.read(int(self.headers['Content-Length']))
-        if self.path.startswith('/a/'):
-            if self.headers.get(sync.CHECKSUM) != checksum(body):
-                return self.send_error(400)
-            if self.server.artifacts.setdefault(self.path, body) != body:
-                return self.reply(b'different', status=409)
-            self.server.checksums[self.path] = checksum(body)
-            return self.reply(b'')
-        _, _, toolchain, package, _ = self.path.split('/')
-        entries = self.server.maps.setdefault((toolchain, package), {})
-        added = {key: value for key, value in sync.parse_map(body.decode()).items() if key not in entries}
-        entries.update(added)
-        # Before the reply, which lets the sync finish and its test read this.
-        self.server.batches.append(''.join(key[0] for key in added))
-        self.reply(str(len(added)).encode())
-
 
 class SyncTests(unittest.TestCase):
     def setUp(self):
-        # Keep the caller's cache and scratch settings out of the fixtures.
-        env = self.enterContext(mock.patch.dict(os.environ))
-        for key in ('ARTIFACT_CACHE_R2_HOST', 'LAKE_CACHE_SCRATCH_DIR', 'LAKE_CACHE_TRASH_DIR', 'LAKE_CACHE_SYNC_BUDGET_GIB'):
-            env.pop(key, None)
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.base = self.serve(Lake)
-        self.server.maps = {}
-        self.server.artifacts = {}
-        # Free space is the host's, not the test's: a small TMPDIR, such as an
-        # agent session's tmpfs, would otherwise stop every pull.
-        floor = mock.patch.object(sync, 'FREE_FLOOR', 0)
-        floor.start()
-        self.addCleanup(floor.stop)
+        self.enterContext(mock.patch.dict(os.environ, {'HOME': str(self.root)}, clear=True))
 
     def test_scratch_cache_survives_reboot_and_recovers_after_disk_loss(self):
         scratch = self.root / 'scratch'
@@ -211,28 +91,16 @@ class SyncTests(unittest.TestCase):
         sync.prepare_cache(directory, scratch, boot=True)
         self.assertEqual(cache.readlink(), scratch / TOOLCHAIN)
         self.assertFalse((cache / 'old').exists())
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        b.cache = cache
-        a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
-        a.sync(self.base)
-        self.assertEqual(b.sync(self.base)['downloaded'], 1)
-        artifact = scratch / TOOLCHAIN / 'artifacts' / art(b'A')
-        (scratch / 'worktree').hardlink_to(artifact)
+        artifact = cache / 'fresh'
+        artifact.touch()
         sync.prepare_cache(directory, scratch, boot=True)
-        self.assertEqual(b.toolchain().scan()[artifact.name].st_nlink, 2)
+        self.assertTrue(artifact.exists())
         (scratch / TOOLCHAIN).rename(self.root / 'lost')
         sync.prepare_cache(directory, scratch, boot=True)
         self.assertTrue(cache.is_dir())
-        self.assertEqual(b.sync(self.base)['downloaded'], 1)
 
     def main(self, home, *args, **env):
-        """Runs the command as a host whose home is `home` does."""
-        config = home / 'config.toml'
-        config.write_text(f'[[cache.service]]\nname = "kixel"\nkind = "s3"\n'
-                          f'artifactEndpoint = "{self.base}/a"\nrevisionEndpoint = "{self.base}/r"\n')
-        (home / 'config/artifact-cache').mkdir(parents=True, exist_ok=True)
-        (home / 'config/artifact-cache/token').write_text(TOKEN)
-        env = dict(LAKE_CONFIG=str(config), ELAN_HOME=str(home / 'elan'), XDG_CONFIG_HOME=str(home / 'config'),
+        env = dict(XDG_CACHE_HOME=str(home / 'cache'), ELAN_HOME=str(home / 'elan'),
                    XDG_STATE_HOME=str(home / 'state'), **env)
         with mock.patch.dict(os.environ, env), mock.patch.object(sys, 'argv', ['lake-cache-sync', *args]):
             os.environ.pop('LAKE_CACHE_DIR', None)
@@ -253,83 +121,56 @@ class SyncTests(unittest.TestCase):
         slean.cache.mkdir(parents=True)
         return home, stock, slean
 
-    def test_syncs_slean_beside_stock_in_its_own_scope(self):
-        # Both layouts admin/lean_cache.py finds: beside a linked cache and a real one.
-        a, stock, slean = self.slean_host('a', scratch=True)
-        # The same input and module, compiled differently.
-        stock.build('rind', 'a' * 16, art(b'stock'), {art(b'stock'): b'stock'})
-        slean.build('rind', 'a' * 16, art(b'slean'), {art(b'slean'): b'slean'})
-        # Neither a scope: a name no release has, and a link.
-        (slean.cache.parent / 'vjeux--slean---nightly').mkdir()
-        (slean.cache.parent / 'vjeux--slean---v4.35.0-slean.9.9').symlink_to(slean.cache)
-        self.main(a)
-        self.assertEqual(set(self.server.maps), {(TOOLCHAIN, 'rind'), (SLEAN, 'rind')})
-        b, stock, slean = self.slean_host('b')
-        self.main(b)
-        for host, content in (stock, b'stock'), (slean, b'slean'):
-            self.assertEqual(host.output('rind', 'a' * 16)['data'], art(content))
-            self.assertEqual([path.name for path in (host.cache / 'artifacts').iterdir()], [art(content)])
-
-    def test_slean_builds_of_two_platforms_converge(self):
-        a, b = (Host(self.root, name, scope=SLEAN, slean=build) for name, build in (('a', ARM), ('b', X86)))
-        for host in a, b:
-            host.build('rind', 'a' * 16, art(b'same'), {art(b'same'): b'same'})
-        a.build('rind', 'b' * 16, art(b'A'), {art(b'A'): b'A'}, mtime=time.time_ns() - 10**9)
-        b.build('rind', 'b' * 16, art(b'B'), {art(b'B'): b'B'}, mtime=time.time_ns() - 10**9)
-        a.build('rind', 'c' * 16, art(b'C'), {art(b'C'): b'C'})
-        self.assertEqual(a.sync(self.base)['pushed'], 3)
-        stats = b.sync(self.base)
-        self.assertEqual((stats['pulled'], stats['replaced'], stats['deleted'], stats['pushed']), (1, 1, 1, 0))
-        self.assertEqual([b.output('rind', key * 16)['data'] for key in 'abc'], [art(b'same'), art(b'A'), art(b'C')])
-        # One file per input: slean's own only where the outputs match.
-        names = {path.name for path in (b.cache / 'outputs/rind').iterdir()}
-        self.assertEqual(names, {f'{"a" * 16}.{X86}.json', f'{"b" * 16}.json', f'{"c" * 16}.json'})
-        self.assertFalse(any(b.sync(self.base).values()))
-
-    def test_slean_rebuilding_a_pulled_mapping_supersedes_it(self):
-        a, b = (Host(self.root, name, scope=SLEAN, slean=build) for name, build in (('a', ARM), ('b', X86)))
-        a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
-        a.sync(self.base)
-        b.sync(self.base)
-        # The cache lost the mapping, and slean rebuilt it beside the pulled file.
-        self.server.maps.clear()
-        b.build('rind', 'a' * 16, art(b'B'), {art(b'B'): b'B'}, mtime=time.time_ns() + 10**9)
-        stats = b.sync(self.base)
-        self.assertEqual((stats['pushed'], stats['deleted']), (1, 1))
-        self.assertEqual([path.name for path in (b.cache / 'outputs/rind').iterdir()], [f'{"a" * 16}.{X86}.json'])
-        self.assertEqual([path.name for path in (b.cache / 'artifacts').iterdir()], [art(b'B')])
-
-    def test_never_shares_a_build_from_the_other_toolchain(self):
-        # Under each other's names, as if a build had been given the wrong cache.
-        slean = Host(self.root, 'slean', scope=SLEAN)
-        stock = Host(self.root, 'stock', slean=X86)
-        for host in slean, stock:
-            host.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
-            self.assertEqual(host.sync(self.base)['pushed'], 0)
-        self.assertEqual(self.server.maps, {})
-
-    def test_stock_and_slean_share_one_budget(self):
-        home, stock, slean = self.slean_host('a')
-        for host, content, used in (slean, b's' * 8192, 1), (stock, b't' * 8192, 2):
-            host.build('rind', 'a' * 16, art(content), {art(content): content}, mtime=used)
-            os.utime(host.cache / 'artifacts' / art(content), (used, used))
-        # Too small for both, so the least recently used goes whichever built it.
-        with mock.patch.object(sync, 'budget_bytes', lambda: 12288), mock.patch.object(sync, 'PULL_ROOM', 0):
+    def test_offline_migration_reclaims_legacy_modules(self):
+        home, stock, _ = self.slean_host('a')
+        name = art(b'writer', 'ir')
+        shared = art(b'index', 'ilean')
+        path = stock.build('rind', 'a' * 16, {}, {name: b'writer', shared: b'index'})
+        sync.write_json(path, dict(schemaVersion=sync.OUTPUT_SCHEMA, service='kixel', data={'r': name, 'i': shared}))
+        bad = stock.build('rind', 'b' * 16, {}, {})
+        sync.write_json(bad, dict(schemaVersion=sync.OUTPUT_SCHEMA, service='fedora', data='invalid'))
+        kept = stock.build('rind', 'c' * 16, {'i': shared}, {})
+        with mock.patch('socket.socket.connect', side_effect=AssertionError('unexpected network')):
             self.main(home)
-        self.assertIsNone(slean.output('rind', 'a' * 16))
-        self.assertIsNotNone(stock.output('rind', 'a' * 16))
+        self.assertFalse(path.exists() or bad.exists() or (stock.cache / 'artifacts' / name).exists())
+        self.assertTrue(kept.exists() and (stock.cache / 'artifacts' / shared).exists())
 
-    def test_a_stock_pull_at_the_budget_leaves_slean_its_room(self):
-        a, stock, slean = self.slean_host('a')
-        for host in stock, slean:
-            host.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
-        self.main(a)
-        b, stock, slean = self.slean_host('b')
-        # Room for both, and no more than a trim leaves.
-        with mock.patch.object(sync, 'PULL_ROOM', 4096), mock.patch.object(sync, 'budget_bytes', lambda: 4096):
-            self.main(b)
-        for host in stock, slean:
-            self.assertIsNotNone(host.output('rind', 'a' * 16))
+    def test_inactive_private_toolchains_retire(self):
+        home, _, _ = self.slean_host('a')
+        old = home / 'cache/rind/lake-local' / TOOLCHAIN
+        old.mkdir(parents=True)
+        os.utime(old, (0, 0))
+        self.main(home)
+        self.assertFalse(old.exists())
+
+    def test_local_and_elan_caches_share_budget_even_for_recent_builds(self):
+        home, stock, _ = self.slean_host('a')
+        private = Host(home, "private")
+        private.cache = home / 'cache/rind/lake-local' / TOOLCHAIN
+        for host, content in ((stock, b'one'), (private, b'two')):
+            name = art(content, 'ir')
+            host.build('rind', 'a' * 16, {'r': name}, {name: content})
+        with mock.patch.object(sync, 'BUDGET', 1):
+            self.main(home)
+        for host in (stock, private):
+            self.assertIsNone(host.output('rind', 'a' * 16))
+            self.assertFalse(list((host.cache / 'artifacts').iterdir()))
+
+    def test_writer_cannot_supply_executable_builds(self):
+        home, stock, proof = self.slean_host('a')
+        config = home / 'config.toml'
+        config.write_text('[[cache.service]]\nname = "kixel"\nkind = "s3"\n'
+                          'artifactEndpoint = "http://127.0.0.1:9/a"\nrevisionEndpoint = "http://127.0.0.1:9/r"\n')
+        for host in (stock, proof):
+            for n, ext in enumerate(('ir', 'ir.sig', 'olean', 'so', 'ltar')):
+                name = art(b'writer', ext)
+                path = host.build('rind', f'{n:016x}', {}, {name: b'writer'})
+                sync.write_json(path, dict(schemaVersion=sync.OUTPUT_SCHEMA, service='kixel', data={'r': name, 'o': [name]}))
+        with mock.patch('socket.socket.connect', side_effect=AssertionError('unexpected network')):
+            self.main(home, LAKE_CONFIG=str(config))
+        for host in (stock, proof):
+            self.assertFalse(list((host.cache / 'outputs/rind').iterdir()))
+            self.assertFalse(list((host.cache / 'artifacts').iterdir()))
 
     def test_retires_a_slean_version_no_build_uses(self):
         home, _, slean = self.slean_host('a')
@@ -370,1010 +211,9 @@ class SyncTests(unittest.TestCase):
         self.main(a, '--prepare-scratch', LAKE_CACHE_SCRATCH_DIR=str(scratch))
         self.assertFalse(stale.exists())
         self.main(a)
-        self.assertEqual((slean.cache / 'artifacts' / art(b'A')).read_bytes(), b'A')
+        self.assertFalse(list((slean.cache / 'artifacts').iterdir()))
         # Its age survives too, so a version no build uses still retires.
         self.assertEqual(slean.cache.stat().st_mtime_ns, used)
-
-    def test_migrates_cached_fedora_mapping_without_downloading_again(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        key = 'a' * 16
-        a.build('rind', key, art(b'A'), {art(b'A'): b'A'})
-        a.sync(self.base)
-        with mock.patch.object(sync, 'SERVICE', 'fedora'):
-            b.sync(self.base)
-        self.assertEqual(b.output('rind', key)['service'], 'fedora')
-        self.assertEqual(b.sync(self.base)['downloaded'], 0)
-        self.assertEqual(b.output('rind', key)['service'], 'kixel')
-        self.assertFalse(any(b.sync(self.base).values()))
-
-    def test_http_is_only_for_loopback_forwarders(self):
-        for host in ('cache.example', '192.0.2.1', '[2001:db8::1]', 'localhost.example'):
-            with self.subTest(host=host), self.assertRaisesRegex(SystemExit, 'require HTTPS'):
-                sync.Remote(f'http://{host}:8080/lake', None)
-        for host in ('localhost', '127.0.0.1', '[::1]'):
-            sync.Remote(f'http://{host}:8080/lake', None).connection.close()
-
-    def test_large_upload_keeps_the_writer_out_of_the_signed_request(self):
-        remote = sync.Remote(self.base, Host(self.root, 'a').token, R2)
-        path = f'/a/{TOOLCHAIN}/rind/{"1" * 16}.art'
-        signed = f'https://{R2}/kixel-artifacts/lake{path}?X-Amz-SignedHeaders=host'
-        sha256 = hashlib.sha256(b'example')
-        with mock.patch.object(remote, 'request', return_value=(None, signed.encode())) as sign, \
-                mock.patch.object(http.client, 'HTTPConnection') as proxy, \
-                mock.patch.object(remote, 'sha256', return_value=sha256.digest()) as stored:
-            proxy.return_value.getresponse.return_value.status = 412
-            body = io.BytesIO(b'example')
-            remote.upload(path, body, 100 << 20)
-            proxy.assert_called_once_with(remote.connection.host, remote.connection.port, timeout=60)
-            sign.assert_called_once_with('POST', path + f'?upload=presign&size=104857600&sha256={sha256.hexdigest()}')
-            headers = {'Content-Length': '104857600', 'If-None-Match': '*'}
-            # A Worker older than checksums signs none, and S3 refuses extras.
-            proxy.return_value.request.assert_called_once_with(
-                'PUT', '/kixel-artifacts/lake' + path + '?X-Amz-SignedHeaders=host', body=body, headers=headers)
-            query = '?X-Amz-SignedHeaders=host%3Bx-amz-checksum-sha256%3Bx-amz-meta-sha256'
-            sign.return_value = (None, signed.replace('?X-Amz-SignedHeaders=host', query).encode())
-            body.seek(0)
-            remote.upload(path, body, 100 << 20)
-            proxy.return_value.request.assert_called_with(
-                'PUT', '/kixel-artifacts/lake' + path + query, body=body, headers=headers | dict.fromkeys(('x-amz-checksum-sha256', 'x-amz-meta-sha256'), checksum(b'example')))
-            stored.return_value = b'other'
-            body.seek(0)
-            with self.assertRaises(sync.Conflict):
-                remote.upload(path, body, 100 << 20)
-            sign.return_value = (None, signed.replace(R2, '0' * 32 + '.r2.cloudflarestorage.com').encode())
-            with self.assertRaises(SystemExit):
-                remote.upload(path, body, 100 << 20)
-            self.assertEqual(proxy.return_value.request.call_count, 3)
-
-    def test_direct_upload_checks_the_signed_authority_before_connecting(self):
-        remote = sync.Remote('https://artifacts.example/lake', None)
-        path = f'/a/{TOOLCHAIN}/rind/{"1" * 16}.art'
-        target = f'/kixel-artifacts/lake{path}?X-Amz-SignedHeaders=host'
-        with mock.patch.object(remote, 'request') as sign, mock.patch.object(http.client, 'HTTPSConnection') as direct:
-            for host in ('example.org', R2[1:], R2.upper(), R2 + '.example.org', 'user@' + R2,
-                         R2 + ':443', R2 + '\n', 'g' + R2[1:], '['):
-                with self.subTest(host=host), self.assertRaisesRegex(SystemExit, 'invalid presigned'):
-                    sign.return_value = (None, f'https://{host}{target}'.encode())
-                    remote.upload(path, io.BytesIO(b'example'), 100 << 20)
-            direct.assert_not_called()
-            sign.return_value = (None, f'https://{R2}{target}'.encode())
-            direct.return_value.getresponse.return_value.status = 200
-            body = io.BytesIO(b'example')
-            remote.upload(path, body, 100 << 20)
-            direct.assert_called_once_with(R2, timeout=60)
-            direct.return_value.request.assert_called_once_with(
-                'PUT', target, body=body, headers={'Content-Length': '104857600', 'If-None-Match': '*'})
-
-    def test_r2_pin_from_file_or_environment(self):
-        pin = self.root / 'r2-host'
-        self.assertIsNone(sync.r2_host(self.root))
-        for invalid in ('', 'example.org', R2 + ':443', R2 + '\n' + R2):
-            pin.write_text(invalid + '\n')
-            with self.assertRaisesRegex(SystemExit, 'invalid R2 host'):
-                sync.r2_host(self.root)
-        pin.write_text(R2 + '\n')
-        self.assertEqual(sync.r2_host(self.root), R2)
-        override = '0' * 32 + '.r2.cloudflarestorage.com'
-        with mock.patch.dict(os.environ, ARTIFACT_CACHE_R2_HOST=override):
-            self.assertEqual(sync.r2_host(self.root), override)
-        for invalid in ('', R2.upper(), R2 + '.example.org'):
-            with mock.patch.dict(os.environ, ARTIFACT_CACHE_R2_HOST=invalid), self.assertRaisesRegex(SystemExit, 'invalid R2 host'):
-                sync.r2_host(self.root)
-
-    def test_duplicate_upload_uses_head_unless_the_object_predates_checksums(self):
-        path = f'/a/{TOOLCHAIN}/rind/{lake(b"legacy")}.art'
-        remote = sync.Remote(self.base, None)
-        self.addCleanup(remote.connection.close)
-        self.server.artifacts[path] = b'legacy'
-        self.server.checksums[path] = checksum(b'new')
-        self.assertEqual(remote.sha256(path), hashlib.sha256(b'new').digest())
-        del self.server.checksums[path]
-        self.assertEqual(remote.sha256(path), hashlib.sha256(b'legacy').digest())
-
-    def test_refuses_bytes_whose_sha256_differs_under_a_matching_lake_hash(self):
-        # Every artifact collides, as an attacker can arrange for a 64-bit hash.
-        name = '1' * 16 + '.olean'
-        a, b, c = (Host(self.root, host) for host in 'abc')
-        with mock.patch.object(sync.LakeHash, 'hexdigest', return_value='1' * 16):
-            a.build('rind', 'a' * 16, name, {name: b'ours'})
-            a.sync(self.base)
-            path = f'/a/{TOOLCHAIN}/rind/{"1" * 16}.art'
-            self.assertEqual(self.server.checksums, {path: checksum(b'ours')})
-            # Stored but not mapped, as after a run cut short. A different build
-            # under the name is not pushed, and keeps its files.
-            self.server.maps.clear()
-            b.build('rind', 'b' * 16, name, {name: b'theirs'})
-            b.state.mkdir()
-            toolchain = b.toolchain()
-            remote = sync.Remote(self.base, b.token)
-            self.addCleanup(remote.connection.close)
-            with contextlib.redirect_stdout(io.StringIO()):
-                failures = sync.run([toolchain], b.state, remote, time.time_ns())
-            self.assertEqual(len(failures), 1)
-            self.assertIn('different; not pushed', failures[0])
-            self.assertEqual(self.server.maps, {})
-            self.assertEqual((b.cache / 'artifacts' / name).read_bytes(), b'theirs')
-            self.assertEqual(remote.sha256(path), hashlib.sha256(b'ours').digest())
-            # Tampered on the way down.
-            self.server.maps[TOOLCHAIN, 'rind'] = {'a' * 16: name}
-            self.server.artifacts[path] = b'evil'
-            with contextlib.redirect_stderr(io.StringIO()) as errors:
-                stats = c.sync(self.base)
-            self.assertEqual((stats['pulled'], stats['corrupt']), (0, 1))
-            self.assertIn('miss their SHA-256', errors.getvalue())
-            self.assertEqual(list((c.cache / 'artifacts').iterdir()), [])
-
-    def test_hosts_share_outputs_and_converge_on_the_first(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        key = 'a' * 16
-        a.build('rind', key, module_output(lake(b'A'), lake(b'I')), {art(b'A'): b'A', art(b'I', 'ilean'): b'I'})
-        # b built the same input itself, into a different .olean.
-        b.build('rind', key, module_output(lake(b'B'), lake(b'I')), {art(b'B'): b'B', art(b'I', 'ilean'): b'I'})
-        self.assertEqual(a.sync(self.base)['pushed'], 1)
-        stats = b.sync(self.base)
-        self.assertEqual((stats['replaced'], stats['pushed']), (1, 0))
-        self.assertEqual(b.output('rind', key), {'schemaVersion': '2026-02-25', 'service': 'kixel',
-                                                 'scope': f'{TOOLCHAIN}/rind', 'data': module_output(lake(b'A'), lake(b'I'))})
-        # Fetched with the mapping, so Lake never downloads it on demand.
-        self.assertEqual((b.cache / 'artifacts' / art(b'A')).read_bytes(), b'A')
-        self.assertEqual(stats['downloaded'], 1)
-
-        # A host with nothing pulls everything; a second run changes nothing.
-        c = Host(self.root, 'c')
-        stats = c.sync(self.base)
-        self.assertEqual((stats['pulled'], stats['downloaded']), (1, 2))
-        self.assertFalse(os.access(c.cache / 'artifacts' / art(b'I', 'ilean'), os.W_OK))
-        self.assertFalse(any(c.sync(self.base).values()))
-        self.assertFalse(any(a.sync(self.base).values()))
-
-    def test_pushes_only_recent_local_builds_and_reads(self):
-        a = Host(self.root, 'a')
-        old = time.time_ns() - (sync.PUSH_DAYS + 1) * DAY * 10**9
-        a.build('rind', 'a' * 16, art(b'old'), {art(b'old'): b'old'}, mtime=old)
-        os.utime(a.cache / 'artifacts' / art(b'old'), ns=(old, old))
-        a.build('rind', 'b' * 16, art(b'new'), {art(b'new'): b'new'})
-        # Built long ago, but Lean read it since.
-        a.build('mathlib', 'd' * 16, art(b'read'), {art(b'read'): b'read'}, mtime=old)
-        # One whose artifact Lake no longer has.
-        a.build('rind', 'c' * 16, art(b'gone'), {})
-        stats = a.sync(self.base)
-        self.assertEqual((stats['pushed'], stats['uploaded']), (2, 2))
-        self.assertEqual(set(self.server.maps[TOOLCHAIN, 'rind']), {'b' * 16})
-        self.assertEqual(set(self.server.maps[TOOLCHAIN, 'mathlib']), {'d' * 16})
-
-    def test_pushes_in_batches_and_keeps_those_done_when_cut_short(self):
-        cuts = []
-
-        class Cut(Lake):
-            """Answers the second mapping PUT as the proxy does on a timeout."""
-
-            def do_PUT(self):
-                if self.path.startswith('/r/') and self.server.batches and not cuts:
-                    cuts.append(self.path)
-                    self.rfile.read(int(self.headers['Content-Length']))
-                    return self.send_error(504)
-                super().do_PUT()
-
-        base = self.serve(Cut)
-        self.server.maps, self.server.artifacts = {}, {}
-        a = Host(self.root, 'a')
-        # What each mapping names: `c` more than a batch alone, `b` one `a` does.
-        named = dict(a='12', b='23', c='4567', d='8', e='9')
-        for key, names in named.items():
-            files = {art(name.encode()): name.encode() for name in names}
-            a.build('rind', key * 16, list(files), files)
-        with mock.patch.object(sync, 'PUSH_DIGESTS', 3):
-            with self.assertRaises(sync.Unreachable):
-                a.sync(base)
-            self.assertEqual(set(self.server.maps[TOOLCHAIN, 'rind']), {'a' * 16, 'b' * 16})
-            stats = a.sync(base)
-        self.assertEqual((stats['pushed'], stats['uploaded']), (3, 6))
-        self.assertEqual(self.server.batches, ['ab', 'c', 'de'])
-        self.assertEqual(a.sync(base)['pushed'], 0)
-
-    def test_batches_artifacts_the_map_names_apart_from_new_ones(self):
-        a = Host(self.root, 'a')
-
-        def build(named):
-            for key, names in named.items():
-                files = {art(name.encode()): name.encode() for name in names}
-                a.build('rind', key * 16, list(files), files)
-
-        build({'0': '12345'})
-        a.sync(self.base)
-        # `c` would name a third new artifact, `f` a fifth mapped one.
-        build(dict(a='126', b='347', c='18', d='23', e='4', f='5'))
-        with mock.patch.object(sync, 'PUSH_DIGESTS', 2), mock.patch.object(sync, 'PUSH_MAPPED', 4):
-            a.sync(self.base)
-        self.assertEqual(self.server.batches, ['0', 'ab', 'cde', 'f'])
-
-    def test_drops_pulled_mappings_origin_pruned(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
-        a.sync(self.base)
-        b.sync(self.base)
-        self.assertEqual(b.output('rind', 'a' * 16)['service'], 'kixel')
-        # b's own build for another input stays.
-        b.build('rind', 'b' * 16, art(b'B'), {art(b'B'): b'B'})
-        b.sync(self.base)
-        self.server.maps.clear()
-        self.server.artifacts.clear()
-        os.utime(b.cache / 'artifacts' / art(b'B'))
-        stats = b.sync(self.base)
-        self.assertIsNone(b.output('rind', 'a' * 16))
-        self.assertFalse((b.cache / 'artifacts' / art(b'A')).exists())
-        # b read its own since, so the origin gets it back.
-        self.assertEqual((stats['dropped'], stats['deleted'], stats['pushed']), (1, 1, 1))
-        self.assertEqual(b.output('rind', 'b' * 16)['service'], None)
-
-    def test_pushes_a_pulled_mapping_back_while_this_host_reads_it(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
-        a.sync(self.base)
-        b.sync(self.base)
-        artifact = b.cache / 'artifacts' / art(b'A')
-        self.assertEqual(artifact.stat().st_atime_ns, 0)
-        # Lean read it on b, which the origin never saw.
-        os.utime(artifact)
-        self.server.maps.clear()
-        self.server.artifacts.clear()
-        stats = b.sync(self.base)
-        self.assertEqual((stats['dropped'], stats['pushed']), (0, 1))
-        self.assertEqual(set(self.server.maps[TOOLCHAIN, 'rind']), {'a' * 16})
-
-    def test_fetches_a_pulled_artifact_deleted_here_again(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
-        a.sync(self.base)
-        b.sync(self.base)
-        artifact = b.cache / 'artifacts' / art(b'A')
-        artifact.unlink()
-        self.assertEqual(b.sync(self.base)['downloaded'], 1)
-        self.assertEqual(artifact.read_bytes(), b'A')
-
-    def test_a_run_with_nothing_changed_parses_and_writes_nothing(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
-        a.sync(self.base)
-        b.build('rind', 'b' * 16, art(b'B'), {art(b'B'): b'B'})
-        b.sync(self.base)
-        # Takes the map its own push changed.
-        b.sync(self.base)
-        with mock.patch.object(sync, 'write_json', wraps=sync.write_json) as written, \
-                mock.patch.object(sync, 'parse_map', wraps=sync.parse_map) as parsed:
-            self.assertFalse(any(b.sync(self.base).values()))
-            self.assertEqual((written.call_count, parsed.call_count), (0, 0))
-            # A map copy gone from here is fetched again under the same ETag.
-            body = b.state / TOOLCHAIN / 'rind.jsonl'
-            body.unlink()
-            self.assertFalse(any(b.sync(self.base).values()))
-            self.assertEqual(sync.parse_map(body.read_text()), self.server.maps[TOOLCHAIN, 'rind'])
-            # So is a build Lake wrote since.
-            b.build('rind', 'c' * 16, art(b'C'), {art(b'C'): b'C'})
-            self.assertEqual(b.sync(self.base)['pushed'], 1)
-        self.assertEqual(json.loads((b.state / TOOLCHAIN / 'local.json').read_text())['rind'].keys(),
-                         {'a' * 16, 'b' * 16, 'c' * 16})
-
-    def test_readers_never_see_a_partial_cold_or_recovered_artifact(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        body = b'A' * (2 ** 20 + 1)
-        name = art(body)
-        a.build('rind', 'a' * 16, name, {name: body})
-        a.sync(self.base)
-        path = b.cache / 'artifacts' / name
-        replace = os.replace
-        for recovery in (False, True):
-            if recovery:
-                path.unlink()
-            ready, release = threading.Event(), threading.Event()
-
-            def publish(source, dest):
-                if dest == path:
-                    ready.set()
-                    if not release.wait(10):
-                        raise RuntimeError('reader did not release publication')
-                return replace(source, dest)
-
-            with mock.patch.object(sync.os, 'replace', publish), sync.ThreadPoolExecutor(1) as pool:
-                pull = pool.submit(b.sync, self.base, sync.Room(sync.PULL_ROOM))
-                try:
-                    self.assertTrue(ready.wait(10))
-                    self.assertFalse(path.exists())
-                finally:
-                    release.set()
-                self.assertEqual(pull.result()['downloaded'], 1)
-            self.assertEqual(path.read_bytes(), body)
-
-    def test_downloads_run_concurrently_and_publish_whole_mappings(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        keys = [f'{n:016x}' for n in range(1, 21)]
-        # The even mappings share one artifact.
-        ileans = [f'I{n}'.encode() if n % 2 else b'I' for n in range(20)]
-        for n, key in enumerate(keys):
-            a.build('rind', key, module_output(lake(b'O' * n), lake(ileans[n])),
-                    {art(b'O' * n): b'O' * n, art(ileans[n], 'ilean'): ileans[n]})
-        self.assertEqual(a.sync(self.base)['pushed'], 20)
-        download = sync.Toolchain.download
-        together = threading.Barrier(2, timeout=10)
-        started = iter(range(1 << 20))
-
-        def watching(toolchain, remote, package, name, temporary):
-            if next(started) < 2:
-                # The first two downloads meet only if they run at once.
-                together.wait()
-            result = download(toolchain, remote, package, name, temporary)
-            # A mapping's output is written only once all its artifacts are in place.
-            for key in keys:
-                output = b.output('rind', key)
-                if output is not None:
-                    self.assertTrue(all((b.cache / 'artifacts' / name).exists()
-                                        for name in sync.artifacts(output['data'])))
-            return result
-
-        with mock.patch.object(sync.Toolchain, 'download', watching):
-            stats = b.sync(self.base)
-        self.assertEqual(stats['pulled'], 20)
-        self.assertEqual(sorted(p.name for p in (b.cache / 'artifacts').iterdir()),
-                         sorted([art(b'O' * n) for n in range(20)] + [art(i, 'ilean') for i in set(ileans)]))
-
-    def test_stopped_download_closes_the_unread_response(self):
-        remote = sync.Remote(self.base, None)
-        self.addCleanup(remote.connection.close)
-        path = f'/a/{TOOLCHAIN}/rind/{lake(b"data")}.art'
-        self.server.artifacts[path] = b'data'
-        with self.assertRaises(sync.DiskFull), remote.artifact(path) as response:
-            self.assertEqual(response.status, 200)
-            raise sync.DiskFull()
-        self.assertTrue(response.isclosed())
-
-    def test_stops_pulling_short_of_a_full_disk_and_still_pushes(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
-        a.sync(self.base)
-        b.build('rind', 'b' * 16, art(b'B'), {art(b'B'): b'B'})
-        with mock.patch.object(sync, 'FREE_FLOOR', 1 << 60):
-            b.sync(self.base)
-        self.assertIsInstance(b.full, sync.DiskFull)
-        self.assertIsNone(b.output('rind', 'a' * 16))
-        self.assertEqual(set(self.server.maps[TOOLCHAIN, 'rind']), {'a' * 16, 'b' * 16})
-
-    def test_a_pulled_mapping_it_cannot_restore_is_deleted(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        a.build('rind', 'a' * 16, module_output(lake(b'A'), lake(b'I')), {art(b'A'): b'A', art(b'I', 'ilean'): b'I'})
-        a.sync(self.base)
-        b.sync(self.base)
-        (b.cache / 'artifacts' / art(b'A')).unlink()
-        with mock.patch.object(sync, 'FREE_FLOOR', 1 << 60):
-            stats = b.sync(self.base)
-        self.assertIsInstance(b.full, sync.DiskFull)
-        # Lake rebuilds it rather than fetching it on demand, and its other
-        # artifact goes with it.
-        self.assertIsNone(b.output('rind', 'a' * 16))
-        self.assertEqual((stats['dropped'], stats['deleted']), (1, 1))
-        self.assertEqual(list((b.cache / 'artifacts').iterdir()), [])
-        # Pulled again once there is room.
-        self.assertEqual(b.sync(self.base)['pulled'], 1)
-        self.assertIsNone(b.full)
-
-    def test_a_full_disk_fails_only_after_every_toolchain_pushes(self):
-        a = Host(self.root, 'a')
-        other = 'leanprover--lean4---v4.36.0'
-        a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
-        a.sync(self.base)
-        home = self.root / 'home'
-        for name in (TOOLCHAIN, other):
-            (home / 'elan' / 'toolchains' / name / 'bin').mkdir(parents=True)
-            (home / 'elan' / 'toolchains' / name / 'bin' / 'lake').touch()
-        # The earlier toolchain hits the floor; the later one still pushes.
-        b = Host(home / 'elan' / 'toolchains' / other, 'lake')
-        b.build('rind', 'b' * 16, art(b'B'), {art(b'B'): b'B'})
-        config = home / 'config.toml'
-        config.write_text(f'[[cache.service]]\nname = "kixel"\nkind = "s3"\n'
-                          f'artifactEndpoint = "{self.base}/a"\nrevisionEndpoint = "{self.base}/r"\n')
-        (home / 'config' / 'artifact-cache').mkdir(parents=True)
-        (home / 'config' / 'artifact-cache' / 'token').write_text(TOKEN)
-        environment = dict(LAKE_CONFIG=str(config), ELAN_HOME=str(home / 'elan'), XDG_CONFIG_HOME=str(home / 'config'),
-                           XDG_STATE_HOME=str(home / 'state'))
-        with mock.patch.dict(os.environ, environment), mock.patch.dict(os.environ, clear=False) as env, \
-                mock.patch.object(sync, 'FREE_FLOOR', 1 << 60), self.assertRaises(SystemExit) as failed:
-            env.pop('LAKE_CACHE_DIR', None)
-            sync.main()
-        self.assertIn(TOOLCHAIN, str(failed.exception))
-        self.assertEqual(set(self.server.maps[other, 'rind']), {'b' * 16})
-
-    def test_keeps_an_artifact_a_build_names_during_the_pull(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
-        a.sync(self.base)
-        b.sync(self.base)
-        self.server.maps.clear()
-        self.server.artifacts.clear()
-        pull = sync.Toolchain.pull
-
-        def building(toolchain, *args):
-            # Lake reuses the pulled artifact for another input meanwhile.
-            b.build('rind', 'b' * 16, art(b'A'), {})
-            return pull(toolchain, *args)
-
-        with mock.patch.object(sync.Toolchain, 'pull', building):
-            stats = b.sync(self.base)
-        self.assertEqual((stats['dropped'], stats['deleted']), (1, 0))
-        self.assertTrue((b.cache / 'artifacts' / art(b'A')).exists())
-
-    def test_pushes_an_old_mapping_again_once_origin_pruned_it(self):
-        a = Host(self.root, 'a')
-        old = time.time_ns() - 30 * DAY * 10**9
-        # Built a month ago, read today.
-        a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'}, mtime=old)
-        self.assertEqual(a.sync(self.base)['pushed'], 1)
-        self.server.maps.clear()
-        self.server.artifacts.clear()
-        # Unread since its upload, as when the origin evicts it for space.
-        self.assertEqual(a.sync(self.base)['pushed'], 0)
-        os.utime(a.cache / 'artifacts' / art(b'A'))
-        self.assertEqual(a.sync(self.base)['pushed'], 1)
-
-    def test_pulls_a_mapping_only_once_its_artifacts_are_here(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        a.build('rind', 'a' * 16, module_output(lake(b'A'), lake(b'I')), {art(b'A'): b'A', art(b'I', 'ilean'): b'I'})
-        a.sync(self.base)
-        del self.server.artifacts[f'/a/{TOOLCHAIN}/rind/{lake(b"I")}.art']
-        download = sync.Toolchain.download
-        published = []
-
-        def watching(toolchain, *args):
-            result = download(toolchain, *args)
-            published.append((b.cache / 'artifacts' / art(b'A')).exists())
-            return result
-
-        with mock.patch.object(sync.Toolchain, 'download', watching):
-            stats = b.sync(self.base)
-        self.assertEqual((stats['pulled'], stats['downloaded']), (0, 1))
-        self.assertIsNone(b.output('rind', 'a' * 16))
-        # Never in place, where a concurrent build could have named it, and
-        # nothing is left behind.
-        self.assertEqual(published, [False, False])
-        self.assertEqual(list((b.cache / 'artifacts').iterdir()), [])
-
-    def test_a_failed_replacement_deletes_the_broken_mapping(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
-        a.sync(self.base)
-        # An older pulled mapping for the same input, whose artifact b deleted.
-        path = b.build('rind', 'a' * 16, art(b'B'), {})
-        path.write_text(json.dumps({'service': 'fedora', 'schemaVersion': '2026-02-25', 'data': art(b'B')}))
-        with mock.patch.object(sync, 'FREE_FLOOR', 1 << 60):
-            stats = b.sync(self.base)
-        self.assertIsInstance(b.full, sync.DiskFull)
-        # Lake rebuilds it rather than fetching it on demand.
-        self.assertIsNone(b.output('rind', 'a' * 16))
-        self.assertEqual(stats['dropped'], 1)
-        self.assertEqual(b.sync(self.base)['pulled'], 1)
-
-    def replace_own_build(self, own):
-        """a's build of one input is the origin's; b built it into `own`, which b's sync replaces."""
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
-        a.sync(self.base)
-        b.build('rind', 'a' * 16, own, {own: b'B'} if own.endswith('.olean') else {})
-        return a, b
-
-    def test_a_replaced_mapping_frees_the_artifacts_only_it_named(self):
-        a, b = self.replace_own_build(art(b'B'))
-        stats = b.sync(self.base)
-        self.assertEqual((stats['replaced'], stats['deleted']), (1, 1))
-        self.assertEqual(sorted(path.name for path in (b.cache / 'artifacts').iterdir()), [art(b'A')])
-
-    def test_a_replaced_mapping_keeps_artifacts_the_replacement_or_another_mapping_names(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        key = 'a' * 16
-        a.build('rind', key, module_output(lake(b'A'), lake(b'I')), {art(b'A'): b'A', art(b'I', 'ilean'): b'I'})
-        a.sync(self.base)
-        # b's own build shares its .ilean with the replacement and its .olean with another input.
-        b.build('rind', key, module_output(lake(b'B'), lake(b'I')), {art(b'B'): b'B', art(b'I', 'ilean'): b'I'})
-        b.build('rind', 'b' * 16, art(b'B'), {})
-        stats = b.sync(self.base)
-        self.assertEqual((stats['replaced'], stats['deleted']), (1, 0))
-        self.assertEqual(sorted(path.name for path in (b.cache / 'artifacts').iterdir()),
-                         sorted([art(b'A'), art(b'I', 'ilean'), art(b'B')]))
-
-    def test_a_failed_replacement_keeps_the_mapping_and_its_artifacts(self):
-        a, b = self.replace_own_build(art(b'B'))
-        with mock.patch.object(sync.Toolchain, 'prefetch', side_effect=sync.DiskFull('full')):
-            stats = b.sync(self.base)
-        self.assertEqual((stats['replaced'], stats['deleted']), (0, 0))
-        self.assertEqual(b.output('rind', 'a' * 16)['data'], art(b'B'))
-        self.assertTrue((b.cache / 'artifacts' / (art(b'B'))).exists())
-
-    def test_a_pull_that_fails_still_frees_what_its_replacements_displaced(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        for key, origin, own in (('a', b'A1', b'B1'), ('b', b'A2', b'B2')):
-            a.build('rind', key * 16, art(origin), {art(origin): origin})
-            b.build('rind', key * 16, art(own), {art(own): own})
-        a.sync(self.base)
-        prefetch = sync.Toolchain.prefetch
-        replaced = threading.Event()
-
-        def failing(toolchain, remote, package, data):
-            if data == art(b'A2'):
-                # Only once the other mapping's artifacts are in, so it is replaced first.
-                replaced.wait(5)
-                raise sync.Unreachable('timed out')
-            result = prefetch(toolchain, remote, package, data)
-            replaced.set()
-            return result
-
-        with mock.patch.object(sync.Toolchain, 'prefetch', failing):
-            with self.assertRaises(sync.Unreachable):
-                b.sync(self.base)
-        self.assertEqual(b.output('rind', 'a' * 16)['data'], art(b'A1'))
-        self.assertEqual(sorted(path.name for path in (b.cache / 'artifacts').iterdir()),
-                         sorted([art(b'A1'), art(b'B2')]))
-
-    def test_a_terminated_pull_leaves_nothing_unnamed(self):
-        a = Host(self.root, 'a')
-        halfway, release = threading.Event(), threading.Event()
-        self.addCleanup(release.set)
-
-        class Stall(Lake):
-            """Holds an artifact half sent until the test releases it."""
-
-            def do_GET(self):
-                if not self.path.startswith('/a/'):
-                    return super().do_GET()
-                body = self.server.artifacts[self.path]
-                self.send_response(200)
-                self.send_header('Content-Length', str(len(body)))
-                self.end_headers()
-                self.wfile.write(body[:1])
-                self.wfile.flush()
-                halfway.set()
-                release.wait(10)
-                self.wfile.write(body[1:])
-
-        base = self.serve(Stall)
-        self.server.maps, self.server.artifacts = {}, {}
-        a.build('rind', 'a' * 16, art(b'A1'), {art(b'A1'): b'A1'})
-        a.sync(base)
-        home = self.root / 'home'
-        toolchain = home / '.elan' / 'toolchains' / TOOLCHAIN
-        (toolchain / 'bin').mkdir(parents=True)
-        (toolchain / 'bin' / 'lake').touch()
-        (toolchain / 'lake' / 'cache').mkdir(parents=True)
-        (home / '.lake').mkdir()
-        (home / '.lake' / 'config.toml').write_text(
-            f'[[cache.service]]\nname = "{sync.SERVICE}"\nkind = "s3"\n'
-            f'artifactEndpoint = "{base}/a"\nrevisionEndpoint = "{base}/r"\n')
-        run = subprocess.Popen(
-            # As FREE_FLOOR in setUp, for a process of its own.
-            [sys.executable, '-c', 'import importlib.machinery as m, sys; '
-             'sync = m.SourceFileLoader("sync", sys.argv.pop(1)).load_module(); '
-             'sync.FREE_FLOOR = 0; sys.exit(sync.main())', str(ADMIN / 'lake-cache-sync')],
-            env={'PYTHONDONTWRITEBYTECODE': '1', 'HOME': str(home), 'PATH': os.environ['PATH']}, stderr=subprocess.PIPE, text=True)
-        self.addCleanup(run.stderr.close)
-        self.addCleanup(run.kill)
-        self.assertTrue(halfway.wait(10))
-        run.terminate()
-        release.set()
-        self.assertEqual(run.wait(30), 143, run.stderr.read())
-        cache = toolchain / 'lake' / 'cache'
-        self.assertEqual(list((cache / 'artifacts').iterdir()), [])
-        self.assertEqual(list((cache / 'outputs').rglob('*.json')), [])
-
-    def test_a_replaced_mapping_keeps_an_artifact_a_build_names_during_the_pull(self):
-        a, b = self.replace_own_build(art(b'B'))
-        pull = sync.Toolchain.pull
-
-        def building(toolchain, *args):
-            result = pull(toolchain, *args)
-            # Lake reuses the displaced artifact for another input meanwhile.
-            b.build('rind', 'b' * 16, art(b'B'), {})
-            return result
-
-        with mock.patch.object(sync.Toolchain, 'pull', building):
-            stats = b.sync(self.base)
-        self.assertEqual((stats['replaced'], stats['deleted']), (1, 0))
-        self.assertTrue((b.cache / 'artifacts' / (art(b'B'))).exists())
-
-    def test_replaces_a_mapping_that_names_no_artifacts_it_can_share(self):
-        a, b = self.replace_own_build('unsupported')
-        with contextlib.redirect_stderr(io.StringIO()):
-            stats = b.sync(self.base)
-        self.assertEqual((stats['replaced'], stats['deleted']), (1, 0))
-        self.assertEqual(b.output('rind', 'a' * 16)['data'], art(b'A'))
-
-    def test_trims_the_least_recently_used_over_budget(self):
-        a = Host(self.root, 'a')
-        old = time.time_ns() - 3 * DAY * 10**9
-        names = {d: art(d.encode() * 65536) for d in '1234'}
-        a.build('rind', 'a' * 16, names['1'], {names['1']: b'1' * 65536}, mtime=old)
-        a.build('rind', 'b' * 16, names['2'], {names['2']: b'2' * 65536})
-        # Older still, but a checkout links it, so dropping it frees nothing.
-        a.build('rind', 'c' * 16, names['3'], {names['3']: b'3' * 65536}, mtime=old - 1)
-        os.link(a.cache / 'artifacts' / names['3'], self.root / 'checkout.olean')
-        a.sync(self.base)
-        # The second run sees them in the origin's map, so they are no longer owed.
-        a.sync(self.base)
-        # After the push, whose reads move access times under relatime.
-        os.utime(a.cache / 'artifacts' / names['1'], ns=(old, old))
-        os.utime(a.cache / 'artifacts' / names['3'], ns=(old - 1, old - 1))
-        # The oldest, but built since the push, so the origin is still owed it.
-        a.build('rind', 'd' * 16, names['4'], {names['4']: b'4' * 65536}, mtime=old - 2)
-        os.utime(a.cache / 'artifacts' / names['4'], ns=(old - 2, old - 2))
-        size = (a.cache / 'artifacts' / names['2']).stat().st_blocks * 512
-        now = time.time_ns()
-        self.assertEqual(sync.trim([a.toolchain()], 3 * size, 0, now), (0, 3 * size))
-
-        self.assertEqual(sync.trim([a.toolchain()], 2 * size, 0, now), (size, 2 * size))
-        self.assertIsNone(a.output('rind', 'a' * 16))
-        self.assertFalse((a.cache / 'artifacts' / names['1']).exists())
-        for key in 'bcd':
-            self.assertEqual(a.output('rind', key * 16)['service'], None)
-        self.assertEqual(sync.trim([a.toolchain()], 2 * size, 0, now), (0, 2 * size))
-
-    def test_trims_a_build_read_since_origin_took_it(self):
-        a = Host(self.root, 'a')
-        a.build('rind', 'a' * 16, art(b'A' * 65536), {art(b'A' * 65536): b'A' * 65536})
-        a.sync(self.base)
-        a.sync(self.base)
-        # Read after the push, and a build the origin has not seen yet.
-        os.utime(a.cache / 'artifacts' / art(b'A' * 65536))
-        a.build('rind', 'b' * 16, art(b'B' * 65536), {art(b'B' * 65536): b'B' * 65536})
-        self.assertGreater(sync.trim([a.toolchain()], 0, 0, time.time_ns())[0], 0)
-        self.assertIsNone(a.output('rind', 'a' * 16))
-        self.assertEqual(a.output('rind', 'b' * 16)['service'], None)
-        self.assertIn('a' * 16, json.loads((a.state / TOOLCHAIN / 'evicted.json').read_text())['rind'])
-
-    def test_does_not_pull_a_mapping_it_evicted_again(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        a.build('rind', 'a' * 16, art(b'A' * 65536), {art(b'A' * 65536): b'A' * 65536})
-        a.sync(self.base)
-        self.assertEqual(b.sync(self.base)['pulled'], 1)
-        self.assertGreater(sync.trim([b.toolchain()], 0, 0, time.time_ns())[0], 0)
-        self.assertIsNone(b.output('rind', 'a' * 16))
-        self.assertFalse(any(b.sync(self.base).values()))
-        # Once the origin prunes it, it is forgotten, so a later upload is pulled.
-        self.server.maps.clear()
-        self.server.artifacts.clear()
-        b.sync(self.base)
-        self.assertFalse((b.state / TOOLCHAIN / 'evicted.json').read_text().strip('{}'))
-        a.sync(self.base)
-        os.utime(a.cache / 'artifacts' / art(b'A' * 65536))
-        a.sync(self.base)
-        self.assertEqual(b.sync(self.base)['pulled'], 1)
-
-    def test_pulls_only_into_the_room_left(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        for key in 'ab':
-            content = key.encode() * 1000
-            a.build('rind', key * 16, art(content), {art(content): content})
-        a.sync(self.base)
-        with mock.patch.object(sync, 'PULL_ROOM', 1000):
-            stats = b.sync(self.base, sync.Room(1500))
-            self.assertEqual(stats['pulled'], 1)
-            self.assertIsInstance(b.full, sync.OverBudget)
-            self.assertEqual(b.sync(self.base, sync.Room(1000))['pulled'], 1)
-
-    def test_an_idle_run_at_the_budget_downloads_nothing(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        size = 1 << 16
-        for key in 'ab':
-            # Incompressible, so each weighs its size on any filesystem.
-            contents = [os.urandom(size) for _ in range(2)]
-            names = [art(content) for content in contents]
-            a.build('rind', key * 16, names, dict(zip(names, contents)))
-        a.sync(self.base)
-        b.state.mkdir(parents=True)
-        remote = sync.Remote(self.base, b.token)
-        self.addCleanup(remote.connection.close)
-        # Room for one mapping and half of the other, whose half is discarded.
-        # Serialized so the newer mapping takes the room deterministically.
-        with mock.patch.object(sync, 'BUDGET', 3 * size), mock.patch.object(sync, 'PULL_ROOM', 2 * size), \
-                mock.patch.object(sync, 'DOWNLOADS', 1):
-            first = b.toolchain()
-            self.assertEqual(sync.run([first], b.state, remote, time.time_ns()), [])
-            self.assertEqual((first.stats['pulled'], first.stats['downloaded']), (1, 3))
-            self.assertIsNotNone(b.output('rind', 'b' * 16))
-            self.assertIsNone(b.output('rind', 'a' * 16))
-            landed = list((b.cache / 'artifacts').iterdir())
-            self.assertEqual([path.stat().st_blocks * 512 for path in landed], [size, size])
-            # The room left fits no mapping, and only older mappings remain unpulled.
-            second = b.toolchain()
-            self.assertEqual(sync.run([second], b.state, remote, time.time_ns()), [])
-            self.assertFalse(any(second.stats.values()))
-
-    def test_pulls_newest_first_when_remote_exceeds_budget(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        size = 1 << 16
-        for key in '1234':
-            content = os.urandom(size)
-            a.build('rind', key * 16, art(content), {art(content): content})
-            # Push one at a time so sync.jsonl append order is 1, 2, 3, 4.
-            a.sync(self.base)
-        b.state.mkdir(parents=True)
-        remote = sync.Remote(self.base, b.token)
-        self.addCleanup(remote.connection.close)
-        with mock.patch.object(sync, 'BUDGET', 2 * size), mock.patch.object(sync, 'PULL_ROOM', size), \
-                mock.patch.object(sync, 'DOWNLOADS', 1):
-            first = b.toolchain()
-            self.assertEqual(sync.run([first], b.state, remote, time.time_ns()), [])
-            self.assertEqual(first.stats['pulled'], 2)
-            self.assertEqual({k for k in '1234' if b.output('rind', k * 16) is not None}, {'3', '4'})
-            # Once holding the newest BUDGET of mappings, subsequent runs do nothing.
-            second = b.toolchain()
-            self.assertEqual(sync.run([second], b.state, remote, time.time_ns()), [])
-            self.assertFalse(any(second.stats.values()))
-
-    def test_dead_zone_evicts_for_newer_remote_mappings_without_steady_state_churn(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        size = 1 << 16
-        # Seed remote with 3 mappings (order: 1, 2, 3) and fill b into the
-        # dead zone: BUDGET = 4 * size, PULL_ROOM = 2 * size, total = 3 * size
-        # (so BUDGET - PULL_ROOM = 2 * size < total <= BUDGET, room = size < PULL_ROOM).
-        contents = {key: os.urandom(size) for key in '123'}
-        for key in '123':
-            name = art(contents[key])
-            a.build('rind', key * 16, name, {name: contents[key]})
-            a.sync(self.base)
-        b.state.mkdir(parents=True)
-        remote = sync.Remote(self.base, b.token)
-        self.addCleanup(remote.connection.close)
-        with mock.patch.object(sync, 'BUDGET', 4 * size), mock.patch.object(sync, 'PULL_ROOM', 2 * size), \
-                mock.patch.object(sync, 'DOWNLOADS', 1):
-            t0 = time.time_ns()
-            first = b.toolchain()
-            self.assertEqual(sync.run([first], b.state, remote, t0), [])
-            self.assertEqual(first.stats['pulled'], 3)
-            # In the dead zone with nothing newer on remote: zero evictions, zero pulls.
-            idle = b.toolchain()
-            with mock.patch.object(sync, 'trim', wraps=sync.trim) as trim_spy:
-                self.assertEqual(sync.run([idle], b.state, remote, t0 + sync.TRIM_REUSE), [])
-                self.assertEqual(trim_spy.call_count, 1)
-            self.assertFalse(any(idle.stats.values()))
-            self.assertEqual({k for k in '123' if b.output('rind', k * 16) is not None}, {'1', '2', '3'})
-
-            # A newer mapping '4' is pushed to R2.
-            content = os.urandom(size)
-            a.build('rind', '4' * 16, art(content), {art(content): content})
-            a.sync(self.base)
-            # Run 1 sees the updated sync.jsonl (updating maps.json); Run 2 sees
-            # maps.json changed, evicts oldest ('1') down to BUDGET - PULL_ROOM,
-            # and pulls '4'.
-            saw_map = b.toolchain()
-            self.assertEqual(sync.run([saw_map], b.state, remote, t0 + sync.TRIM_REUSE), [])
-            self.assertEqual(saw_map.stats['pulled'], 0)
-            converged = b.toolchain()
-            self.assertEqual(sync.run([converged], b.state, remote, t0 + sync.TRIM_REUSE), [])
-            self.assertEqual(converged.stats['pulled'], 1)
-            self.assertIsNone(b.output('rind', '1' * 16))
-            self.assertEqual({k for k in '1234' if b.output('rind', k * 16) is not None}, {'2', '3', '4'})
-
-            # Steady state again (3 * size in the dead zone, holding the newest
-            # mappings): forcing a trim walk must evict and download zero bytes.
-            steady = b.toolchain()
-            with mock.patch.object(sync, 'trim', wraps=sync.trim) as trim_spy:
-                self.assertEqual(sync.run([steady], b.state, remote, t0 + 2 * sync.TRIM_REUSE), [])
-                self.assertEqual(trim_spy.call_count, 1)
-            self.assertFalse(any(steady.stats.values()))
-            self.assertEqual({k for k in '1234' if b.output('rind', k * 16) is not None}, {'2', '3', '4'})
-
-    def test_dead_zone_does_not_evict_newest_prefetches_or_churn_over_old_read_mapping(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        size = 1 << 16
-        # Remote has 1, 2, 3, 4, 5 in append order.
-        contents = {key: os.urandom(size) for key in '12345'}
-        for key in '12345':
-            name = art(contents[key])
-            a.build('rind', key * 16, name, {name: contents[key]})
-            a.sync(self.base)
-        b.state.mkdir(parents=True)
-        remote = sync.Remote(self.base, b.token)
-        self.addCleanup(remote.connection.close)
-        # b already has old read mapping '1' (used > 0) and pulls newest '5', '4', '3'
-        # (used = 0) up to BUDGET = 4 * size, leaving gap '2' unpulled in the
-        # dead zone (room = 0 < PULL_ROOM = 2 * size).
-        b.build('rind', '1' * 16, art(contents['1']), {art(contents['1']): contents['1']})
-        os.utime(b.cache / 'artifacts' / art(contents['1']))
-        t0 = time.time_ns()
-        with mock.patch.object(sync, 'BUDGET', 4 * size), mock.patch.object(sync, 'PULL_ROOM', 2 * size), \
-                mock.patch.object(sync, 'DOWNLOADS', 1):
-            first = b.toolchain()
-            self.assertEqual(sync.run([first], b.state, remote, t0), [])
-            os.utime(b.cache / 'artifacts' / art(contents['1']))
-            self.assertEqual({k for k in '12345' if b.output('rind', k * 16) is not None}, {'1', '3', '4', '5'})
-            # Next run: planned victims are oldest sync.jsonl entries ('1', '3'),
-            # so floor is '3' (pos 2). Gap '2' (pos 1) is older, so nothing is
-            # evicted or pulled.
-            second = b.toolchain()
-            with mock.patch.object(sync, 'trim', wraps=sync.trim) as trim_spy:
-                self.assertEqual(sync.run([second], b.state, remote, t0 + sync.TRIM_REUSE), [])
-                self.assertEqual(trim_spy.call_count, 1)
-            self.assertFalse(any(second.stats.values()))
-            self.assertEqual({k for k in '12345' if b.output('rind', k * 16) is not None}, {'1', '3', '4', '5'})
-
-    def test_dead_zone_evicts_oldest_read_mappings_while_over_budget_keeps_lru(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        size = 1 << 16
-        # Seed remote with 4 mappings (order: 1, 2, 3, 4).
-        contents = {key: os.urandom(size) for key in '1234'}
-        for key in '1234':
-            name = art(contents[key])
-            a.build('rind', key * 16, name, {name: contents[key]})
-            a.sync(self.base)
-        b.state.mkdir(parents=True)
-        remote = sync.Remote(self.base, b.token)
-        self.addCleanup(remote.connection.close)
-        t0 = time.time_ns()
-        with mock.patch.object(sync, 'BUDGET', 4 * size), mock.patch.object(sync, 'PULL_ROOM', 2 * size), \
-                mock.patch.object(sync, 'DOWNLOADS', 1):
-            # b pulls all 4 mappings and locally reads the older three ('1', '2', '3'),
-            # leaving '4' as an unread prefetch (used == 0).
-            self.assertEqual(sync.run([b.toolchain()], b.state, remote, t0), [])
-            for key in '123':
-                ts = t0 + int(key) * 10**9
-                os.utime(b.cache / 'artifacts' / art(contents[key]), ns=(ts, ts))
-
-            # Over-budget trim (total = 4 * size > budget = 3 * size): must still
-            # evict unread prefetch '4' before locally-read '1', '2', '3' (and then
-            # oldest-read '1'). Run on a separate Host c from the exact same layout.
-            c = Host(self.root, 'c')
-            c.state.mkdir(parents=True)
-            self.assertEqual(sync.run([c.toolchain()], c.state, remote, t0), [])
-            for key in '123':
-                ts = t0 + int(key) * 10**9
-                os.utime(c.cache / 'artifacts' / art(contents[key]), ns=(ts, ts))
-            freed, left = sync.trim([c.toolchain()], 3 * size, size, t0 + sync.TRIM_REUSE)
-            self.assertEqual((freed, left), (2 * size, 2 * size))
-            self.assertEqual({k for k in '1234' if c.output('rind', k * 16) is not None}, {'2', '3'})
-
-            # Dead-zone recovery on b (total = 4 * size <= BUDGET = 4 * size,
-            # PULL_ROOM = 2 * size): remote publishes newer '5'.
-            contents['5'] = os.urandom(size)
-            a.build('rind', '5' * 16, art(contents['5']), {art(contents['5']): contents['5']})
-            a.sync(self.base)
-            # Run 1 refreshes maps.json; Run 2 evicts oldest sync.jsonl entries
-            # ('1', '2', even though locally read) while keeping unread '4', and pulls '5'.
-            self.assertEqual(sync.run([b.toolchain()], b.state, remote, t0 + sync.TRIM_REUSE), [])
-            recovered = b.toolchain()
-            self.assertEqual(sync.run([recovered], b.state, remote, t0 + sync.TRIM_REUSE), [])
-            self.assertEqual(recovered.stats['pulled'], 1)
-            self.assertEqual({k for k in '12345' if b.output('rind', k * 16) is not None}, {'3', '4', '5'})
-
-            # Subsequent run in dead zone with nothing newer: zero evictions, zero pulls.
-            steady = b.toolchain()
-            with mock.patch.object(sync, 'trim', wraps=sync.trim) as trim_spy:
-                self.assertEqual(sync.run([steady], b.state, remote, t0 + 2 * sync.TRIM_REUSE), [])
-                self.assertEqual(trim_spy.call_count, 1)
-            self.assertFalse(any(steady.stats.values()))
-            self.assertEqual({k for k in '12345' if b.output('rind', k * 16) is not None}, {'3', '4', '5'})
-
-    def test_dead_zone_compares_distance_from_tip_across_toolchains(self):
-        a = Host(self.root, 'a')
-        size = 1 << 16
-        other = 'leanprover--lean4---v4.36.0'
-        # Old toolchain (v4.35) has a 6-entry sync.jsonl ('1'..'6').
-        contents = {key: os.urandom(size) for key in '123456'}
-        for key in '123456':
-            name = art(contents[key])
-            a.build('rind', key * 16, name, {name: contents[key]})
-            a.sync(self.base)
-        # New toolchain (v4.36) has a short 2-entry sync.jsonl ('a', 'b').
-        newer = {key: os.urandom(size) for key in 'abc'}
-        self.server.maps[other, 'rind'] = {k * 16: art(newer[k]) for k in 'ab'}
-        for key in 'ab':
-            self.server.artifacts[f'/a/{other}/rind/{lake(newer[key])}.art'] = newer[key]
-
-        b35 = Host(self.root, 'b35')
-        b36 = Host(self.root, 'b36')
-        state = self.root / 'shared-state-tip-age'
-        state.mkdir(parents=True)
-        remote = sync.Remote(self.base, b35.token)
-        self.addCleanup(remote.connection.close)
-
-        def caches():
-            return [sync.Toolchain(TOOLCHAIN, b35.cache, state),
-                    sync.Toolchain(other, b36.cache, state)]
-
-        t0 = time.time_ns()
-        # First pull v4.36 ('a', 'b') and v4.35 newest 4 ('3', '4', '5', '6') into a
-        # 6 * size budget (total = 6 * size in dead zone, PULL_ROOM = 2 * size).
-        with mock.patch.object(sync, 'BUDGET', 6 * size), mock.patch.object(sync, 'PULL_ROOM', 2 * size), \
-                mock.patch.object(sync, 'DOWNLOADS', 1):
-            # Pull v4.36 first so both 'a' and 'b' land, then v4.35 fills the remaining 4 slots.
-            self.assertEqual(sync.run(list(reversed(caches())), state, remote, t0), [])
-            self.assertEqual({k for k in '123456' if b35.output('rind', k * 16) is not None}, {'3', '4', '5', '6'})
-            self.assertEqual({k for k in 'ab' if b36.output('rind', k * 16) is not None}, {'a', 'b'})
-
-            # New toolchain publishes 'c'. Dead-zone recovery must evict v4.35's
-            # tail entries ('3', '4', further behind v4.35's tip) rather than v4.36's
-            # low-index 'a' and 'b'.
-            self.server.maps[other, 'rind']['c' * 16] = art(newer['c'])
-            self.server.artifacts[f'/a/{other}/rind/{lake(newer["c"])}.art'] = newer['c']
-            self.assertEqual(sync.run(caches(), state, remote, t0 + sync.TRIM_REUSE), [])
-            recovered = caches()
-            self.assertEqual(sync.run(recovered, state, remote, t0 + sync.TRIM_REUSE), [])
-            self.assertEqual(recovered[0].stats['pulled'], 0)
-            self.assertEqual(recovered[1].stats['pulled'], 1)
-            self.assertEqual({k for k in '123456' if b35.output('rind', k * 16) is not None}, {'5', '6'})
-            self.assertEqual({k for k in 'abc' if b36.output('rind', k * 16) is not None}, {'a', 'b', 'c'})
-
-    def test_dead_zone_new_package_and_cross_toolchain_do_not_starve_or_pull_old_history(self):
-        a = Host(self.root, 'a')
-        size = 1 << 16
-        other = 'leanprover--lean4---v4.36.0'
-        # Seed v4.35 (TOOLCHAIN) with 4 mappings ('1', '2', '3', '4').
-        contents = {key: os.urandom(size) for key in '1234'}
-        for key in '1234':
-            name = art(contents[key])
-            a.build('rind', key * 16, name, {name: contents[key]})
-            a.sync(self.base)
-        b35 = Host(self.root, 'b35')
-        b36 = Host(self.root, 'b36')
-        state = self.root / 'shared-state'
-        state.mkdir(parents=True)
-        remote = sync.Remote(self.base, b35.token)
-        self.addCleanup(remote.connection.close)
-
-        def caches():
-            return [sync.Toolchain(TOOLCHAIN, b35.cache, state),
-                    sync.Toolchain(other, b36.cache, state)]
-
-        t0 = time.time_ns()
-        # BUDGET = 3 * size, PULL_ROOM = 2 * size. v4.35 pulls newest 3 ('2', '3', '4'),
-        # leaving '1' unpulled and total = 3 * size in the dead zone (room = 0 < 2 * size).
-        with mock.patch.object(sync, 'BUDGET', 3 * size), mock.patch.object(sync, 'PULL_ROOM', 2 * size), \
-                mock.patch.object(sync, 'DOWNLOADS', 1):
-            c1 = caches()
-            self.assertEqual(sync.run(c1, state, remote, t0), [])
-            self.assertEqual({k for k in '1234' if b35.output('rind', k * 16) is not None}, {'2', '3', '4'})
-
-            # Now v4.36 publishes a brand-new mapping 'a' (b36 has zero local mappings).
-            newer = os.urandom(size)
-            self.server.maps[other, 'rind'] = {'a' * 16: art(newer)}
-            self.server.artifacts[f'/a/{other}/rind/{lake(newer)}.art'] = newer
-            # Run 1 refreshes maps.json; Run 2 evicts v4.35's oldest ('2', '3') down to
-            # BUDGET - PULL_ROOM = size and pulls v4.36's 'a' without spending the freed
-            # room on v4.35's old '1'.
-            self.assertEqual(sync.run(caches(), state, remote, t0 + sync.TRIM_REUSE), [])
-            c3 = caches()
-            self.assertEqual(sync.run(c3, state, remote, t0 + sync.TRIM_REUSE), [])
-            self.assertEqual(c3[0].stats['pulled'], 0)
-            self.assertEqual(c3[1].stats['pulled'], 1)
-            self.assertEqual({k for k in '1234' if b35.output('rind', k * 16) is not None}, {'4'})
-            self.assertIsNotNone(b36.output('rind', 'a' * 16))
-
-    def test_concurrent_over_budget_does_not_publish_older_mapping_ahead_of_newer(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        size = 1 << 16
-        names = {}
-        for key, n in (('1', 1), ('2', 3), ('3', 1)):
-            content = os.urandom(n * size)
-            names[key] = art(content)
-            a.build('rind', key * 16, names[key], {names[key]: content})
-            a.sync(self.base)
-        # Work order is newest-first: '3' (size), '2' (3*size), '1' (size).
-        # Wait until '3' and '1' finish downloading before '2' hits OverBudget
-        # so '1' races ahead of '2' and must be discarded and reclaimed.
-        fetched = threading.Barrier(3, timeout=10)
-        prefetch = sync.Toolchain.prefetch
-
-        def ordered(toolchain, remote, package, data):
-            if data == names['2']:
-                fetched.wait()
-                return prefetch(toolchain, remote, package, data)
-            result = prefetch(toolchain, remote, package, data)
-            fetched.wait()
-            return result
-
-        with mock.patch.object(sync, 'PULL_ROOM', size), mock.patch.object(sync, 'DOWNLOADS', 3), \
-                mock.patch.object(sync.Toolchain, 'prefetch', ordered):
-            stats = b.sync(self.base, sync.Room(2 * size))
-        self.assertIsInstance(b.full, sync.OverBudget)
-        self.assertEqual(stats['pulled'], 1)
-        self.assertIsNotNone(b.output('rind', '3' * 16))
-        self.assertIsNone(b.output('rind', '2' * 16))
-        self.assertIsNone(b.output('rind', '1' * 16))
-        self.assertEqual(sorted(p.name for p in (b.cache / 'artifacts').iterdir()), [names['3']])
 
     def test_budget_env_parsing_and_validation(self):
         self.assertEqual(sync.budget_bytes({}), sync.BUDGET)
@@ -1387,200 +227,6 @@ class SyncTests(unittest.TestCase):
             env.pop('LAKE_CACHE_DIR', None)
             sync.main()
 
-    def test_reuses_the_last_trim_while_nothing_changed(self):
-        a = Host(self.root, 'a')
-        a.build('rind', 'a' * 16, art(b'x' * 65536), {art(b'x' * 65536): b'x' * 65536})
-        a.state.mkdir(parents=True)
-        remote = sync.Remote(self.base, a.token)
-        self.addCleanup(remote.connection.close)
-        now = time.time_ns()
-
-        def walks(now):
-            with mock.patch.object(sync, 'trim', wraps=sync.trim) as trim:
-                sync.run([a.toolchain()], a.state, remote, now)
-            return trim.call_count
-
-        self.assertEqual(walks(now), 1)
-        self.assertEqual(walks(now), 0)
-        # A build adds a mapping and an artifact.
-        a.build('rind', 'b' * 16, art(b'y' * 65536), {art(b'y' * 65536): b'y' * 65536})
-        self.assertEqual(walks(now), 1)
-        self.assertEqual(walks(now), 0)
-        # A mapping deleted, so its artifact no longer counts.
-        (a.cache / 'outputs' / 'rind' / ('b' * 16 + '.json')).unlink()
-        self.assertEqual(walks(now), 1)
-        self.assertEqual(walks(now + sync.TRIM_REUSE), 1)
-
-    def test_trims_over_budget_to_leave_room(self):
-        a = Host(self.root, 'a')
-        old = time.time_ns() - 3 * DAY * 10**9
-        for key in '123':
-            a.build('rind', key * 16, art(key.encode() * 65536), {art(key.encode() * 65536): key.encode() * 65536}, mtime=old)
-        # Twice, so the origin's map holds them and they are no longer owed.
-        a.sync(self.base)
-        a.sync(self.base)
-        size = (a.cache / 'artifacts' / art(b'1' * 65536)).stat().st_blocks * 512
-        now = time.time_ns()
-        self.assertEqual(sync.trim([a.toolchain()], 3 * size, size, now), (0, 3 * size))
-        self.assertEqual(sync.trim([a.toolchain()], 3 * size - 1, size, now), (2 * size, size))
-
-    def test_pulls_with_no_writer_credential(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b', token=None)
-        a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
-        a.sync(self.base)
-        b.build('rind', 'b' * 16, art(b'B'), {art(b'B'): b'B'})
-
-        with self.assertRaisesRegex(SystemExit, 'no writer credential'):
-            b.sync(self.base)
-        # The pull before it landed, and no empty token is left behind.
-        self.assertEqual(b.output('rind', 'a' * 16)['service'], 'kixel')
-        self.assertFalse(b.token.exists())
-
-        b.token.write_text(TOKEN)
-        self.assertEqual(b.sync(self.base)['pushed'], 1)
-
-    def test_unknown_output_schema_fails(self):
-        a = Host(self.root, 'a')
-        path = a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
-        path.write_text(json.dumps({'schemaVersion': '2099-01-01', 'service': None, 'data': art(b'A')}))
-        with self.assertRaises(SystemExit):
-            a.sync(self.base)
-
-    def test_a_file_lake_is_writing_is_read_next_run(self):
-        a = Host(self.root, 'a')
-        path = a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
-        content = path.read_text()
-        path.write_text(content[:10])
-        self.assertEqual(a.sync(self.base)['pushed'], 0)
-        path.write_text(content)
-        self.assertEqual(a.sync(self.base)['pushed'], 1)
-
-    def serve(self, handler):
-        class Server(http.server.ThreadingHTTPServer):
-            # macOS can reset connections if all downloaders arrive before accept().
-            request_queue_size = sync.DOWNLOADS + 1
-
-        server = self.enterContext(Server(('127.0.0.1', 0), handler))
-        self.addCleanup(server.shutdown)
-        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
-        server.batches = []
-        server.checksums = {}
-        server.artifact_failures = {}
-        self.server = server
-        return f'http://127.0.0.1:{server.server_address[1]}'
-
-    def test_reopens_a_connection_the_server_dropped_as_idle(self):
-        class KeepAlive(Lake):
-            protocol_version = 'HTTP/1.1'
-            timeout = 0.2
-
-            def setup(self):
-                self.server.connections += 1
-                super().setup()
-
-        base = self.serve(KeepAlive)
-        self.server.maps, self.server.artifacts, self.server.connections = {}, {}, 0
-        remote = sync.Remote(base, None)
-        self.addCleanup(remote.connection.close)
-        with mock.patch.object(sync, 'IDLE', 0.1):
-            for pause, connections in (0, 1), (0, 1), (0.5, 2):
-                time.sleep(pause)
-                remote.request('GET', f'/r/{TOOLCHAIN}/')
-                self.assertEqual(self.server.connections, connections)
-
-    def test_retries_a_transient_single_artifact_500(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        name = art(b'A')
-        a.build('rind', 'a' * 16, name, {name: b'A'})
-        a.sync(self.base)
-        path = f'/a/{TOOLCHAIN}/rind/{name[:16]}.art'
-        self.server.artifact_failures[path] = [500]
-        stats = b.sync(self.base)
-        self.assertEqual((stats['pulled'], stats['downloaded']), (1, 1))
-        self.assertTrue((b.cache / 'artifacts' / name).exists())
-
-    def test_isolates_a_persistent_single_artifact_500_without_partial_mapping(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        bad, good = art(b'bad'), art(b'good')
-        first = art(b'first')
-        a.build('rind', 'a' * 16, [first, bad], {first: b'first', bad: b'bad'})
-        a.build('rind', 'b' * 16, good, {good: b'good'})
-        a.sync(self.base)
-        path = f'/a/{TOOLCHAIN}/rind/{bad[:16]}.art'
-        self.server.artifact_failures[path] = [500, 500]
-        with contextlib.redirect_stderr(io.StringIO()) as errors:
-            stats = b.sync(self.base)
-        self.assertEqual(stats['pulled'], 1)
-        self.assertIsNone(b.output('rind', 'a' * 16))
-        self.assertIsNotNone(b.output('rind', 'b' * 16))
-        self.assertIn(f'GET {path}: 500', errors.getvalue())
-        self.assertEqual(list((b.cache / 'artifacts').iterdir()), [b.cache / 'artifacts' / good])
-        self.assertEqual(set(json.loads((b.state / TOOLCHAIN / 'local.json').read_text())['rind']), {'b' * 16})
-        self.assertEqual(b.sync(self.base)['pulled'], 1)
-
-    def test_fails_loudly_on_persistent_500s_for_multiple_artifacts(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        contents = {key: key.encode() for key in 'ab'}
-        for key, content in contents.items():
-            name = art(content)
-            a.build('rind', key * 16, name, {name: content})
-        a.sync(self.base)
-        for content in contents.values():
-            name = art(content)
-            self.server.artifact_failures[f'/a/{TOOLCHAIN}/rind/{name[:16]}.art'] = [500, 500]
-        with self.assertRaisesRegex(SystemExit, 'multiple artifact reads failed'):
-            b.sync(self.base)
-        self.assertIsNone(b.output('rind', 'a' * 16))
-        self.assertIsNone(b.output('rind', 'b' * 16))
-
-    def test_an_unreachable_origin_is_skipped_and_a_dead_forwarder_fails(self):
-        class Down(Quiet):
-            # The forwarder's answer while the origin is away.
-            def do_GET(self):
-                self.send_response(502)
-                self.send_header('Content-Length', '0')
-                self.end_headers()
-
-        a = Host(self.root, 'a')
-        with self.assertRaises(sync.Unreachable):
-            a.sync(self.serve(Down))
-        with self.assertRaises(ConnectionRefusedError):
-            a.sync('http://127.0.0.1:9')
-
-    def test_an_origin_that_never_answers_is_skipped(self):
-        def dropped(address, timeout, source_address=None):
-            # A SYN to an remote server goes unanswered.
-            raise TimeoutError('timed out')
-
-        with mock.patch.object(sync.socket, 'create_connection', dropped), self.assertRaises(sync.Unreachable):
-            Host(self.root, 'a').sync('https://artifacts.example/lake')
-
-    def test_a_truncated_artifact_is_not_kept(self):
-        map_body = f'{sync.MAP_SCHEMA}\n{json.dumps(["a" * 16, "1" * 16 + ".olean"])}\n'.encode()
-
-        class Short(Quiet):
-            def do_GET(self):
-                body = {f'/r/{TOOLCHAIN}/': json.dumps({'rind': '"x"'}).encode(),
-                        f'/r/{TOOLCHAIN}/rind/sync.jsonl': map_body}.get(self.path)
-                self.send_response(200)
-                if body is None:
-                    # Promises more than it sends, then closes cleanly.
-                    self.send_header('Content-Length', '100')
-                    self.end_headers()
-                    self.wfile.write(b'short')
-                    self.close_connection = True
-                    return
-                self.send_header('Content-Length', str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-        a = Host(self.root, 'a')
-        with self.assertRaises(sync.Unreachable):
-            a.sync(self.serve(Short))
-        self.assertEqual(list((a.cache / 'artifacts').iterdir()), [])
-        self.assertIsNone(a.output('rind', 'a' * 16))
-
-
     def test_lake_hash_matches_the_vectors_the_worker_also_checks(self):
         vectors = json.loads((ADMIN / 'artifact-cache' / 'lake-hash.json').read_text())['vectors']
         self.assertEqual(vectors[0]['hash'], sync.EMPTY)
@@ -1593,123 +239,48 @@ class SyncTests(unittest.TestCase):
                     hasher.update(data[i:i + step])
                 self.assertEqual(hasher.hexdigest(), vector['hash'], (vector.get('counter'), step))
 
-    def test_never_pushes_a_corrupt_build_and_rebuilds_it_instead_of_retrying(self):
-        a = Host(self.root, 'a')
-        # The audit of what was here before is done, so only push() can tell.
-        a.sync(self.base)
-        good, bad = art(b'good'), art(b'bad')
-        a.build('rind', 'a' * 16, good, {good: b'good'})
-        a.build('rind', 'b' * 16, module_output(lake(b'bad'), lake(b'ilean')), {bad: b'changed', art(b'ilean', 'ilean'): b'ilean'})
-        # Another build naming the same corrupt artifact, which the first deletes.
-        a.build('rind', 'c' * 16, bad, {})
-        stats = a.sync(self.base)
-        self.assertEqual((stats['pushed'], stats['uploaded'], stats['corrupt']), (1, 1, 2))
-        self.assertEqual(set(self.server.maps[TOOLCHAIN, 'rind']), {'a' * 16})
-        self.assertEqual(set(self.server.artifacts), {f'/a/{TOOLCHAIN}/rind/{lake(b"good")}.art'})
-        # Lake rebuilds them, since it would trust the artifact.
-        self.assertIsNone(a.output('rind', 'b' * 16))
-        self.assertIsNone(a.output('rind', 'c' * 16))
-        self.assertEqual(sorted(path.name for path in (a.cache / 'artifacts').iterdir()), [good])
-        self.assertFalse(any(a.sync(self.base).values()))
+    def test_trims_oldest_and_preserves_checkout_links_and_shared_outputs(self):
+        host = Host(self.root, 'stock')
+        paths = []
+        shared = art(b'shared', 'ilean')
+        for n in range(3):
+            content = bytes([n])
+            name = art(content)
+            path = host.build('rind', f'{n:016x}', {'o': [name], 'i': shared}, {name: content, shared: b'shared'})
+            os.utime(path, ns=(n, n))
+            paths.append(path)
+        artifacts = host.cache / 'artifacts'
+        for item in artifacts.iterdir():
+            os.utime(item, ns=(0, 0))
+        (self.root / 'checkout').hardlink_to(artifacts / art(bytes([0])))
+        budget = 2 * (artifacts / shared).stat().st_blocks * 512
+        sync.trim([host.toolchain()], budget, time.time_ns())
+        self.assertEqual([p.exists() for p in paths], [True, False, True])
+        self.assertFalse((artifacts / art(bytes([1]))).exists())
+        self.assertTrue((artifacts / shared).exists())
 
-    def test_never_publishes_a_corrupt_or_empty_download_nor_pulls_it_again(self):
-        b = Host(self.root, 'b')
-        names = {'a' * 16: art(b'A'), 'b' * 16: art(b'B'), 'c' * 16: art(b'C')}
-        self.server.maps[TOOLCHAIN, 'rind'] = dict(names.items())
-        served = {'a' * 16: b'not A', 'b' * 16: b'', 'c' * 16: b'C'}
-        for key, name in names.items():
-            self.server.artifacts[f'/a/{TOOLCHAIN}/rind/{name[:16]}.art'] = served[key]
-        stats = b.sync(self.base)
-        self.assertEqual((stats['pulled'], stats['corrupt']), (1, 2))
-        self.assertEqual(sorted(path.name for path in (b.cache / 'artifacts').iterdir()), [names['c' * 16]])
-        self.assertIsNone(b.output('rind', 'a' * 16))
-        self.assertIsNone(b.output('rind', 'b' * 16))
-        self.assertFalse(any(b.sync(self.base).values()))
-        self.assertFalse((b.state / TOOLCHAIN / 'evicted.json').exists())
-        # Once the cache holds another mapping for the input, it is pulled. (The
-        # fake cache's ETag counts its mappings.)
-        self.server.maps[TOOLCHAIN, 'rind'].update({'a' * 16: art(b'C'), 'd' * 16: art(b'C')})
-        self.assertEqual(b.sync(self.base)['pulled'], 2)
-        self.assertEqual(json.loads((b.state / TOOLCHAIN / 'corrupt.json').read_text()), {'rind': {'b' * 16: sync.digest(names['b' * 16])}})
+    def test_reads_partial_writes_again_and_rejects_unknown_schema(self):
+        host = Host(self.root, 'stock')
+        path = host.build('rind', 'a' * 16, art(b'bad'), {art(b'bad'): b''})
+        complete = path.read_text()
+        path.write_text('{')
+        sync.trim([host.toolchain()], 0, time.time_ns())
+        self.assertTrue(path.exists())
+        path.write_text(complete)
+        sync.trim([host.toolchain()], 0, time.time_ns())
+        self.assertFalse(path.exists())
+        path.write_text('{"schemaVersion":"unknown"}')
+        with self.assertRaisesRegex(SystemExit, 'output schema'):
+            sync.trim([host.toolchain()], 0, time.time_ns())
 
-    def test_a_corrupt_newest_mapping_neither_moves_nor_triggers_the_dead_zone(self):
-        b = Host(self.root, 'b')
-        keys = [f'{n:016x}' for n in range(1, 5)]
-        names = {key: art(key.encode()) for key in keys}
-        self.server.maps[TOOLCHAIN, 'rind'] = dict(names)
-        for key, name in names.items():
-            # The newest mapping's artifact is corrupt in the cache.
-            self.server.artifacts[f'/a/{TOOLCHAIN}/rind/{name[:16]}.art'] = b'bad' if key == keys[-1] else key.encode()
-        self.assertEqual(b.sync(self.base)['pulled'], 3)
-        toolchain = b.toolchain()
-        toolchain.local = toolchain.read_local({})
-        record = toolchain.local['rind'][keys[0]]
-        # Evicting the oldest leaves only mappings this host has or never pulls.
-        self.assertIsNone(sync.dead_zone_floors([toolchain], [(0, 0, TOOLCHAIN, 'rind', keys[0], toolchain, record)]))
-
-    def test_heals_empty_artifacts_already_here(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        a.build('rind', 'a' * 16, art(b'A'), {art(b'A'): b'A'})
-        a.sync(self.base)
-        b.sync(self.base)
-        # Empty artifacts, as an earlier sync or a crashed write left them.
-        (b.cache / 'artifacts' / art(b'A')).chmod(0o644)
-        (b.cache / 'artifacts' / art(b'A')).write_bytes(b'')
-        b.build('rind', 'b' * 16, art(b'B'), {art(b'B'): b'', art(b'shared', 'ilean'): b'shared'})
-        b.build('rind', 'c' * 16, module_output(lake(b'C'), lake(b'shared')), {art(b'C'): b'C'})
-        old = time.time_ns() - sync.WRITE_GRACE - 10**9
-        stale, writing, empty = art(b'stale'), art(b'writing'), f'{sync.EMPTY}.c'
-        for name in (stale, writing, empty):
-            (b.cache / 'artifacts' / name).write_bytes(b'')
-        os.utime(b.cache / 'artifacts' / stale, ns=(old, old))
-        os.utime(b.cache / 'artifacts' / empty, ns=(old, old))
-        stats = b.sync(self.base)
-        self.assertEqual((stats['corrupt'], stats['downloaded'], stats['dropped'], stats['pushed']), (3, 1, 1, 1))
-        self.assertEqual((b.cache / 'artifacts' / art(b'A')).read_bytes(), b'A')
-        # This host's own build is rebuilt, never pushed.
-        self.assertIsNone(b.output('rind', 'b' * 16))
-        self.assertEqual(set(self.server.maps[TOOLCHAIN, 'rind']), {'a' * 16, 'c' * 16})
-        # Lake may still be writing an empty artifact no mapping names yet.
-        self.assertEqual(sorted(path.name for path in (b.cache / 'artifacts').iterdir()),
-                         sorted([art(b'A'), art(b'C'), art(b'shared', 'ilean'), writing, empty]))
-        self.assertFalse(any(b.sync(self.base).values()))
-
-    def test_drops_a_pulled_empty_artifact_the_cache_also_holds_empty(self):
-        b = Host(self.root, 'b')
-        self.server.maps[TOOLCHAIN, 'rind'] = {'a' * 16: art(b'A')}
-        self.server.artifacts[f'/a/{TOOLCHAIN}/rind/{lake(b"A")}.art'] = b'A'
-        b.sync(self.base)
-        (b.cache / 'artifacts' / art(b'A')).chmod(0o644)
-        (b.cache / 'artifacts' / art(b'A')).write_bytes(b'')
-        self.server.artifacts[f'/a/{TOOLCHAIN}/rind/{lake(b"A")}.art'] = b''
-        stats = b.sync(self.base)
-        self.assertEqual((stats['corrupt'], stats['dropped']), (2, 1))
-        self.assertIsNone(b.output('rind', 'a' * 16))
-        self.assertEqual(list((b.cache / 'artifacts').iterdir()), [])
-        self.assertFalse(any(b.sync(self.base).values()))
-
-    def test_audits_each_artifact_here_once_within_a_per_run_budget(self):
-        a, b = Host(self.root, 'a'), Host(self.root, 'b')
-        contents = [bytes([n]) * 100 for n in range(1, 5)]
-        for n, content in enumerate(contents):
-            a.build('rind', f'{n:016x}', art(content), {art(content): content})
-        a.sync(self.base)
-        b.sync(self.base)
-        # Pulled before downloads were checked, with bytes that miss the name.
-        victim = sorted(art(content) for content in contents)[2]
-        (b.cache / 'artifacts' / victim).chmod(0o644)
-        (b.cache / 'artifacts' / victim).write_bytes(b'x' * 100)
-        (b.state / TOOLCHAIN / 'audit.json').unlink(missing_ok=True)
-        hashed = []
-        with mock.patch.object(sync, 'AUDIT_BYTES', 200), \
-                mock.patch.object(sync, 'intact', side_effect=lambda *args: hashed.append(args[2]) or intact(*args)):
-            stats = [b.sync(self.base) for _ in range(3)]
-        # Two artifacts a run, in name order, then nothing.
-        self.assertEqual(hashed, sorted(art(content) for content in contents))
-        self.assertEqual([run['corrupt'] for run in stats], [0, 1, 0])
-        self.assertEqual(stats[1]['downloaded'], 1)
-        self.assertEqual((b.cache / 'artifacts' / victim).read_bytes(), contents[[art(c) for c in contents].index(victim)])
-        self.assertIsNone(json.loads((b.state / TOOLCHAIN / 'audit.json').read_text()))
+    def test_corrupt_and_empty_artifacts_lose_their_mappings(self):
+        host = Host(self.root, 'stock')
+        for i, content in enumerate((b'bad', b'', b'valid')):
+            name = art(bytes([i])) if i < 2 else art(content)
+            host.build('rind', f'{i:016x}', name, {name: content})
+        sync.trim([host.toolchain()], sync.BUDGET, time.time_ns())
+        self.assertEqual([host.output('rind', f'{i:016x}') is None for i in range(3)], [True, True, False])
+        self.assertEqual([p.name for p in (host.cache / 'artifacts').iterdir()], [art(b'valid')])
 
 
 if __name__ == '__main__':

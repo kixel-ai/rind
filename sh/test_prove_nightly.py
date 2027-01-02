@@ -97,7 +97,6 @@ class Stubs(tempfile.TemporaryDirectory):
 echo "$*" >>nix.log
 while [[ $1 != --command ]]; do shift; done
 shift
-[[ "$*" != *proof-cache ]] || { echo slean; exit; }
 [[ "$*" != *admin/prove* ]] || exec "$@"
 """,
             "bin/time": '#!/usr/bin/env bash\nshift\nexec "$@"\n', "admin/prove": prove, "proofs/lean-toolchain": "leanprover/lean4:v4\n",
@@ -237,19 +236,24 @@ class Jobs(unittest.TestCase):
         lookup = step(ACTION, "Look up")["with"]
         self.assertEqual((lookup["key"], lookup.get("restore-keys")), ("${{ inputs.key }}", None))
 
-    def test_branch_lake_restore_is_bounded_before_key(self):
-        steps = JOBS["lean"]["steps"]
-        prepare = next(s for s in steps if s.get("name") == "Prepare the Lake cache tooling")
-        lake = next(s for s in steps if s.get("name") == "Restore the Lake artifact cache")
-        key = next(s for s in steps if s.get("name") == "Key")
-        self.assertLess(steps.index(prepare), steps.index(lake))
-        self.assertIn("timeout --foreground 10m", prepare["run"])
-        self.assertIn("ELAN_TOOLCHAIN=$(<proofs/lean-toolchain)", prepare["run"])
-        self.assertLess(steps.index(lake), steps.index(key))
-        self.assertEqual(lake["timeout-minutes"], 90)
-        self.assertIn("--mappings-only", lake["run"])
-        self.assertIn("timeout --foreground 60m", lake["run"])
-        self.assertIn("exit 1", lake["run"])
+    def test_no_job_installs_shared_lake_mappings(self):
+        for job in JOBS.values():
+            for entry in job.get("steps", []):
+                command = entry.get("run", "")
+                self.assertNotIn("artifacts.kixel.quest/lake", command)
+                self.assertNotIn("--mappings-only", command)
+                self.assertNotRegex(command, r"\blake\b.*\bcache\s+(?:get|add)\b")
+
+    def test_branch_lean_needs_a_complete_verdict(self):
+        refusal = step(ACTION, "Refuse a cold branch Lean build")
+        inputs = next(s["with"] for s in JOBS["lean"]["steps"] if s.get("id") == "prove")
+        release_check = {**self.branch_all, "inputs.release_check": True}
+        for ctx in (self.branch_all, release_check, *self.every):
+            required = str(bool(evaluate(inputs["require-hit"], ctx))).lower()
+            for hit in ("true", ""):
+                for check in ("lean", "cosim"):
+                    args = {"inputs.require-hit": required, "inputs.check": check, "steps.cache.outputs.cache-hit": hit}
+                    self.assertEqual(bool(evaluate(refusal["if"], args)), ctx is self.branch_all and not hit and check == "lean")
 
     def test_partial_verdicts(self):
         """Only `push` mode restores what an unfinished run verified, only main

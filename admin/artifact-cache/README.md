@@ -5,6 +5,12 @@ R2. Anyone can read them. Only publish data suitable for public distribution.
 Run `sh/dispatch.sh task artifact-cache` from the repository root in the Nix
 dev shell to test the Worker, sync client and packaged executable locally.
 
+Lake bundles module parts, indexes and executable imports in one mapping.
+A shared writer controls both the mapping and its digests. The local timer
+no longer transfers Lake mappings or artifacts. The Worker refuses new
+module, executable and bare numeric artifact mappings. It still serves old
+unions and accepts index filenames and non-artifact metadata.
+
 ## Protocol
 
 Use `GET` or `HEAD` to read an object. Its ETag works with `If-None-Match`
@@ -48,41 +54,26 @@ check the Lake hash itself since the bytes bypass the Worker. On 412, check
 the existing artifact's SHA-256 before treating the upload as successful.
 Keep the URL private and omit the Worker authorization header from this PUT.
 
-## Sync client
+## Host cache maintenance
 
-`nix run .#lake-cache-sync` runs one sync for the toolchains installed under
-`ELAN_HOME`, and for each `vjeux--slean---<tag>` cache that `admin/prove` built
-the proof libraries in beside theirs. Each is a scope of its own under one local
-budget. slean versions unused for 14 days are deleted.
-
-Lake keys a module by the native plugins it loads, so stock modules that load
-Aeneas's, and all those above them, slean's included, have one key per
-architecture. An x86_64 host's build of those does not save an aarch64 host any.
-
-Configure the service in `~/.lake/config.toml` or `LAKE_CONFIG`.
-
-```toml
-[[cache.service]]
-name = "kixel"
-kind = "s3"
-artifactEndpoint = "https://artifacts.kixel.quest/lake/a"
-revisionEndpoint = "https://artifacts.kixel.quest/lake/r"
-```
-
-Pushes read the writer token from `$XDG_CONFIG_HOME/artifact-cache/token`
-(default `~/.config/artifact-cache/token`). Above 90 MiB, the client accepts
-presigned destinations only at `<32 lowercase hex digits>.r2.cloudflarestorage.com`.
-To pin one account, set `ARTIFACT_CACHE_R2_HOST` or put the exact hostname in
-`r2-host` beside the token. The environment takes precedence.
-`LAKE_CACHE_SYNC_BUDGET_GIB` controls local eviction. The default is 40 GiB.
+The existing timer runs `nix run .#lake-cache-sync` locally. It removes
+old kixel and fedora mappings, repairs empty artifacts and evicts the
+least recently used builds across elan and the proof driver's stock and
+slean caches. `LAKE_CACHE_SYNC_BUDGET_GIB` defaults to 40 GiB, excluding
+files still hard-linked to a checkout. Unused proof toolchains retire
+after 14 days. No network or token is required.
 
 Use `--prepare-scratch` only before builds start. It links each installed
 toolchain's cache into an existing `LAKE_CACHE_SCRATCH_DIR`, moving old cache
 directories to `LAKE_CACHE_TRASH_DIR` if set and **deleting them otherwise**.
 It also restores the slean caches that the last sync recorded and a lost scratch
-disk held, for the next sync to refill.
+disk held. The next local build populates them.
 
 ## Manual deployment
+
+Update timer clients first. Older clients will receive HTTP 400 for
+module uploads once the Worker changes. The proof driver isolates its
+own builds independently of either rollout.
 
 Run Wrangler from `admin/artifact-cache/` with `CLOUDFLARE_ACCOUNT_ID` and
 `CLOUDFLARE_API_TOKEN` in the operator's environment. Supply missing bindings

@@ -22,8 +22,8 @@ assert identities(Path("/runner/a/.elan/toolchains/leanprover--lean4---v4.36.0")
 )
 
 
-def keys(mode="replay"):
-    subprocess.run(["lake", "env", "python3", admin / "kernel-replay-cache.py",
+def keys(mode="replay", scripts=admin):
+    subprocess.run(["lake", "env", "python3", scripts / "kernel-replay-cache.py",
                     "cache", "markers", "modules", "hits", mode], check=True)
     return Path("hits").read_text()
 
@@ -86,6 +86,11 @@ def markers():
     assert keys() == Path("modules").read_text()
     assert not missing()
     assert not keys("total")
+    # Even if the module parts have not changed, another version of the
+    # checker cannot inherit verdicts recorded under the old replay rules.
+    shutil.copyfile(admin / "kernel-replay-cache.py", "kernel-replay-cache.py")
+    Path("kernel-replay.lean").write_bytes((admin / "kernel-replay.lean").read_bytes() + b"\n")
+    assert not keys(scripts=Path.cwd())
     for module in ("Trial", "Trial/Dep"):
         for suffix in (".olean", ".olean.server", ".olean.private"):
             part = Path(".lake/build/lib/lean") / (module + suffix)

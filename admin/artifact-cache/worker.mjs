@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { upload } from './upload.mjs';
+import { allowedOutput, upload } from './upload.mjs';
 import { LakeHash, empty } from './lake-hash.mjs';
 
 const schema = '"2026-03-17"';
@@ -90,11 +90,13 @@ function exact(_, value, context) {
 
 // Keep the original JSON. A reviver slows parsing about tenfold, so only rows
 // that may hold a bare number get one; references() rejects any it missed.
-function entry(line, needed) {
+function entry(line, needed, incoming = false) {
     const pair = JSON.parse(line, /[[,:]\s*-?\d/.test(line) ? exact : undefined);
     if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== 'string' || !hash.test(pair[0])) {
         throw new SyntaxError('expected [input hash, outputs]');
     }
+    // Existing unions may still contain old executable outputs.
+    if (incoming && !allowedOutput(pair[1])) throw new SyntaxError('unsupported upload');
     references(pair[1], needed);
     return pair[0];
 }
@@ -303,7 +305,7 @@ export class Coordinator {
         try {
             for await (const line of rows(request.body, 2 ** 21)) {
                 const value = line.trim();
-                const input = entry(value, unmapped);
+                const input = entry(value, unmapped, true);
                 if (encoder.encode(value).length + input.length > 2 ** 21) throw new RangeError('Lake entry too large');
                 sql.exec('INSERT OR REPLACE INTO incoming VALUES (?,?)', input, value);
             }

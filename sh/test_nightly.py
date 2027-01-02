@@ -54,7 +54,10 @@ class Callers(unittest.TestCase):
         self.assertEqual(WEEKLY["jobs"]["prove"]["uses"], f"{LOCAL}prove.yml")
         self.assertEqual(WEEKLY["jobs"]["prove"]["with"]["mode"], "full")
         self.assertEqual(prove["on"]["push"]["branches"], ["main"])
-        self.assertEqual(set(prove["on"]["workflow_dispatch"]["inputs"]), {"jobs", "all"})
+        dispatch = prove["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(set(dispatch), {"jobs", "all", "release_check"})
+        self.assertEqual(dispatch["release_check"]["type"], "boolean")
+        self.assertIs(dispatch["release_check"]["default"], False)
 
     def test_batch(self):
         listed = json.loads(re.search(r"'(\[\"build\".*\])'", NIGHTLY["jobs"]["batch"]["with"]["suites"])[1])
@@ -290,7 +293,7 @@ class Verdicts(unittest.TestCase):
         # The `run:` steps that test nothing. Any other failing turns its suite red.
         commands = {"Boot a simulator", "Dev shell", "Install bubblewrap", "Install musl-gcc",
                     "Install the armhf linker and runtime",
-                    "Install the armhf toolchain", "Let i686 run natively", "Out of time", "Restore the Lake artifact cache"}
+                    "Install the armhf toolchain", "Let i686 run natively", "Out of time"}
         found = set()
         for name in GATING:
             for job in suite(name)["jobs"].values():

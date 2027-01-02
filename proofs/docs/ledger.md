@@ -124,7 +124,8 @@ execution with matching public inputs.
 `admin/lean-modules` requires these checks for every theorem in
 `benchmarks/verified/` and every additional contract in
 [required-witnesses.txt](../required-witnesses.txt). `admin/olean-audit.lean`
-checks each compiled family against the names in its source. Lean records
+checks each compiled family and a separate stock elaboration against the
+names in its source. Lean records
 a name only after both the witness and the statement boundary pass.
 There are no unwitnessed benchmark exceptions.
 Standalone assembly pins use `#check_spec_boundary` in

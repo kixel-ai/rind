@@ -34,30 +34,20 @@ for both checker execution and [replay](docs/trust-base.md). Plain
 `lake env lean` sees the stock build in `.lake/build`. To inspect the exact
 modules in the last proof build, use `lake -f .lake/replay.toml env lean`.
 
-`lakefile.toml` turns on Lake's artifact cache, which lives in the Lean
-toolchain's directory under `~/.elan` and every checkout of a user shares, so
-a new worktree hard-links, or across filesystems copies, the Mathlib and
-Aeneas builds and the unchanged modules another checkout already fetched or
-built rather than unpacking or building its own, `spec-server`'s compiled
-objects and binary included. Lake finds that directory through elan, as in
-the `prove` dev shell: a toolchain's `lake` run without elan on `PATH` keeps
-a second cache in `~/.cache/lake` instead, unless `LAKE_CACHE_DIR` names the
-first. The cache outlives the worktrees: uninstalling the old toolchain
-after a bump with `elan toolchain uninstall` drops it, and `lake cache clean`
-in `proofs/` empties it at any time, since each checkout keeps its own links
-and its next build puts them back. `admin/prove` likewise keeps the Git directories
-of the repositories Lake checks out in `~/.cache/rind/lake-packages`.
+`admin/prove` keeps both Lake caches under `~/.cache/rind/lake-local/`
+(or `$XDG_CACHE_HOME/rind/lake-local/`). Stock Lake uses a directory named
+for the Lean toolchain. The proof build uses `vjeux--slean---<release tag>`
+and shares the [local disk budget](../admin/artifact-cache/README.md#host-cache-maintenance)
+with stock Lean. Checkouts on one host share these caches. Each driver
+invocation clears checkout build outputs under the Lake lock before using
+them. Plain Lake can leave traces that would otherwise promote a previous
+restore into the private cache.
 
-slean's artifact cache is a sibling of stock Lake's resolved cache directory,
-named `vjeux--slean---<release tag>`. The proof build retires older versions
-after 14 days without use. To empty the current one in the `prove` shell,
-run this from `proofs/` while no proof builds are using it.
-
-```sh
-base=$(dirname "$(realpath "$(lake env printenv LAKE_CACHE_DIR)")")
-tag=$(jq -r .tag "$RIND_SLEAN_BIN/../slean-release.json")
-LAKE_CACHE_DIR="$base/vjeux--slean---$tag" SLEAN_CDN=0 SLEAN_PACK=0 "$RIND_SLEAN_BIN/lake" -d .lake/slean cache clean
-```
+A writer to the public artifact cache can choose a mapping and every digest
+in it. Neither build restores those mappings. This also keeps executable
+imports out of the stock checks. Mathlib and Aeneas can still use their
+upstream distributions. The Git directories of Lake dependencies stay in
+`~/.cache/rind/lake-packages`. Plain `lake` uses elan's separate cache.
 
 ## What is proven
 

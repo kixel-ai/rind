@@ -277,7 +277,10 @@ class ReleaseCheck(unittest.TestCase):
         dispatched = self.dispatched()
         self.assertEqual(GUARDED.keys() - dispatched.keys(), {"bench"})
         for name, args in dispatched.items():
-            self.assertEqual(args, ["--ref", "release-plz-1"] + ["-f", "all=true"] * (name in GUARDED), name)
+            expected = ["--ref", "release-plz-1"] + ["-f", "all=true"] * (name in GUARDED)
+            if name == "prove":
+                expected.extend(["-f", "release_check=true"])
+            self.assertEqual(args, expected, name)
             if name in GUARDED:
                 ctx = context(name, ref="refs/heads/release-plz-1", all="all=true" in args)
                 self.assertEqual(set(simulate(GUARDED[name][0], ctx).values()) - {"skipped"}, {"success"})

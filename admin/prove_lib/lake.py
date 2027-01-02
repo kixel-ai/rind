@@ -56,7 +56,7 @@ def check_each(items, check):
     Under the Lake lock these only read the build, unless lean_cache must repair
     empty outputs."""
     slots = host.count("RIND_PROVE_BUILD_THREADS", lambda: host.count("LEAN_NUM_THREADS", lambda: host.jobs_fitting(3, 6, 4)))
-    if min(slots, len(items)) > 1 and any(any(lean_cache.empty_outputs(lib)) for _, lib in lean_cache.libraries(PROOFS)):
+    if min(slots, len(items)) > 1 and any(any(lean_cache.empty_outputs(lib)) for _, lib in lean_cache.build_libraries(PROOFS)):
         slots = 1
     host.each(slots, items, check)
 
@@ -121,7 +121,7 @@ def graph(roots, cwd):
 # These commands can reject a proof even though they add no declaration
 # for kernel replay to check. Their elaborators and witness registrations
 # must come from stock Lean. Recheck their uses against the proof files.
-PIN_CHECK = re.compile(rb"(?m)^\s*example\b|#(?:check_witness|bv_axioms|bv_witness|check_spec_boundary)\b"
+PIN_CHECK = re.compile(rb"\bexample\b|#(?:check_witness|bv_axioms|bv_witness|check_spec_boundary)\b"
                        rb"|\brun_(?:cmd|meta)\b|checkExemptions|checkSpecBoundary|rind\.requireWitness")
 PIN_ELABORATORS = {"Rind.CallBoundary", "Rind.HypothesisWitness", "Rind.BvAxioms", "Rind.BvWitness", "Rind.SpecBoundary"}
 
@@ -146,7 +146,10 @@ def stock_checks(modules):
     return roots, pins
 
 
-def build_proofs(roots, drivers=()):
+WITNESS_OUTPUT = Path(".lake/replay/witnesses")
+
+
+def build_proofs(roots, drivers=(), witnesses=()):
     """Build each module once. Where a checker and a proof share a definition
     the stock file the checker executes is also the one the kernel replays."""
     modules, imported = graph(roots, PROOFS)
@@ -159,11 +162,23 @@ def build_proofs(roots, drivers=()):
     if stock:
         build([f"+{m}" for m in sorted(stock)])
     run([sys.executable, LEAN_CACHE, "proofs", *sorted(stock & closure), "--", *sorted(closure - stock)], cwd=PROOFS)
-    # No output files: the declarations under audit remain those of the
-    # build above. The view includes executable IR only from stock Lean.
+    # Only stock Lean can supply witness marks. Keep its fresh outputs off
+    # LEAN_PATH so the declarations under audit remain those built above.
+    owners = set(witnesses) & closure
+    if owners:
+        host.fresh(PROOFS / WITNESS_OUTPUT)
+
+    def recheck(name):
+        if name in owners:
+            base, source = Path("."), Path(name.replace(".", "/") + ".lean")
+            output = ["-o", WITNESS_OUTPUT / f"{name}.olean"]
+        else:
+            base, source = pins[name]
+            output = []
+        lean(["-j1", "-DmaxRecDepth=1024", f"--root={base}", *output, source], proofs=True)
+
     # Each took up to 2.5 GiB in a full x86_64 run.
-    check_each([pins[name] for name in sorted(pins.keys() - stock)],
-               lambda pin: lean(["-j1", "-DmaxRecDepth=1024", f"--root={pin[0]}", pin[1]], proofs=True))
+    check_each(sorted((pins.keys() - stock) | owners), recheck)
     return local_modules(modules, imported, PROOFS)
 
 

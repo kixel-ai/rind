@@ -1,123 +1,35 @@
 #!/usr/bin/env python3
-"""Share this host's Lake artifact cache through artifacts.kixel.quest.
+"""Maintain Lake's local caches under one disk budget.
 
-For the Lake cache of each elan toolchain, and of each slean version the
-proofs were built with (slean_caches()), it:
-
-- pulls: downloads the artifacts of each mapping the cache holds in reverse
-  `sync.jsonl` order (newest first per package), then writes the mapping into
-  the local cache, naming the `kixel` service from `~/.lake/config.toml`, so
-  any `lake build` on this host takes it. Lake's own on-demand fetch, left for
-  an artifact deleted locally, downloads straight to the final path, where a
-  concurrent build could read it half written, and runs one curl per artifact,
-  so a pulled mapping whose artifact it cannot restore is deleted and Lake
-  rebuilds it. A mapping this host built for the same input is replaced, with
-  the artifacts no other mapping names: the cache keeps the first host's, and
-  every host must take that one to reuse the others' importers
-  (admin/artifact-cache/worker.mjs). See "slean's builds of one input differ" in
-  UPSTREAM.md.
-  Pulls stop while the disk has under FREE_FLOOR free, failing the run once
-  every toolchain has pushed.
-- pushes: uploads the artifacts and mappings the cache lacks that this host built
-  or read in the last PUSH_DAYS, only once per build or read.
-- drops the local mappings naming the cache that the cache has since pruned and this
-  host has not read lately, with the artifacts no other mapping names.
-- checks every artifact it downloads or uploads against the Lake hash its name
-  carries, sends its SHA-256 with an upload, checks a download against the one
-  the cache recorded, if any, and deletes the empty artifacts already here
-  whose name says otherwise, since Lake trusts any file at an artifact's path.
-  A mapping naming one is rebuilt, fetched again, or not pulled again while the
-  cache holds it.
-
-First, whether or not the cache answers, it evicts mappings across every
-toolchain, with the artifacts no remaining mapping names, once the artifacts
-no checkout also links weigh over the budget (`BUDGET`, or
-`LAKE_CACHE_SYNC_BUDGET_GIB` GiB when set) — or sit within `PULL_ROOM` of it
-while a package's `sync.jsonl` has an eligible unpulled mapping newer than what
-eviction would drop (or than its local/evicted window for a package with no
-victims) — until they leave `PULL_ROOM` under the budget. Over-budget trims
-evict least recently built or read mappings first (unread prefetches go first,
-breaking ties by oldest `sync.jsonl` order); under-budget dead-zone trims evict
-oldest `sync.jsonl` order first (breaking ties by least recently used) so a
-cache full of older locally-read mappings still converges to the newest
-mappings within the budget. Pulls then fill only the room left (and only
-mappings newer than each package's floor after a dead-zone trim), and start
-only with `PULL_ROOM` of it. Once the cache holds the newest mappings within
-the budget, subsequent runs evict and download nothing. A run that finds no
-mapping or artifact added or removed reuses the last walk's result for up to
-`TRIM_REUSE`. Lake itself never evicts (`lake cache clean` empties the whole
-cache), and mirroring the shared cache for every installed toolchain, on top of
-this host's own builds, would otherwise grow without bound. Recent builds the
-cache lacks stay, and an evicted mapping the cache holds is not pulled again
-while it is unchanged.
-
-Pulls need no credential. Pushes read the writer token from
-`$XDG_CONFIG_HOME/artifact-cache/token` (default `~/.config/artifact-cache/token`).
-
-It writes Lake's local cache layout (`outputs/<package>/<input hash>.json`)
-itself rather than running `lake cache add` per package, which would need a
-workspace and load it each time, and fails on a layout version it doesn't know.
-An unreachable cache skips the run; Lake builds what it cannot fetch.
-
-A run that finds nothing changed parses no map and writes no state: it keeps
-each map's digests by ETag in `maps.json` and rewrites `local.json` only when a
-record changed.
+The host timer still owns scratch preparation, repair and eviction. Lake's
+real module mappings bundle the index with executable outputs. Never install
+writer-selected mappings or publish a local build to that service. Retire
+old pulled records even on hosts with no network or service configuration.
 """
 
-import base64
 import fcntl
-import hashlib
-import http.client
-import ipaddress
 import json
 import os
 from pathlib import Path
 import re
 import shutil
-import signal
-import socket
 import struct
 import sys
-import threading
 import time
-import tomllib
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
-from urllib.parse import parse_qs, urlsplit
 
-SERVICE = 'kixel'
-R2_HOST = re.compile(r'[0-9a-f]{32}\.r2\.cloudflarestorage\.com\Z')
-# The JSON Lines header of Lake 5.0's mappings (`CacheMap.schemaVersion`) and
-# the version of its local output files (`CacheOutput.schemaVersion`).
-MAP_SCHEMA = '"2026-03-17"'
+from lean_cache import SLEAN_RELEASE as SLEAN, active_slean_caches
+
 OUTPUT_SCHEMA = '2026-02-25'
-# Keep old, unused local builds out of the shared cache.
-PUSH_DAYS = 14
 NAME = re.compile(r'[A-Za-z0-9_][A-Za-z0-9._-]{0,127}\Z')
 OUTPUT = re.compile(r'([0-9a-f]{16})\.json\Z')
 ARTIFACT = re.compile(r'([0-9a-f]{16})(?:\.([A-Za-z0-9._-]+))?\Z')
-# The caches admin/lean_cache.py builds the proof libraries in, one per slean
-# release, each beside the stock toolchain's cache.
-SLEAN = re.compile(r'vjeux--slean---v[0-9.]+-slean\.[0-9.]+\Z')
 # slean records what it built beside Lake's name for it, under its build's ID,
 # which differs per platform though the outputs match. Of an input's files it
 # reads the one written last, whichever the name, and writes none under Lake's.
 SLEAN_OUTPUT = re.compile(r'([0-9a-f]{16})(?:\.(slean-[0-9a-f]{16}))?\.json\Z')
-# How long after a build last used one it goes, as in admin/lean_cache.py, which
-# only runs where a proof does.
-SLEAN_DAYS = 14
-# Pulls stop short of this much free disk, which this host's builds need more.
-FREE_FLOOR = 20 << 30
 # What the artifacts every toolchain's cache alone holds may weigh after a run.
 # A working day's builds and reads took 28 GiB (2026-12-07).
 BUDGET = 40 << 30
-# The room under BUDGET a trim leaves, and that pulls need to start. A pull the
-# budget stops discards the artifacts of the mappings it had not finished, so
-# without it each run fetched and discarded the same ones again.
-PULL_ROOM = 1 << 30
-# How long a trim's result stands while no directory it lists changed: a
-# checkout dropping its links to artifacts adds weight without touching them.
-TRIM_REUSE = 3600 * 10**9
 # How long an empty artifact no mapping names may still be Lake writing it.
 WRITE_GRACE = 600 * 10**9
 # What heal() hashes of the artifacts already here per run, until it has
@@ -127,70 +39,10 @@ AUDIT_BYTES = 1 << 30
 EMPTY = '21c42906adea99f5'
 MURMUR = 0xc6a4a7935bd1e995
 WORD = (1 << 64) - 1
-# S3's header for a base64 SHA-256 of the whole object.
-CHECKSUM = 'x-amz-checksum-sha256'
-# Temporary failures from the proxy or Worker.
-UNREACHABLE = {502, 503, 504}
-# Outlasts a resent SYN or two, so a host with no forwarder skips a run while the
-# cache is away instead of waiting out the read timeout.
-CONNECT_TIMEOUT = 3
-# A connection idle this many seconds is reopened. The proxy drops one after 75,
-# which hashing AUDIT_BYTES (100 s) and a cold pull over others (10 min) exceed.
-IDLE = 15
-# Concurrent downloads, each over its own connection: one connection pulled a
-# cold cache at under 20 MB/s.
-DOWNLOADS = 8
-# Distinct artifacts missing from the package's map that the mappings of one PUT
-# name, 120 mappings of a Lean module's seven: the Worker checks each in R2
-# within the proxy's and this client's 60 s, on top of rewriting the package's
-# map (admin/artifact-cache/README.md).
-PUSH_DIGESTS = 840
-# The same for artifacts the map already names, which the Worker does not check.
-PUSH_MAPPED = 8_400
-
-
-class Unreachable(Exception):
-    """The cache cannot be reached; the run is skipped."""
 
 
 class Corrupt(Exception):
-    """An artifact whose bytes do not hash to its name."""
-
-
-class Conflict(Exception):
-    """The cache holds different bytes under an artifact's name."""
-
-
-class ReadFailed(Exception):
-    """One artifact still returned 500 on retry. Leave it for the next run."""
-
-
-class DiskFull(Exception):
-    """Pulling more would leave this host's disk under FREE_FLOOR."""
-
-
-class OverBudget(DiskFull):
-    """Pulling more would take the caches over BUDGET; not a failure."""
-
-
-class Room:
-    """What pulls may still add to the caches this run, shared by toolchains."""
-
-    def __init__(self, size, budget=None):
-        self.size = size
-        self.budget = BUDGET if budget is None else budget
-        # Too little to finish a mapping or two, so no pull starts. Judged once,
-        # or one byte pulled for a toolchain would stop every later one's pulls
-        # in each run at the budget.
-        self.closed = size < PULL_ROOM
-        self.lock = threading.Lock()
-
-    def take(self, size):
-        with self.lock:
-            if size > self.size:
-                return False
-            self.size -= size
-            return True
+    pass
 
 
 class LakeHash:
@@ -278,14 +130,6 @@ def artifacts(data):
     raise ValueError(f'unsupported output {data!r}')
 
 
-def parse_map(text):
-    """Lake's JSON Lines mappings as {input hash: output data}."""
-    lines = text.split('\n')
-    if lines[0].strip() != MAP_SCHEMA:
-        raise ValueError(f'expected schema {MAP_SCHEMA}, got {lines[0][:40]!r}')
-    return {key: data for key, data in (json.loads(line) for line in lines[1:] if line.strip())}
-
-
 def read_output(path):
     """A local output file as (service, data); None while Lake is still writing it."""
     try:
@@ -295,7 +139,7 @@ def read_output(path):
     if isinstance(value, dict) and 'schemaVersion' in value:
         if value['schemaVersion'] != OUTPUT_SCHEMA:
             raise SystemExit(f'lake-cache-sync: {path} has output schema {value["schemaVersion"]!r}; '
-                             f'this sync writes {OUTPUT_SCHEMA!r} and must learn the new one first')
+                             f'this sync understands {OUTPUT_SCHEMA!r} and must learn the new one first')
         return value.get('service'), value.get('data')
     # Lake's older format, the data alone.
     return None, value
@@ -308,369 +152,46 @@ def write_json(path, value):
     os.replace(temporary, path)
 
 
-def write_output(path, toolchain, package, data):
-    write_json(path, {'schemaVersion': OUTPUT_SCHEMA, 'service': SERVICE, 'scope': f'{toolchain}/{package}', 'data': data})
-
-
-def connect(address, timeout, source_address=None):
-    """http.client's socket, connected within CONNECT_TIMEOUT, then reading
-    and writing within the connection's timeout."""
-    sock = socket.create_connection(address, CONNECT_TIMEOUT, source_address)
-    sock.settimeout(timeout)
-    return sock
-
-
-def r2_host(config):
-    """Optionally restrict presigned uploads to one R2 account."""
-    host = os.environ.get('ARTIFACT_CACHE_R2_HOST')
-    if host is None:
-        try:
-            host = (config / 'r2-host').read_text().removesuffix('\n')
-        except FileNotFoundError:
-            return None
-    if not R2_HOST.fullmatch(host):
-        raise SystemExit('lake-cache-sync: invalid R2 host in ARTIFACT_CACHE_R2_HOST or artifact-cache/r2-host')
-    return host
-
-
-class Remote:
-    """The shared cache over one kept-alive connection."""
-
-    def __init__(self, base, token_file, pinned_host=None):
-        url = urlsplit(base)
-        if url.scheme not in ('http', 'https') or not url.hostname:
-            raise SystemExit(f'lake-cache-sync: unsupported endpoint {base!r}')
-        self.base = base
-        self.prefix = url.path.rstrip('/')
-        self.token_file = token_file
-        self.pinned_host = pinned_host
-        self.failed_artifacts = set()
-        self.failure_lock = threading.Lock()
-        # A refused loopback connection is this host's server or forwarder down,
-        # a failure; anything else, an unreachable origin.
-        try:
-            self.local = ipaddress.ip_address(url.hostname).is_loopback
-        except ValueError:
-            self.local = url.hostname == 'localhost'
-        # Writes carry the same bearer token as the translation cache.
-        if url.scheme == 'http' and not self.local:
-            raise SystemExit('lake-cache-sync: non-loopback cache endpoints require HTTPS')
-        connection = http.client.HTTPSConnection if url.scheme == 'https' else http.client.HTTPConnection
-        self.connection = connection(url.hostname, url.port, timeout=60)
-        self.connection._create_connection = connect
-        # When it last finished a request.
-        self.last = time.monotonic()
-
-    def copy(self):
-        """Another connection to the same cache."""
-        other = Remote(self.base, self.token_file, self.pinned_host)
-        other.failed_artifacts = self.failed_artifacts
-        other.failure_lock = self.failure_lock
-        return other
-
-    def token(self):
-        try:
-            token = self.token_file.read_text().strip()
-        except FileNotFoundError:
-            token = ''
-        if not token:
-            raise SystemExit(f'lake-cache-sync: no writer credential at {self.token_file}.')
-        return token
-
-    def upload(self, path, body, size):
-        """Upload large artifacts to R2 directly or through the loopback proxy.
-        Raise Conflict if the cache holds other bytes there."""
-        sha256 = hashlib.file_digest(body, 'sha256')
-        body.seek(0)
-        headers = {'Content-Length': str(size)}
-        checksum = base64.b64encode(sha256.digest()).decode()
-        if size <= 90 << 20:
-            response, data = self.request('PUT', path, body=body, headers={**headers, CHECKSUM: checksum}, ok=(200, 409))
-            if response.status == 409:
-                raise Conflict(f'PUT {path}: {data.decode(errors="replace").strip()}')
-            return
-        _, data = self.request('POST', path + f'?upload=presign&size={size}&sha256={sha256.hexdigest()}')
-        # urlsplit silently strips some control characters from a hostname.
-        try:
-            signed = urlsplit(data.decode('ascii'))
-        except ValueError:
-            raise SystemExit('lake-cache-sync: invalid presigned artifact destination') from None
-        if (not re.fullmatch(rb'[!-~]+', data) or signed.scheme != 'https' or not R2_HOST.fullmatch(signed.netloc)
-                or (self.pinned_host is not None and signed.netloc != self.pinned_host) or not signed.query
-                or signed.path != '/kixel-artifacts/lake' + path or signed.fragment):
-            raise SystemExit('lake-cache-sync: invalid presigned artifact destination')
-        if self.local:
-            connection = http.client.HTTPConnection(self.connection.host, self.connection.port, timeout=60)
-        else:
-            connection = http.client.HTTPSConnection(signed.netloc, timeout=60)
-        # Keep the writer token on the Worker connection. Never log the query.
-        headers['If-None-Match'] = '*'
-        # R2 checks the first, and the cache returns the second with a download.
-        # S3 refuses x-amz headers the URL does not sign, as one from a Worker
-        # older than checksums.
-        names = parse_qs(signed.query).get('X-Amz-SignedHeaders', [''])[0].split(';')
-        headers.update((name, checksum) for name in (CHECKSUM, 'x-amz-meta-sha256') if name in names)
-        try:
-            with self.transport():
-                connection.request('PUT', signed.path + '?' + signed.query, body=body, headers=headers)
-                response = connection.getresponse()
-                response.read()
-            if response.status not in (200, 412):
-                raise SystemExit(f'lake-cache-sync: R2 PUT {path}: {response.status}')
-        finally:
-            connection.close()
-        if response.status == 412 and self.sha256(path) != sha256.digest():
-            raise Conflict(f'R2 PUT {path}: a different artifact is already stored under this hash')
-
-    def sha256(self, path):
-        """Use the verified digest when available. Only legacy objects need a GET."""
-        head, _ = self.request('HEAD', path)
-        checksum = head.getheader(CHECKSUM)
-        if checksum is not None:
-            return base64.b64decode(checksum, validate=True)
-        hasher = hashlib.sha256()
-        received = 0
-        with self.artifact(path) as response:
-            if response.status != 200 or response.length is None:
-                raise SystemExit(f'lake-cache-sync: GET {path}: {response.status}')
-            size = response.length
-            with self.transport():
-                while chunk := response.read(1 << 20):
-                    hasher.update(chunk)
-                    received += len(chunk)
-        if received != size:
-            raise Unreachable(f'GET {path}: {received} of {size} bytes')
-        return hasher.digest()
-
-    @contextmanager
-    def artifact(self, path):
-        """Retry a failed GET once, using the Worker's busy() backoff. Only
-        one distinct key may fail across all connections and toolchains."""
-        for retry in (False, True):
-            with self.failure_lock:
-                if path in self.failed_artifacts:
-                    raise ReadFailed(path)
-            with self.open('GET', path) as response:
-                if response.status != 500:
-                    yield response
-                    return
-                self.connection.close()
-            if not retry:
-                time.sleep(1)
-        with self.failure_lock:
-            if self.failed_artifacts and path not in self.failed_artifacts:
-                raise SystemExit(f'lake-cache-sync: GET {path}: 500; multiple artifact reads failed')
-            if not self.failed_artifacts:
-                print(f'lake-cache-sync: GET {path}: 500; deferring affected mappings', file=sys.stderr)
-                self.failed_artifacts.add(path)
-        raise ReadFailed(path)
-
-    @contextmanager
-    def open(self, method, path, body=None, headers=None):
-        """The response, unread; a failure to reach the cache is Unreachable."""
-        headers = dict(headers or {})
-        # Cloudflare can reject unidentified Python clients with error 1010.
-        headers['User-Agent'] = 'rind-lake-cache-sync'
-        if method in ('PUT', 'POST'):
-            headers['Authorization'] = f'Bearer {self.token()}'
-        if time.monotonic() - self.last > IDLE:
-            self.connection.close()
-        with self.transport():
-            self.connection.request(method, self.prefix + path, body=body, headers=headers)
-            response = self.connection.getresponse()
-        # A non-persistent connection hands the socket to the response.
-        # Close it even if a disk or budget check stops the download early.
-        with response:
-            if response.status in UNREACHABLE:
-                with self.transport():
-                    response.read()
-                raise Unreachable(f'{method} {path}: {response.status}')
-            try:
-                yield response
-            except BaseException:
-                # The response may be half read, which spoils the connection.
-                self.connection.close()
-                raise
-            finally:
-                self.last = time.monotonic()
-
-    @contextmanager
-    def transport(self):
-        """Turns the network failing into Unreachable."""
-        try:
-            yield
-        except ConnectionRefusedError:
-            self.connection.close()
-            if self.local:
-                raise
-            raise Unreachable('connection refused') from None
-        except (OSError, http.client.HTTPException) as error:
-            self.connection.close()
-            raise Unreachable(str(error) or type(error).__name__) from None
-
-    def request(self, method, path, body=None, headers=None, ok=(200,)):
-        with self.open(method, path, body, headers) as response:
-            with self.transport():
-                data = response.read()
-        if response.status not in ok:
-            raise SystemExit(f'lake-cache-sync: {method} {path}: {response.status} {data.decode(errors="replace").strip()}')
-        return response, data
-
-
-def digest(data):
-    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()[:32]
-
-
 class Toolchain:
-    """The Lake cache of one elan toolchain or slean version, which names its scope
-    in the shared cache, and this host's record of it and of the cache's maps."""
-
     def __init__(self, name, cache, state):
         self.name = name
         self.slean = SLEAN.match(name) is not None
-        # The slean build IDs this host's mappings name.
-        self.builds = set()
         self.outputs = cache / 'outputs'
         self.artifacts = cache / 'artifacts'
         self.state = state / name
-        self.stats = dict(pulled=0, replaced=0, dropped=0, deleted=0, corrupt=0, downloaded=0, bytes_in=0, pushed=0,
-                          uploaded=0, bytes_out=0)
-        # the cache's maps parsed this run, {package: {input hash: data}}.
-        self.maps = {}
-        # Mappings not pushed since the cache holds other bytes for an artifact.
-        self.conflicts = []
-        # Artifacts to delete unless a mapping names them (reclaim()).
         self.unused = set()
-        # Whether local.json no longer matches this host's mappings.
-        self.changed = False
-        self.lock = threading.Lock()
-        # What pulls may still add, or None for no bound.
-        self.room = None
-        # Per-package sync.jsonl position floors set by dead-zone recovery.
-        self.min_pos = None
-        self._evicted = self._remote = self._corrupt = None
 
-    def path(self, package, key, build=None):
-        """The file of a mapping, by Lake's name or slean's own."""
-        return self.outputs / package / (f'{key}.{build}.json' if build else f'{key}.json')
-
-    def remove(self, package, key, record):
-        self.path(package, key, record.get('build')).unlink(missing_ok=True)
-
-    def sync(self, remote, now):
-        """Pulls, prunes and pushes; returns the DiskFull that stopped pulls, if
-        any, for the caller to fail on once every toolchain has pushed."""
-        self.state.mkdir(parents=True, exist_ok=True)
-        known_file = self.state / 'local.json'
-        local = self.read_local(json.loads(known_file.read_text()) if known_file.exists() else {})
-        # Before the cache answers, so an unreachable one leaves no host poisoned.
-        self.present = self.heal(local, now)
-        current = self.fetch_maps(remote)
-        cutoff = now - PUSH_DAYS * 86400 * 10**9
-        evicted = self.evicted
-        # What the cache replaced or pruned since may be pulled again.
-        kept = {package: {key: value for key, value in keys.items() if current.get(package, {}).get(key) == value}
-                for package, keys in evicted.items()}
-        kept = {package: keys for package, keys in kept.items() if keys}
-        if kept != evicted:
-            self.write_evicted(kept)
-        # A mapping the cache replaced or dropped is no longer the corrupt one.
-        corrupt = {package: {key: value for key, value in keys.items() if current.get(package, {}).get(key) == value}
-                   for package, keys in self.corrupt.items()}
-        corrupt = {package: keys for package, keys in corrupt.items() if keys}
-        if corrupt != self.corrupt:
-            self.write_corrupt(corrupt)
+    def remove(self, record):
+        path = record['path']
         try:
-            full = self.pull(remote, current, local, kept)
-        except BaseException:
-            # What the replacements it committed displaced would otherwise be
-            # named by no mapping, and so never listed again.
-            self.reclaim(local)
-            raise
-        # Drop what the cache pruned, unless this host used it lately: then it
-        # goes back up with this host's own builds, since the cache never saw
-        # those reads.
-        for package, records in local.items():
-            for key in [key for key, record in records.items()
-                        if record['service'] == SERVICE and key not in current.get(package, {})
-                        and self.used(record) < cutoff]:
-                self.remove(package, key, records[key])
-                self.unused.update(records.pop(key)['names'])
-                self.stats['dropped'] += 1
-                self.changed = True
-        local = self.reclaim(local)
-        for package, records in sorted(local.items()):
-            theirs = current.get(package, {})
-            ours = {key: record for key, record in records.items()
-                    if key not in theirs and record['service'] in (None, SERVICE) and record['names'] is not None
-                    # Under Lake's name, what stock Lean built: not slean's.
-                    and not (self.slean and record['service'] is None and not record.get('build'))
-                    and cutoff <= (used := self.used(record)) and used > record.get('pushed', -1)}
-            if ours:
-                self.push(remote, package, ours, self.map(package) if package in current else {})
-        # What a corrupt build's mapping named.
-        local = self.reclaim(local)
-        if self.changed or not known_file.exists():
-            write_json(known_file, local)
-        return full
-
-    def reclaim(self, local):
-        """Deletes the artifacts in self.unused that no mapping names; returns
-        the mappings as read for that, or `local` if there were none."""
-        if not self.unused:
-            return local
-        # So pulls cost this host no more than the shared cache holds. A
-        # checkout's build keeps its own copy. Listed again now, since Lake may
-        # have written a mapping naming one of them during the pull.
-        local = self.read_local(local)
-        named = {name for records in local.values() for record in records.values() for name in record['names'] or ()}
-        for name in sorted(self.unused - named):
-            if name in self.present:
-                (self.artifacts / name).unlink(missing_ok=True)
-                self.present.discard(name)
-                self.stats['deleted'] += 1
-        self.unused.clear()
-        return local
-
-    def heal(self, local, now):
-        """The artifacts here but those whose bytes miss their name, which Lake
-        would trust and every host would otherwise share: empty ones every run,
-        and every byte once, AUDIT_BYTES a run, since a sync before downloads
-        were checked may have pulled any. It deletes those a mapping names or
-        Lake has long finished writing, with this host's own builds that name
-        them, so Lake rebuilds them; a pulled mapping naming one is fetched again
-        or dropped (pull())."""
-        present, sizes = set(), {}
-        named = {name for records in local.values() for record in records.values() for name in record['names'] or ()}
-        settled = lambda name, info: name in named or info.st_mtime_ns < now - WRITE_GRACE
-        corrupt = set()
-        try:
-            with os.scandir(self.artifacts) as entries:
-                for entry in entries:
-                    present.add(entry.name)
-                    if ARTIFACT.match(entry.name) and not entry.name.startswith(EMPTY):
-                        try:
-                            info = entry.stat()
-                        except FileNotFoundError:
-                            continue
-                        if info.st_size == 0:
-                            present.discard(entry.name)
-                            if settled(entry.name, info):
-                                corrupt.add(entry.name)
-                        else:
-                            sizes[entry.name] = info
+            if path.stat().st_mtime_ns != record['mtime']:
+                return  # Lake replaced the record while we were scanning.
         except FileNotFoundError:
-            present = None
+            return
+        path.unlink(missing_ok=True)
+        self.unused.update(record['names'])
+
+    def reclaim(self):
+        if not self.unused:
+            return
+        # Lake may have written another mapping for an artifact meanwhile.
+        local = self.read_local()
+        named = {name for records in local.values() for record in records.values() for name in record['names']}
+        for name in self.unused - named:
+            (self.artifacts / name).unlink(missing_ok=True)
+        self.unused.clear()
+
+    def heal(self, local, files, now):
+        """Check empty artifacts each run and audit pre-existing bytes once."""
+        named = {name for records in local.values() for record in records.values() for name in record['names']}
+        settled = lambda name, info: name in named or info.st_mtime_ns < now - WRITE_GRACE
+        sizes = {name: info for name, info in files.items() if ARTIFACT.match(name) and not name.startswith(EMPTY)}
+        corrupt = {name for name, info in sizes.items() if not info.st_size and settled(name, info)}
         audit = self.state / 'audit.json'
         cursor = json.loads(audit.read_text()) if audit.exists() else ''
-        if present is None:
-            # Nothing here predates checked downloads.
-            if cursor is not None:
-                write_json(audit, None)
-            return set()
         if cursor is not None:
             spent = 0
-            for name in sorted(name for name in sizes if name > cursor):
+            for name in sorted(name for name in sizes if name > cursor and sizes[name].st_size):
                 info = sizes[name]
                 try:
                     with open(self.artifacts / name, 'rb') as handle:
@@ -690,238 +211,43 @@ class Toolchain:
         for name in sorted(corrupt):
             print(f'{self.name}: deleting corrupt artifact {name}', file=sys.stderr)
             (self.artifacts / name).unlink(missing_ok=True)
-            present.discard(name)
-            self.stats['corrupt'] += 1
-        for package, records in local.items():
+            files.pop(name, None)
+        for records in local.values():
             for key in [key for key, record in records.items()
-                        if record['service'] is None and corrupt.intersection(record['names'] or ())]:
-                self.remove(package, key, records[key])
-                self.unused.update(records.pop(key)['names'])
-                self.stats['dropped'] += 1
-                self.changed = True
-        return present
+                        if corrupt.intersection(record['names'])]:
+                self.remove(records[key])
+                del records[key]
 
-    def pull(self, remote, current, local, evicted):
-        """Writes the cache's mappings, each once its artifacts are here (above),
-        but those evicted here; returns the DiskFull that stopped it, if any."""
-        # A broken mapping is still deleted (below).
-        stopped = self.room is not None and self.room.closed
-        work = []
-        for package, digests in sorted(current.items()):
-            records = local.get(package, {})
-            floor = None if self.min_pos is None else self.min_pos.get(package, -1)
-            items = list(digests.items())
-            for pos in range(len(items) - 1, -1, -1):
-                key, theirs = items[pos]
-                record = records.get(key)
-                if record is None and (stopped or theirs in (evicted.get(package, {}).get(key),
-                                                             self.corrupt.get(package, {}).get(key))):
-                    continue
-                if record is None and any(self.path(package, key, build).exists() for build in (None, *self.builds)):
-                    # Lake is still writing it; the next run reads it.
-                    continue
-                same = record is not None and record['digest'] == theirs
-                # A pulled mapping whose artifact was deleted here. Lake would
-                # fetch it on demand, so it is fetched again, or replaced, or
-                # deleted so Lake rebuilds it; the next run pulls it.
-                broken = (record is not None and record['service'] == SERVICE and record['names'] is not None
-                          and not self.present.issuperset(record['names']))
-                if not broken and floor is not None and pos <= floor:
-                    continue
-                if broken or (not same and not stopped):
-                    work.append((package, key, None if stopped else self.map(package)[key], same, broken))
-        if not work:
-            return None
-        full = failure = None
-        quarantined = False
-        # Once the disk is full, nothing more is fetched; once a pull fails,
-        # nothing more is tried, and what was fetched is still published.
-        filled, failed = threading.Event(), threading.Event()
-        if stopped:
-            filled.set()
-        connections = threading.local()
-        remotes = []
-
-        def fetch(package, data):
-            if failed.is_set():
-                return None
-            if filled.is_set():
-                return False
-            if not hasattr(connections, 'remote'):
-                connections.remote = remote.copy()
-                remotes.append(connections.remote)
-            try:
-                return self.prefetch(connections.remote, package, data)
-            except ReadFailed:
-                return False
-            except SystemExit:
-                failed.set()
-                raise
-            except DiskFull:
-                filled.set()
-                raise
-
-        executor = ThreadPoolExecutor(min(DOWNLOADS, len(work)))
-        try:
-            # shutdown() misses a thread whose start a SIGTERM interrupted, so hold
-            # one until all have started.
-            signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
-            try:
-                futures = [executor.submit(fetch, package, data) for package, _, data, _, _ in work]
-            finally:
-                signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
-            for (package, key, data, same, broken), future in zip(work, futures):
-                try:
-                    fetched = future.result()
-                except DiskFull as error:
-                    full, fetched = full or error, False
-                except Corrupt as error:
-                    # Not pulled again while the cache holds the same mapping.
-                    print(f'{self.name}/{package}/{key}: {error}; not pulled', file=sys.stderr)
-                    self.corrupt.setdefault(package, {})[key] = current[package][key]
-                    quarantined, fetched = True, False
-                    with self.lock:
-                        self.stats['corrupt'] += 1
-                except (Exception, SystemExit) as error:
-                    # A skipped connection must not hide another worker's
-                    # fatal error, including an outage across distinct keys.
-                    if failure is None or isinstance(failure, Unreachable):
-                        failure = error
-                    failed.set()
-                    continue
-                if fetched is None:
-                    continue
-                path = self.path(package, key)
-                records = local.get(package, {})
-                if key not in records and path.exists():
-                    # Lake started writing it during the download.
-                    continue
-                if not fetched:
-                    if broken:
-                        self.remove(package, key, records[key])
-                        self.unused.update(local[package].pop(key)['names'])
-                        self.stats['dropped'] += 1
-                        self.changed = True
-                    continue
-                if same:
-                    continue
-                if full is not None and not broken and (self.stats['pulled'] or self.stats['replaced']):
-                    # A newer mapping hit the budget or disk floor after earlier
-                    # ones landed; skip older ones that raced ahead so the next
-                    # run doesn't see a newer gap and evict to refill it.
-                    self.unused.update(artifacts(data))
-                    continue
-                path.parent.mkdir(parents=True, exist_ok=True)
-                write_output(path, self.name, package, data)
-                records = local.setdefault(package, {})
-                displaced = records.get(key)
-                if displaced and displaced.get('build'):
-                    # slean already reads the newer file instead.
-                    self.remove(package, key, displaced)
-                self.stats['replaced' if displaced else 'pulled'] += 1
-                if displaced and displaced['names']:
-                    # Nothing names its artifacts now unless another mapping
-                    # does, which the cleanup in sync() checks.
-                    self.unused.update(displaced['names'])
-                records[key] = dict(mtime=path.stat().st_mtime_ns, service=SERVICE, names=artifacts(data),
-                                    digest=digest(data))
-                self.changed = True
-        finally:
-            # An exception here stops the downloads not yet started.
-            failed.set()
-            executor.shutdown(cancel_futures=True)
-            for other in remotes:
-                other.connection.close()
-            if quarantined:
-                self.write_corrupt(self.corrupt)
-        if failure:
-            raise failure
-        return full
-
-    @property
-    def evicted(self):
-        """The mappings trim() evicted that the cache held, {package: {input hash:
-        the cache's digest}}."""
-        if self._evicted is None:
-            path = self.state / 'evicted.json'
-            self._evicted = json.loads(path.read_text()) if path.exists() else {}
-        return self._evicted
-
-    def remote_digests(self):
-        """The cache's maps as the last run saw them, {package: {input hash: digest}}."""
-        path = self.state / 'maps.json'
-        if self._remote is None:
-            saved = json.loads(path.read_text()) if path.exists() else {}
-            self._remote = {package: entry['digests'] for package, entry in saved.items()}
-        return self._remote
-
-    @property
-    def corrupt(self):
-        """The cache's mappings whose download failed its hash check, {package:
-        {input hash: the cache's digest}}; apart from evicted, which is trim()'s
-        window (dead_zone_floors())."""
-        if self._corrupt is None:
-            path = self.state / 'corrupt.json'
-            self._corrupt = json.loads(path.read_text()) if path.exists() else {}
-        return self._corrupt
-
-    def write_corrupt(self, corrupt):
-        self._corrupt = corrupt
-        write_json(self.state / 'corrupt.json', corrupt)
-
-    def write_evicted(self, evicted):
-        self._evicted = evicted
-        self.state.mkdir(parents=True, exist_ok=True)
-        write_json(self.state / 'evicted.json', evicted)
-
-    def read_local(self, known):
-        """This host's mappings, {package: {input hash: record}}, rereading only
-        the files whose mtime changed since known."""
+    def read_local(self):
         result = {}
         if not self.outputs.is_dir():
             return result
         with os.scandir(self.outputs) as directories:
             for directory in directories:
-                if not directory.is_dir():
+                if not directory.is_dir(follow_symlinks=False) or not NAME.match(directory.name):
                     continue
-                if not NAME.match(directory.name):
-                    print(f'{self.name}: skipping package {directory.name!r}, whose name the cache refuses', file=sys.stderr)
-                    continue
-                result[directory.name] = self.read_package(directory, known.get(directory.name, {}))
-        if result.keys() != known.keys():
-            self.changed = True
-        return result
-
-    def read_package(self, directory, known):
-        records = {}
-        for key, (mtime, build, path) in self.files(directory).items():
-            try:
-                record = known.get(key)
-                if (record is None or record['mtime'] != mtime or record.get('build') != build
-                        or record['service'] == 'fedora'):
-                    output = read_output(path)
-                    if output is None:
+                records = result[directory.name] = {}
+                for key, (mtime, _, path) in self.files(directory).items():
+                    try:
+                        output = read_output(path)
+                    except FileNotFoundError:
                         continue
+                    if output is None:
+                        continue  # Lake is still writing it.
                     service, data = output
-                    if service == 'fedora':
-                        write_output(path, self.name, directory.name, data)
-                        service, mtime = SERVICE, path.stat().st_mtime_ns
                     try:
                         names = artifacts(data)
                     except ValueError as error:
-                        print(f'{self.name}/{directory.name}/{key}: not shared, {error}', file=sys.stderr)
-                        names = None
-                    record = dict(mtime=mtime, service=service, names=names, digest=digest(data))
-                    if build:
-                        record['build'] = build
-                    self.changed = True
-            except FileNotFoundError:
-                # Removed since the listing.
-                continue
-            records[key] = record
-        if records.keys() != known.keys():
-            self.changed = True
-        return records
+                        print(f'{path}: {error}', file=sys.stderr)
+                        if service not in ('kixel', 'fedora'):
+                            continue
+                        names = []
+                    record = dict(path=path, mtime=mtime, names=names)
+                    if service in ('kixel', 'fedora'):
+                        self.remove(record)
+                    else:
+                        records[key] = record
+        return result
 
     def files(self, directory):
         """The mappings Lake reads in a package's directory, {input hash: (mtime,
@@ -940,8 +266,6 @@ class Toolchain:
                 except FileNotFoundError:
                     # Removed since the listing.
                     continue
-                if build:
-                    self.builds.add(build)
                 if key in files:
                     # Lake's name wins only when strictly newer, as in slean.
                     stale, found = sorted((files[key], found), key=lambda file: (file[0], file[1] is not None))
@@ -953,26 +277,6 @@ class Toolchain:
                     stale[2].unlink(missing_ok=True)
                 files[key] = found
         return files
-
-    def used(self, record, files=None):
-        """When this host last built or read the mapping's outputs, or -1 if it
-        no longer has them all, from files (scan()) if given. Lake rewrites no
-        mapping it reuses, but Lean reading an artifact moves its access time.
-        A pulled mapping counts only its artifacts' reads (prefetch)."""
-        used = record['mtime'] if record['service'] is None else 0
-        for name in record['names']:
-            if files is None:
-                try:
-                    info = os.stat(os.path.join(self.artifacts, name))
-                except FileNotFoundError:
-                    info = None
-            else:
-                info = files.get(name)
-            if info is None:
-                # Lake can keep a mapping whose artifact it no longer has.
-                return -1
-            used = max(used, info.st_atime_ns)
-        return used
 
     def scan(self):
         """Every artifact's stat, {name: stat_result}: one pass, since trim()
@@ -990,476 +294,62 @@ class Toolchain:
             pass
         return files
 
-    def fetch_maps(self, remote):
-        """The cache's maps for this toolchain, {package: {input hash: digest}},
-        refetching and parsing only those whose ETag changed or whose copy here
-        is gone; map() reads one's output data."""
-        _, data = remote.request('GET', f'/r/{self.name}/')
-        index = json.loads(data)
-        saved_file = self.state / 'maps.json'
-        saved = json.loads(saved_file.read_text()) if saved_file.exists() else {}
-        maps = {}
-        for package in sorted(set(saved) | set(index)):
-            if not NAME.match(package):
-                raise SystemExit(f'lake-cache-sync: the cache names an invalid package {package!r}')
-            body_file = self.state / f'{package}.jsonl'
-            if package not in index:
-                body_file.unlink(missing_ok=True)
-                continue
-            entry = saved.get(package)
-            if entry is None or entry['etag'] != index[package] or not body_file.exists():
-                response, data = remote.request('GET', f'/r/{self.name}/{package}/sync.jsonl')
-                body_file.write_bytes(data)
-                self.maps[package] = parse_map(data.decode())
-                # The map may have changed after the index was read.
-                entry = dict(etag=response.getheader('ETag'),
-                             digests={key: digest(value) for key, value in self.maps[package].items()})
-            maps[package] = entry
-        if maps != saved:
-            write_json(saved_file, maps)
-        return {package: entry['digests'] for package, entry in maps.items()}
 
-    def map(self, package):
-        """The cache's map for package, {input hash: data}, as fetch_maps saved it."""
-        if package not in self.maps:
-            self.maps[package] = parse_map((self.state / f'{package}.jsonl').read_text())
-        return self.maps[package]
-
-    def prefetch(self, remote, package, data):
-        """Downloads the artifacts a mapping names that this host lacks, then
-        renames them into place together, so a failure leaves none behind
-        that a concurrent build could have named meanwhile; False if the cache no
-        longer has one."""
-        self.artifacts.mkdir(parents=True, exist_ok=True)
-        fetched = {}
-        try:
-            for name in artifacts(data):
-                if name not in self.present and name not in fetched:
-                    temporary = self.artifacts / f'.{name}.{os.getpid()}.{threading.get_native_id()}'
-                    fetched[name] = temporary
-                    if not self.download(remote, package, name, temporary):
-                        return False
-            for name, temporary in fetched.items():
-                # Another mapping may have published it first; replacing that copy
-                # would reset an access time a build already set.
-                with self.lock:
-                    if name not in self.present:
-                        os.replace(temporary, self.artifacts / name)
-                        self.present.add(name)
-                        # reclaim() keeps it once a mapping names it, so a pull
-                        # cut short anywhere leaves none unnamed.
-                        self.unused.add(name)
-            return True
-        finally:
-            for temporary in fetched.values():
-                temporary.unlink(missing_ok=True)
-
-    def download(self, remote, package, name, temporary):
-        """Downloads one artifact into temporary; False if the cache lacks it."""
-        path = f'/a/{self.name}/{package}/{name.split(".")[0]}.art'
-        with remote.artifact(path) as response:
-            if response.status == 404:
-                with remote.transport():
-                    response.read()
-                return False
-            if response.status != 200 or response.length is None:
-                raise SystemExit(f'lake-cache-sync: GET {path}: {response.status}, '
-                                 f'Content-Length {response.getheader("Content-Length")}')
-            size = response.length
-            hash_ = name[:16]
-            # Artifacts uploaded before digests have none, and rely on hash_.
-            expected = response.getheader(CHECKSUM)
-            if self.room is not None and not self.room.take(size):
-                raise OverBudget(f'the caches would pass {self.room.budget >> 30} GiB; pulled no further')
-            disk = os.statvfs(self.artifacts)
-            if disk.f_bavail * disk.f_frsize - size < FREE_FLOOR:
-                raise DiskFull(f'{self.artifacts} has under {FREE_FLOOR >> 30} GiB free; pulled no further')
-            received = 0
-            hasher, sha256 = LakeHash(size), hashlib.sha256()
-            try:
-                with open(temporary, 'wb') as output:
-                    while True:
-                        with remote.transport():
-                            chunk = response.read(1 << 20)
-                        if not chunk:
-                            break
-                        hasher.update(chunk)
-                        sha256.update(chunk)
-                        output.write(chunk)
-                        received += len(chunk)
-            finally:
-                with self.lock:
-                    self.stats['bytes_in'] += received
-            if received != size:
-                # http.client ends a response cut short without an error.
-                raise Unreachable(f'GET {path}: {received} of {size} bytes')
-            if hasher.hexdigest() != hash_:
-                raise Corrupt(f'GET {path}: the bytes hash to {hasher.hexdigest()}')
-            if expected is not None and base64.b64encode(sha256.digest()).decode() != expected:
-                raise Corrupt(f'GET {path}: the bytes miss their SHA-256')
-        # Unread until Lean reads it, which then sets the access time
-        # (relatime updates one older than the modification time).
-        os.utime(temporary, ns=(0, os.stat(temporary).st_mtime_ns))
-        # Read-only, as Lake leaves the artifacts it downloads.
-        os.chmod(temporary, 0o444)
-        with self.lock:
-            self.stats['downloaded'] += 1
-        return True
-
-    def push(self, remote, package, records, theirs):
-        """Uploads the artifacts the cache lacks, then the mappings, in batches
-        naming up to PUSH_DIGESTS artifacts theirs lacks and PUSH_MAPPED it names,
-        so a run cut short keeps those done."""
-        mapped = frozenset(name.split('.')[0] for data in theirs.values() for name in artifacts(data))
-        stored = set(mapped)
-        lines, sent, fresh, known = [], [], set(), set()
-        for key, record in sorted(records.items()):
-            output = read_output(self.path(package, key, record.get('build')))
-            if output is None or digest(output[1]) != record['digest']:
-                # Rewritten since it was read; the next run pushes it.
-                continue
-            hashes = {name.split('.')[0] for name in record['names']}
-            if lines and (len(fresh | hashes - mapped) > PUSH_DIGESTS or len(known | hashes & mapped) > PUSH_MAPPED):
-                self.publish(remote, package, lines, sent)
-                lines, sent, fresh, known = [], [], set(), set()
-            upload_error = None
-            for name in record['names']:
-                hash_ = name.split('.')[0]
-                if hash_ in stored:
-                    continue
-                path = f'/a/{self.name}/{package}/{hash_}.art'
-                try:
-                    handle = open(self.artifacts / name, 'rb')
-                except FileNotFoundError:
-                    # Deleted with another corrupt mapping this run.
-                    break
-                with handle:
-                    size = os.fstat(handle.fileno()).st_size
-                    if not intact(handle, size, name):
-                        break
-                    handle.seek(0)
-                    try:
-                        remote.upload(path, handle, size)
-                    except (Conflict, ReadFailed) as error:
-                        upload_error = error
-                        break
-                stored.add(hash_)
-                self.stats['uploaded'] += 1
-                self.stats['bytes_out'] += size
-            else:
-                lines.append(json.dumps([key, output[1]], separators=(',', ':')))
-                sent.append(record)
-                fresh |= hashes - mapped
-                known |= hashes & mapped
-                continue
-            if upload_error:
-                # Either way the local copy is sound. A failed read was
-                # logged once for every mapping that shares this key.
-                if isinstance(upload_error, Conflict):
-                    self.conflicts.append(f'{self.name}/{package}/{key}: {upload_error}; not pushed')
-                continue
-            # Lake trusts the artifact, so this host rebuilds the mapping
-            # rather than retrying it every run.
-            print(f'{self.name}/{package}/{key}: {name} is corrupt; deleted with the mapping', file=sys.stderr)
-            (self.artifacts / name).unlink(missing_ok=True)
-            self.present.discard(name)
-            self.remove(package, key, records[key])
-            self.unused.update(record['names'])
-            self.stats['corrupt'] += 1
-            self.changed = True
-        if lines:
-            self.publish(remote, package, lines, sent)
-
-    def publish(self, remote, package, lines, sent):
-        """Merges one batch of mapping lines, those of the records sent, into the
-        cache's map."""
-        path = f'/r/{self.name}/{package}/sync.jsonl'
-        body = (MAP_SCHEMA + '\n' + ''.join(line + '\n' for line in lines)).encode()
-        _, data = remote.request('PUT', path, body=body, headers={'Content-Length': str(len(body))}, ok=(200, 409))
-        if data[:1].isdigit():
-            self.stats['pushed'] += int(data)
-            # As used() reads it after the upload, whose own reads moved the
-            # access times: the filesystem's clock runs ahead of time.time_ns()
-            # on macOS, so a wall-clock time would count those reads as new.
-            for record in sent:
-                record['pushed'] = self.used(record)
-            self.changed = True
-        else:
-            # the cache pruned an artifact this run took as stored; the next run
-            # sees the pruned map and uploads it.
-            print(f'{self.name}/{package}: {data.decode(errors="replace").strip()}; retrying next run', file=sys.stderr)
-
-
-def plan_victims(ordered, names, sizes, total, target):
-    """The prefix of ordered that trim() would evict to bring total <= target."""
-    counts = dict(names)
-    left = total
-    victims = []
-    for entry in ordered:
-        if left <= target:
-            break
-        _, _, _, _, _, toolchain, record = entry
-        if not any(sizes.get((toolchain, name)) for name in record['names']):
-            continue
-        victims.append(entry)
-        for name in set(record['names']):
-            counts[toolchain, name] -= 1
-            if not counts[toolchain, name]:
-                left -= sizes.get((toolchain, name), 0)
-    return victims
-
-
-def dead_zone_floors(toolchains, victims):
-    """Per-(toolchain, package) `sync.jsonl` position floors for dead-zone
-    recovery, or None if no package has an eligible mapping newer than its
-    floor.
-
-    A package represented in `victims` uses its highest victim position (or any
-    newer evicted position); any other package uses its newest local or evicted
-    remote position (-1 when it has none, so brand-new packages and toolchains
-    can make room against the shared cache)."""
-    if not victims:
-        return None
-    victim_max = {}
-    for _, pos, _, package, _, toolchain, _ in victims:
-        key = (toolchain, package)
-        if key not in victim_max or pos > victim_max[key]:
-            victim_max[key] = pos
-    floors = {}
-    triggered = False
+def trim(toolchains, budget, now):
+    """Evict least recently built or read mappings. Count shared files once
+    and leave those a checkout hard-links, since eviction frees no space."""
+    counts, sizes, candidates = {}, {}, []
     for toolchain in toolchains:
-        for package, theirs in toolchain.remote_digests().items():
-            records = toolchain.local.get(package, {})
-            evicted = toolchain.evicted.get(package, {})
-            key = (toolchain, package)
-            items = list(theirs.items())
-            if key in victim_max:
-                floor = victim_max[key]
-                for pos in range(len(items) - 1, floor, -1):
-                    k, d = items[pos]
-                    if evicted.get(k) == d:
-                        floor = pos
-                        break
-            else:
-                floor = -1
-                for pos in range(len(items) - 1, -1, -1):
-                    k, d = items[pos]
-                    record = records.get(k)
-                    if (record is not None and record['digest'] == d) or evicted.get(k) == d:
-                        floor = pos
-                        break
-            floors[key] = floor
-            if not triggered:
-                corrupt = toolchain.corrupt.get(package, {})
-                for pos in range(len(items) - 1, floor, -1):
-                    k, d = items[pos]
-                    record = records.get(k)
-                    if corrupt.get(k) == d:
-                        # Never pulled while it stands, so no reason to make room.
-                        continue
-                    if (record is None and evicted.get(k) != d) or (record is not None and record['digest'] != d):
-                        triggered = True
-                        break
-    return floors if triggered else None
-
-
-def trim(toolchains, budget, room, now):
-    """Once the artifacts only the caches hold weigh over budget — or sit within
-    room of it while a package's `sync.jsonl` has an eligible unpulled mapping
-    newer than what eviction would drop (or than its local/evicted window for a
-    package with no victims) — evicts mappings across the toolchains, with the
-    artifacts no remaining mapping names, until they leave room under budget;
-    returns (bytes freed, bytes left).
-
-    Over-budget trims evict least recently built or read mappings first
-    (`(used, pos)`, so unread prefetches go first and ties break by oldest
-    `sync.jsonl` order). Under-budget dead-zone trims evict oldest `sync.jsonl`
-    order first (`(pos, used)`), so a cache full of older locally-read mappings
-    converges to the newest mappings within budget. It keeps what evicting
-    frees nothing of (every artifact a checkout also links) and this host's
-    recent builds that the cache's map lacked last run."""
-    cutoff = now - PUSH_DAYS * 86400 * 10**9
-    names = {}
-    candidates = []
-    files = {}
-    lengths = {}
-    for toolchain in toolchains:
-        toolchain.min_pos = None
-        files[toolchain] = toolchain.scan()
-        known_file = toolchain.state / 'local.json'
-        toolchain.local = toolchain.read_local(json.loads(known_file.read_text()) if known_file.exists() else {})
-        for package, records in toolchain.local.items():
-            theirs = toolchain.remote_digests().get(package, {})
-            lengths[toolchain, package] = len(theirs)
-            positions = {key: idx for idx, key in enumerate(theirs)}
-            for key, record in records.items():
-                used = toolchain.used(record, files[toolchain]) if record['names'] is not None else -1
-                if used < 0:
-                    # Holds nothing Lake can use; Lake rebuilds or refetches it.
-                    continue
+        toolchain.state.mkdir(parents=True, exist_ok=True)
+        local = toolchain.read_local()
+        files = toolchain.scan()
+        toolchain.heal(local, files, now)
+        for records in local.values():
+            for record in records.values():
+                used = record['mtime']
                 for name in set(record['names']):
-                    names[toolchain, name] = names.get((toolchain, name), 0) + 1
-                # A build the cache lacks may be this host's only copy; once
-                # the cache holds it, reads here no longer owe it anything.
-                if record['service'] is None and used >= cutoff and key not in theirs:
-                    continue
-                candidates.append((used, positions.get(key, -1), toolchain.name, package, key, toolchain, record))
-    sizes = {}
-    for toolchain, name in names:
-        info = files[toolchain].get(name)
-        if info is None:
-            continue
-        # One a checkout also links frees nothing when the cache drops it.
-        sizes[toolchain, name] = info.st_blocks * 512 if info.st_nlink == 1 else 0
+                    info = files.get(name)
+                    if info is None:
+                        continue
+                    used = max(used, info.st_atime_ns)
+                    item = toolchain, name
+                    counts[item] = counts.get(item, 0) + 1
+                    if info.st_nlink == 1:
+                        sizes[item] = info.st_blocks * 512
+                candidates.append((used, str(record['path']), toolchain, record))
     total = sum(sizes.values())
-    if total <= budget - room:
-        return 0, total
     if total > budget:
-        ordered = sorted(candidates, key=lambda entry: entry[:5])
-    else:
-        ordered = sorted(
-            candidates,
-            key=lambda entry: (
-                0 if entry[1] < 0 else 1,
-                0 if entry[1] < 0 else entry[1] - lengths[entry[5], entry[3]],
-                entry[0],
-                entry[2],
-                entry[3],
-                entry[4],
-            ),
-        )
-    victims = plan_victims(ordered, names, sizes, total, budget - room)
-    if total <= budget:
-        floors = dead_zone_floors(toolchains, victims)
-        if floors is None:
-            return 0, total
-        for toolchain in toolchains:
-            toolchain.min_pos = {pkg: floor for (tc, pkg), floor in floors.items() if tc is toolchain}
-    orphans = {}
-    for _, _, _, package, key, toolchain, record in victims:
-        del toolchain.local[package][key]
-        toolchain.remove(package, key, record)
-        # The shared copy, which a build here may have made too, is not pulled
-        # back while it is unchanged.
-        theirs = toolchain.remote_digests().get(package, {}).get(key)
-        if theirs is not None:
-            toolchain.evicted.setdefault(package, {})[key] = theirs
-        for name in set(record['names']):
-            names[toolchain, name] -= 1
-            if not names[toolchain, name]:
-                orphans.setdefault(toolchain, set()).add(name)
-    freed = 0
+        victims = []
+        for _, _, toolchain, record in sorted(candidates, key=lambda entry: entry[:2]):
+            if total <= budget:
+                break
+            items = {(toolchain, name) for name in record['names']}
+            if not any(sizes.get(item) for item in items):
+                continue
+            victims.append((toolchain, record, items))
+            for item in items & counts.keys():
+                counts[item] -= 1
+                if not counts[item]:
+                    total -= sizes.get(item, 0)
+        # A checkout link or a newer mapping may keep every byte alive.
+        for toolchain, record, items in victims:
+            if any(sizes.get(item) and not counts[item] for item in items):
+                toolchain.remove(record)
     for toolchain in toolchains:
-        toolchain.write_evicted(toolchain.evicted)
-        # Lake may have written a mapping naming one meanwhile.
-        local = toolchain.read_local(toolchain.local)
-        write_json(toolchain.state / 'local.json', local)
-        named = {name for records in local.values() for record in records.values() for name in record['names'] or ()}
-        for name in sorted(orphans.get(toolchain, set()) - named):
-            (toolchain.artifacts / name).unlink(missing_ok=True)
-            freed += sizes.get((toolchain, name), 0)
-    return freed, total - freed
-
-
-def endpoint(config_path):
-    """The base URL of the `kixel` service in Lake's system configuration."""
-    try:
-        config = tomllib.loads(config_path.read_text())
-    except FileNotFoundError:
-        raise SystemExit(f'lake-cache-sync: {config_path} is missing') from None
-    for service in config.get('cache', {}).get('service', []):
-        if service.get('name') == SERVICE:
-            base = service.get('artifactEndpoint', '').removesuffix('/a')
-            if service.get('kind') != 's3' or service.get('revisionEndpoint') != base + '/r':
-                raise SystemExit(f'lake-cache-sync: {config_path} needs matching S3 artifact and revision endpoints for {SERVICE!r}')
-            return base
-    raise SystemExit(f'lake-cache-sync: {config_path} configures no {SERVICE!r} service')
-
-
-def listed(caches):
-    """The mtime of every directory whose entries trim() weighs, and of
-    the cache's maps as the last run saw them, which decide what trim() keeps,
-    {path: ns}: any mapping or artifact added or removed changes one."""
-    paths = []
-    for toolchain in caches:
-        paths += [toolchain.artifacts, toolchain.outputs, toolchain.state / 'maps.json']
-        try:
-            with os.scandir(toolchain.outputs) as entries:
-                paths += [entry.path for entry in entries if entry.is_dir()]
-        except FileNotFoundError:
-            pass
-    result = {}
-    for path in paths:
-        try:
-            result[str(path)] = os.stat(path).st_mtime_ns
-        except FileNotFoundError:
-            continue
-    return result
-
-
-def run(caches, state, remote, now, budget=None):
-    """Trims, then syncs each toolchain; returns the failures to report once
-    every toolchain has pushed."""
-    budget = BUDGET if budget is None else budget
-    # Before the pulls, so they fill only the room left, and whether or not
-    # the cache answers. Walking every mapping and artifact took most of a run's
-    # CPU, so a run that finds nothing added or removed reuses the last result.
-    last_file = state / 'trim.json'
-    last = json.loads(last_file.read_text()) if last_file.exists() else None
-    dirs = listed(caches)
-    if last is not None and last.get('budget') == budget and last['dirs'] == dirs and now - last['at'] < TRIM_REUSE:
-        left = last['left']
-    else:
-        freed, left = trim(caches, budget, PULL_ROOM, now)
-        if freed:
-            reason = 'over' if left + freed > budget else 'under'
-            print(f'lake-cache-sync: evicted {freed >> 20} MiB {reason} the {budget >> 30} GiB budget')
-        # As listed before the walk, so a change during it is seen next run.
-        write_json(last_file, {'at': now, 'left': left, 'dirs': dirs, 'budget': budget})
-    room = Room(budget - left, budget)
-    remote.failed_artifacts.clear()
-    failures = []
-    try:
-        for toolchain in caches:
-            toolchain.room = room
-            full = toolchain.sync(remote, now)
-            if full and not isinstance(full, OverBudget):
-                failures.append(f'{toolchain.name}: {full}')
-            failures += toolchain.conflicts
-            if any(toolchain.stats.values()):
-                print(f'{toolchain.name}: ' + ', '.join(f'{k} {v}' for k, v in toolchain.stats.items()))
-    except Unreachable as error:
-        print(f'lake-cache-sync: {remote.base} is unreachable ({error}); skipped')
-    return failures
+        toolchain.reclaim()
 
 
 def slean_caches(installed, state, now):
-    """The slean versions' caches beside the installed toolchains', {name: path},
-    once those no build used for SLEAN_DAYS are gone, with this host's record of
-    them. A build sets its cache's modification time, which `used` keeps for
-    prepare_slean()."""
-    found = {}
-    for parent in sorted({(directory / 'lake' / 'cache').resolve().parent for directory in installed}):
-        for path in sorted(parent.glob('vjeux--slean---*')):
-            if not SLEAN.match(path.name) or path.is_symlink() or not path.is_dir():
-                continue
-            if path.name in found:
-                raise SystemExit(f'lake-cache-sync: {found[path.name]} and {path} are both the cache of one slean version')
-            try:
-                used = path.stat().st_mtime_ns
-                if used < now - SLEAN_DAYS * 86400 * 10**9:
-                    shutil.rmtree(path)
-                    print(f'{path.name}: deleted, unused for {SLEAN_DAYS} days')
-                    continue
-            except FileNotFoundError:
-                # admin/lean_cache.py is deleting it.
-                continue
-            found[path.name] = path
-            stamp = state / path.name / 'used'
-            if not stamp.exists() or stamp.stat().st_mtime_ns != used:
-                stamp.parent.mkdir(exist_ok=True)
-                stamp.touch()
-                os.utime(stamp, ns=(used, used))
+    """Remember the active caches and their last use for prepare_slean()."""
+    parents = {(directory / 'lake' / 'cache').resolve().parent for directory in installed}
+    found = active_slean_caches(parents, now)
+    for name, path in found.items():
+        used = path.stat().st_mtime_ns
+        stamp = state / name / 'used'
+        if not stamp.exists() or stamp.stat().st_mtime_ns != used:
+            stamp.parent.mkdir(exist_ok=True)
+            stamp.touch()
+            os.utime(stamp, ns=(used, used))
     for record in state.glob('vjeux--slean---*'):
         if SLEAN.match(record.name) and record.name not in found:
             shutil.rmtree(record)
@@ -1479,8 +369,7 @@ def discard(path, name):
 def prepare_slean(installed, scratch, state):
     """At boot, once prepare_cache() has linked the toolchains: discard the slean
     caches left beside the old directories, where no build looks now, and restore
-    those a lost scratch disk held, so the next sync refills them before a
-    build. Each keeps the time a build last used it."""
+    those a lost scratch disk held, so they have the same retirement age. Each keeps the time a build last used it."""
     for directory in installed:
         parent = directory / 'lake'
         if directory.is_symlink() or parent.is_symlink() or not (parent / 'cache').is_symlink():
@@ -1520,8 +409,6 @@ def prepare_cache(directory, scratch, *, boot):
 
 
 def main():
-    # Unwind through the cleanup when systemd stops or times out a run.
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     home = Path.home()
     toolchains = Path(os.environ.get('ELAN_HOME') or home / '.elan') / 'toolchains'
     installed = [directory for directory in (sorted(toolchains.iterdir()) if toolchains.is_dir() else [])
@@ -1535,27 +422,24 @@ def main():
         if boot:
             prepare_slean(installed, scratch, state)
             return 0
-    if os.environ.get('LAKE_CACHE_DIR') is not None:
-        raise SystemExit('lake-cache-sync: LAKE_CACHE_DIR is set, and only the caches elan sets up and the slean ones beside them are synced')
     budget = budget_bytes()
-    base = endpoint(Path(os.environ.get('LAKE_CONFIG') or home / '.lake' / 'config.toml'))
-    config = Path(os.environ.get('XDG_CONFIG_HOME') or home / '.config') / 'artifact-cache'
-    pinned_host = r2_host(config)
+    private = Path(os.environ.get('XDG_CACHE_HOME') or home / '.cache') / 'rind/lake-local'
     state.mkdir(parents=True, exist_ok=True)
     with open(state / 'lock', 'a') as lock:
-        # A manual run waits for the timer's.
         fcntl.flock(lock, fcntl.LOCK_EX)
-        remote = Remote(base, config / 'token', pinned_host)
         now = time.time_ns()
-        caches = [Toolchain(directory.name, directory / 'lake' / 'cache', state)
-                  for directory in installed]
+        caches = [Toolchain(directory.name, directory / 'lake/cache', state) for directory in installed]
         caches += [Toolchain(name, cache, state) for name, cache in slean_caches(installed, state, now).items()]
-        try:
-            failures = run(caches, state, remote, now, budget=budget)
-        finally:
-            remote.connection.close()
-    if failures:
-        raise SystemExit('lake-cache-sync: ' + '; '.join(failures))
+        active_slean_caches({private}, now)
+        for path in sorted(private.glob('*')):
+            if not path.is_dir() or path.is_symlink() or not NAME.match(path.name):
+                continue
+            # A run renews this timestamp even if every artifact was a hit.
+            if path.name.startswith('leanprover--lean4---') and now - path.stat().st_mtime_ns > 14 * 86400 * 10**9:
+                shutil.rmtree(path)
+                continue
+            caches.append(Toolchain(path.name, path, state / 'local'))
+        trim(caches, budget, now)
     return 0
 
 

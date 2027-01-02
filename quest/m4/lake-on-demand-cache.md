@@ -2,7 +2,7 @@
 
 ## Goal
 
-Once Lean ships atomic on-demand fetches and no-overwrite uploads and Aeneas and Mathlib support that release, pin it and have `admin/prove` share builds through Lake's `kixel` service at `artifacts.kixel.quest`. Fetch mappings before building and publish outputs after a successful build. Skip unconfigured hosts, Windows, and hosted CI jobs other than read-only pulls for off-`main` `prove.yml` `lean` dispatches (migrate those read-only pulls from `admin/lake-cache-sync` to native `lake cache get` before retiring the sync client). Retire `admin/lake-cache-sync`, `admin/lake-cache-sync-test` and `packages.<system>.lake-cache-sync` once Lake can replace the sync client.
+Once Lean ships atomic on-demand fetches and no-overwrite uploads and Aeneas and Mathlib support that release, pin it and have `admin/prove` share builds through Lake's `kixel` service at `artifacts.kixel.quest`. Never import executable or module mappings on the authority of a shared writer, even read-only. Require provenance independent of the service before enabling the transfers below. Leave these outputs local otherwise. Skip unconfigured hosts, Windows and hosted CI jobs. Preserve local eviction and scratch setup. Retire `admin/lake-cache-sync`, `admin/lake-cache-sync-test` and `packages.<system>.lake-cache-sync` once Lake can replace the sync client.
 
 Keep the Worker in `admin/artifact-cache/` serving both Lake and `rind/translations/*`. Cache failures must never fail proofs. Removing the systemd timer and boot hooks stays in `kixel-ai/dotfiles`.
 

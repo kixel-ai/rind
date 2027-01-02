@@ -30,9 +30,10 @@ const other = path('two');
 const map = '/lake/r/v/rind/rev.jsonl';
 const unionKey = 'lake/r/v/rind/union.jsonl';
 const schema = '"2026-03-17"\n';
-const first = `["aaaaaaaaaaaaaaaa",{"o":["${digestOf('one')}.olean"]}]\n`;
+const first = `["aaaaaaaaaaaaaaaa",["${digestOf('one')}.ilean"]]\n`;
 // Lake writes a bare uint64 for an `.art` output, here past 2^53.
-const second = `["bbbbbbbbbbbbbbbb",${BigInt('0x' + digestOf('two'))}]\n`;
+const legacy = BigInt('0x' + digestOf('one'));
+const second = `["bbbbbbbbbbbbbbbb","${digestOf('two')}.ilean"]\n`;
 assert.ok(BigInt('0x' + digestOf('two')) > BigInt(Number.MAX_SAFE_INTEGER));
 
 function cache() {
@@ -98,7 +99,20 @@ test('plain keys replace, Lake artifacts stay immutable, and conditional writes 
     assert.equal((await send('/lake/r/v/rind/union.jsonl/extra', 'bad')).status, 404);
 });
 
-test('only complete maps publish, including exact uint64 hashes, across concurrent writers', async () => {
+test('even an authorized writer cannot publish executable mappings', async () => {
+    const send = cache();
+    await send(artifact, 'one');
+    for (const ext of ['ir', 'ir.sig', 'olean', 'ltar', 'so']) {
+        const data = { r: digestOf('one') + '.' + ext };
+        assert.equal((await send(map, schema + JSON.stringify(['a'.repeat(16), data]) + '\n')).status, 400);
+    }
+    for (const data of [legacy, `[${legacy}]`, '"0123456789abcdef.ir"', '{"o":["0123456789abcdef.ilean"]}']) {
+        assert.equal((await send(map, schema + `["aaaaaaaaaaaaaaaa",${data}]\n`)).status, 400);
+    }
+    assert.equal((await send(map)).status, 404);
+});
+
+test('only complete maps publish across concurrent writers', async () => {
     const send = cache();
     assert.equal((await send(map, schema + first)).status, 409);
     assert.equal((await send(map)).status, 404);
@@ -132,7 +146,7 @@ test('a plain key cannot also be a directory, including on concurrent creation',
 test('checks every artifact in waves of six HEADs, never a listing, before publishing any mapping', async () => {
     const send = cache();
     const texts = Array.from({ length: 20 }, (_, i) => 'data' + i);
-    const body = schema + texts.map((text, i) => `["${String(i).padStart(16, '0')}",${BigInt('0x' + digestOf(text))}]\n`).join('');
+    const body = schema + texts.map((text, i) => `["${String(i).padStart(16, '0')}","${digestOf(text)}.ilean"]\n`).join('');
     for (const text of texts.slice(0, -1)) await send(path(text), text);
     send.bucket.list = () => assert.fail('must not list the package');
     const { head } = send.bucket;
@@ -157,20 +171,21 @@ test('an artifact the union names needs no HEAD, however its row spells it, but 
     const send = cache();
     await send(artifact, 'one');
     await send(other, 'two');
-    assert.equal(await (await send(map, schema + first + second)).text(), '2\n');
+    const old = `["bbbbbbbbbbbbbbbb",${BigInt('0x' + digestOf('two'))}]\n`;
+    await send.bucket.put(unionKey, schema + first + old);
     const { head } = send.bucket;
     const checked = [];
     send.bucket.head = key => { checked.push(key.slice(-20, -4)); return head(key); };
-    // Swaps the spellings: `first` names its artifact by string, `second` by number.
-    const known = `["cccccccccccccccc",{"o":[${BigInt('0x' + digestOf('one'))},"${digestOf('two')}.ilean"]}]\n`;
+    // Old unions used exact uint64s even beyond the JS safe integer range.
+    const known = `["cccccccccccccccc",["${digestOf('one')}.ilean","${digestOf('two')}.ilean"]]\n`;
     assert.equal(await (await send(map, schema + known)).text(), '1\n');
     assert.deepEqual(checked, []);
-    const mixed = `["dddddddddddddddd",["${digestOf('one')}.c","${digestOf('three')}.c"]]\n`;
+    const mixed = `["dddddddddddddddd",["${digestOf('one')}.ilean","${digestOf('three')}.ilean"]]\n`;
     const missing = await send(map, schema + mixed);
     assert.equal(missing.status, 409);
     assert.equal(await missing.text(), 'Missing artifact ' + digestOf('three'));
     assert.deepEqual(checked, [digestOf('three')]);
-    assert.equal(await (await send(map)).text(), schema + first + second + known);
+    assert.equal(await (await send(map)).text(), schema + first + old + known);
 });
 
 test('an input the union already maps vouches for nothing its repeat names', async () => {
@@ -181,7 +196,7 @@ test('an input the union already maps vouches for nothing its repeat names', asy
     const missing = await send(map, schema + repeat + second);
     assert.equal(await missing.text(), 'Missing artifact ' + digestOf('two'));
     // The last of two rows for one input wins, so only its artifact is checked.
-    const twice = second.replace(/,.*]/, `,"${digestOf('three')}.c"]`) + second;
+    const twice = second.replace(/,.*]/, `,"${digestOf('three')}.ilean"]`) + second;
     await send(other, 'two');
     assert.equal(await (await send(map, schema + twice)).text(), '1\n');
     assert.equal(await (await send(map)).text(), schema + first + second);
@@ -190,7 +205,7 @@ test('an input the union already maps vouches for nothing its repeat names', asy
 test('artifacts the union names do not count toward what one invocation can check', async () => {
     const send = cache();
     const row = (key, digests) => `["${key.repeat(16)}",[${digests}]]\n`;
-    const digests = Array.from({ length: 9_998 }, (_, i) => i + 1);
+    const digests = Array.from({ length: 9_998 }, (_, i) => `"${i.toString(16).padStart(16, '0')}.ilean"`);
     await send.bucket.put(unionKey, schema + row('a', digests));
     send.bucket.head = () => assert.fail('must not check any');
     assert.equal(await (await send(map, schema + row('b', digests))).text(), '1\n');
@@ -199,7 +214,7 @@ test('artifacts the union names do not count toward what one invocation can chec
 test('a map naming more artifacts than one invocation can check is refused before any check', async () => {
     const send = cache();
     send.bucket.head = () => assert.fail('must not check any');
-    const digests = Array.from({ length: 9_998 }, (_, i) => i + 1);
+    const digests = Array.from({ length: 9_998 }, (_, i) => `"${i.toString(16).padStart(16, '0')}.ilean"`);
     assert.equal((await send(map, schema + `["aaaaaaaaaaaaaaaa",[${digests}]]\n`)).status, 413);
     assert.equal((await send(map)).status, 404);
 });
@@ -351,13 +366,13 @@ test('only the empty hash names an empty artifact, on PUT, presign and publicati
     assert.equal((await presign(artifact, 0)).status, 400);
     assert.equal((await presign(blank, 0)).status, 200);
     assert.equal((await send(blank, '')).status, 200);
-    assert.equal(await (await send(map, schema + `["cccccccccccccccc","${empty}.c"]\n`)).text(), '1\n');
+    assert.equal(await (await send(map, schema + `["cccccccccccccccc","${empty}.ilean"]\n`)).text(), '1\n');
     // A poisoned object, from before this check or a presigned PUT, cannot be named.
     await send.bucket.put(artifact.slice(1), '');
     assert.equal(await (await send(map, schema + first)).text(), `Missing artifact ${digestOf('one')}`);
     const many = Array.from({ length: 7 }, (_, i) => 'many' + i);
     for (const text of many) await send(path(text), text);
-    const listed = schema + `["dddddddddddddddd",[${[...many, 'one'].map(text => BigInt('0x' + digestOf(text))).join(',')}]]\n`;
+    const listed = schema + `["dddddddddddddddd",[${[...many, 'one'].map(text => `"${digestOf(text)}.ilean"`).join(',')}]]\n`;
     assert.equal((await send(map, listed)).status, 409);
 });
 

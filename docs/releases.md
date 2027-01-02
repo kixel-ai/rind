@@ -18,6 +18,7 @@ If the error says the crates.io checksum differs from the publisher's archive, c
 
 A release PR merges only after `just release-check` passes at its head, so nothing publishes that the full suite has not passed.
 It dispatches every suite `nightly.yml` and `weekly.yml` call except `bench` on the PR's branch, so each runs its whole scheduled matrix on the head, and waits for them all, which takes as long as the slowest.
+For Lean, `release_check=true` keeps full verification on a cache miss. A cold hosted run can exceed six hours and a timeout fails the release check.
 An agent merging a release PR, as `/quest-merge` does, runs it first.
 It records the result as the `release-check` status on the head the runs tested, so a release-plz update to the PR needs a new run.
 A release PR that raises rind's minor version also waits for a refresh of the benchmark report (maintainer, 2026-11-09), planned as a quest from the `bench-report-refresh` quest's last version in git history and run as [Updating this report](benchmarks.md#updating-this-report) describes, so the report measures what ships.

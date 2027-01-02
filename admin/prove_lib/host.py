@@ -295,9 +295,15 @@ def hold(name):
     sources through the build. `lake` guards `proofs/.lake/build` from a build
     to the last command that reads it. Everything else a run writes is its own.
     """
-    if name not in held:
+    first = name not in held
+    if first:
         held[name] = open_lock(ROOT / OUT / f"{name}.lock")
     fcntl.flock(held[name], fcntl.LOCK_EX)
+    if first and name == "lake":
+        # The elan cache may already hold untrusted mappings from a previous
+        # sync. Keep all stock builds and the sibling slean cache outside it.
+        import lean_cache
+        os.environ["LAKE_CACHE_DIR"] = str(lean_cache.local_cache(ROOT / "proofs", CACHE))
 
 
 def release(name):

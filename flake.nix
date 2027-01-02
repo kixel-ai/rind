@@ -1114,6 +1114,7 @@
             # Keep the executable a Python script for both direct SIGTERM
             # delivery and callers that run python3 <path> --prepare-scratch.
             lake-cache-sync = pkgs.runCommand "lake-cache-sync" { meta.mainProgram = "lake-cache-sync"; } ''
+              install -Dm644 ${./admin/lean_cache.py} "$out/bin/lean_cache.py"
               install -Dm755 ${./admin/lake-cache-sync} "$out/bin/lake-cache-sync"
               sed -i '1c#!${pkgs.python3}/bin/python3' "$out/bin/lake-cache-sync"
             '';
