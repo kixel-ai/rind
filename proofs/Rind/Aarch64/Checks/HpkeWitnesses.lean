@@ -135,6 +135,9 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Sha
 #check_witness rind.aarch64.HpkeHacl.sender_x25519 using rind.aarch64.witness.hpke.sender_x25519
 #check_witness rind.aarch64.HpkeHacl.recipient_x25519 using rind.aarch64.witness.hpke.recipient_x25519 with [
   curve25519_x25519base_spec_generated]
+#check_witness rind.aarch64.HpkeHacl.sender_x25519_aes128 using rind.aarch64.witness.hpke.sender_x25519_aes128
+#check_witness rind.aarch64.HpkeHacl.recipient_x25519_aes128 using rind.aarch64.witness.hpke.recipient_x25519_aes128 with [
+  curve25519_x25519base_spec_generated]
 #check_witness rind.aarch64.setup.recipient_panic_free using rind.aarch64.witness.hpke.recipient_panic_free
 #check_witness rind.aarch64.setup.x25519_parse using rind.aarch64.witness.hpke.x25519_parse
 #check_witness rind.aarch64.setup.p256_parse using rind.aarch64.witness.hpke.p256_parse

@@ -432,6 +432,10 @@ theorem rsaLoadPrivate (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (
     (hl : LinuxBuild) : hypotheses_of% rsa_key_pair_from_pkcs1_spec :=
   ⟨h, held, hi, fun _ _ _ => hl, emptyBytes, trivial⟩
 
+theorem linuxRsaLoadPrivate (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi : IfmaCheckReturns)
+    (hl : LinuxBuild) : hypotheses_of% linux_rsa_key_pair_from_pkcs8_spec :=
+  ⟨h, held, hl, hi, emptyBytes, trivial⟩
+
 theorem rsaLoadComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi : IfmaCheckReturns)
     (hd : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) :
     hypotheses_of% rsa_key_pair_from_components_spec := by

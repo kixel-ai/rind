@@ -10,6 +10,7 @@ import Rind.X86_64.ChaCha20Poly1305Audit
 import Rind.X86_64.Generated.S2nBignum
 import Rind.X86_64.Generated.S2nMlKem
 import Rind.X86_64.Generated.S2nSha3
+import Rind.X86_64.HpkeAudit
 import Rind.X86_64.VgHmacAudit
 import Rind.X86_64.WitnessMarks
 import all Rind.FunsExternal
@@ -439,6 +440,12 @@ private theorem discharge_witness_hpke_decap_dh (h : Runs) (hh : Held) (h5 : Run
   sysv_x86_64_call.vgmlkem, sysv_x86_64_call.compare]
 #check_witness rind.x86_64.HpkeHacl.sender_x25519 using rind.x86_64.witness.hpke.sender_x25519
 #check_witness rind.x86_64.HpkeHacl.recipient_x25519 using rind.x86_64.witness.hpke.recipient_x25519 with [curve25519_x25519base_alt_spec_generated,
+  curve25519_x25519base_spec_generated]
+#check_witness rind.x86_64.HpkeHacl.sender_x25519_aes128 using rind.x86_64.witness.hpke.sender_x25519_aes128
+#check_witness rind.x86_64.HpkeHacl.recipient_x25519_aes128 using rind.x86_64.witness.hpke.recipient_x25519_aes128 with [curve25519_x25519base_alt_spec_generated,
+  curve25519_x25519base_spec_generated]
+#check_witness rind.x86_64.sha2.sender_x25519 using rind.x86_64.witness.hpke.sha2Sender
+#check_witness rind.x86_64.sha2.recipient_x25519 using rind.x86_64.witness.hpke.sha2Recipient with [curve25519_x25519base_alt_spec_generated,
   curve25519_x25519base_spec_generated]
 #check_witness rind.x86_64.setup.recipient_panic_free using rind.x86_64.witness.hpke.recipient_panic_free
 #check_witness rind.x86_64.setup.recipient_mismatch using rind.x86_64.witness.hpke.recipientMismatch

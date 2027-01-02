@@ -173,6 +173,7 @@ open rind.x86_64
   rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated]
 #check_witness rind.x86_64.rsa_key_pair_from_pkcs1_spec using rind.x86_64.witness.rsaLoadPrivate
 #check_witness rind.x86_64.rsa_key_pair_from_pkcs8_spec using rind.x86_64.witness.rsaLoadPrivate
+#check_witness rind.x86_64.linux_rsa_key_pair_from_pkcs8_spec using rind.x86_64.witness.linuxRsaLoadPrivate
 #check_witness rind.x86_64.rsa2048_key_pair_from_pkcs1_spec using rind.x86_64.witness.rsaLoad2048
 #check_witness rind.x86_64.rsa2048_key_pair_from_pkcs8_spec using rind.x86_64.witness.rsaLoad2048Pkcs8
 #check_witness rind.x86_64.vg_rsa_public_precompute_adx_ct using rind.x86_64.vg_rsa_public_precompute_adx_ct.witness
