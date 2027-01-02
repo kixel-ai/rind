@@ -412,7 +412,7 @@ theorem validKp44_spec : ∃ pk sk,
 noncomputable def validSk44 : List Byte := Classical.choose (Classical.choose_spec validKp44_spec)
 theorem valid44_chosen :
     MlDsaStream.Valid p44 validKp44 mlDsa44 minBounds (some (bv seed.val))
-      (Classical.choose (Classical.choose_spec validKp44_spec)) validSk44 :=
+      (Classical.choose validKp44_spec) validSk44 :=
   by simpa [validSk44] using (Classical.choose_spec (Classical.choose_spec validKp44_spec))
 theorem signs44 : Signs validKp44 mlDsa44 minBounds validSk44 := valid44_chosen.signs
 
@@ -490,7 +490,7 @@ theorem validKp65_spec : ∃ pk sk,
 noncomputable def validSk65 : List Byte := Classical.choose (Classical.choose_spec validKp65_spec)
 theorem valid65_chosen :
     MlDsaStream.Valid p65 validKp65 mlDsa65 minBounds (some (bv seed.val))
-      (Classical.choose (Classical.choose_spec validKp65_spec)) validSk65 :=
+      (Classical.choose validKp65_spec) validSk65 :=
   by simpa [validSk65] using (Classical.choose_spec (Classical.choose_spec validKp65_spec))
 theorem signs65 : Signs validKp65 mlDsa65 minBounds validSk65 := valid65_chosen.signs
 
@@ -568,7 +568,7 @@ theorem validKp87_spec : ∃ pk sk,
 noncomputable def validSk87 : List Byte := Classical.choose (Classical.choose_spec validKp87_spec)
 theorem valid87_chosen :
     MlDsaStream.Valid p87 validKp87 mlDsa87 minBounds (some (bv seed.val))
-      (Classical.choose (Classical.choose_spec validKp87_spec)) validSk87 :=
+      (Classical.choose validKp87_spec) validSk87 :=
   by simpa [validSk87] using (Classical.choose_spec (Classical.choose_spec validKp87_spec))
 theorem signs87 : Signs validKp87 mlDsa87 minBounds validSk87 := valid87_chosen.signs
 
