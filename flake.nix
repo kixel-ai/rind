@@ -877,7 +877,8 @@
               ];
             };
 
-            # `just ci` runs `admin/ct-vartime` and `admin/win64-stack` in it:
+            # `just ci` runs `admin/ct-vartime`, `admin/win64-stack`, and
+            # `admin/pe-bytes` in it:
             # llvm-objdump, and the standard library of each target they build
             # rind's rlib for.
             ct-vartime = mkDevShell {
@@ -899,6 +900,7 @@
                     "powerpc64le-unknown-linux-gnu"
                     "riscv64gc-unknown-linux-gnu"
                     "x86_64-pc-windows-msvc"
+                    "aarch64-pc-windows-msvc"
                     "s390x-unknown-linux-gnu"
                   ];
                 })
