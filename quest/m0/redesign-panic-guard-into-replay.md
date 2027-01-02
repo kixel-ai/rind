@@ -9,7 +9,7 @@ Shrink [PR #3169](https://github.com/kixel-ai/rind/pull/3169)'s `+18,124`-LOC `p
 3. **Rebuild `admin/panic-lints` on `admin/panic-guard`'s shared Rust tokenizer across all panic lints:** Move `admin/panic-guard`'s existing Rust tokenizer (`tokens`/`closing`/`arguments`/`expects` at `admin/panic-guard:67-237`, which already nests block comments, strips `r#`, matches brackets, recurses into `cfg_attr`, and rejects `impl`/`trait` attributes) into one shared Python module (keeping `structure-source` and `panic-guard` build-free rather than compiling a `syn` crate), rebuild `admin/panic-lints` on it (closing the five confirmed `admin/panic-lints` regex bypasses: `#[allow]` on `impl`/`trait`/`macro_rules!`, nested `[]` inside an attribute before `mod`, `#[cfg_attr(false, path = "fiat/...")]` spoofing, `r#clippy::panic` raw identifier paths, and nested block comments before crate attributes), cover **every** panic lint (`clippy::indexing_slicing`, `clippy::arithmetic_side_effects`, `clippy::unwrap_used`, `clippy::panic`, `clippy::expect_used`, `clippy::unreachable`, `clippy::todo`, `clippy::unimplemented`, `clippy::string_slice`, `clippy::restriction`), close the bypass where `#[expect(clippy::unwrap_used)]` or `#[expect(clippy::panic)]` passes `panic-guard` today (`admin/panic-guard:63`), and audit or explicitly ratchet `assert!`/`assert_eq!` in production code.
 4. **Close the `rind/src/low/` blanket exemption and strengthen vacuous-premise checks:** Stop unconditionally exempting new `#[expect]` sites in untranslated `rind/src/low/**` files (`admin/panic-guard:811, 815, 825`) so new sites require explicit waiver/ratchet tracking, and strengthen `False`/vacuous-premise rejection beyond literal `isConstOf ``False` (`admin/panic-guard.lean:56-73, 103`).
 
-Non-goals: loosening any existing `PanicFree` theorem or ratchet invariant, duplicating the 12 chosen-salt RSA PSS `WP.spec` restatement in [fix-panic-guard-do-block-claims](/quest/m0/fix-panic-guard-do-block-claims.md), or weakening `admin/panic-lints` module-level `#![allow]` checks in fix-false-green-zeroing-panic-and-ct-gates.
+Non-goals: loosening any existing `PanicFree` theorem or ratchet invariant, undoing the `WP.spec` restatement of the 12 chosen-salt RSA PSS claims ([#3303](https://github.com/kixel-ai/rind/issues/3303)), or weakening `admin/panic-lints` module-level `#![allow]` checks in fix-false-green-zeroing-panic-and-ct-gates.
 
 ## Plan
 
@@ -38,6 +38,5 @@ Implementation steps:
 
 ## Related
 
-- [Restate chosen-salt RSA PSS PanicFree claims via WP.spec and remove panic-guard do-block special cases](/quest/m0/fix-panic-guard-do-block-claims.md) - sibling `panic-guard` fix removing `Aeneas.Std.bind` special cases
 - [Consolidate and shrink the 118k-LOC admin/ verification tooling tree](/quest/m4/prune-admin-tooling.md) - shares the goal of retiring duplicate `admin/` Rust parsers
 - [Total hostile-input panic-freedom is machine-checked in Lean](/quest/m2/tcb/panic-freedom/README.md) - parent panic-freedom epic

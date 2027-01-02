@@ -65,7 +65,7 @@ class Unsized(Exception):
     """A move of the stack pointer this cannot bound."""
 
 
-def move(insn, untouched, aligned):
+def move(insn, untouched, aligned, function):
     """The state after the AT&T instruction `insn` moves the stack pointer: the
     most bytes from it up to the last address the code touched, and the power of
     two it is a multiple of."""
@@ -76,17 +76,27 @@ def move(insn, untouched, aligned):
             raise Unsized
         return untouched, aligned
     op, source = m.groups()
-    if op in ("lea", "mov") and "%rsp" not in source:
+    if not insn.endswith("%rsp") or "%esp" in source:
+        raise Unsized
+    if op == "lea" and "%rsp" not in source:
         # Back to a frame, or a page walk, which this does not judge.
+        return 0, 1
+    # This routine saves rsp in r11 before aligning it, then restores it.
+    if function == "rind::low::x86_64::sha3_keccak4_f1600_alt::sha3_keccak4_f1600" and insn == "movq %r11, %rsp":
         return 0, 1
     if op == "and" and re.match(r"\$-", source):
         size = -int(source[1:], 0)
-        if size & (size - 1) == 0:
+        if size > 0 and size & (size - 1) == 0:
             return untouched + max(0, size - aligned), max(size, aligned)
     if op == "lea" and (offset := OFFSET.match(source)):
         down = -int(offset[1] or "0", 0)
     elif op in ("sub", "add") and source.startswith("$"):
-        down = int(source[1:], 0) * (1 if op == "sub" else -1)
+        # addq and subq sign-extend at most 32 bits. Refuse an unsigned
+        # rendering of a negative immediate rather than crediting a rise.
+        amount = int(source[1:], 0)
+        if not -(1 << 31) <= amount < 1 << 31:
+            raise Unsized
+        down = amount if op == "sub" else -amount
     else:
         raise Unsized
     return max(0, untouched + down), min(aligned, down & -down) if down else aligned
@@ -94,16 +104,22 @@ def move(insn, untouched, aligned):
 
 def check(disassembly):
     """The functions in llvm-objdump's `disassembly`, and what is wrong in them."""
-    insns = []
+    insns, failures = [], []
     for line in disassembly.splitlines():
         if m := FUNCTION.match(line):
             insns.append((m[1], None, None, []))
         elif m := RELOCATION.match(line):
-            insns[-1][3].append(m[1])
+            if not insns or insns[-1][0] is not None:
+                failures.append(f"relocation without an instruction: {line.strip()}")
+            else:
+                insns[-1][3].append(m[1])
         elif m := INSN.match(line):
-            insns.append((None, int(m[1], 16), " ".join(m[2].split()), []))
+            if not insns:
+                failures.append(f"instruction outside a function: {line.strip()}")
+            else:
+                insns.append((None, int(m[1], 16), " ".join(m[2].split()), []))
 
-    functions, failures = [], []
+    functions = []
     # Each path's state, as `move` has it, here and at the branches ahead.
     states, ahead, probed = set(), {}, False
     for function, at, text, targets in insns:
@@ -127,7 +143,7 @@ def check(disassembly):
             if probed and re.match(r"subq?\s+%rax,\s*%rsp$", insn):
                 states = {(0, 1)}
             else:
-                states = {move(insn, *state) for state in states}
+                states = {move(insn, *state, functions[-1]) for state in states}
         except Unsized:
             fail("moves the stack pointer by an amount this cannot tell")
             states = {(0, 1)}
@@ -140,7 +156,8 @@ def check(disassembly):
             states = {(0, aligned) for _, aligned in states}
         elif pushes or POP.match(insn):
             states = {(0, min(aligned, 8)) for _, aligned in states}
-        elif not UNTOUCHED.match(insn) and (m := ABOVE.search(insn)):
+        # An all-zero AVX-512 mask suppresses the entire memory access.
+        elif not UNTOUCHED.match(insn) and "%k" not in insn and (m := ABOVE.search(insn)):
             states = {(min(untouched, int(m[1] or "0", 0)), aligned) for untouched, aligned in states}
         if (m := BRANCH.match(insn)) and (target := int(m[1], 16)) > at:
             ahead.setdefault(target, set()).update(states)

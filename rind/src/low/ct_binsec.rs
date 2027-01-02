@@ -159,6 +159,12 @@ mod tests {
             let mut index = core::hint::black_box([3usize; 1]);
             ct::secret_slice(&mut index[..0]);
             ct::public_slice(&mut index[..0]);
+            // Exercise the glibc stub directly. getrandom::fill skips empty slices.
+            #[cfg(all(target_os = "linux", target_env = "gnu"))]
+            // SAFETY: the buffer is valid and the call writes no bytes.
+            unsafe {
+                libc::getrandom(index.as_mut_ptr().cast(), 0, 0);
+            }
             core::hint::black_box(&table)[index[0] % 64]
         });
     }
@@ -169,5 +175,16 @@ mod tests {
     #[ignore = "admin/ct-binsec runs it under BINSEC"]
     fn ct_binsec_planted_panic() {
         checked(|| assert!(length(4) == 4, "a path only BINSEC takes"));
+    }
+
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_planted_extra_public_panic() {
+        checked(|| {
+            if length(1) == 0 {
+                core::hint::black_box(ct::into_public(0u8));
+                panic!("a path with one more public value than the native run");
+            }
+        });
     }
 }

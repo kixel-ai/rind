@@ -201,10 +201,14 @@ LEXEME = re.compile(
 )
 
 
-def strip_literals(text):
-    """`text` with each comment a space and each string or char literal empty,
+def strip_literals(text, keep=()):
+    """`text` with each comment a space and each literal outside `keep` empty,
     so only code's own braces, items, and attributes remain."""
-    return LEXEME.sub(lambda m: " " if m.lastgroup == "comment" else '""', text)
+    def mask(m):
+        if m.lastgroup == "comment":
+            return " "
+        return m[0] if m[0] in keep else '""'
+    return LEXEME.sub(mask, text)
 
 
 def harness(name, checks=CHECKS):
@@ -212,15 +216,22 @@ def harness(name, checks=CHECKS):
     return [f"ct_binsec_{test}" for test in checks[name].split()]
 
 
+def harness_source(source, root=ROOT):
+    """ct-binsec builds rind with Cargo's default features. Preserve just
+    those literal names so an arbitrary feature cannot pass as one of them."""
+    defaults = tomllib.loads((root / "rind/Cargo.toml").read_text(encoding="utf-8")).get("features", {}).get("default", [])
+    return strip_literals(source, {f'"{name}"' for name in defaults})
+
+
 def harness_error(test, text):
-    """Why `text`, BINSEC's source without its literals, holds no `test` that
-    every backend compiles, or None."""
-    found = re.search(rf"((?:#\[[^\]]*\]\s*)*)fn {test}\(", text)
-    if not found:
-        return f"has no live `fn {test}`"
-    # A feature is not what tells one architecture's evidence from another's.
-    if re.search(r'#\[\s*cfg\b(?!\(feature = ""\)\])', found[1]):
-        return f"compiles `fn {test}` only under a `#[cfg]`, so it checks nothing elsewhere"
+    """Require a file-scope harness with only known, enabled cfg gates.
+    Nested functions could inherit a gate from a module or a macro."""
+    found = re.search(rf'(?:^|[;}}])\s*((?:#\s*\[[^\]]*\]\s*)*)fn\s+{test}\s*\(', text)
+    if not found or text.count("{", 0, found.end()) != text.count("}", 0, found.end()):
+        return f"has no live top-level `fn {test}`"
+    remaining = re.sub(r'#\s*\[\s*cfg\s*\(\s*feature\s*=\s*"[^"]+"\s*\)\s*\]', "", found[1])
+    if re.search(r"#\s*\[\s*(?:r#)?cfg(?:_attr)?\b", remaining) or re.search(r"#!\s*\[\s*(?:r#)?cfg(?:_attr)?\b", text):
+        return f"cannot establish that `fn {test}` compiles on every backend"
     return None
 
 
@@ -338,7 +349,7 @@ def coverage_errors(items, tests, cited, source, covered=COVERED, checks=CHECKS,
             errors.append(f"COVERED names {item} {len(patterns)} times")
     errors += [f"COVERED uses no {name}" for name in sorted((checks.keys() | PUBLIC.keys()) - used)]
     try:
-        text = strip_literals(source(BINSEC))
+        text = harness_source(source(BINSEC))
     except FileNotFoundError:
         text = ""
     for name in checks:
@@ -412,6 +423,7 @@ def load(rows, features, root=ROOT, path=None):
         return sources[name]
 
     theorems = audited(algorithms)
+    binsec = harness_source(source(BINSEC), root)
     for i, e in enumerate(entries, 1):
         def need(ok, why):
             if not ok:
@@ -435,7 +447,7 @@ def load(rows, features, root=ROOT, path=None):
             else:
                 need(name in CHECKS, f"no constant-time check of {name}")
                 for test in harness(name):
-                    why = harness_error(test, strip_literals(source(BINSEC)))
+                    why = harness_error(test, binsec)
                     need(not why, f"{BINSEC} {why}, for {name}")
         need(status == "unaudited" or not e.get("proofs"), "only an unaudited status cites Lean proofs")
         need(status in ("proven", "unaudited") or not e.get("routines"), "only a proven or unaudited status cites routines")

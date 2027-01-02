@@ -29,6 +29,22 @@ def failures(*insns):
 
 
 class Check(unittest.TestCase):
+    def test_stray_relocation(self):
+        functions, failed = ws.check("0: IMAGE_REL_AMD64_REL32 __chkstk\n0 <f>:\n0: retq")
+        self.assertEqual(functions, ["f"])
+        self.assertTrue(failed)
+
+    def test_unprobed_moves(self):
+        for insn in ["andq $-0, %rsp", "leaq -0x2000(%esp), %rsp", "movl %esp, %esp",
+                     "movq (%esp), %rsp", "addq $0xffffffffffffe000, %rsp", "movq %rax, %rsp", "movq %r11, %rsp"]:
+            with self.subTest(insn):
+                self.assertTrue(failures(insn))
+
+    def test_mask_can_suppress_every_access(self):
+        for insn in ["vmovdqu64 (%rsp), %zmm0 {%k1} {z}", "vmovdqu64 %zmm0, (%rsp) {%k2}"]:
+            with self.subTest(insn):
+                self.assertTrue(failures("subq $0x1000, %rsp", insn, "subq $8, %rsp"))
+
     def test_refuses_the_red_zone(self):
         for insn in [
             "movq\t%rdi, -8(%rsp)",

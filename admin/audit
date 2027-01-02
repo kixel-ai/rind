@@ -193,9 +193,16 @@ def docs_rs_errors(manifest, lib, readme):
 CHECKOUT_UNIT_TESTS = {"rind": {"rind-test-support"}, "rind-rustls": {"rind-test-support"}}
 
 
-def features_of(spec):
-    """The features a dependency's `spec` names."""
-    return set(spec.get("features", [])) if isinstance(spec, dict) else set()
+def dependency(name, spec, workspace):
+    """Resolve Cargo's inherited dependency and its additive features."""
+    if isinstance(spec, str):
+        return {"version": spec}
+    if not spec.get("workspace"):
+        return spec
+    base = workspace[name]
+    if isinstance(base, str):
+        base = {"version": base}
+    return {**base, **spec, "features": [*base.get("features", []), *spec.get("features", [])]}
 
 
 def packaged_tests_errors(manifest, workspace_dependencies, has_tests, sources=()):
@@ -213,14 +220,24 @@ def packaged_tests_errors(manifest, workspace_dependencies, has_tests, sources=(
     stripped = set()
     for table in [manifest, *manifest.get("target", {}).values()]:
         for name, spec in table.get("dev-dependencies", {}).items():
-            features = features_of(spec)
-            if isinstance(spec, dict) and spec.get("workspace"):
-                spec = workspace_dependencies[name]
-                features |= features_of(spec)
-            # A dependency of the same name stays, but without the features
-            # that only the dev-dependency asks for.
-            stays = name in dependencies and features <= features_of(dependencies[name])
-            if isinstance(spec, dict) and "version" not in spec and not stays:
+            dev = dependency(name, spec, workspace_dependencies)
+            if "version" in dev:
+                continue
+            # A matching dependency must be active everywhere this test is.
+            # A target table covers only dev-dependencies in that same table.
+            stays = False
+            for deps in (dependencies, table.get("dependencies", {})):
+                if name not in deps:
+                    continue
+                normal = dependency(name, deps[name], workspace_dependencies)
+                if (
+                    not normal.get("optional")
+                    and normal.get("default-features", True) == dev.get("default-features", True)
+                    and set(dev.get("features", [])) <= set(normal.get("features", []))
+                ):
+                    stays = True
+                    break
+            if not stays:
                 stripped.add(name)
     errors = []
     # Cargo ignores `exclude` beside `include`, and a `!` pattern adds files back.
