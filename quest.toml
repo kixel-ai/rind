@@ -477,17 +477,21 @@ paths = ["**/*.nix"]
 inputs = [".gitignore", "**/.gitignore", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/nix.sh"]
 run = "sh/dispatch.sh task nix"
 
-# The advisory database can change and a cargo-vet trust grant can expire.
+# The advisory database can change and a cargo-vet trust grant can expire, which
+# the nightly run catches. On a pull request these two follow the lockfiles and
+# rind's own manifest, since no lockfile says whether rind ships a dependency
+# or only tests with it. Another crate's manifest edit that leaves the lockfile
+# alone waits for the nightly run.
 [tests.deny]
 tier = "pr"
-paths = ["**/Cargo.toml", "**/Cargo.lock", "deny.toml"]
+paths = ["rind/Cargo.toml", "**/Cargo.lock", "deny.toml"]
 cache = false
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/deny.sh"]
 run = "sh/dispatch.sh task deny"
 
 [tests.vet]
 tier = "pr"
-paths = ["**/Cargo.toml", "**/Cargo.lock", "supply-chain/"]
+paths = ["rind/Cargo.toml", "**/Cargo.lock", "supply-chain/"]
 cache = false
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vet.sh"]
 run = "sh/dispatch.sh task vet"
@@ -631,7 +635,7 @@ run = "sh/dispatch.sh task license"
 
 # The rest of `rs` for the same crates, which `just ci` runs before a PR: the
 # other targets' builds, rind's feature sets, the doc tests,
-# and the docs. The task uses the flake's pinned toolchain, so the flake is an input.
+# and the docs. `rs-extended-full` holds what only the nightly run owes. The task uses the flake's pinned toolchain, so the flake is an input.
 [tests.rs-extended]
 tier = "nightly"
 workspace = "cargo"
@@ -655,6 +659,36 @@ run = "sh/dispatch.sh task rs-extended"
 
 # Cross-package #[path] imports are invisible to Cargo metadata.
 [tests.rs-extended.unit_inputs]
+rind = ["docs/cookbook.md"]
+rind-fuzz = ["rind-tests/tests/oracle/"]
+rind-loom = ["rind/src/low/generic/"]
+
+# What `rs-extended` leaves to the nightly run, for the same crates: the fuzz
+# targets, the benches, and the constant-time instrumentation. `just ci` also
+# runs it on a diff that touches fuzz/ or a rind-bench crate (sh/ci.sh).
+[tests.rs-extended-full]
+tier = "nightly"
+workspace = "cargo"
+cpu_features = true
+paths = [
+  "rind*/**",
+  "docs/cookbook.md",
+  "admin/loom/",
+  "admin/spec-tests/",
+  "admin/wasm-fixture/",
+  "fuzz/",
+  "thirdparty/",
+  "clippy.toml",
+  "Cargo.toml",
+  "Cargo.lock",
+  ".config/nextest.toml",
+]
+inputs = ["flake.nix", "flake.lock", "sh/crates.sh", "sh/rustflags.sh", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/rs-extended-full.sh"]
+cache = true
+run = "sh/dispatch.sh task rs-extended-full"
+
+# Cross-package #[path] imports are invisible to Cargo metadata.
+[tests.rs-extended-full.unit_inputs]
 rind = ["docs/cookbook.md"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
 rind-loom = ["rind/src/low/generic/"]
@@ -799,8 +833,12 @@ cache = true
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/msrv.sh"]
 run = "sh/dispatch.sh task msrv"
 
-# Variable-time instructions in rind's release builds.
-[tests.vartime]
+# Variable-time instructions in rind's release builds, a task for each backend,
+# so an edit to one backend's own directory rebuilds only the targets that
+# compile it. Together they scan every target of admin/ct-vartime
+# (sh/test_affected.py), which fails if a build reads a directory its task
+# excludes.
+[tests.vartime-x86_64]
 tier = "pr"
 paths = [
   "rind/src/",
@@ -813,16 +851,72 @@ paths = [
   "flake.lock",
   "admin/ct-vartime",
   "admin/prove_lib/cargo.py",
-  "admin/ct-vartime-test",
   "admin/ct-vartime.toml",
   "thirdparty/",
   "clippy.toml",
   "sh/portable.rustflags",
   "sh/subshell.sh",
 ]
+exclude = ["rind/src/low/aarch64/", "rind/src/low/portable/"]
 cache = true
-inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vartime.sh"]
-run = "sh/dispatch.sh task vartime"
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vartime-x86_64.sh"]
+run = "sh/dispatch.sh task vartime-x86_64"
+
+[tests.vartime-aarch64]
+tier = "pr"
+paths = [
+  "rind/src/",
+  "rind/README.md",
+  "rind/Cargo.toml",
+  "rind/build.rs",
+  "Cargo.toml",
+  "Cargo.lock",
+  "flake.nix",
+  "flake.lock",
+  "admin/ct-vartime",
+  "admin/prove_lib/cargo.py",
+  "admin/ct-vartime.toml",
+  "thirdparty/",
+  "clippy.toml",
+  "sh/portable.rustflags",
+  "sh/subshell.sh",
+]
+exclude = ["rind/src/low/x86_64/", "rind/src/low/portable/"]
+cache = true
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vartime-aarch64.sh"]
+run = "sh/dispatch.sh task vartime-aarch64"
+
+[tests.vartime-portable]
+tier = "pr"
+paths = [
+  "rind/src/",
+  "rind/README.md",
+  "rind/Cargo.toml",
+  "rind/build.rs",
+  "Cargo.toml",
+  "Cargo.lock",
+  "flake.nix",
+  "flake.lock",
+  "admin/ct-vartime",
+  "admin/prove_lib/cargo.py",
+  "admin/ct-vartime.toml",
+  "thirdparty/",
+  "clippy.toml",
+  "sh/portable.rustflags",
+  "sh/subshell.sh",
+]
+exclude = ["rind/src/low/x86_64/", "rind/src/low/aarch64/"]
+cache = true
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vartime-portable.sh"]
+run = "sh/dispatch.sh task vartime-portable"
+
+# The scan's self-test, on fixtures of its own.
+[tests.vartime-test]
+tier = "pr"
+paths = ["admin/ct-vartime", "admin/ct-vartime-test", "admin/prove_lib/cargo.py", "sh/portable.rustflags", "flake.nix", "flake.lock", "sh/subshell.sh"]
+cache = true
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vartime-test.sh"]
+run = "sh/dispatch.sh task vartime-test"
 
 # rind's build of each imported routine against the code its proof is about, on
 # Linux and Apple, and the Lean axioms generated from HOL Light theorems'
@@ -920,12 +1014,19 @@ paths = [
   "admin/ct-vartime",
   "admin/prove_lib/cargo.py",
   "admin/win64-stack",
-  "admin/win64-stack-test",
   "sh/subshell.sh",
 ]
 cache = false
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/win64-stack.sh"]
 run = "sh/dispatch.sh task win64-stack"
+
+# The scan's self-test, on fixtures of its own and OpenSSL's two flavors.
+[tests.win64-stack-test]
+tier = "pr"
+paths = ["rind/src/low/x86_64/openssl/", "admin/win64-stack", "admin/win64-stack-test", "admin/ct-vartime", "admin/prove_lib/cargo.py", "sh/portable.rustflags", "flake.nix", "flake.lock", "sh/subshell.sh"]
+cache = true
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/win64-stack-test.sh"]
+run = "sh/dispatch.sh task win64-stack-test"
 
 # The fixture builds this checkout's adapters under the rind-patch shims.
 [tests.patch]
