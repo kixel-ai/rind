@@ -192,13 +192,13 @@ def proofs(modules):
     return 0
 
 
-def fitting(env, each, most):
-    """Build threads that fit in the live memory at `each` GiB beside 6, up to
+def fitting(env, each, most, beside=6):
+    """Build threads that fit in the live memory at `each` GiB beside `beside`, up to
     `most`. See admin/prove_lib/lake.py's measurements."""
     budget = Path(__file__).with_name("memory-budget")
     live = int(subprocess.check_output([sys.executable, budget, "--live"])) >> 30
     gib = min(live, int(env.get("RIND_PROVE_MAX_MEMORY_GIB") or 32))
-    return max(1, min(most, int(subprocess.check_output(["nproc"])), int((gib - 6) / each)))
+    return max(1, min(most, int(subprocess.check_output(["nproc"])), int((gib - beside) / each)))
 
 
 def lake(args, env, stdout=None, *, binary="lake", cwd=None):
@@ -206,12 +206,10 @@ def lake(args, env, stdout=None, *, binary="lake", cwd=None):
         return subprocess.run(["lake", *args], env=env, stdout=stdout)
     # Sample at build time, including after a failed Lean check.
     threads = env.get("RIND_PROVE_BUILD_THREADS") or env.get("LEAN_NUM_THREADS")
-    # Standalone VG has no Mathlib. Keep Lake's own default
-    # there, including on recovery, unless the caller sets a budget (ArmPilot).
-    if not threads and Path.cwd().name == "verified-garbage":
-        return subprocess.run(["lake", *args], env=env, stdout=stdout)
     if not threads:
-        threads = str(fitting(env, 3, 4))
+        # Without Mathlib, standalone VG fits 4 GiB for one, then 1 GiB each, and
+        # gains little past 8.
+        threads = str(fitting(env, 1, 8, beside=3) if Path.cwd().name == "verified-garbage" else fitting(env, 3, 4))
     return subprocess.run([binary, *args], cwd=cwd, env=dict(env, LEAN_NUM_THREADS=threads), stdout=stdout)
 
 

@@ -14,12 +14,16 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import MagicMock, patch
 
 sys.dont_write_bytecode = True
 
-from prove_lib import asm, bytes as prove_bytes, cache, cli, hol_axioms, host, isa, lean, manifest, normalize, replay, session, vg
+from prove_lib import (
+    asm, bytes as prove_bytes, cache, cli, hol_axioms, hol_light, host, isa, lean, manifest, normalize, replay, session, vg,
+)
 from prove_lib.host import ROOT, Failed
 
 SHARED = '[groups.base]\nargs = ["--include crate::base"]\n'
@@ -373,6 +377,54 @@ class LeanSchedulingTests(unittest.TestCase):
                 for name in ("LEAN_NUM_THREADS", "RIND_PROVE_BUILD_THREADS", "RIND_PROVE_MAX_MEMORY_GIB"):
                     os.environ.pop(name, None)
                 self.assertEqual((lake_threads(gib), check_slots(gib), slean_threads(gib), replay.workers()), (builds, builds, sleans, replays))
+
+    def test_standalone_vg_builds_within_the_budget_too(self):
+        cache = lean.lake.lean_cache
+        for gib, cpus, environment, want in [
+            (512, 128, {}, 8), (512, 4, {}, 4), (20, 128, {}, 8), (6, 128, {}, 3), (0, 128, {}, 1),
+            (20, 128, {"RIND_PROVE_MAX_MEMORY_GIB": "5"}, 2), (0, 1, {"LEAN_NUM_THREADS": "32"}, 32),
+            (512, 128, {"LEAN_NUM_THREADS": "32", "RIND_PROVE_BUILD_THREADS": "2"}, 2),
+        ]:
+            with self.subTest(gib=gib, cpus=cpus, environment=environment), contextlib.chdir(ROOT / lean.lake.VG), \
+                    patch.object(cache.subprocess, "check_output", side_effect=lambda args: gib << 30 if "--live" in args else cpus), \
+                    patch.object(cache.subprocess, "run") as lake:
+                cache.lake(["build"], environment)
+                self.assertEqual(lake.call_args.kwargs["env"]["LEAN_NUM_THREADS"], str(want))
+
+    def test_hol_light_leaves_room_for_its_largest_unit(self):
+        for arch, gib, want in [("x86_64", 32, 9), ("x86_64", 20, 3), ("x86_64", 14, 1), ("aarch64", 20, 9), ("aarch64", 0, 1)]:
+            for setting, jobs in ("", want), ("4", 4):
+                target = hol_light.Target.__new__(hol_light.Target)
+                target.arch = arch
+                with self.subTest(arch=arch, gib=gib, setting=setting), patch.object(host, "cpus", return_value=64), \
+                        patch.object(host, "memory_gib", return_value=gib), patch.object(hol_light, "status_of", return_value=0) as batch:
+                    os.environ["RIND_PROVE_HOL_JOBS"] = setting
+                    target.batch("run", ["unit"])
+                    self.assertEqual(batch.call_args.args[0][-1], jobs)
+
+    def test_the_cosimulation_runs_every_part_within_the_budget(self):
+        running, lock = [], threading.Lock()
+        for gib, cpus, want in [(512, 64, vg.PARTS + 1), (512, 4, 4), (4, 64, 3), (0, 64, 1)]:
+            seeds, peak = [], [0]
+
+            def part(command, **_):
+                with lock:
+                    running.append(1)
+                    peak[0] = max(peak[0], len(running))
+                    seeds.append((command[2], command[4]))
+                time.sleep(0.02)
+                with lock:
+                    running.pop()
+                return int(command[2] == vg.DIR / "part.03")
+
+            with self.subTest(gib=gib, cpus=cpus), patch.object(host, "memory_gib", return_value=gib), patch.object(host, "cpus", return_value=cpus), \
+                    patch.object(vg, "run"), patch.object(host, "say"), patch.object(host, "status_of", side_effect=part):
+                os.environ.update(VG_COSIM_SEED="5", VG_COSIM_CASES="")
+                # One part's failure fails the run and stops no other.
+                self.assertTrue(vg.cosimulate("x86_64", [], []))
+                self.assertLessEqual(peak[0], want)
+                self.assertEqual(sorted(seeds, key=lambda each: each[1]),
+                                 [(vg.DIR / f"part.{n:02d}", 80 + n) for n in range(vg.PARTS)] + [("--rind", 80 + vg.PARTS)])
 
     def test_the_replay_warns_only_below_what_one_worker_takes(self):
         for gib, warned in [(replay.ONE_WORKER - 1, True), (replay.ONE_WORKER, False)]:

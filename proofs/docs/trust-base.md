@@ -11,7 +11,9 @@ models `⁶`) are disclosed mechanically via `TRUST_FOOTNOTES` in
 [`admin/lean_foundations.py`](../../admin/lean_foundations.py)
 ([axioms and footnotes](../../CONTRIBUTING.md#axioms-and-footnotes)).
 
-`admin/prove` runs on Linux, and its `lean` target also runs on aarch64 macOS.
+`admin/prove` runs on Linux. Its `lean` target also runs on aarch64 macOS. Where
+the host cannot run a check that is due, it proves nothing unless
+`--allow-partial` asks for the rest, and then names what it left out and fails.
 
 The `prove` shell's slean elaborates proof terms. Its kernel has no say in
 a ✓. Stock Lake computes the repository import closure and builds every

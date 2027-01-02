@@ -32,9 +32,17 @@ only those and what they import, translating the families
 `admin/lean-translations` selects from their imports, and skips the Rust quotation
 checks, the intrinsic vectors and the release code but for `lean RindIsa.Rust`,
 which checks that code alone. `--replay` also replays those modules, and
-`--changed` checks what a diff can change. It also runs on aarch64 macOS, where it
-names the checks the host cannot run and exits nonzero after everything else
-passes. The other checks run on Linux.
+`--changed` checks what a diff can change. A run that is due
+checks this host cannot run, such as Kraken's on anything but x86_64 Linux, names
+them and exits 2 before it translates or builds anything. `--allow-partial` runs
+the rest there, on Linux or aarch64 macOS. The other checks run on Linux. Only the
+replay finds some `bv_decide` certificates, so a `--changed` run on macOS, which
+cannot check those, may exit 69 after it instead.
+
+A `lean` run exits 1 where a proof or check fails, 69 where all it ran passed but
+some check due could not run on this host, and 65 where every proof passed but
+`benchmarks/lean-proofs` or a mark no longer matches them. 75 and 124 mean that
+no Lean slot came free or the time budget ran out.
 
 `spec-tests` tests the Lean specs the proofs trust on a fixed sample, or on every
 vector under `SPEC_TESTS_FULL=1`, with `SPEC_TESTS_SERVER` running a binary that
@@ -73,7 +81,7 @@ from prove_lib.host import OUT, ROOT, Failed, capture
 ARCHES = ("x86_64", "aarch64")
 USAGE = """usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] \
 [bytes [--cached | --routine <name>] | hol-light [<x86_64 | aarch64> [<proof>...]] | cosim | vg [--update-inventory] | \
-lean [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | quotes | spec-tests | spec-server | model-check | \
+lean [--allow-partial] [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | quotes | spec-tests | spec-server | model-check | \
 drop-listings [--check | --self-test] | session <x86_64 | aarch64> [<file>] | \
 key <hol-light <x86_64 | aarch64> | cosim | bytes | lean>]"""
 
@@ -107,6 +115,8 @@ class Options:
     changed: str = ""
     replay: bool = False
     reuse: bool = False
+    # And whether to run what this host can where it cannot run every check due.
+    allow_partial: bool = False
     update_inventory: bool = False
     drop_check: str = ""
     # `spec-tests`: a binary linked elsewhere.
@@ -218,6 +228,9 @@ def read_session(options, args):
 
 
 def read_lean(options, args):
+    if "--allow-partial" in args:
+        options.allow_partial = True
+        args.remove("--allow-partial")
     if args[:1] == ["--replay"]:
         options.replay = True
         args.pop(0)

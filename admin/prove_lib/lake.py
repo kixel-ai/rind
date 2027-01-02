@@ -30,11 +30,11 @@ def build(targets, status=False, cwd=PROOFS, **options):
 
     Lake builds as many modules at once as `LEAN_NUM_THREADS` says, which
     `RIND_PROVE_BUILD_THREADS` overrides for it, by default as many as fit in the
-    memory budget, which `admin/lean_cache.py` samples for the parent workspace.
-    Standalone VG retains Lake's default unless given a thread count, and peaked
-    at 4 GiB with it. In a full build one module peaked at 8.4 GiB and four at once
-    at 11.5, most taking under 3. So one fits in 9 GiB, and each further one
-    takes 3 more.
+    memory budget, which `admin/lean_cache.py` samples. In a full build one module
+    peaked at 8.4 GiB and four at once at 11.5, most taking under 3. So one fits in
+    9 GiB, and each further one takes 3 more. Standalone VG has no Mathlib: a cold
+    build of all `vg` and `rind_isa` need took 151 s and 4.3 GiB with 32 threads,
+    and 178 s, two thirds of the CPU time and 3.3 GiB with 8.
 
     slean elaborates every module in one process, which peaks at one point of the
     build however many threads it has. Built in full and cold on azure-arm, it took

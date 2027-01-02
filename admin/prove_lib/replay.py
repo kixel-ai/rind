@@ -231,7 +231,8 @@ class Certificates:
     """cake_lpr's check of `bv_decide`'s LRAT certificates.
 
     Linux has cake_lpr in the prove and vg shells, so a run that needs it fails at
-    once without it; elsewhere the run names the check as not run at its end.
+    once without it. Elsewhere one sure to need it starts only with
+    `--allow-partial`, and any run names the check as not run at its end.
     """
 
     SKIPPED = "the bv_decide LRAT certificates (flake.nix builds cake_lpr only for Linux)"
@@ -242,6 +243,11 @@ class Certificates:
         self.missed = False
         if self.absent and platform.system() == "Linux":
             raise Failed("no cake_lpr on PATH; run in the flake's prove or vg shell, which pin it")
+
+    def require(self):
+        """End a run whose modules pass but for a check that this host lacks."""
+        if self.missed:
+            raise Failed(f"not run on this host: {self.SKIPPED}; everything else passes", host.PARTIAL)
 
     def check(self, directory, manifest, cwd=PROOFS, allow_empty=False):
         """Check the certificate behind each `bv_decide` axiom of the modules the

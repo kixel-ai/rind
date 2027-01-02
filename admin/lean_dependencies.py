@@ -45,6 +45,7 @@ from lean_foundations import (
 )
 from lean_source import strip
 from prove_lib import manifest as extraction
+from prove_lib.host import STALE
 from s2n_fork import changed_files, forked
 
 
@@ -1191,7 +1192,8 @@ def write_summary(directory, roots, expected, evidence, *, strict_inputs):
         except (ValueError, OSError):
             existing = None
     if existing != evidence:
-        sys.exit(f"{SUMMARY} differs from replay, review and replace {SUMMARY} with {output}")
+        print(f"{SUMMARY} differs from replay, review and replace {SUMMARY} with {output}", file=sys.stderr)
+        sys.exit(STALE)
     if load_summary(SUMMARY)[0] != expected:
         print(
             f"lean_dependencies: all {len(evidence)} theorem verdicts match {SUMMARY} "
@@ -1368,7 +1370,9 @@ if __name__ == "__main__":
         sys.exit("Lean proof inputs changed during replay, rerun admin/prove lean")
     if mode == "--changed":
         modules = set(Path(affected[0]).read_text().split()) if affected else None
-        sys.exit(not compare_changed(directory, compare_roots, entries, evidence, owners, modules, delta=delta, refreshed=refreshed))
+        matches = compare_changed(directory, compare_roots, entries, evidence, owners, modules, delta=delta, refreshed=refreshed)
+        sys.exit(0 if matches else STALE)
+    # Only a complete run writes this receipt, and only stable inputs can seal it.
     receipt = Path(directory).parent / "receipt"
     if receipt.exists():
         receipt.replace(receipt.with_name("checked"))
