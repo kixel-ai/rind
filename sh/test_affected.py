@@ -111,7 +111,7 @@ class Selection(unittest.TestCase):
         self.check("ledger-ratchet", [
             "admin/panic-guard", "admin/rust_tokens.py", "proofs/panic-guard.toml", proof, "admin/lean-modules", "admin/lean-heartbeats-allowlist",
         ], [rust, "admin/lean_foundations.py"])
-        self.check("prove-test", ["admin/memory-budget", "sh/prove.sh", "sh/test-prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])
+        self.check("prove-test", ["admin/memory-budget", "admin/panic-guard", "admin/rust_tokens.py", "sh/prove.sh", "sh/test-prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])
 
     def test_panic_guard(self):
         self.check("panic-guard", ["rind/src/mid/mlkem.rs", "proofs/panic-guard.toml", "admin/panic-guard", "admin/rust_tokens.py", "sh/tasks/panic-guard.sh"],

@@ -127,11 +127,18 @@ class Source:
                 self.close[opened.pop()] = i
         if opened:
             raise RustError("a bracket never closes")
-        # What a macro takes each `$name` as.
-        self.fragments = defaultdict(set)
-        for name, colon, kind in zip(self.toks, self.toks[1:], self.toks[2:]):
-            if name.text[0] == "$" and colon.text == ":":
-                self.fragments[name.text].add(kind.text)
+        # Where each macro's arm starts and ends, and what it takes each `$name` as.
+        self.arms = []
+        for at in range(len(self.toks)):
+            if self.word(at) != "macro_rules" or self.word(at + 1) != "!":
+                continue
+            i, end = at + 4, self.close.get(at + 3, 0)
+            while i < end:
+                body = next((j for j in range(self.close.get(i, i) + 1, end) if j in self.close), end)
+                taken = {self.word(j): self.word(j + 2) for j in range(i, self.close.get(i, i)) if self.word(j)[0] == "$" and self.word(j + 1) == ":"}
+                self.arms.append((i, self.close.get(body, end), taken))
+                i = self.close.get(body, end) + 1
+                i += self.word(i) == ";"
         self.items, self.inner, self.tests = [], [], []
         i = 0
         while i < len(self.toks):
@@ -147,6 +154,11 @@ class Source:
 
     def word(self, at: int) -> str:
         return self.toks[at].text if at < len(self.toks) else ""
+
+    def fragment(self, at: int) -> str:
+        """What the macro's arm around `at` takes the `$name` there as. A macro
+        inside another may use the outer one's, so the last that names it says."""
+        return next((taken[self.word(at)] for start, end, taken in reversed(self.arms) if start < at < end and self.word(at) in taken), "")
 
     def line(self, at: int) -> int:
         return self.text.count("\n", 0, self.toks[at].start) + 1
@@ -169,9 +181,9 @@ class Source:
         is, and where what it starts ends: at a semicolon, past its braces, or,
         for what is no item, at a comma."""
         at = start
-        if self.word(at)[:1] == "$" and "item" in self.fragments[self.word(at)]:
+        if self.fragment(at) == "item":
             return "", at, at + 1
-        while (word := self.word(at)) in MODIFIERS or self.fragments.get(word) == {"vis"}:
+        while (word := self.word(at)) in MODIFIERS or self.fragment(at) == "vis":
             after = self.word(at + 1)
             if word in ("const", "extern") and after not in MODIFIERS | {"fn"} and not (word == "extern" and after.endswith(('"', "#"))):
                 break
@@ -400,6 +412,10 @@ def self_test():
         ("#[expect(clippy::panic)]\npub(crate) mod a;\n", 1),
         ("#[expect(clippy::panic)]\npub mod/* a */a;\n", 1),
         ("macro_rules! a {\n    ($b:vis $c:ident) => {\n        #[allow(clippy::panic)]\n        $b mod $c;\n    };\n}\n", 1),
+        # Another macro, or another arm, takes the same name as something else.
+        *((f"macro_rules! z {{ ($b:{kind}) => {{ $b }}; }}\nmacro_rules! a {{\n    ($b:{kind}) => {{ $b }};\n    ($b:vis $c:ident) => {{\n        #[allow(clippy::panic)]\n        $b mod $c {{}}\n    }};\n}}\n", 1)
+          for kind in ("expr", "item")),
+        ("macro_rules! a {\n    ($b:vis $c:ident) => {\n        macro_rules! d { ($b:item) => { $b }; ($e:item) => { #[allow(clippy::panic)] $b mod $c {} } }\n    };\n}\n", 1),
         ("#[cfg(any(test, rind_std))]\n#[allow(clippy::panic)]\nmod a;\n", 1),
         ("#[cfg(test)]\n#[allow(clippy::panic)]\nmod a;\n", 0),
         ("#[expect(clippy::panic)]\nfn a() {}\nmod b;\n", 0),

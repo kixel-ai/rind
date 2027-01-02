@@ -86,7 +86,7 @@ with TemporaryDirectory(dir=scratch) as directory:
     root = Path(directory)
     (root / "admin").mkdir()
     shutil.copy2(ROOT / "admin/test-scope.toml", root / "admin")
-    for script in ("prove", "lean-modules", "lean-copies", "lean_copies.py", "lean_source.py", "lean_axioms.py", "lean_foundations.py", "verified.py", "s2n_fork.py", "memory-budget"):
+    for script in ("prove", "lean-modules", "lean-copies", "lean_copies.py", "lean_source.py", "lean_axioms.py", "lean_foundations.py", "verified.py", "s2n_fork.py", "memory-budget", "panic-guard", "rust_tokens.py"):
         shutil.copy2(ROOT / "admin" / script, root / "admin")
     shutil.copy(ROOT / "admin/lean_cache.py", root / "admin/lean_cache.py")
     shutil.copytree(ROOT / "admin/prove_lib", root / "admin/prove_lib", ignore=shutil.ignore_patterns("__pycache__"))
@@ -516,6 +516,14 @@ if __name__ == "__main__":
     found = select()
     assert found["check"] == ["vg"] and "the verdicts in benchmarks/lean-proofs" in found["left"], found
     restore("admin/test-vg-programs.lean")
+
+    # Both what compares the functions that never panic and what reads its Rust
+    # for it need that comparison again.
+    for path in ("admin/panic-guard", "admin/rust_tokens.py"):
+        write(root / path, (root / path).read_text() + "# edit\n")
+        found = select()
+        assert found["check"] == ["panic"], (path, found)
+        restore(path)
 
     # The extractor determines every statement and foundation hash.
     write(root / "admin/kernel-replay.lean", "-- edit\n")

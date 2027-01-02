@@ -291,7 +291,7 @@ CHECKS = {
     ),
     # Which functions the proofs say never panic, which every run compares for the
     # modules it builds. A change to what compares them needs them all.
-    "panic": Check(rf"admin/panic-guard(-fixture)?(\.lean)?|{re.escape(PANIC_GUARD)}"),
+    "panic": Check(rf"admin/(panic-guard(-fixture)?(\.lean)?|rust_tokens\.py)|{re.escape(PANIC_GUARD)}"),
     # What each pinned theorem rests on, which any affected module can change.
     # The paths are all else admin/lean_dependencies.py classifies them by, as
     # admin/lean-verdicts-test checks, and what lists Aeneas's output for it.

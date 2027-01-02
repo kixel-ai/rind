@@ -603,6 +603,8 @@ paths = [
   "admin/vg-bytes",
   "admin/lean-modules", "admin/lean-modules-test", "admin/verified.py", "admin/lean-verdicts-test", "admin/lean-copies", "admin/lean-copies-test", "admin/test-scope.toml", "admin/import-fiat", "admin/import-proof-quotes", "admin/import-vg-models",
   "admin/lean-heartbeats-allowlist",
+  # admin/lean-modules-test copies these, whose changes reach a check.
+  "admin/panic-guard", "admin/rust_tokens.py",
   "admin/vg-bridges", "admin/vg-bridges-test",
   "admin/memory-budget", "admin/memory-budget-test",
   "admin/kraken-objects", "admin/kraken-objects-test",
