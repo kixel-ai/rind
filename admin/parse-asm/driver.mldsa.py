@@ -9,7 +9,7 @@ from driver import (
 )
 from parse import parse_file
 
-S2N = "../../thirdparty/s2n-bignum"
+S2N = "../../.tmp/upstream/s2n-bignum-fork"
 
 
 def expand_gas_macros(path):

@@ -10,7 +10,7 @@ import threading
 import time
 from pathlib import Path
 
-from prove_lib import hol, host
+from prove_lib import fork, hol, host
 from prove_lib.host import OUT, ROOT, Failed, run
 from prove_lib.keys import Job
 
@@ -22,12 +22,10 @@ FLAG_CASES = Path("proofs/hol-light/x86_flag_cases.tsv")
 FLAG_COVERAGE = Path("proofs/hol-light/x86_flag_coverage.tsv")
 PROGRAMS = ("cosim", "flags")
 
-INPUTS = ("admin/upstream",)
-
 
 def job():
     """What the key of a campaign covers beside the programs it runs."""
-    return Job("cosim", "cosim", INPUTS)
+    return Job("cosim", "cosim", ())
 
 
 def main(options):
@@ -136,7 +134,7 @@ def campaign(cpu):
         shards[f"x86 {shard}"] = Shard(["./cosim.native"], DIR / f"x86.{shard}.log", None, {
             "TMPDIR": scratch, "S2N_BIGNUM_SEMATEST_CASES": 1, "RIND_COSIM_SHA": int(cpu.sha),
             "RIND_COSIM_ROUNDS": share(ROUNDS, shard), "COSIM_EXPECT_FEATURES": cpu.expect,
-            "S2N_BIGNUM_X86_64_EXECUTOR": f"{ROOT / hol.FORK}/tools/simulate-persistent x86"})
+            "S2N_BIGNUM_X86_64_EXECUTOR": f"{ROOT / fork.tree()}/tools/simulate-persistent x86"})
     run_shards(shards)
 
 

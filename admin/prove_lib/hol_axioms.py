@@ -3,13 +3,12 @@ statements, which `admin/prove bytes` checks."""
 
 from __future__ import annotations
 
-import filecmp
 import os
 import sys
 import time
 from pathlib import Path
 
-from prove_lib import hol, host
+from prove_lib import fork, hol, host
 from prove_lib.host import OUT, ROOT, Failed, capture, run, say
 from prove_lib.keys import expand, shell
 
@@ -20,35 +19,14 @@ MLKEM_NATIVE = UPSTREAM / "mlkem-native/proofs/hol_light"
 PRINTER = ("admin/prove_lib/hol.py", "admin/prove_lib/hol_axioms.py")
 
 
-def fork_unchanged(fork, name):
-    """Check that rind's fork of the upstream `name` (as `admin/upstream` names it)
-    is upstream's tree at the base its RIND.md names but for the files RIND.md
-    lists as changed, comparing the files Git tracks, so the theorems rind takes
-    from it are about upstream's definitions."""
-    run(["admin/upstream", name])
-    upstream = UPSTREAM / name
-    files = {file.removeprefix(f"{fork}/") for file in capture(["git", "ls-files", "--", fork]).splitlines()} - {"RIND.md"}
-    files |= set(capture(["git", "-C", upstream, "ls-files"]).splitlines())
-
-    def same(file):
-        ours, theirs = fork / file, upstream / file
-        return ours.is_file() and theirs.is_file() and filecmp.cmp(ours, theirs, shallow=False)
-
-    changed = {file for file in files if not same(file)}
-    listed = set(hol.changed_in_fork(fork))
-    if changed != listed:
-        differing = "\n".join([*(f"-{file}" for file in sorted(listed - changed)), *(f"+{file}" for file in sorted(changed - listed))])
-        raise Failed(f"{fork}/RIND.md lists other files (-) than those (+) that differ from {name} at its base:\n{differing}")
-
-
 def check(cache, routine="", cached=False):
     """Check the Lean axioms `admin/hol-axioms` generates from the statements of
     the HOL Light theorems `admin/hol-axioms.toml` cites against the committed
     files, on every run.
 
     The statements are cached under a key that hashes the printing program with
-    every file it loads inlined, rind's fork of s2n-bignum, whose sources the
-    objects it reads assemble from, and the dev shell, which holds HOL Light and
+    every file it loads inlined, the base and changes of rind's fork of
+    s2n-bignum, whose sources the objects it reads assemble from, and the dev shell, which holds HOL Light and
     the assembler; the comparison runs on a cache hit too, so an edit to a
     generated file alone still fails. Each printing program's key goes on its own
     line of `.tmp/prove/keys/hol-axioms`, which the prove workflow's `bytes` job
@@ -61,20 +39,20 @@ def check(cache, routine="", cached=False):
     begin = time.monotonic()
     # The generator cites upstream's proof files, and the fork's where its
     # RIND.md lists them, which `hol_light.Target.fork` checks, so the fork may
-    # change only those.
-    fork_unchanged(hol.FORK, "s2n-bignum")
+    # change only those, as `fork.tree` checks.
+    tree = ROOT / fork.tree()
     host.fresh(DIR)
     generated = hol.generated(DIR)
-    (generated / "s2n_bignum").symlink_to(ROOT / hol.FORK)
+    (generated / "s2n_bignum").symlink_to(tree)
     (generated / "mlkem_native").symlink_to(ROOT / MLKEM_NATIVE)
     scope = ["--routine", routine] if routine else []
     run(["admin/hol-axioms", "program", DIR, *scope])
-    common = shell("hol-light") + "\n" + host.files_hash([hol.FORK, *PRINTER])
+    common = shell("hol-light") + "\n" + host.files_hash([fork.FORK, "admin/upstream", *PRINTER])
     printers = {}
     for source in sorted(DIR.glob("axioms_*.ml")):
         name = source.stem
         (DIR / name).mkdir()
-        hol.inline(DIR, name, dest=f"{name}/{name}-inlined.ml", path=f"{ROOT / generated}:{ROOT / hol.FORK}")
+        hol.inline(DIR, name, dest=f"{name}/{name}-inlined.ml", path=f"{ROOT / generated}:{tree}")
         inputs = common
         if name.endswith("_mlkem_native"):
             inputs += host.files_hash(["admin/import-mlkem-native", MLKEM_NATIVE])

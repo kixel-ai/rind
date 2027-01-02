@@ -3,9 +3,9 @@
 `hol-light/<arch>/` holds rind's own [HOL Light](https://hol-light.github.io/)
 proofs of the `asm!` blocks it runs, for routines whose published proofs do
 not cover them, on [s2n-bignum](https://github.com/awslabs/s2n-bignum)'s
-instruction models, tactics, and specs in rind's fork of it,
-`thirdparty/s2n-bignum`, the revision rind's transliteration pins with rind's
-changes, which [its `RIND.md`](/thirdparty/s2n-bignum/RIND.md) lists.
+instruction models, tactics, and specs in rind's fork of it, the revision
+rind's transliteration pins with rind's changes in `thirdparty/s2n-bignum`,
+which [its `RIND.md`](/thirdparty/s2n-bignum/RIND.md) lists.
 Each proof's object code is the block's bytes as rind's release build emits
 them, which `admin/prove` extracts as `hol-light/objects.txt` lists, so no
 transliteration is trusted: the proof lists the bytes and fails unless the

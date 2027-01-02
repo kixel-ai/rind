@@ -220,6 +220,7 @@ class RoutineAxiomTests(unittest.TestCase):
         self.enterContext(patch.multiple(prove_bytes, DIR=Path(self.enterContext(tempfile.TemporaryDirectory())), run=lambda *_: None,
                                          capture=lambda *_: rows, Build=MagicMock(), extract=lambda *_: None))
         self.enterContext(patch.multiple(prove_bytes.host, hold=lambda _: None, release=lambda _: None))
+        self.enterContext(patch.object(prove_bytes.fork, "tree", lambda: None))
         store = object()
         with patch.object(hol_axioms, "check") as check, contextlib.redirect_stderr(io.StringIO()):
             prove_bytes.main(options, store)
@@ -243,7 +244,8 @@ class RoutineAxiomTests(unittest.TestCase):
         def inline(directory, name, dest, path):
             (directory / dest).touch()
 
-        self.enterContext(patch.multiple(hol_axioms, OUT=work, DIR=work / "hol-axioms", run=run, fork_unchanged=lambda *_: None, shell=lambda _: "shell"))
+        self.enterContext(patch.multiple(hol_axioms, OUT=work, DIR=work / "hol-axioms", run=run, shell=lambda _: "shell"))
+        self.enterContext(patch.object(hol_axioms.fork, "tree", lambda: hol_axioms.fork.FORK))
         self.enterContext(patch.object(hol_axioms.hol, "inline", inline))
         with patch.object(hol_axioms, "print_statements") as printed, contextlib.redirect_stderr(io.StringIO()):
             for routine in ("", "bignum_add"):

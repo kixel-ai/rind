@@ -1,0 +1,10 @@
+diff --git a/x86/proofs/x86simulate b/x86/proofs/x86simulate
+index a357083cf9547ac99c71065d740eeae9b690e45a..17ce3d719cb299e5f6ed913956700e35b39b33a1 100755
+--- a/x86/proofs/x86simulate
++++ b/x86/proofs/x86simulate
+@@ -1,4 +1,4 @@
+-#!/bin/bash
++#!/usr/bin/env bash
+ 
+ # The HOL semantic tests invoke this script to execute an encoded x86-64
+ # instruction sequence against a serialized machine state.

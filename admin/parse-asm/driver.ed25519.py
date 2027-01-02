@@ -10,7 +10,7 @@ if __name__ == "__main__":
     # edwards25519_decode (x86_64)
     with (
         open(
-            "../../thirdparty/s2n-bignum/x86/curve25519/edwards25519_decode.S"
+            "../../.tmp/upstream/s2n-bignum-fork/x86/curve25519/edwards25519_decode.S"
         ) as input,
         generated("../../rind/src/low/x86_64/edwards25519_decode.rs") as output,
     ):
@@ -31,7 +31,7 @@ if __name__ == "__main__":
     # edwards25519_decode (x86_64, without BMI2 and ADX)
     with (
         open(
-            "../../thirdparty/s2n-bignum/x86/curve25519/edwards25519_decode_alt.S"
+            "../../.tmp/upstream/s2n-bignum-fork/x86/curve25519/edwards25519_decode_alt.S"
         ) as input,
         generated("../../rind/src/low/x86_64/edwards25519_decode_alt.rs") as output,
     ):
@@ -52,7 +52,7 @@ if __name__ == "__main__":
     # edwards25519_scalarmulbase (x86_64)
     with (
         open(
-            "../../thirdparty/s2n-bignum/x86/curve25519/edwards25519_scalarmulbase.S"
+            "../../.tmp/upstream/s2n-bignum-fork/x86/curve25519/edwards25519_scalarmulbase.S"
         ) as input,
         generated("../../rind/src/low/x86_64/edwards25519_scalarmulbase.rs") as output,
     ):
@@ -71,7 +71,7 @@ if __name__ == "__main__":
     # edwards25519_scalarmulbase (x86_64, without BMI2 and ADX)
     with (
         open(
-            "../../thirdparty/s2n-bignum/x86/curve25519/edwards25519_scalarmulbase_alt.S"
+            "../../.tmp/upstream/s2n-bignum-fork/x86/curve25519/edwards25519_scalarmulbase_alt.S"
         ) as input,
         generated(
             "../../rind/src/low/x86_64/edwards25519_scalarmulbase_alt.rs"
@@ -95,7 +95,7 @@ if __name__ == "__main__":
     # bignum_madd_n25519 (x86_64)
     with (
         open(
-            "../../thirdparty/s2n-bignum/x86/curve25519/bignum_madd_n25519.S"
+            "../../.tmp/upstream/s2n-bignum-fork/x86/curve25519/bignum_madd_n25519.S"
         ) as input,
         generated("../../rind/src/low/x86_64/bignum_madd_n25519.rs") as output,
     ):
@@ -115,7 +115,7 @@ if __name__ == "__main__":
     # bignum_madd_n25519 (x86_64, without BMI2 and ADX)
     with (
         open(
-            "../../thirdparty/s2n-bignum/x86/curve25519/bignum_madd_n25519_alt.S"
+            "../../.tmp/upstream/s2n-bignum-fork/x86/curve25519/bignum_madd_n25519_alt.S"
         ) as input,
         generated("../../rind/src/low/x86_64/bignum_madd_n25519_alt.rs") as output,
     ):
@@ -134,7 +134,7 @@ if __name__ == "__main__":
 
     # bignum_mod_n25519 (x86_64)
     with (
-        open("../../thirdparty/s2n-bignum/x86/curve25519/bignum_mod_n25519.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/curve25519/bignum_mod_n25519.S") as input,
         generated("../../rind/src/low/x86_64/bignum_mod_n25519.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -152,7 +152,7 @@ if __name__ == "__main__":
 
     # bignum_mul_p25519_alt (x86_64)
     with (
-        open("../../thirdparty/s2n-bignum/x86/curve25519/bignum_mul_p25519_alt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/curve25519/bignum_mul_p25519_alt.S") as input,
         generated("../../rind/src/low/x86_64/bignum_mul_p25519_alt.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -169,7 +169,7 @@ if __name__ == "__main__":
 
     # bignum_neg_p25519 (x86_64)
     with (
-        open("../../thirdparty/s2n-bignum/x86/curve25519/bignum_neg_p25519.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/curve25519/bignum_neg_p25519.S") as input,
         generated("../../rind/src/low/x86_64/bignum_neg_p25519.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -186,7 +186,7 @@ if __name__ == "__main__":
     # edwards25519_decode (aarch64)
     with (
         open(
-            "../../thirdparty/s2n-bignum/arm/curve25519/edwards25519_decode_alt.S"
+            "../../.tmp/upstream/s2n-bignum-fork/arm/curve25519/edwards25519_decode_alt.S"
         ) as input,
         generated("../../rind/src/low/aarch64/edwards25519_decode.rs") as output,
     ):
@@ -206,7 +206,7 @@ if __name__ == "__main__":
     # edwards25519_scalarmulbase (aarch64)
     with (
         open(
-            "../../thirdparty/s2n-bignum/arm/curve25519/edwards25519_scalarmulbase_alt.S"
+            "../../.tmp/upstream/s2n-bignum-fork/arm/curve25519/edwards25519_scalarmulbase_alt.S"
         ) as input,
         generated("../../rind/src/low/aarch64/edwards25519_scalarmulbase.rs") as output,
     ):
@@ -225,7 +225,7 @@ if __name__ == "__main__":
     # bignum_madd_n25519 (aarch64)
     with (
         open(
-            "../../thirdparty/s2n-bignum/arm/curve25519/bignum_madd_n25519_alt.S"
+            "../../.tmp/upstream/s2n-bignum-fork/arm/curve25519/bignum_madd_n25519_alt.S"
         ) as input,
         generated("../../rind/src/low/aarch64/bignum_madd_n25519.rs") as output,
     ):
@@ -246,7 +246,7 @@ if __name__ == "__main__":
 
     # bignum_mod_n25519 (aarch64)
     with (
-        open("../../thirdparty/s2n-bignum/arm/curve25519/bignum_mod_n25519.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/curve25519/bignum_mod_n25519.S") as input,
         generated("../../rind/src/low/aarch64/bignum_mod_n25519.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -264,7 +264,7 @@ if __name__ == "__main__":
 
     # bignum_neg_p25519 (aarch64)
     with (
-        open("../../thirdparty/s2n-bignum/arm/curve25519/bignum_neg_p25519.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/curve25519/bignum_neg_p25519.S") as input,
         generated("../../rind/src/low/aarch64/bignum_neg_p25519.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)

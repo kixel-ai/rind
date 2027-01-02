@@ -814,6 +814,8 @@ def proven(arch, path, app):
 
 def check(args):
     require_tools(building=not args.no_build)
+    # `proven` reads s2n-bignum's proofs there.
+    subprocess.run(["admin/upstream", "s2n-bignum-fork"], cwd=ROOT, check=True)
     check_apple_features()
     todo = routines()
     results = {}

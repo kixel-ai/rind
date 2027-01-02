@@ -7,7 +7,7 @@ import json
 import tomllib
 from pathlib import Path
 
-from prove_lib import asm, hol, hol_axioms, host, isa
+from prove_lib import asm, fork, hol, hol_axioms, host, isa
 from prove_lib.asm import Build
 from prove_lib.cache import Cache
 from prove_lib.host import OUT, Failed, capture, run, say
@@ -105,6 +105,8 @@ def main(options, cache=None):
     (DIR / "routines").write_text("".join(f"{' '.join(row)}\n" for row in selected))
     for arch, *row in selected:
         extract(builds[arch], *row)
+    # Which holds the bytes s2n-bignum's proofs list.
+    fork.tree()
     run(["admin/prove-bytes", "check", DIR, *scope])
     if options.routine:
         host.release("scratch")

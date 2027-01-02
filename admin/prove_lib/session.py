@@ -13,8 +13,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from prove_lib import hol, host
-from prove_lib.hol import BASE, FORK, ocaml_string
+from prove_lib import fork, hol, host
+from prove_lib.hol import BASE, ocaml_string
 from prove_lib.host import CACHE, OUT, ROOT, Failed, capture, say
 
 IMAGES = CACHE / "hol-light"
@@ -56,7 +56,7 @@ def interact(restored, directory, file):
     """The exit status of a session in `directory`."""
     # The image keeps the load path it was built with, so this rebinds it to
     # this worktree's, in `hol.load_path`'s order.
-    setup = (f'load_path := ["."; "$"; {ocaml_string(ROOT / "proofs/hol-light")}; {ocaml_string(ROOT / FORK)}];;'
+    setup = (f'load_path := ["."; "$"; {ocaml_string(ROOT / "proofs/hol-light")}; {ocaml_string(ROOT / fork.tree())}];;'
              f" Sys.chdir {ocaml_string(directory)};;")
     # HOL Light colors what it prints, which only a terminal shows.
     if not sys.stdout.isatty():
@@ -95,8 +95,8 @@ def image(arch):
     checkpointed by DMTCP once the target's base file has loaded.
 
     It builds the image unless one has the same inputs: HOL Light, DMTCP, the
-    kernel, whose vDSO DMTCP checks on restore, and every file of the fork of
-    s2n-bignum, since the image holds those the base file loads. Images live
+    kernel, whose vDSO DMTCP checks on restore, and the base and changes of the
+    fork of s2n-bignum, since the image holds the files the base file loads. Images live
     outside the worktree, so worktrees on the same inputs share one, and building
     one removes those of `arch` no session has used in a week.
     """
@@ -114,7 +114,7 @@ def image(arch):
     dmtcp = shutil.which("dmtcp_restart")
     if not dmtcp:
         raise Failed("no dmtcp_restart on PATH; run in the flake's hol-light shell")
-    key = host.sha256("\n".join([str(hol.home()), dmtcp, platform.release(), init, host.files_hash([FORK])]))
+    key = host.sha256("\n".join([str(hol.home()), dmtcp, platform.release(), init, host.files_hash([fork.FORK, "admin/upstream"])]))
     found = IMAGES / f"{arch}-{key[:16]}"
     lock = host.open_lock(IMAGES / f"{found.name}.lock", inherited=False)
     try:
@@ -148,7 +148,7 @@ def build(dest, init, marker):
         ["dmtcp_launch", "--new-coordinator", "--coord-port", "0", "--port-file", "port", "--interval", "0", "--no-gzip",
          "--ckptdir", "ckpt", "hol_light"], isolated=True, pass_fds=[writing], cwd=directory, stdin=reading, stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT, text=True, errors="replace",
-        env=dict(os.environ, HOL_ML_PATH="init.ml", LINE_EDITOR="exec", HOLLIGHT_LOAD_PATH=str(ROOT / FORK)))
+        env=dict(os.environ, HOL_ML_PATH="init.ml", LINE_EDITOR="exec", HOLLIGHT_LOAD_PATH=str(ROOT / fork.tree())))
     os.close(reading)
     message = ""
     with open(log, "w") as output:

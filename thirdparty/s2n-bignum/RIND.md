@@ -1,30 +1,47 @@
 # rind's fork of s2n-bignum
 
-This directory is rind's fork of
-[s2n-bignum](https://github.com/awslabs/s2n-bignum), on which rind's HOL Light
-proofs build, from which `admin/parse-asm` transliterates rind's s2n-bignum
-routines, and whose proofs `admin/prove bytes` checks rind's code against.
+This directory holds rind's changes to
+[s2n-bignum](https://github.com/awslabs/s2n-bignum), and no other file of it.
+`admin/upstream s2n-bignum-fork` applies them to upstream's tree at the base
+below, in `.tmp/upstream/s2n-bignum-fork`. On that fork rind's HOL Light proofs
+build, from it `admin/parse-asm` transliterates rind's s2n-bignum routines, and
+against its proofs `admin/prove bytes` checks rind's code.
 
 Base: `8426974d94b1d64539658dffcba70ae8eca135f0`
 
-Every file here is upstream's at that commit, unchanged, except this one and
-those listed under "Changed files", so each change can be offered upstream.
-`admin/regenerate` fails unless that holds: each file this lists differs from
-upstream's, or one of them lacks it, and every other file of either is the
-same in both.
+A change to a file of upstream's is `<file>.patch`, and a file upstream lacks is
+here whole, so each can be offered upstream. `admin/upstream` fails unless every
+patch applies to the base and changes the file it is named for alone, no whole
+file is one upstream has, and the files here are those listed under "Changed
+files". A whole copy of an upstream file would revert what a new base brings to
+it, where a patch either still applies or fails.
 
-## Moving the base
+## Changing a file or moving the base
 
-The fork holds upstream's whole tree, so moving the base is a merge: apply
-upstream's changes from the base to the new commit, which
-`admin/upstream s2n-bignum <commit>` checks out into
-`.tmp/upstream/s2n-bignum@<commit>`, resolve them against each change below,
-delete a change upstream has merged, set the base above, and run
-`admin/regenerate` and `admin/prove`.
+`.tmp/upstream/s2n-bignum-fork` is a Git checkout whose one commit on the base is
+rind's changes. It is shared and read-only, so clone it:
+
+```shell
+admin/upstream s2n-bignum-fork
+git clone "file://$(realpath .tmp/upstream/s2n-bignum-fork)" fork
+```
+
+To move the base, there run
+
+```shell
+changes=$(git rev-parse HEAD)
+git fetch --depth 1 https://github.com/awslabs/s2n-bignum <commit>
+git checkout --detach FETCH_HEAD
+git cherry-pick "$changes"
+```
+
+resolving what conflicts, and set the base above. For either, write each changed
+file back with `git diff --full-index <base> -- <file>`, delete a change upstream
+has merged, and run `admin/regenerate` and `admin/prove`.
 
 ## Changed files
 
-Each bullet names one file.
+Each bullet names one file, without `.patch`.
 
 - `x86/proofs/x86simulate`: find Bash on PATH for the CPU probe and each
   instruction on NixOS, which has no `/bin/bash`.

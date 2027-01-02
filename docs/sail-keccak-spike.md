@@ -53,7 +53,7 @@ The throwaway prototype (kept under gitignored `.tmp/`, never landed into
    rotations directly to `specRoundQuad` without invoking a SAT solver.
 2. **`KeccakScalar` (2,349 lines).** Proves `sha3_keccak_f1600` directly
    over unmodified `ArmPilot` for all 287 inline words and all 288
-   subroutine words (matching `thirdparty/s2n-bignum/arm/proofs/sha3_keccak_f1600.ml`
+   subroutine words (matching s2n-bignum's `arm/proofs/sha3_keccak_f1600.ml`
    word for word). Three `decide +kernel` symbolic checks cover `initWords`
    (107 words), `loopWords` (112 words), and `finalRotWords` (23 words), with
    prologue/epilogue and loop induction composing them into
@@ -65,7 +65,7 @@ The throwaway prototype (kept under gitignored `.tmp/`, never landed into
    and `[sp - 128, 128)`, and establish fixed public fetch and data
    address traces.
 3. **`KeccakAlt` (1,634 lines).** Proves `sha3_keccak_f1600_alt` (all 106
-   inline words matching `thirdparty/s2n-bignum/arm/proofs/sha3_keccak_f1600_alt.ml`'s
+   inline words matching s2n-bignum's `arm/proofs/sha3_keccak_f1600_alt.ml`'s
    first 106 of 107 words, word 106 being `ret`) over `ArmPilot` extended
    with its single missing instruction (`ld1r`, below). Proves
    `contract_alt_inline` (against both `rind.spec.keccak 24` and

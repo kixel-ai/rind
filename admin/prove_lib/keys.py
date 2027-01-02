@@ -3,7 +3,7 @@
 A key's hash covers everything the result can depend on: the files the caller
 names, which hold the program it compiles, with every file that program loads
 inlined, and each file it reads as it runs; what the check's job always reads,
-every file of the fork of s2n-bignum among it; the modules here the check
+the base of the fork of s2n-bignum and rind's changes to it among it; the modules here the check
 imports, directly or through another; the dev shell it runs in, by its
 derivation, which names every package in it; and the workflow and actions that
 run it. A key that misses an input reports a pass for a result never rerun, so
@@ -27,7 +27,8 @@ from prove_lib.host import OUT, Failed, capture
 PACKAGE = "admin/prove_lib"
 WORKFLOW = Path(".github/workflows/prove.yml")
 # What every check reads. `cli` names each check's module without importing it.
-COMMON = ("admin/prove", "admin/memory-budget", "thirdparty/s2n-bignum", ".github/actions/nix", ".github/actions/prove")
+COMMON = ("admin/prove", "admin/memory-budget", "admin/upstream", "thirdparty/s2n-bignum",
+          ".github/actions/nix", ".github/actions/prove")
 ENTRY = ("__init__", "__main__", "cli")
 
 

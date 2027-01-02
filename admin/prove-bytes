@@ -73,10 +73,11 @@ which rind's, without the padding its alignment adds, must start.
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-S2N = os.path.join(ROOT, "thirdparty", "s2n-bignum")
+S2N = os.path.join(ROOT, ".tmp", "upstream", "s2n-bignum-fork")
 SOURCE = re.compile(r"^// Transliterated from s2n-bignum's ((x86|arm)/[\w/]+)\.S\.$")
 FN = re.compile(r"^(?:pub\(crate\) (?:unsafe )?fn (\w+)|unsafe fn (\w+_unchecked)\b)")
 # A checking wrapper, which `admin/parse-asm` emits for a routine that needs
@@ -983,6 +984,11 @@ def check_clobbers(routine=None):
         sys.exit(f"admin/prove-bytes: {failed} blocks omit a register their proofs let them change")
 
 
+def fetch_fork():
+    """Check out the fork as the overlay stands, where `S2N` reads it."""
+    subprocess.run(["admin/upstream", "s2n-bignum-fork"], cwd=ROOT, check=True)
+
+
 def main():
     args, routine = sys.argv[1:], None
     if len(args) > 2 and args[0] in ("list", "check") and args[-2] == "--routine":
@@ -1008,14 +1014,17 @@ def main():
         print(committed_inventory(), end="")
         return
     if len(args) == 2 and args[0] == "inventory":
+        fetch_fork()
         print(inventory(args[1]), end="")
         return
     if args == ["clobbers"]:
+        fetch_fork()
         check_clobbers()
         return
     if len(args) != 2 or args[0] != "check":
         sys.exit(__doc__.split("\n\n")[1])
     out = args[1]
+    fetch_fork()
     check_clobbers(routine)
     failed = compared = 0
     for arch, path, source, inline in routines():

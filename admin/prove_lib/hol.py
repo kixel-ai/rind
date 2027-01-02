@@ -8,11 +8,10 @@ import re
 from pathlib import Path
 from typing import NamedTuple
 
-from prove_lib import host
+from prove_lib import fork, host
 from prove_lib.asm import Build
 from prove_lib.host import ROOT, Failed, capture, run
 
-FORK = Path("thirdparty/s2n-bignum")
 CATALOG = Path("proofs/hol-light/objects.txt")
 ARCHES = ("aarch64", "x86_64")
 # The file each target's proofs load first, which its session images hold loaded.
@@ -40,9 +39,9 @@ class Proof(NamedTuple):
 
 class Catalog:
     """What `proofs/hol-light/objects.txt` lists for one target: rind's own HOL
-    Light proofs, on the model, tactics, and specs of rind's fork of s2n-bignum in
-    `thirdparty/s2n-bignum`, which `RIND.md` there describes, and the statics and
-    other files they read."""
+    Light proofs, on the model, tactics, and specs of rind's fork of s2n-bignum,
+    which `thirdparty/s2n-bignum/RIND.md` describes, and the statics and other
+    files they read."""
 
     LINE = re.compile(
         r"(?:proof (?P<proof_arch>ARCH) (?P<proof>NAME\.(?:(?:bin|o) ITEM|ml))"
@@ -97,7 +96,7 @@ def load_path(directory, upstream=None):
     the pinned upstream checkout, that tree comes first, so no file of rind's of
     the same name can shadow upstream's."""
     own = [ROOT / "proofs/hol-light", ROOT / directory / "generated"]
-    return ":".join(map(str, [upstream, *own] if upstream else [*own, ROOT / FORK]))
+    return ":".join(map(str, [upstream, *own] if upstream else [*own, ROOT / fork.tree()]))
 
 
 def inline(directory, name, upstream=None, path=None, dest=None):
@@ -142,7 +141,7 @@ def s2n_object(directory, name):
     source, _, kind = name.rpartition(".")
     arch, flags, options = ("aarch64", [], ["-march=armv8.2-a+sha3"]) if name.startswith("arm/") else (
         "x86_64", [f"-DWINDOWS_ABI={int(kind == 'obj')}"], [])
-    assemble(arch, FORK / f"{source}.S", directory / name, [f"-I{FORK}/include", *flags], options)
+    assemble(arch, fork.tree() / f"{source}.S", directory / name, [f"-I{fork.tree()}/include", *flags], options)
 
 
 def assemble(arch, source, dest, flags=(), options=()):
@@ -155,12 +154,6 @@ def assemble(arch, source, dest, flags=(), options=()):
 def ocaml_string(text):
     """`text` as an OCaml string literal."""
     return '"' + str(text).replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
-def changed_in_fork(fork=FORK):
-    """The files that the fork's RIND.md lists as changed from upstream."""
-    section = re.search(r"^## Changed files$(.*?)(?=^## |\Z)", (Path(fork) / "RIND.md").read_text(), re.M | re.S)
-    return re.findall(r"^- `([^`]*)`", section[1], re.M) if section else []
 
 
 # The program, which the session and each check's key also read, that loads

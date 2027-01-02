@@ -8,7 +8,7 @@ from parse import parse_file
 
 if __name__ == "__main__":
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/bignum_montsqr_p256.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/bignum_montsqr_p256.S") as input,
         generated("../../rind/src/low/x86_64/bignum_montsqr_p256.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -23,7 +23,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/bignum_montsqr_p256_alt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/bignum_montsqr_p256_alt.S") as input,
         generated("../../rind/src/low/x86_64/bignum_montsqr_p256_alt.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -38,7 +38,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/bignum_montmul_p256.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/bignum_montmul_p256.S") as input,
         generated("../../rind/src/low/x86_64/bignum_montmul_p256.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -54,7 +54,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/bignum_montmul_p256_alt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/bignum_montmul_p256_alt.S") as input,
         generated("../../rind/src/low/x86_64/bignum_montmul_p256_alt.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -70,7 +70,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/bignum_add_p256.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/bignum_add_p256.S") as input,
         generated("../../rind/src/low/x86_64/bignum_add_p256.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -86,7 +86,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/bignum_demont_p256.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/bignum_demont_p256.S") as input,
         generated("../../rind/src/low/x86_64/bignum_demont_p256.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -101,7 +101,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/bignum_demont_p256_alt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/bignum_demont_p256_alt.S") as input,
         generated("../../rind/src/low/x86_64/bignum_demont_p256_alt.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -116,7 +116,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/bignum_tomont_p256.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/bignum_tomont_p256.S") as input,
         generated("../../rind/src/low/x86_64/bignum_tomont_p256.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -131,7 +131,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/bignum_tomont_p256_alt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/bignum_tomont_p256_alt.S") as input,
         generated("../../rind/src/low/x86_64/bignum_tomont_p256_alt.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -146,7 +146,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/bignum_neg_p256.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/bignum_neg_p256.S") as input,
         generated("../../rind/src/low/x86_64/bignum_neg_p256.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -161,7 +161,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/bignum_inv_p256.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/bignum_inv_p256.S") as input,
         generated("../../rind/src/low/x86_64/bignum_inv_p256.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -176,7 +176,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/bignum_mod_n256_4.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/bignum_mod_n256_4.S") as input,
         generated("../../rind/src/low/x86_64/bignum_mod_n256.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -191,7 +191,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/generic/bignum_mux.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/generic/bignum_mux.S") as input,
         generated("../../rind/src/low/x86_64/bignum_mux.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -214,7 +214,7 @@ if __name__ == "__main__":
 
     with (
         open(
-            "../../thirdparty/s2n-bignum/x86/generic/bignum_copy_row_from_table.S"
+            "../../.tmp/upstream/s2n-bignum-fork/x86/generic/bignum_copy_row_from_table.S"
         ) as input,
         generated("../../rind/src/low/x86_64/bignum_copy_row_from_table.rs") as output,
     ):
@@ -237,7 +237,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/generic/bignum_modadd.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/generic/bignum_modadd.S") as input,
         generated("../../rind/src/low/x86_64/bignum_modadd.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -260,7 +260,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/generic/bignum_modinv.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/generic/bignum_modinv.S") as input,
         generated("../../rind/src/low/x86_64/bignum_modinv.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -283,7 +283,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/generic/bignum_montmul.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/generic/bignum_montmul.S") as input,
         generated("../../rind/src/low/x86_64/bignum_montmul.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -306,7 +306,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/generic/bignum_demont.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/generic/bignum_demont.S") as input,
         generated("../../rind/src/low/x86_64/bignum_demont.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -327,7 +327,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/generic/bignum_montifier.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/generic/bignum_montifier.S") as input,
         generated("../../rind/src/low/x86_64/bignum_montifier.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -348,7 +348,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/p256_montjadd.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/p256_montjadd.S") as input,
         generated("../../rind/src/low/x86_64/p256_montjadd.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -364,7 +364,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/p256_montjadd_alt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/p256_montjadd_alt.S") as input,
         generated("../../rind/src/low/x86_64/p256_montjadd_alt.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -380,7 +380,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/p256_montjmixadd.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/p256_montjmixadd.S") as input,
         generated("../../rind/src/low/x86_64/p256_montjmixadd.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -396,7 +396,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/p256_montjmixadd_alt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/p256_montjmixadd_alt.S") as input,
         generated("../../rind/src/low/x86_64/p256_montjmixadd_alt.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -412,7 +412,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/p256_montjdouble.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/p256_montjdouble.S") as input,
         generated("../../rind/src/low/x86_64/p256_montjdouble.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -427,7 +427,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/p256_montjdouble_alt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/p256_montjdouble_alt.S") as input,
         generated("../../rind/src/low/x86_64/p256_montjdouble_alt.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -442,7 +442,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/generic/bignum_eq.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/generic/bignum_eq.S") as input,
         generated("../../rind/src/low/x86_64/bignum_eq.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -461,7 +461,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/p256_scalarmul.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/p256_scalarmul.S") as input,
         generated("../../rind/src/low/x86_64/p256_scalarmul.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -478,7 +478,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/p256_scalarmul_alt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/x86/p256/p256_scalarmul_alt.S") as input,
         generated("../../rind/src/low/x86_64/p256_scalarmul_alt.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
@@ -496,7 +496,7 @@ if __name__ == "__main__":
 
     # aarch64
     with (
-        open("../../thirdparty/s2n-bignum/arm/p256/bignum_montsqr_p256_alt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/p256/bignum_montsqr_p256_alt.S") as input,
         generated("../../rind/src/low/aarch64/bignum_montsqr_p256.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -511,7 +511,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/p256/bignum_montmul_p256_alt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/p256/bignum_montmul_p256_alt.S") as input,
         generated("../../rind/src/low/aarch64/bignum_montmul_p256.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -527,7 +527,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/p256/bignum_add_p256.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/p256/bignum_add_p256.S") as input,
         generated("../../rind/src/low/aarch64/bignum_add_p256.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -543,7 +543,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/p256/bignum_demont_p256.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/p256/bignum_demont_p256.S") as input,
         generated("../../rind/src/low/aarch64/bignum_demont_p256.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -558,7 +558,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/p256/bignum_tomont_p256.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/p256/bignum_tomont_p256.S") as input,
         generated("../../rind/src/low/aarch64/bignum_tomont_p256.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -573,7 +573,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/p256/bignum_neg_p256.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/p256/bignum_neg_p256.S") as input,
         generated("../../rind/src/low/aarch64/bignum_neg_p256.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -588,7 +588,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/p256/bignum_inv_p256.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/p256/bignum_inv_p256.S") as input,
         generated("../../rind/src/low/aarch64/bignum_inv_p256.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -603,7 +603,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/p256/bignum_mod_n256_4.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/p256/bignum_mod_n256_4.S") as input,
         generated("../../rind/src/low/aarch64/bignum_mod_n256.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -618,7 +618,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/generic/bignum_mux.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/generic/bignum_mux.S") as input,
         generated("../../rind/src/low/aarch64/bignum_mux.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -641,7 +641,7 @@ if __name__ == "__main__":
 
     with (
         open(
-            "../../thirdparty/s2n-bignum/arm/generic/bignum_copy_row_from_table.S"
+            "../../.tmp/upstream/s2n-bignum-fork/arm/generic/bignum_copy_row_from_table.S"
         ) as input,
         generated("../../rind/src/low/aarch64/bignum_copy_row_from_table.rs") as output,
     ):
@@ -668,7 +668,7 @@ if __name__ == "__main__":
 
     with (
         open(
-            "../../thirdparty/s2n-bignum/arm/generic/bignum_copy_row_from_table_8n.S"
+            "../../.tmp/upstream/s2n-bignum-fork/arm/generic/bignum_copy_row_from_table_8n.S"
         ) as input,
         generated(
             "../../rind/src/low/aarch64/bignum_copy_row_from_table_8n.rs"
@@ -698,7 +698,7 @@ if __name__ == "__main__":
 
     with (
         open(
-            "../../thirdparty/s2n-bignum/arm/generic/bignum_copy_row_from_table_16.S"
+            "../../.tmp/upstream/s2n-bignum-fork/arm/generic/bignum_copy_row_from_table_16.S"
         ) as input,
         generated(
             "../../rind/src/low/aarch64/bignum_copy_row_from_table_16.rs"
@@ -727,7 +727,7 @@ if __name__ == "__main__":
 
     with (
         open(
-            "../../thirdparty/s2n-bignum/arm/generic/bignum_copy_row_from_table_32.S"
+            "../../.tmp/upstream/s2n-bignum-fork/arm/generic/bignum_copy_row_from_table_32.S"
         ) as input,
         generated(
             "../../rind/src/low/aarch64/bignum_copy_row_from_table_32.rs"
@@ -755,7 +755,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/p256/p256_montjadd_alt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/p256/p256_montjadd_alt.S") as input,
         generated("../../rind/src/low/aarch64/p256_montjadd.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -771,7 +771,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/p256/p256_montjmixadd_alt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/p256/p256_montjmixadd_alt.S") as input,
         generated("../../rind/src/low/aarch64/p256_montjmixadd.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -787,7 +787,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/p256/p256_montjdouble_alt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/p256/p256_montjdouble_alt.S") as input,
         generated("../../rind/src/low/aarch64/p256_montjdouble.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -802,7 +802,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/generic/bignum_eq.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/generic/bignum_eq.S") as input,
         generated("../../rind/src/low/aarch64/bignum_eq.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -820,7 +820,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/generic/bignum_modadd.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/generic/bignum_modadd.S") as input,
         generated("../../rind/src/low/aarch64/bignum_modadd.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -843,7 +843,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/generic/bignum_modinv.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/generic/bignum_modinv.S") as input,
         generated("../../rind/src/low/aarch64/bignum_modinv.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -866,7 +866,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/generic/bignum_montmul.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/generic/bignum_montmul.S") as input,
         generated("../../rind/src/low/aarch64/bignum_montmul.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -889,7 +889,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/generic/bignum_demont.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/generic/bignum_demont.S") as input,
         generated("../../rind/src/low/aarch64/bignum_demont.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -911,7 +911,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/generic/bignum_montifier.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/generic/bignum_montifier.S") as input,
         generated("../../rind/src/low/aarch64/bignum_montifier.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -932,7 +932,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/p256/p256_scalarmul_alt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/p256/p256_scalarmul_alt.S") as input,
         generated("../../rind/src/low/aarch64/p256_scalarmul.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
@@ -951,7 +951,7 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/arm/p256/p256_scalarmulbase_alt.S") as input,
+        open("../../.tmp/upstream/s2n-bignum-fork/arm/p256/p256_scalarmulbase_alt.S") as input,
         generated("../../rind/src/low/aarch64/p256_scalarmulbase.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)

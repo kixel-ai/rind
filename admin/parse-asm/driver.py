@@ -895,7 +895,7 @@ use crate::low::macros::*;
         return head_comment[:-1]
 
     def on_source(self, name):
-        self.source = name.split("/s2n-bignum/", 1)[1]
+        self.source = name.split("/s2n-bignum-fork/", 1)[1]
 
     def on_cpp(self, cpp):
         for key, value in self.arch.cpp_definitions.items():

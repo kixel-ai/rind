@@ -153,14 +153,15 @@ How copied code is regenerated and checked:
   `admin/import-hacl`, `admin/import-vg`, and `admin/import-mlkem-native`
   fetch their upstream at its `REV` and write its assembly under
   `rind/src/low` as Rust naked functions or `global_asm!`.
-- `admin/parse-asm` transliterates s2n-bignum's assembly, from rind's fork
-  in `thirdparty/s2n-bignum`, into Rust `asm!`. The fork's
-  [RIND.md](../../thirdparty/s2n-bignum/RIND.md) lists every file that differs
-  from upstream at its base.
+- `admin/parse-asm` transliterates s2n-bignum's assembly, from rind's fork,
+  into Rust `asm!`. `thirdparty/s2n-bignum` holds only what the fork changes,
+  which `admin/upstream` applies to upstream at the base its
+  [RIND.md](../../thirdparty/s2n-bignum/RIND.md) names, and RIND.md lists every
+  file that differs.
 - `admin/regenerate`, nightly in the `regenerate` workflow, reruns every
   importer and generator at its pin and fails if the result differs from the
-  committed code, a committed file is one nothing generates, or the fork
-  differs from upstream beyond what RIND.md lists.
+  committed code, a committed file is one nothing generates, or the fork's
+  changes are not those RIND.md lists or do not apply to its base.
 - `admin/prove bytes`, in the `prove` workflow, checks that rind's release
   build of each proven routine holds the instructions its proof is about,
   with only the differences `admin/prove-bytes` lists.

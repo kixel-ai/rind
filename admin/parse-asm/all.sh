@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs the drivers here, which each write rind's copies of some of
-# s2n-bignum's routines, several at once.
+# s2n-bignum's routines, several at once, from rind's fork of it, which
+# `admin/upstream s2n-bignum-fork` checks out.
 #
 # Usage: admin/parse-asm/all.sh [<driver>...]
 #
@@ -11,6 +12,7 @@
 # `regenerate` dev shell: `just parse-asm`.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
+../upstream s2n-bignum-fork
 
 jobs=${PARSE_ASM_JOBS:-$(getconf _NPROCESSORS_ONLN)}
 if [[ ! $jobs =~ ^[1-9][0-9]*$ ]]; then

@@ -17,7 +17,7 @@ if __name__ == "__main__":
         for op in ("enc", "dec"):
             name = "aes%d_gcm_%s%s" % (bits, op, "_alt" if alt else "")
             with (
-                open("../../thirdparty/s2n-bignum/arm/aes_gcm/%s.S" % name) as input,
+                open("../../.tmp/upstream/s2n-bignum-fork/arm/aes_gcm/%s.S" % name) as input,
                 generated("../../rind/src/low/aarch64/%s.rs" % name) as output,
             ):
                 d = RustDriver(output, Architecture_aarch64)

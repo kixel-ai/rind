@@ -1,0 +1,91 @@
+diff --git a/x86/proofs/instruction.ml b/x86/proofs/instruction.ml
+index e2d3e3c7fcf8238b862795e449819196166a42f4..dff57a14d82ec887d0bbeee2e7d5a2e6d71f7e7a 100644
+--- a/x86/proofs/instruction.ml
++++ b/x86/proofs/instruction.ml
+@@ -309,6 +309,7 @@ let instruction_INDUCTION,instruction_RECURSION = define_type
+    | AESENCLAST operand operand
+    | AESKEYGENASSIST operand operand operand
+    | AND operand operand
++   | ANDN operand operand operand
+    | BSF operand operand
+    | BSR operand operand
+    | BSWAP operand
+@@ -336,6 +337,7 @@ let instruction_INDUCTION,instruction_RECURSION = define_type
+    | MOVD operand operand
+    | MOVQ operand operand
+    | MOVSB bool operand operand operand
++   | STOSB bool
+    | MOVSX operand operand
+    | MOVZX operand operand
+    | MOVAPS operand operand
+@@ -351,23 +353,36 @@ let instruction_INDUCTION,instruction_RECURSION = define_type
+    | OR operand operand
+    | PADDD operand operand
+    | PADDQ operand operand
++   | PALIGNR operand operand operand
+    | PAND operand operand
+    | PBLENDW operand operand operand
++   | PANDN operand operand
+    | PCLMULQDQ operand operand operand
++   | PCMPEQD operand operand
+    | PCMPGTD operand operand
+    | PCMPGTW operand operand
+    | PEXT operand operand operand
++   | PEXTRB operand operand operand
++   | PEXTRQ operand operand operand
++   | PINSRB operand operand operand
+    | PINSRD operand operand operand
+    | PINSRQ operand operand operand
+    | PMOVMSKB operand operand
+    | POP operand
+    | POPCNT operand operand
++   | POR operand operand
+    | PSHUFB operand operand
+    | PSHUFD operand operand operand
++   | PSLLD operand operand
+    | PSLLDQ operand operand
+    | PSRAD operand operand
++   | PSRLD operand operand
+    | PSRLDQ operand operand
+    | PSRLW operand operand
++   | PUNPCKHDQ operand operand
++   | PUNPCKHQDQ operand operand
++   | PUNPCKLDQ operand operand
++   | PUNPCKLQDQ operand operand
+    | PUSH operand
+    | PXOR operand operand
+    | RCL operand operand
+@@ -375,18 +390,25 @@ let instruction_INDUCTION,instruction_RECURSION = define_type
+    | RET
+    | ROL operand operand
+    | ROR operand operand
++   | RORX operand operand operand
+    | SAR operand operand
+    | SBB operand operand
+    | SET condition operand
++   | SHA256MSG1 operand operand
++   | SHA256MSG2 operand operand
++   | SHA256RNDS2 operand operand
+    | SHL operand operand
+    | SHR operand operand
++   | SHLX operand operand operand
+    | SHLD operand operand operand
++   | SHRX operand operand operand
+    | SHRD operand operand operand
+    | STCF
+    | STD
+    | SUB operand operand
+    | TEST operand operand
+    | TZCNT operand operand
++   | VBROADCASTI128 operand operand
+    | VMOVD operand operand
+    | VMOVMSKPS operand operand
+    | VMOVQ operand operand
+@@ -399,6 +421,7 @@ let instruction_INDUCTION,instruction_RECURSION = define_type
+    | VPADDW operand operand operand
+    | VPADDD operand operand operand
+    | VPADDQ operand operand operand
++   | VPALIGNR operand operand operand operand
+    | VPAND operand operand operand
+    | VPANDN operand operand operand
+    | VPBLENDD operand operand operand operand
