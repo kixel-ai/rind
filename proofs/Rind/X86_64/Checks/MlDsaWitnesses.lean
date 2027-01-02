@@ -6,6 +6,10 @@ import Rind.X86_64.WitnessMarks
 import all Rind.FunsExternal
 import all Rind.X86_64.FunsExternal
 
+theorem rind.x86_64.witness.dsa.ownedNewRoot :
+    hypotheses_of% rind.x86_64.MlDsaVerify.Owned.new := by trivial
+#check_witness rind.x86_64.MlDsaVerify.Owned.new using rind.x86_64.witness.dsa.ownedNewRoot
+
 theorem rind.x86_64.witness.dsa.signs44Root :
     hypotheses_of% rind.x86_64.witness.dsa.signs44 := by trivial
 #check_witness rind.x86_64.witness.dsa.signs44 using rind.x86_64.witness.dsa.signs44Root

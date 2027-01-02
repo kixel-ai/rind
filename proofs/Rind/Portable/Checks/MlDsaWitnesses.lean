@@ -4,6 +4,10 @@ import Rind.Portable.WitnessMarks
 import all Rind.FunsExternal
 import all Rind.Portable.FunsExternal
 
+theorem rind.portable.witness.dsa.ownedNewRoot :
+    hypotheses_of% rind.portable.MlDsaVerify.Owned.new := by trivial
+#check_witness rind.portable.MlDsaVerify.Owned.new using rind.portable.witness.dsa.ownedNewRoot
+
 theorem rind.portable.witness.dsa.signs44Root :
     hypotheses_of% rind.portable.witness.dsa.signs44 := by trivial
 #check_witness rind.portable.witness.dsa.signs44 using rind.portable.witness.dsa.signs44Root
