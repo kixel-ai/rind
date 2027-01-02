@@ -640,7 +640,6 @@ workspace = "cargo"
 cpu_features = true
 paths = [
   "rind*/**",
-  "docs/cookbook.md",
   "admin/loom/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
@@ -655,8 +654,8 @@ inputs = ["flake.nix", "flake.lock", "sh/crates.sh", "sh/doctest.sh", "sh/doctes
 cache = true
 run = "sh/dispatch.sh task rs-extended"
 
-# Cross-package #[path] imports are invisible to Cargo metadata, and so is the
-# cookbook, whose examples only the doc tests here read.
+# Cross-package #[path] imports are invisible to Cargo metadata. Only the doc tests
+# here read the cookbook, which `paths` would take for an input of every crate.
 [tests.rs-extended.unit_inputs]
 rind-tests = ["docs/cookbook.md"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
