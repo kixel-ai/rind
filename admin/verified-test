@@ -5,10 +5,14 @@ import json
 import tempfile
 import unittest
 
-from verified import load
+from verified import AVX2_KERNELS, load
 
 
 class VerifiedInventory(unittest.TestCase):
+    def test_avx2_profile_includes_sse41(self):
+        self.assertEqual(AVX2_KERNELS[-1], "sse4.1")
+        self.assertEqual(len(AVX2_KERNELS), len(set(AVX2_KERNELS)))
+
     def row(self, **extra):
         row = {
             "library": "rind",

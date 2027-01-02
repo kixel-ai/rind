@@ -390,6 +390,11 @@ impl HaveAvx2 {
     pub(crate) fn check() -> Option<Self> {
         has(AVX2_KERNELS).then_some(Self(()))
     }
+
+    #[cfg(test)]
+    fn from_features(features: u32) -> Option<Self> {
+        (features & AVX2_KERNELS == AVX2_KERNELS).then_some(Self(()))
+    }
 }
 
 /// Proof that the CPU has AVX-512 F and VL, with what `HaveAvx2` proves:
@@ -400,6 +405,12 @@ pub(crate) struct HaveAvx512Vl(());
 impl HaveAvx512Vl {
     pub(crate) fn check() -> Option<Self> {
         has(AVX2_KERNELS | AVX512F | AVX512VL).then_some(Self(()))
+    }
+
+    #[cfg(test)]
+    fn from_features(features: u32) -> Option<Self> {
+        (features & (AVX2_KERNELS | AVX512F | AVX512VL) == (AVX2_KERNELS | AVX512F | AVX512VL))
+            .then_some(Self(()))
     }
 }
 
@@ -991,7 +1002,9 @@ mod tests {
     /// SSE4.1 alone must deny `HaveAvx2`.
     #[test]
     fn avx2_kernels_need_sse41() {
-        assert_ne!(!SSE41 & AVX2_KERNELS, AVX2_KERNELS);
+        let without_sse41 = AVX2_KERNELS & !SSE41;
+        assert!(HaveAvx2::from_features(without_sse41).is_none());
+        assert!(HaveAvx512Vl::from_features(without_sse41 | AVX512F | AVX512VL).is_none());
         if crate::low::cpu_denied("sse41") {
             assert!(HaveAvx2::check().is_none());
             assert!(HaveAvx512Vl::check().is_none());

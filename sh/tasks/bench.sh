@@ -5,7 +5,6 @@ task() {
     case "$1:$2" in
         check:bench)
             run python3 admin/proof-docs-test
-            run python3 admin/bench-live-test
             if [[ "$action" == task && -n "$merge_base" ]]; then
                 quest changed "$merge_base" >"$changed"
             fi

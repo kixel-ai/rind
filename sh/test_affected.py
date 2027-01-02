@@ -91,8 +91,10 @@ class Selection(unittest.TestCase):
         shared = [proof, rust, inventory, "proofs/copies.toml", "proofs/Rind/X86_64/Axioms.lean",
                   "proofs/Rind/Aarch64/Generated/S2nBignum.lean"]
         self.check("bench", [
-            *shared, "quest/README.md", "admin/bench-live-test", "admin/apple-bytes", ".github/workflows/bench.yml",
-        ], [])
+            *shared, "quest/README.md", "admin/apple-bytes", ".github/workflows/bench.yml",
+        ], ["admin/bench-live-test"])
+        self.check("bench-live", ["admin/bench-live-test", "admin/bench-report"], [])
+        self.check("bench-static", ["admin/bench-live-test", "admin/bench-report"], [])
         self.check("bench-test", [
             "admin/bench-report", "admin/apple-bytes", "admin/prove-bytes",
             "admin/verified.py", "admin/verified-test", "admin/bench-report-test",
@@ -300,7 +302,7 @@ class Agreement(unittest.TestCase):
 
     def test_prove(self):
         paths = workflow_paths("prove")
-        tasks = [selector(MANIFEST, name) for name in ("bench", "bench-test", "ledger", "ledger-test", "panic-guard", "prove-test", "drops")]
+        tasks = [selector(MANIFEST, name) for name in ("bench", "bench-test", "bench-live", "bench-static", "ledger", "ledger-test", "panic-guard", "prove-test", "drops")]
         files = output("git", "ls-files", "--cached", "--others", "--exclude-standard", "admin").splitlines()
         self.assertTrue(files)
         for path in files:

@@ -42,31 +42,7 @@ def load():
     return module
 
 
-# The part of admin/ledger that bench-report loads, over rows of its own.
-LEDGER = """
-import types
-
-check_listed_definitions = check_vendored_and_translated = check_stated_modules = lambda: None
-lean_registry = types.SimpleNamespace(check=lambda: None)
-
-
-def lean_files():
-    return []
-
-
-def axiom_rows(files):
-    return {
-        "x86_64": [
-            ("audited", "Vale's procedures for HACL*'s AES-GCM",
-             [("X86_64/ValeAesGcm.lean", "a_spec", 1), ("X86_64/ValeAesGcm.lean", "b_spec", 1)], "quoted"),
-            ("unaudited", "Rust calls to Lean-verified assembly",
-             [("X86_64/Abi/Affine.lean", "sysv_x86_64_call.affine", 1)], "derived"),
-            ("mixed", "s2n-bignum's HOL Light theorems of x86_64 assembly",
-             [("X86_64/Generated/S2nSha3.lean", None, 2)], "generated"),
-        ],
-    }
-"""
-
+# The importable ledger is replaced with a tiny structured fixture below.
 
 def make_fixture():
     """Isolated checkout with synthetic files and git history so bench-report-test
@@ -97,7 +73,6 @@ def make_fixture():
         "proofs/Rind/X86_64/Abi/Affine.lean": "module\n",
         "proofs/Rind/X86_64/WitnessMarks.lean": "module\n",
         "proofs/Rind/Portable/WitnessMarks.lean": "module\n",
-        "admin/ledger": LEDGER,
         "benchmarks/gaps.toml": "",
         "benchmarks/tiers-intro.md": "Each tier limits the CPU features.\n",
         "benchmarks/verified/hash.toml": (
@@ -123,6 +98,39 @@ def make_fixture():
 
 
 br = load()
+
+class FixtureLedger:
+    check_listed_definitions = staticmethod(lambda root: None)
+    check_vendored_and_translated = staticmethod(lambda root: None)
+    check_stated_modules = staticmethod(lambda: None)
+    lean_files = staticmethod(lambda root: [])
+    @staticmethod
+    def axiom_groups(files, root):
+        rows = FixtureLedger.axiom_rows(files, root)
+        groups = {}
+        for page, entries in rows.items():
+            for foundation, restates, axioms, checked in entries:
+                key = {"Rust calls to Lean-verified assembly": "abi",
+                       "Vale's procedures for HACL*'s AES-GCM": "vale",
+                       "s2n-bignum's HOL Light theorems of x86_64 assembly": "hol"}[restates]
+                groups.setdefault(key, []).append({"page": page, "foundation": foundation,
+                    "restates": restates, "axioms": axioms, "checked": checked})
+        return groups
+
+    @staticmethod
+    def axiom_rows(files, root):
+        return {
+            "x86_64": [
+                ("audited", "Vale's procedures for HACL*'s AES-GCM",
+                 [("X86_64/ValeAesGcm.lean", "a_spec", 1), ("X86_64/ValeAesGcm.lean", "b_spec", 1)], "quoted"),
+                ("unaudited", "Rust calls to Lean-verified assembly",
+                 [("X86_64/Abi/Affine.lean", "sysv_x86_64_call.affine", 1)], "derived"),
+                ("mixed", "s2n-bignum's HOL Light theorems of x86_64 assembly",
+                 [("X86_64/Generated/S2nSha3.lean", None, 2)], "generated"),
+            ],
+        }
+
+br.lean_ledger = FixtureLedger
 FIXTURE_ROOT = make_fixture()
 br.ROOT = FIXTURE_ROOT
 br.README = os.path.join(FIXTURE_ROOT, "README.md")
