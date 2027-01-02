@@ -64,7 +64,7 @@ take_snapshot() {
 # keeps every store path that `.env` names, so a snapshot without one is taken
 # again. One unused for 14 days goes, with its root.
 saved_env() {
-    local tool dir key lock taken=0
+    local tool dir key
     [[ ${GITHUB_ACTIONS:-} != true && ${RIND_SUBSHELL_NO_CACHE:-} != 1 && -n ${XDG_CACHE_HOME:-${HOME:-}} ]] || return 1
     for tool in find flock mkdir mktemp mv readlink rm sha256sum touch uname; do
         command -v "$tool" >/dev/null 2>&1 || return 1
@@ -73,12 +73,11 @@ saved_env() {
     key=$(env_key) || return 1
     snapshot=$dir/$subshell-${key%% *}
     if ! saved; then
-        mkdir -p "$dir" && exec {lock}>"$snapshot.lock" || return 1
-        # Another run may have taken it during the wait.
-        { flock "$lock" && { saved || take_snapshot "$dir" "$key"; }; } || taken=$?
-        # So the command, `nix develop` included, does not hold it.
-        exec {lock}>&-
-        [[ $taken == 0 ]] || return 1
+        mkdir -p "$dir" || return 1
+        # Another run may have taken it during the wait. The lock goes with the
+        # parentheses, so the command, `nix develop` included, does not hold it.
+        # A fixed descriptor, since macOS's Bash 3.2 cannot pick one.
+        (flock 9 && { saved || take_snapshot "$dir" "$key"; }) 9>"$snapshot.lock" || return 1
     fi
     touch "$snapshot.env"
 }

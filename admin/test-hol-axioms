@@ -16,6 +16,7 @@ import copy
 import gc
 import importlib.machinery
 import importlib.util
+import io
 import json
 import multiprocessing
 import os
@@ -23,12 +24,15 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import redirect_stderr
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
+
+import red_team_axioms
 
 # A worker's own memory peaks near 446 MiB, past the statements it shares.
 WORKER_BYTES = 512 << 20
@@ -849,18 +853,42 @@ def main():
         hyps = [line.strip() for line in block.split("\n") if line.endswith("→") and ".length" in line]
         if hyps != want:
             bad = failed(f"{arch}'s {name} takes {hyps}, not {want}")
-    # An edit to an axiom in a committed generated file fails the comparison
-    # `check` makes, which reads the files back through `committed()`.
-    for rel, text in files.items():
-        renamed_axiom = text.replace("\naxiom ", "\naxiom edited_", 1)
-        with tempfile.TemporaryDirectory() as tmp, patch.object(ha, "ROOT", tmp):
+    # An edit to an axiom in any committed generated file fails `check`, which reads
+    # the files back and names that one.
+    with tempfile.TemporaryDirectory() as tmp, patch.object(ha, "ROOT", tmp), patch.object(ha, "statements"), \
+            patch.object(ha, "generate", return_value=files):
+        for rel, text in files.items():
             path = Path(tmp, "proofs/Rind", rel)
             # Beside another generator's directory, which `committed()` skips.
-            (path.parent / "Other").mkdir(parents=True)
-            path.write_text(renamed_axiom)
-            found = ha.differences(files, ha.committed())
-        if renamed_axiom == text or found == []:
-            bad = failed(f"an edited {rel} passed the comparison")
+            (path.parent / "Other").mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+
+        def check_fails(rel, edited):
+            """Whether `check` refuses this edit, and for this file alone."""
+            path, err = Path(tmp, "proofs/Rind", rel), io.StringIO()
+            kept = path.read_text()
+            path.write_text(edited)
+            try:
+                with patch.object(sys, "argv", ["hol-axioms", "check", "statements", f"{tmp}/out"]), redirect_stderr(err):
+                    ha.main()
+                raise AssertionError("`check` did not exit")
+            except SystemExit as e:
+                lines = err.getvalue().splitlines()
+                return e.code == 1 and len(lines) == 1 and f"proofs/Rind/{rel} is not what the theorems generate" in lines[0]
+            finally:
+                path.write_text(kept)
+
+        for rel, text in files.items():
+            renamed_axiom = text.replace("\naxiom ", "\naxiom edited_", 1)
+            if renamed_axiom == text or not check_fails(rel, renamed_axiom):
+                bad = failed(f"an edited {rel} passed `check`")
+        # So does each defect that `admin/red-team-test` plants under a ✓.
+        for defect, (path, name, old, new) in red_team_axioms.AXIOMS.items():
+            rel = path.removeprefix("proofs/Rind/")
+            if not check_fails(rel, red_team_axioms.planted(files[rel], name, old, new)):
+                bad = failed(f"{name} with {defect} passed `check`")
+        if check_fails(rel, files[rel]):
+            bad = failed("`check` refuses the files it generates")
     if ha.differences(files, ha.committed()):
         bad = failed("the committed generated files fail the comparison")
     if bad:
