@@ -81,10 +81,10 @@ def workflow_job(name):
 
 
 @functools.cache
-def shell(name):
-    """The derivation of the dev shell `name`."""
+def shell(name, attribute="drvPath"):
+    """The derivation of the dev shell `name`, or another string it gives."""
     system = capture(["nix", "eval", "--impure", "--raw", "--expr", "builtins.currentSystem"])
-    return capture(["nix", "eval", "--raw", f".#devShells.{system}.{name}.drvPath"])
+    return capture(["nix", "eval", "--raw", f".#devShells.{system}.{name}.{attribute}"])
 
 
 class Job:

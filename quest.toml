@@ -608,8 +608,8 @@ paths = [
   "admin/kraken-objects", "admin/kraken-objects-test",
   "admin/prove-fork-dependents", "admin/prove-fork-dependents-test",
 ]
-# admin/lean-verdicts-test reads all that decides a verdict.
-inputs = ["benchmarks/verified/", "benchmarks/lean-proofs/", "proofs/allowed-axioms.jsonl", "proofs/stated-definitions.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/copies.toml", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
+# admin/lean-verdicts-test reads all that decides a verdict, and admin/prove-lib-test the hol-light shell's tools.
+inputs = ["flake.nix", "flake.lock", "benchmarks/verified/", "benchmarks/lean-proofs/", "proofs/allowed-axioms.jsonl", "proofs/stated-definitions.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/copies.toml", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
 run = "sh/dispatch.sh task prove-test"
 
 [tests.artifact-cache]
@@ -928,11 +928,23 @@ run = "sh/dispatch.sh task vartime-test"
 [tests.prove-bytes]
 tier = "pr"
 os = ["linux"]
+# Of rind's source, what holds the routines, the tables they name, the types whose
+# layout their axioms state, and the copies compared with upstream's. The nightly
+# run (prove.yml) also covers the rest, which reaches the drop glue, as
+# rind-tests/tests/zeroing.rs does. A pull request checks that in `drop-listings`
+# and `drops`.
 paths = [
-  "rind/src/",
+  "rind/src/low/aarch64/",
+  "rind/src/low/x86_64/",
+  "rind/src/low/macros.rs",
+  "rind/src/low/mod.rs",
+  "rind/src/low/generic/fiat/",
+  "rind/src/low/generic/mldsa_poly.rs",
+  "rind/src/low/generic/mlkem.rs",
+  "rind/src/low/generic/vg/",
+  "rind/src/mid/p256/precomp.rs",
   "rind/Cargo.toml",
   "rind/build.rs",
-  "rind-tests/tests/zeroing.rs",
   "Cargo.toml",
   "Cargo.lock",
   "flake.nix",

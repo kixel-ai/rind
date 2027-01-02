@@ -26,4 +26,3 @@ Implementation steps:
 ## Related
 
 - [Gate stable with release-checks.yml and publish from it daily](/quest/m0/release-gate.md) - eventually retires `prove.yml`'s `push` trigger and runs `tier: full` on promotions
-- [Fix prove-bytes merge-queue HOL Light rebuilds and scope PR triggers](/quest/m0/ci-speed/fix-prove-bytes-queue-cache-and-scope.md) - companion CI/queue compute reduction

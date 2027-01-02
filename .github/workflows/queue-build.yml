@@ -251,7 +251,7 @@ jobs:
       # newest entry, since no key is ever an exact hit. Each program
       # reuses its archive only under its content key, so one a candidate
       # changes is printed here (sh/tasks/prove-bytes.sh). Printing them all, as
-      # after a change to the HOL Light shell, made the whole check take 23
+      # after a change to HOL Light or its OCaml, made the whole check take 23
       # minutes on this host, against 2 with every archive.
       - name: Restore the HOL Light statements
         if: steps.select.outputs.prove_bytes == 'true'

@@ -10,6 +10,7 @@ import io
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -19,7 +20,7 @@ from unittest.mock import MagicMock, patch
 
 sys.dont_write_bytecode = True
 
-from prove_lib import asm, bytes as prove_bytes, cache, cli, hol_axioms, host, isa, lean, manifest, normalize, replay, session, vg
+from prove_lib import asm, bytes as prove_bytes, cache, cli, hol_axioms, host, isa, keys, lean, manifest, normalize, replay, session, vg
 from prove_lib.host import ROOT, Failed
 
 SHARED = '[groups.base]\nargs = ["--include crate::base"]\n'
@@ -243,7 +244,7 @@ class RoutineAxiomTests(unittest.TestCase):
         def inline(directory, name, dest, path):
             (directory / dest).touch()
 
-        self.enterContext(patch.multiple(hol_axioms, OUT=work, DIR=work / "hol-axioms", run=run, fork_unchanged=lambda *_: None, shell=lambda _: "shell"))
+        self.enterContext(patch.multiple(hol_axioms, OUT=work, DIR=work / "hol-axioms", run=run, fork_unchanged=lambda *_: None, shell=MagicMock(return_value="tools")))
         self.enterContext(patch.object(hol_axioms.hol, "inline", inline))
         with patch.object(hol_axioms, "print_statements") as printed, contextlib.redirect_stderr(io.StringIO()):
             for routine in ("", "bignum_add"):
@@ -256,6 +257,41 @@ class RoutineAxiomTests(unittest.TestCase):
                 hol_axioms.check(cache.Cache())
             printed.assert_called_once()
         self.assertFalse(any("check" in args for args in ran), ran)
+        self.assertEqual({tuple(call.args) for call in hol_axioms.shell.call_args_list}, {("hol-light", "statementTools")})
+
+    @unittest.skipUnless(shutil.which("nix"), "needs nix")
+    def test_only_the_printers_tools_reach_their_keys(self):
+        flake = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        shutil.copy(ROOT / "flake.lock", flake)
+        source = (ROOT / "flake.nix").read_text()
+
+        def capture(args):
+            return host.capture([arg.replace(".#", f"path:{flake}#") for arg in args])
+
+        self.enterContext(patch.object(keys, "capture", capture))
+
+        def evaluate(*edit):
+            if edit:
+                self.assertEqual(source.count(edit[0]), 1, edit[0])
+            (flake / "flake.nix").write_text(source.replace(*edit) if edit else source)
+            return [keys.shell.__wrapped__("hol-light", name) for name in ("drvPath", "statementTools")]
+
+        shell, tools = evaluate()
+        # Every shell's hook, and a tool of this one that prints nothing.
+        for edit in [("unset cargo_bin\n", "unset cargo_bin other\n"), ("pkgs.dmtcp\n", "pkgs.dmtcp pkgs.hello\n")]:
+            with self.subTest(edit):
+                changed = evaluate(*edit)
+                self.assertNotEqual(changed[0], shell)
+                self.assertEqual(changed[1], tools)
+        for edit in [
+            # HOL Light, its OCaml, a preprocessor of it, and the assemblers.
+            ('"ocamlfind ocamlmktop -package zarith,findlib -o ocaml-hol"', '"ocamlfind ocamlmktop -package findlib,zarith -o ocaml-hol"'),
+            ("pkgs.ocamlPackages.ocaml\n", "(pkgs.ocamlPackages.ocaml.overrideAttrs { edited = true; })\n"),
+            ("pkgs.ocamlPackages.camlp5\n", "(pkgs.ocamlPackages.camlp5.overrideAttrs { edited = true; })\n"),
+            ("for tool in as objdump nm; do", "for tool in as nm objdump; do"),
+        ]:
+            with self.subTest(edit):
+                self.assertNotEqual(evaluate(*edit)[1], tools)
 
 
 class LeanSchedulingTests(unittest.TestCase):

@@ -200,13 +200,51 @@ class Selection(unittest.TestCase):
             "benchmarks/verified/aes.toml", "Cargo.lock",
             # What the key takes only where it exists.
             ".cargo/config.toml",
-        ], ["docs/architecture.md", "quest/README.md", "site/build.py", "proofs/Rind/X86_64/Digest.lean", "rind-ring/src/aead.rs"])
+        ], ["docs/architecture.md", "quest/README.md", "site/build.py", "proofs/Rind/X86_64/Digest.lean", "rind-ring/src/aead.rs",
+            "rind-tests/tests/zeroing.rs", "rind/src/mid/sha3.rs", "rind/src/high/signature/rsa.rs", "rind/src/low/portable/keccak.rs", "rind/src/low/generic/md5.rs"])
         self.assertEqual(TASKS["prove-bytes"]["tier"], "pr")
         self.assertFalse(TASKS["prove-bytes"]["cache"])
         # Every whole file that the key of prove.yml's `bytes` job hashes but the
-        # workflow itself, which the check does not read.
+        # workflow itself, which the check does not read, rind's source, which
+        # `test_prove_bytes_source` covers, and the zeroing tests, which
+        # admin/drop-manifest reads in `drops` too.
         read = output("git", "ls-files", "--", *keys.expand([*prove_bytes.INPUTS, *keys.COMMON, *keys.closure("bytes")])).splitlines()
-        self.check("prove-bytes", read, [])
+        self.assertTrue(any(path.startswith("rind/src/mid/") for path in read))
+        zeroing = "rind-tests/tests/zeroing.rs"
+        self.check("drops", [zeroing], [])
+        self.check("prove-bytes", [path for path in read if not path.startswith("rind/src/") and path != zeroing], [])
+
+    def test_prove_bytes_source(self):
+        """A file of rind's that holds code, a table or a layout that the check
+        compares reaches it, wherever the file is."""
+        def home(path):
+            """The file that defines the Rust item `path`."""
+            parts = path.split("::")[1:]
+            for end in range(len(parts), 0, -1):
+                module = Path("rind/src", *parts[:end])
+                for file in (module.with_suffix(".rs"), module / "mod.rs"):
+                    if file.is_file():
+                        return str(file)
+            self.fail(f"no file of rind's defines {path}")
+
+        def named(pattern, *paths):
+            files = output("git", "ls-files", "--", *paths).splitlines()
+            return {match for file in files for match in re.findall(pattern, Path(file).read_text(encoding="utf-8"))}
+
+        listed = {line.split()[2] for line in output("admin/prove-bytes", "list").splitlines()}
+        # The release ELF check's and the Apple check's programs, and the axioms' objects.
+        programs = named(r"\brind::\w+(?:::\w+)+", "proofs/verified-garbage/RindIsa", "proofs/Rind/*/Release", "proofs/Rind/*/Generated",
+                         "proofs/hol-light/objects.txt")
+        assembly = [f"rind/src/low/{arch}/*.rs" for arch in ("aarch64", "x86_64")]
+        # Tables the assembly names, and the types of a routine's arguments but for
+        # the tests' `abi` ones, whose layout admin/hol-axioms reads.
+        operands = named(r"\b(?:sym|const) (crate::\w+(?:::\w+)+)", *assembly)
+        types = {path for path in named(r": &(?:mut )?\[?(crate::\w+(?:::\w+)*::[A-Z]\w*[a-z]\w*)", *assembly)
+                 if not path.startswith("crate::low::abi::")}
+        for found in (listed, programs, operands, types):
+            self.assertTrue(found)
+        self.assertTrue(any(not path.startswith("crate::low::") for path in operands))
+        self.check("prove-bytes", sorted({home(path) for path in listed | programs | operands | types}), [])
 
     def test_queue_jobs(self):
         # aarch64 alone runs prove-bytes, so each job's selection names it.
