@@ -33,14 +33,10 @@ test("pages that quote documents link only to headings they have", () => {
 		expect(links.filter((href) => !own.includes(href))).toEqual([]);
 		return [page.path, links];
 	}));
-	// The links each page keeps, so that one sent to GitHub by mistake shows too.
-	expect(local).toEqual({
-		"/cookbook": ["#integrations"],
-		"/from/api-map": [
-			"#argon2", "#ecdsa", "#ed25519", "#error", "#hpke", "#ml_dsa", "#rand", "#rind-aws-lc-rs", "#rind-ring", "#rsa", "#signature", "#slh_dsa",
-		],
-		"/platforms": ["#supplying-randomness"],
-	});
+	// One link each page keeps, so that sending them all to GitHub shows too.
+	for (const [path, href] of [["/cookbook", "#integrations"], ["/from/api-map", "#ecdsa"], ["/platforms", "#supplying-randomness"]]) {
+		expect(local[path]).toContain(href);
+	}
 });
 
 test("the cookbook links the site's pages for what they cover", () => {

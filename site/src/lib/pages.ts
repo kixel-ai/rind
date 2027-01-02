@@ -130,7 +130,7 @@ export const auditPages: Page[] = verified.audits.map((audit) => ({
 
 export const cookbook: Page = {
 	path: "/cookbook",
-	title: "Rind cookbook",
+	title: "Cookbook",
 	answers: "Rust recipes for authenticated encryption, key agreement, signatures, and password hashing.",
 	markdown: () => rebase(read("docs/cookbook.md"), (href) => {
 		if (href.startsWith("#")) return href;
