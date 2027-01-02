@@ -1924,6 +1924,11 @@ mod tests {
                     into_public(hw.encrypt_block(&block)),
                     "{key_len}-byte key, block {block_seed}"
                 );
+                assert_eq!(
+                    into_public(vpaes.encrypt_words(&block)),
+                    into_public(hw.encrypt_words(&block)),
+                    "{key_len}-byte key, block {block_seed} in words"
+                );
                 let (mut by_vpaes, mut by_hw) = (block, block);
                 vpaes_dec.decrypt_block(&mut by_vpaes);
                 hw_dec.decrypt_block(&mut by_hw);

@@ -4,16 +4,19 @@
 //! aws-lc's primitives (aws-lc-rs exposes no HPKE of its own), and hpke-rs
 //! over RustCrypto, which shares no code with rind: each side opens what the
 //! others seal, and a tampered encapsulated key or ciphertext fails on both
-//! or opens to the same plaintext on both. hpke-rs's RustCrypto backend has
-//! no P-521, and it checks only what rind opens. The post-quantum KEMs, which
-//! neither rustls nor RustCrypto's backend has, run against hpke-rs over
-//! libcrux alone, in every mode rind has: seal, open, export, and malformed
-//! encapsulated keys, public keys, ciphertexts, and AAD.
+//! or opens to the same plaintext on both. rustls pairs each KEM with one KDF
+//! and exports nothing, so every KEM also runs against hpke-rs alone, over
+//! RustCrypto or, for the post-quantum KEMs, which that backend lacks,
+//! libcrux: with each KDF, in every mode rind has, sealing and opening a run
+//! of messages, exporting, and with malformed encapsulated keys, public keys,
+//! ciphertexts, and AAD. hpke-rs has P-521 in neither, so only rustls checks
+//! it.
 
 use hpke_rs::hpke_types::{AeadAlgorithm, KdfAlgorithm, KemAlgorithm};
 use hpke_rs::libcrux::HpkeLibcrux;
 use hpke_rs::rustcrypto::HpkeRustCrypto;
 use hpke_rs::{Hpke, Mode};
+use hpke_rs_crypto::{HpkeCrypto, HpkeDefaultPrng};
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
 use rind::hpke::*;
 use rustls::crypto::aws_lc_rs::hpke::ALL_SUPPORTED_SUITES;
@@ -88,19 +91,32 @@ struct Input {
     enc: edit::Edit,
     ciphertext: edit::Edit,
     peer: Vec<u8>,
-    // Only the post-quantum arms read these, after the fields the DHKEMs'
-    // saved corpus decodes.
+    // Only the runs against hpke-rs alone read these, after the fields older
+    // corpora decode.
     kdf: u8,
     aead: u8,
     context: Vec<u8>,
     len: u16,
     public_key: edit::Edit,
+    messages: Vec<Message>,
 }
+
+/// A later message of a context, whose sequence number is its place.
+#[derive(Arbitrary, Debug)]
+struct Message {
+    aad: Vec<u8>,
+    plaintext: Vec<u8>,
+    /// What a forgery the recipient sees first differs by.
+    forged: edit::Edit,
+}
+
+/// The most later messages sealed, each a few AEAD calls.
+const MAX_MESSAGES: usize = 8;
 
 fuzz_target!(|input: Input| {
     let index = usize::from(input.suite) % (SUITES.len() + PQ_KEMS.len());
     if let Some(pq) = index.checked_sub(SUITES.len()) {
-        return post_quantum(PQ_KEMS[pq], &input);
+        return alone::<HpkeLibcrux>(PQ_KEMS[pq], &input);
     }
     let ((kem, suite), theirs) = (SUITES[index], ALL_SUPPORTED_SUITES[index]);
     let private_key = PrivateKey::derive(kem, &input.ikm).unwrap();
@@ -165,6 +181,24 @@ fuzz_target!(|input: Input| {
     let enc = EncapsulatedSecret(enc.as_ref().to_vec());
     let opened = theirs.open(&enc, &input.info, &input.aad, &sealed, &their_private());
     assert_eq!(opened.unwrap(), input.plaintext);
+    let mut opener = theirs
+        .setup_opener(&enc, &input.info, &their_private())
+        .unwrap();
+    assert_eq!(opener.open(&input.aad, &sealed).unwrap(), input.plaintext);
+    let (their_enc, mut sealer) = theirs.setup_sealer(&input.info, &their_public).unwrap();
+    let their_sealed = sealer.seal(&input.aad, &input.plaintext).unwrap();
+    let their_enc = EncapsulatedKey::from_bytes(kem, &their_enc.0).unwrap();
+    let mut recipient = Recipient::new(suite, &private_key, &their_enc, &input.info).unwrap();
+    recipient
+        .open_in_place(&input.aad, &mut their_sealed.clone())
+        .unwrap();
+    later(
+        &input.messages,
+        &mut sender,
+        &mut recipient,
+        |aad, plaintext| sealer.seal(aad, plaintext).unwrap(),
+        |aad, sealed| opener.open(aad, sealed).unwrap(),
+    );
 
     // Each of rind and hpke-rs opens what the other seals.
     if let Some(hpke) = &mut independent {
@@ -181,6 +215,16 @@ fuzz_target!(|input: Input| {
         let mut recipient = Recipient::new(suite, &private_key, &enc, &input.info).unwrap();
         let opened = recipient.open_in_place(&input.aad, &mut sealed).unwrap();
         assert_eq!(opened, &input.plaintext[..]);
+    }
+
+    let their_kem = match index / 3 {
+        0 => Some(KemAlgorithm::DhKemP256),
+        1 => Some(KemAlgorithm::DhKemP384),
+        2 => None,
+        _ => Some(KemAlgorithm::DhKem25519),
+    };
+    if let Some(their_kem) = their_kem {
+        alone::<HpkeRustCrypto>((kem, their_kem), &input);
     }
 
     // Both take or refuse a peer's public key alike.
@@ -205,15 +249,57 @@ fn hybrid(kem: &Kem, point: &[u8]) -> bool {
     kem != &DHKEM_X25519_HKDF_SHA256 && matches!(point.first(), Some(6 | 7))
 }
 
-/// The post-quantum `kem` against hpke-rs over libcrux, the only HPKE that
-/// runs draft-ietf-hpke-pq, in the suite `input` picks. Every input costs a
+/// Seals and opens `messages` in contexts that have each sealed or opened one
+/// message, rind's `sender` to their `open` and their `seal` to rind's
+/// `recipient`, which first refuses a forgery without counting it.
+fn later(
+    messages: &[Message],
+    sender: &mut Sender,
+    recipient: &mut Recipient,
+    mut seal: impl FnMut(&[u8], &[u8]) -> Vec<u8>,
+    mut open: impl FnMut(&[u8], &[u8]) -> Vec<u8>,
+) {
+    for message in messages.iter().take(MAX_MESSAGES) {
+        let Message {
+            aad,
+            plaintext,
+            forged,
+        } = message;
+        let mut ours = plaintext.clone();
+        sender.seal_in_place_append_tag(aad, &mut ours).unwrap();
+        assert_eq!(&open(aad, &ours), plaintext);
+
+        let mut theirs = seal(aad, plaintext);
+        let mut forgery = theirs.clone();
+        if forged.apply(&mut forgery) {
+            assert!(recipient.open_in_place(aad, &mut forgery).is_err());
+        }
+        assert_eq!(
+            recipient.open_in_place(aad, &mut theirs).unwrap(),
+            plaintext
+        );
+    }
+}
+
+/// Whether `point` is a NIST KEM's point in compressed form, or SEC1's compact
+/// one without a sign, neither of which RFC 9180 defines a key in.
+fn compressed(kem: &Kem, point: &[u8]) -> bool {
+    kem != &DHKEM_X25519_HKDF_SHA256 && matches!(point.first(), Some(2 | 3 | 5))
+}
+
+/// `kem` against hpke-rs alone, in the suite `input` picks. Its libcrux
+/// backend is the only HPKE that runs draft-ietf-hpke-pq. Every input costs a
 /// few KEM operations, so a long one only lengthens the hashes and the AEAD.
-fn post_quantum((kem, their_kem): (&'static Kem, KemAlgorithm), input: &Input) {
+fn alone<C: HpkeCrypto + HpkeDefaultPrng + 'static>(
+    (kem, their_kem): (&'static Kem, KemAlgorithm),
+    input: &Input,
+) {
     let (kdf, their_kdf) = KDFS[usize::from(input.kdf) % KDFS.len()];
     let (aead, their_aead) = AEADS[usize::from(input.aead) % AEADS.len()];
     // An export is at most 255 hash lengths; the cost is the hashing.
     let len = usize::from(input.len) % 1024;
-    let mut theirs = Hpke::<HpkeLibcrux>::new(Mode::Base, their_kem, their_kdf, their_aead);
+    let dhkem = PQ_KEMS.iter().all(|(pq, _)| *pq != kem);
+    let mut theirs = Hpke::<C>::new(Mode::Base, their_kem, their_kdf, their_aead);
     let info = &input.info[..];
     let aad = &input.aad[..];
     let context = &input.context[..];
@@ -267,6 +353,12 @@ fn post_quantum((kem, their_kem): (&'static Kem, KemAlgorithm), input: &Input) {
         .unwrap();
     let their_export = their_sender.export(context, len).unwrap();
     let sealed = aead.map(|_| their_sender.seal(aad, &input.plaintext).unwrap());
+    let our_recipient = aead.zip(sealed.as_ref()).map(|(aead, sealed)| {
+        let enc = EncapsulatedKey::from_bytes(kem, &enc).unwrap();
+        let mut recipient = Recipient::new(Suite { kdf, aead }, &private_key, &enc, info).unwrap();
+        recipient.open_in_place(aad, &mut sealed.clone()).unwrap();
+        recipient
+    });
     let clean = ours_of(&enc, sealed.as_deref().unwrap_or_default());
     assert_eq!(
         clean,
@@ -289,8 +381,14 @@ fn post_quantum((kem, their_kem): (&'static Kem, KemAlgorithm), input: &Input) {
             )
         });
         // libcrux refuses a well-formed X-Wing encapsulation whose X25519
-        // share is non-contributory, which rind takes, and nothing else.
-        let policy = ours.is_some() && theirs_out.is_none() && non_contributory(kem, &enc);
+        // share is non-contributory, which rind takes, and RustCrypto parses
+        // no hybrid point, which rind takes as aws-lc-rs does. RustCrypto
+        // also takes a compressed one, which RFC 9180 does not.
+        let policy = match (&ours, &theirs_out) {
+            (Some((_, Some(_))), None) => non_contributory(kem, &enc) || dhkem && hybrid(kem, &enc),
+            (None, Some(_)) => dhkem && compressed(kem, &enc),
+            _ => false,
+        };
         if !policy {
             assert_eq!(ours, theirs_out, "an enc of {} bytes", enc.len());
         }
@@ -303,7 +401,7 @@ fn post_quantum((kem, their_kem): (&'static Kem, KemAlgorithm), input: &Input) {
             let mut sealed = input.plaintext.clone();
             sender.seal_in_place_append_tag(aad, &mut sealed).unwrap();
             let exported = export(&mut |out| sender.export(context, out)).unwrap();
-            (enc, exported, Some(sealed))
+            (enc, exported, Some((sender, sealed)))
         }
         None => {
             let (enc, sender) = Exporter::sender(kdf, public_key, info).unwrap();
@@ -318,7 +416,7 @@ fn post_quantum((kem, their_kem): (&'static Kem, KemAlgorithm), input: &Input) {
         .setup_receiver(enc.as_ref(), &their_private, info, None, None, None)
         .unwrap();
     assert_eq!(receiver.export(context, len).unwrap(), our_export);
-    if let (Some(sealed), Some(aead)) = (sealed, aead) {
+    if let (Some((mut sender, sealed)), Some(aead)) = (sealed, aead) {
         // Other AAD, with a receiver of each side that has opened nothing yet,
         // so that the AAD alone fails the open.
         let mut other = input.aad.clone();
@@ -331,6 +429,13 @@ fn post_quantum((kem, their_kem): (&'static Kem, KemAlgorithm), input: &Input) {
                 .is_err()
         );
         assert_eq!(receiver.open(aad, &sealed).unwrap(), input.plaintext);
+        later(
+            &input.messages,
+            &mut sender,
+            &mut our_recipient.unwrap(),
+            |aad, plaintext| their_sender.seal(aad, plaintext).unwrap(),
+            |aad, sealed| receiver.open(aad, sealed).unwrap(),
+        );
     }
 
     // Both take or refuse a peer's public key alike, a fuzzer-written one or
@@ -353,8 +458,14 @@ fn post_quantum((kem, their_kem): (&'static Kem, KemAlgorithm), input: &Input) {
                 None,
             )
             .is_ok();
-        // The same policy: rind takes a well-formed key libcrux refuses.
-        if !(ours && !theirs && non_contributory(kem, peer)) {
+        // The same policy: rind takes a well-formed key libcrux refuses, and
+        // no compressed point.
+        let policy = match (ours, theirs) {
+            (true, false) => non_contributory(kem, peer),
+            (false, true) => dhkem && compressed(kem, peer),
+            _ => false,
+        };
+        if !policy {
             assert_eq!(ours, theirs, "public key of {} bytes", peer.len());
         }
     }
