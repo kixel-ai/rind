@@ -2343,10 +2343,11 @@ functions = { "rind::low::x86_64::chacha20::words" = ["x86_64.chacha20"] }
 
 [[site]]
 file = "rind/src/low/x86_64/ghash.rs"
-item = "fn load_partial"
+item = "fn partial_block"
 lints = ["clippy::arithmetic_side_effects", "clippy::indexing_slicing"]
 reason = "\"n < 16, and each arm reads only within its n bytes and shifts by under 64\""
 functions = { "rind::low::x86_64::ghash::load_partial" = ["x86_64.aesops"] }
+unchecked = true
 
 [[site]]
 file = "rind/src/low/x86_64/ghash.rs"
