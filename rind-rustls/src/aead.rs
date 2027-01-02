@@ -19,13 +19,25 @@ pub(crate) trait Suite: QuicAlgorithm {
     fn traffic_secrets(key: AeadKey, iv: Iv) -> ConnectionTrafficSecrets;
 }
 
+/// `key` at the length of `K`.
+#[expect(
+    clippy::expect_used,
+    reason = "rustls derives the key at the algorithm's key length"
+)]
+fn key_bytes<'a, K>(key: &'a AeadKey) -> &'a K
+where
+    &'a K: TryFrom<&'a [u8], Error: core::fmt::Debug>,
+{
+    key.as_ref()
+        .try_into()
+        .expect("rustls derives the key at the algorithm's key length")
+}
+
 macro_rules! suites {
     ($($algorithm:ident: $secrets:ident;)*) => {$(
         impl Suite for aead::$algorithm {
             fn key_bytes(key: &AeadKey) -> &Self::KeyBytes {
-                key.as_ref()
-                    .try_into()
-                    .expect("rustls derives the key at the algorithm's key length")
+                key_bytes(key)
             }
 
             fn traffic_secrets(key: AeadKey, iv: Iv) -> ConnectionTrafficSecrets {
