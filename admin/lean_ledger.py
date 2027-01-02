@@ -713,10 +713,7 @@ def check_vendored_and_translated(root=None):
         sys.exit(f"error: only Aeneas may write {', '.join(written)}")
     try:
         check_vendored(root)
-        if getattr(pinned_upstream, "__code__", None) is not None and pinned_upstream.__code__.co_argcount == 0:
-            pinned_upstream()
-        else:
-            pinned_upstream(root)
+        pinned_upstream(root)
     except ValueError as e:
         sys.exit(f"error: {e}")
 

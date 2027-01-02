@@ -646,7 +646,7 @@ class FoundationTests(unittest.TestCase):
         symcrypt.write_text("def sha3 := 1\n")
         digest = hashlib.sha256(symcrypt.read_bytes()).hexdigest()
         check = LEDGER["check_vendored_and_translated"]
-        with patch.dict(check.__globals__, ROOT=root, pinned_upstream=lambda: None), \
+        with patch.dict(check.__globals__, ROOT=root, pinned_upstream=lambda _: None), \
                 patch.object(lean_foundations, "VENDORED_UPSTREAM", {"Rind.SymCrypt.Sha3": digest}):
             with patch("subprocess.check_output", return_value="proofs/Rind/FunsExternal.lean\0"):
                 check()
