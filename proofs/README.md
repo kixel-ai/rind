@@ -37,9 +37,11 @@ modules in the last proof build, use `lake -f .lake/replay.toml env lean`.
 `admin/prove` keeps both Lake caches under `~/.cache/rind/lake-local/`
 (or `$XDG_CACHE_HOME/rind/lake-local/`). Stock Lake uses a directory named
 for the Lean toolchain. The proof build uses `vjeux--slean---<release tag>`
-and retires slean versions unused for 14 days. Checkouts on one host share
-these caches. On first use the driver clears build outputs from before
-the switch, since Lake can copy them into a fresh cache from a build trace.
+and shares the [local disk budget](../admin/artifact-cache/README.md#host-cache-maintenance)
+with stock Lean. Checkouts on one host share these caches. Each driver
+invocation clears checkout build outputs under the Lake lock before using
+them. Plain Lake can leave traces that would otherwise promote a previous
+restore into the private cache.
 
 A writer to the public artifact cache can choose a mapping and every digest
 in it. Neither build restores those mappings. This also keeps executable

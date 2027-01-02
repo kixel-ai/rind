@@ -194,6 +194,7 @@ OLEAN_REJECTED = (
     "Module: specialized is not a theorem", "Module: export exported", "Module: init state", "Module: partial loop",
     "ForgedWitness: stock Lean did not check witness for rind.test.contract",
     "Module: missing hypothesis witness for rind.test.contract",
+    "LocalWitness: stock witness rind.test.contract must be imported, not declared locally",
     "LocalWitness: required witness rind.test.contract must be imported, not declared locally",
     "olean-audit: witness owner OleanAuditFixture.Absent was not replayed",
     "Module: helper._unsafe_rec is reserved", "Module: impostor._unsafe_rec is reserved",

@@ -27,7 +27,7 @@ name: prove
 #   stale or planted entry never hides a failure there.
 #
 # A dispatch runs in `full` mode on main. Off main it must name non-Lean jobs,
-# or pass `all=true` for a read-only cached Lean run; PRs use
+# or pass `all=true` to require an exact cached Lean pass; PRs use
 # `just prove lean --changed` locally. A push to main that lands a release PR
 # runs in `push` mode. Any other push runs only `select`: checking each one
 # queued the async runners for hours, so the nightly batch checks main instead,
@@ -230,7 +230,7 @@ jobs:
       - name: Refuse a Lean dispatch off main
         if: ${{ !inputs.mode && github.ref != 'refs/heads/main' && !inputs.all && contains(format(' {0} ', inputs.jobs), ' lean ') }}
         run: |
-          echo "::error::prove cannot dispatch Lean jobs on a branch: run 'just prove lean --changed' locally for PRs, or pass -f all=true for a full release check"
+          echo "::error::prove cannot dispatch Lean jobs on a branch: run 'just prove lean --changed' locally for PRs, or pass -f all=true to require an exact cached Lean pass"
           exit 1
 
       # release-plz's and sh/release-proved.sh's test for a release commit: a

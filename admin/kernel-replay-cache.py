@@ -16,6 +16,7 @@ import subprocess
 import sys
 import time
 
+# Include even nondeterministic parts. See "slean's builds of one input differ" in UPSTREAM.md.
 PARTS = (".olean", ".olean.server", ".olean.private")
 # As long as admin/prove keeps an unread translation.
 UNUSED_SECONDS = 14 * 24 * 60 * 60

@@ -38,21 +38,21 @@ def libraries(workspace=Path(".")):
 
 
 def local_cache(workspace, cache):
-    """Under the checkout's Lake lock, retire pre-isolation build traces.
-    Lake can promote an up-to-date build to a completely empty cache."""
+    """Start the run with private cache entries only. Even after migration,
+    a plain Lake invocation could have imported old service mappings and
+    left build traces which Lake promotes to a fresh cache."""
     toolchain = (workspace / "lean-toolchain").read_text().strip().replace("/", "--").replace(":", "---")
-    marker = workspace / ".lake/local-build-v1"
-    if not marker.exists():
-        builds = [lib.parents[1] for _, lib in build_libraries(workspace)]
-        builds += [workspace / "spec/.lake/build", workspace / ".lake/replay"]
-        for build in builds:
-            if build.exists():
-                if not build.resolve().is_relative_to(workspace.resolve()):
-                    sys.exit(f"admin/prove: build outside checkout: {build}")
-                shutil.rmtree(build)
-        marker.parent.mkdir(exist_ok=True)
-        marker.touch()
-    return cache / "lake-local" / toolchain
+    builds = [lib.parents[1] for _, lib in build_libraries(workspace)]
+    builds += [workspace / "spec/.lake/build", workspace / ".lake/replay"]
+    for build in builds:
+        if build.exists():
+            if not build.resolve().is_relative_to(workspace.resolve()):
+                sys.exit(f"admin/prove: build outside checkout: {build}")
+            shutil.rmtree(build)
+    directory = cache / "lake-local" / toolchain
+    directory.mkdir(parents=True, exist_ok=True)
+    os.utime(directory)
+    return directory
 
 
 def empty_outputs(lib):
@@ -66,15 +66,22 @@ def build_libraries(workspace=Path(".")):
     yield None, workspace / SLEAN / LIB
 
 
-def unlink_empty(*, include_proofs):
+def unlink_empty(command):
     stock, proofs = set(), set()
     cache = None
-    for package, lib in build_libraries() if include_proofs else libraries():
+    trees = build_libraries() if command in ("proofs", "proof-env") else libraries()
+    for package, lib in trees:
         for path in empty_outputs(lib):
             stem = path.name.split(".", 1)[0]
             module = path.with_name(stem)
+            relative = module.relative_to(lib)
+            if not package and command == "proof-env" and not (Path(".lake/replay/lib/lean") / relative).with_suffix(".olean").is_symlink():
+                # An empty output outside the projected set can belong to a
+                # renamed or deleted source. Only proofs rebuilds the view.
+                path.unlink()
+                continue
             modules = stock if package else proofs
-            modules.add("+" + ".".join(module.relative_to(lib).parts))
+            modules.add("+" + ".".join(relative.parts))
             path.unlink()
             # Read Lake's own mapping even if the shared object has since been
             # replaced. Never search (or modify) a cache other writers are filling.
@@ -259,7 +266,7 @@ def lake(args, env, stdout=None, *, binary="lake", cwd=None):
 
 
 def run(args):
-    include_proofs = args[0] in ("proofs", "proof-env")
+    command = args[0]
     if args[0] == "proof-env":
         args = ["-f", ".lake/replay.toml", "env", *args[1:]]
     # Lean's stdout can be JSON or an inventory. Discard the failed attempt's
@@ -274,7 +281,7 @@ def run(args):
     with tempfile.TemporaryFile() as output:
         status = attempt(os.environ, stdout=None if build else output)
         if status:
-            stock, targets = unlink_empty(include_proofs=include_proofs)
+            stock, targets = unlink_empty(command)
         if status and (stock or targets):
             print("admin/prove: retrying once with an isolated Lake cache", file=sys.stderr)
             with tempfile.TemporaryDirectory(dir=".lake") as directory:
@@ -282,9 +289,13 @@ def run(args):
                 if stock and not build:
                     rebuild = lake(["build", *stock], env, stdout=sys.stderr)
                     if rebuild.returncode:
+                        output.seek(0)
+                        shutil.copyfileobj(output, sys.stderr.buffer)
                         return rebuild.returncode
                 if targets and args[0] != "proofs":
                     if failed := build_proofs(targets, env, Path(directory).resolve() / "slean"):
+                        output.seek(0)
+                        shutil.copyfileobj(output, sys.stderr.buffer)
                         return failed
                 return attempt(env, isolated=True)
         if not build:

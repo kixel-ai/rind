@@ -97,7 +97,6 @@ class Stubs(tempfile.TemporaryDirectory):
 echo "$*" >>nix.log
 while [[ $1 != --command ]]; do shift; done
 shift
-[[ "$*" != *proof-cache ]] || { echo slean; exit; }
 [[ "$*" != *admin/prove* ]] || exec "$@"
 """,
             "bin/time": '#!/usr/bin/env bash\nshift\nexec "$@"\n', "admin/prove": prove, "proofs/lean-toolchain": "leanprover/lean4:v4\n",
@@ -244,6 +243,16 @@ class Jobs(unittest.TestCase):
                 self.assertNotIn("artifacts.kixel.quest/lake", command)
                 self.assertNotIn("--mappings-only", command)
                 self.assertNotRegex(command, r"\blake\b.*\bcache\s+(?:get|add)\b")
+
+    def test_branch_lean_needs_a_complete_verdict(self):
+        refusal = step(ACTION, "Refuse a cold branch Lean build")
+        inputs = next(s["with"] for s in JOBS["lean"]["steps"] if s.get("id") == "prove")
+        for ctx in (self.branch_all, *self.every):
+            ctx_inputs = {f"inputs.{k}": str(bool(evaluate(inputs[k], ctx))).lower() for k in ("restore", "partial")}
+            for hit in ("true", ""):
+                for check in ("lean", "cosim"):
+                    self.assertEqual(bool(evaluate(refusal["if"], {**ctx, **ctx_inputs, "inputs.check": check,
+                        "steps.cache.outputs.cache-hit": hit})), ctx is self.branch_all and not hit and check == "lean")
 
     def test_partial_verdicts(self):
         """Only `push` mode restores what an unfinished run verified, only main

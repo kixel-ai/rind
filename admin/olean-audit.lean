@@ -227,6 +227,10 @@ unsafe def auditModule (pins : Std.HashMap String (Array Pin)) (executable : Boo
     for thm in missingMarks parts required do
       errors := errors.push s!"{m}: missing hypothesis witness for {thm}"
     let checked ← readModule m (stock / s!"{m}.olean")
+    for part in checked do
+      for ci in part.constants do
+        if required.contains ci.name then
+          errors := errors.push s!"{m}: stock witness {ci.name} must be imported, not declared locally"
     for thm in missingMarks checked required do
       errors := errors.push s!"{m}: stock Lean did not check witness for {thm}"
   let cs : Constants := parts.foldl (fun acc d =>
