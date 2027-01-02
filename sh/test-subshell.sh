@@ -201,7 +201,12 @@ fi
     cat >"$stubs/snapshot/nix" <<'EOF'
 #!/usr/bin/env bash
 echo "$1" >>"$CALLS"
-if [[ "$1" == develop ]]; then echo developed; exit 7; fi
+# The shell that stands in for a snapshot runs as long as its command, so it must
+# not hold the lock.
+if [[ "$1" == develop ]]; then
+    if ls -l /proc/$$/fd 2>/dev/null | grep -qF "$XDG_CACHE_HOME"; then echo locked; else echo developed; fi
+    exit 7
+fi
 [[ "$1 $2 $4" == 'print-dev-env --profile .#miri' ]] || exit 9
 [[ -z "${FAIL:-}" ]] || exit 1
 if [[ -n "${CHANGE:-}" ]]; then echo changed >>"$CHANGE"; fi
@@ -212,6 +217,7 @@ ln -s "${3##*/}-1-link" "$3"
 printf '%s\n' "BASH='$BASH_PATH'" "export FROM_SHELL=\$((40 + 2))"
 EOF
     chmod +x "$stubs/snapshot/nix"
+    # shellcheck disable=SC2030 # Only these runs need the stub.
     PATH=$stubs/snapshot:$PATH
     cd "$stubs/flake"
     for input in $flake_inputs; do
@@ -298,6 +304,7 @@ chmod +x "$stubs/export/nix"
 : >"$stubs/env"
 : >"$stubs/path"
 export_shell() {
+    # shellcheck disable=SC2031 # The snapshot runs' PATH is theirs alone.
     CHANGED=old KEPT=same GITHUB_ENV=$stubs/env GITHUB_PATH=$stubs/path PATH="$stubs/export:$PATH" \
         "$bash" "$root/sh/export-dev-shell.sh" "$1"
 }

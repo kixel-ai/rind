@@ -37,6 +37,26 @@ env_key() {
     { printf '%s\n' "$subshell" "$(uname -sm)" && sha256sum -- "${flake_inputs[@]}"; } | sha256sum
 }
 
+saved() { [[ -s $snapshot.env && -e $snapshot.profile ]]; }
+
+# Takes the snapshot, under its lock, and drops what has gone unused.
+take_snapshot() {
+    local dir=$1 key=$2 fresh old
+    rm -f "$snapshot.env" "$snapshot".profile*
+    fresh=$(mktemp "$snapshot.tmp.XXXXXX") || return 1
+    # Not if the flake changed under it.
+    if ! nix print-dev-env --profile "$snapshot.profile" ".#$subshell" >"$fresh" ||
+        [[ $(env_key) != "$key" ]]; then
+        rm -f "$fresh" "$snapshot".profile*
+        return 1
+    fi
+    mv "$fresh" "$snapshot.env" || return 1
+    while IFS= read -r old; do
+        rm -f "$old" "${old%.env}.lock" "${old%.env}".profile*
+    done < <(find "$dir" -maxdepth 1 -name '*.env' -mtime +14)
+    find "$dir" -maxdepth 1 -name '*.tmp.*' -mtime +1 -exec rm -f {} +
+}
+
 # Sets `snapshot` to the path, less its suffix, of what `nix print-dev-env` gives
 # for the shell, taking it first if there is none for the current flake, and
 # fails where there can be none. Sourcing `.env` does all that `nix develop`
@@ -44,7 +64,7 @@ env_key() {
 # keeps every store path that `.env` names, so a snapshot without one is taken
 # again. One unused for 14 days goes, with its root.
 saved_env() {
-    local tool dir key lock fresh old
+    local tool dir key lock taken=0
     [[ ${GITHUB_ACTIONS:-} != true && ${RIND_SUBSHELL_NO_CACHE:-} != 1 && -n ${XDG_CACHE_HOME:-${HOME:-}} ]] || return 1
     for tool in find flock mkdir mktemp mv readlink rm sha256sum touch uname; do
         command -v "$tool" >/dev/null 2>&1 || return 1
@@ -52,26 +72,13 @@ saved_env() {
     dir=${XDG_CACHE_HOME:-$HOME/.cache}/rind/dev-shells
     key=$(env_key) || return 1
     snapshot=$dir/$subshell-${key%% *}
-    if ! [[ -s $snapshot.env && -e $snapshot.profile ]]; then
-        mkdir -p "$dir" && exec {lock}>"$snapshot.lock" && flock "$lock" || return 1
+    if ! saved; then
+        mkdir -p "$dir" && exec {lock}>"$snapshot.lock" || return 1
         # Another run may have taken it during the wait.
-        if ! [[ -s $snapshot.env && -e $snapshot.profile ]]; then
-            rm -f "$snapshot.env" "$snapshot".profile*
-            fresh=$(mktemp "$snapshot.tmp.XXXXXX") || return 1
-            # Not if the flake changed under it.
-            if ! nix print-dev-env --profile "$snapshot.profile" ".#$subshell" >"$fresh" ||
-                [[ $(env_key) != "$key" ]]; then
-                rm -f "$fresh" "$snapshot".profile*
-                return 1
-            fi
-            mv "$fresh" "$snapshot.env"
-            while IFS= read -r old; do
-                rm -f "$old" "${old%.env}.lock" "${old%.env}".profile*
-            done < <(find "$dir" -maxdepth 1 -name '*.env' -mtime +14)
-            find "$dir" -maxdepth 1 -name '*.tmp.*' -mtime +1 -exec rm -f {} +
-        fi
-        # So the command does not hold it.
+        { flock "$lock" && { saved || take_snapshot "$dir" "$key"; }; } || taken=$?
+        # So the command, `nix develop` included, does not hold it.
         exec {lock}>&-
+        [[ $taken == 0 ]] || return 1
     fi
     touch "$snapshot.env"
 }
