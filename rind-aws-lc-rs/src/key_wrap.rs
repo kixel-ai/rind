@@ -142,6 +142,7 @@ impl<Cipher: BlockCipher> Sealed for KeyEncryptionKey<Cipher> {}
 
 impl KeyEncryptionKey<AesBlockCipher> {
     /// The key's bytes for AES-128, in place, since a copy would not be wiped.
+    #[expect(clippy::expect_used, reason = "self.key is a 32-byte array")]
     fn aes128(&self) -> &[u8; 16] {
         self.key.first_chunk().expect("16 is at most 32")
     }

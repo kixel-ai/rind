@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail unless each crate published to crates.io, rind and its adapters, warns on
-Clippy's panic lints crate-wide (AGENTS.md), and no module of one turns them
-off; CI denies the warnings.
+Clippy's panic lints crate-wide (AGENTS.md), no module of one turns them off,
+and no macro of one hides a call from them; CI denies the warnings.
 
 Usage: admin/panic-lints
 
@@ -15,9 +15,9 @@ import sys
 import tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
-ALWAYS = {"allow_attributes", "allow_attributes_without_reason", "indexing_slicing", "panic", "todo", "unimplemented", "unwrap_used"}
-# Tests may overflow and slice strings, and clippy.toml has no switch for either, as it has for the others.
-OUTSIDE_TESTS = {"arithmetic_side_effects", "string_slice"}
+ALWAYS = {"allow_attributes", "allow_attributes_without_reason", "expect_used", "indexing_slicing", "panic", "todo", "unimplemented", "unwrap_used"}
+# Tests may overflow, slice strings, and state what is unreachable, and clippy.toml has no switch for these, as it has for the others.
+OUTSIDE_TESTS = {"arithmetic_side_effects", "string_slice", "unreachable"}
 LINTS = {f"clippy::{lint}" for lint in ALWAYS | OUTSIDE_TESTS}
 # Groups that hold them all. `clippy::all` holds none of them.
 GROUPS = {"clippy::restriction", "warnings"}
@@ -33,14 +33,88 @@ ATTRIBUTE = re.compile(r"#!\[(cfg_attr\(not\(test\),)?(\w+)\(([^()]*)\)\)?,?\]")
 
 
 # The attributes on a module, whose level reaches all of it as an inner one does.
-MODULE = re.compile(r"((?:#\s*\[[^\]]*\]\s*)+)(?:pub\s*(?:\([^)]*\)\s*)?)?mod\s")
+MODULE = re.compile(r"((?:#\s*\[[^\]]*\]\s*)+)(?:\$\w+\s+|pub\s*(?:\([^)]*\)\s*)?)?mod\s")
 TEST_ONLY = re.compile(r"#\[cfg\((?:all\()?test\b")
+
+# What Clippy does not report where a local macro expands to it, unlike an
+# index or arithmetic: each call, by the lint it is for.
+HIDDEN = {
+    "unwrap_used": r"(?:\.|::)\s*unwrap(?:_err)?\b",
+    "expect_used": r"(?:\.|::)\s*expect(?:_err)?\b",
+    **{name: rf"\b{name}\s*!" for name in ("panic", "todo", "unimplemented", "unreachable")},
+}
+# What starts an item or a `let`, in which a comma may be a generic's. One ends
+# anything else an attribute is on: a match arm, a field, or an argument.
+ITEM = re.compile(r"(?:(?:pub\s*(?:\([^)]*\))?|\$\w+|async|const|default|extern|safe|unsafe)\s+)*(?:const|enum|extern|fn|impl|let|macro_rules|mod|static|struct|trait|type|union|use)\b")
+ATTRIBUTES = r"(?:#\s*\[(?:[^\[\]]|\[[^\]]*\])*\]\s*)+"
+
+
+def blank(text):
+    """`text` with each character but its newlines a space."""
+    return re.sub(r"[^\n]", " ", text)
+
+
+def item_end(code, start):
+    """Where what is at `start` ends: at a semicolon, past its braces, or, for
+    what is no item, at a comma."""
+    depth, ends = 0, ";}" if ITEM.match(code, start) else ";},"
+    for i in range(start, len(code)):
+        depth += (code[i] in "([{") - (code[i] in ")]}")
+        if depth < 0 or depth == 0 and code[i] in ends:
+            return i + (depth == 0)
+    return len(code)
+
+
+def without(code, unwanted):
+    """`code` with each item blank that `unwanted` picks by its attributes."""
+    for attributes in re.finditer(ATTRIBUTES, code):
+        if unwanted(re.sub(r"\s+", "", attributes[0])):
+            end = item_end(code, attributes.end())
+            code = code[: attributes.start()] + blank(code[attributes.start() : end]) + code[end:]
+    return code
+
+
+def hidden(source):
+    """The line and lint of each call that Clippy would report, were it not in
+    a macro. Inside one, `#[allow]` states a function's bound: `#[expect]`
+    would have Clippy say that the lint never fires."""
+    code = without(IGNORED.sub(lambda m: blank(m[0]), source), TEST_ONLY.search)
+    found = []
+    for macro in re.finditer(r"\bmacro_rules\s*!\s*\w+\s*(?=[({\[])", code):
+        end = item_end(code, macro.end())
+        for lint, call in HIDDEN.items():
+            # An allowance under a condition may not hold in a release build.
+            body = without(code[macro.end() : end], lambda attributes: f"clippy::{lint}" in off(re.findall(r"#\[((?:allow|expect)\([^\]]*)\]", attributes)))
+            found += [(code.count("\n", 0, macro.end() + m.start()) + 1, f"clippy::{lint}") for m in re.finditer(call, body)]
+    return sorted(set(found))
+
+
+def test_files(path, source):
+    """What only test-only modules that the file at `path` declares may be in:
+    files, and directories of them."""
+    here = Path(path).parent
+    inside = here if Path(path).name in ("lib.rs", "mod.rs") else here / Path(path).stem
+    code = IGNORED.sub(lambda m: blank(m[0]), source)
+    tests, shipped, inline = set(), set(), []
+    for module in re.finditer(rf"({ATTRIBUTES})?(?:pub\s*(?:\([^)]*\)\s*)?)?\bmod\s+(\w+)\s*([;{{])", code):
+        attributes, name, body = module[1] or "", module[2], module[3]
+        moved = re.search(r'\bpath\s*=\s*"([^"]+)"', source[module.start() : module.start() + len(attributes)])
+        # A module in an inline one is in the directory that one names. Exempt
+        # nothing in one that names it by a `path`.
+        inline = [(end, outer) for end, outer in inline if end > module.start()]
+        if body == "{":
+            inline.append((item_end(code, module.end() - 1), "?" if moved else name))
+            continue
+        within = inside.joinpath(*(outer for _, outer in inline))
+        files = {(within if inline else here) / moved[1]} if moved else {within / f"{name}.rs", within / name}
+        (tests if TEST_ONLY.search(re.sub(r"\s+", "", attributes)) else shipped).update(files)
+    return tests - shipped
 
 
 def lowered(source):
     """The panic lints, or groups of them, that a file turns off for a module:
     itself, or one it declares other than for tests."""
-    code = IGNORED.sub(lambda m: m[0] if re.fullmatch(r'"[\w./]+"', m[0]) else "", source)
+    code = IGNORED.sub(lambda m: m[0] if re.fullmatch(r'"[\w./]+"', m[0]) else " ", source)
     found = off(re.findall(r"#!\[([^\]]*)\]", re.sub(r"\s+", "", code)))
     for outer in MODULE.findall(code):
         outer = re.sub(r"\s+", "", outer)
@@ -59,6 +133,8 @@ def off(attributes):
 def errors(source):
     """What a crate's root file lacks of the panic lints."""
     text = re.sub(r"\s+", "", IGNORED.sub("", source))
+    # The crate's own attributes come before its first item; a module's do not.
+    text = re.match(r"(?:#!\[[^\]]*\])*", text)[0]
     always, outside_tests = set(), set()
     for conditional, level, body in ATTRIBUTE.findall(text):
         lints = set(re.findall(r"clippy::(\w+)", body))
@@ -78,6 +154,10 @@ def crate_errors(root, sources):
     """What is wrong in a crate, whose files' text is `sources` by path, and
     whose root file is `root`."""
     found = [f"{root} {error}" for error in errors(sources[root])]
+    tests = {test for path, source in sources.items() for test in test_files(path, source)}
+    for path in sorted(sources.keys() - HARNESSES):
+        if not tests & {Path(path), *Path(path).parents}:
+            found += [f"{path}:{line} hides a call from {lint} in a macro: move it to a function, or state its bound" for line, lint in hidden(sources[path])]
     for path in sorted(sources.keys() - {root}):
         # A module may choose `allow`, as those compiled at two limb widths do for
         # lints that fire at one: each still needs a reason.
@@ -99,13 +179,14 @@ def published():
 
 def self_test():
     names = [f"clippy::{lint}" for lint in sorted(ALWAYS)]
-    arithmetic = "#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects, clippy::string_slice))]\n"
+    arithmetic = "#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects, clippy::string_slice, clippy::unreachable))]\n"
     whole = f"#![no_std]\n#![warn(\n    {', '.join(names)},\n    missing_docs\n)]\n{arithmetic}"
     cases = [(whole, 0), ("", len(LINTS)), (whole.replace(arithmetic, ""), len(OUTSIDE_TESTS)), (whole + "#![allow(clippy::panic)]\n", 1)]
     cases += [(whole + '#![cfg_attr(feature = "std", allow(clippy::panic, reason = "x"))]\n', 1)]
     cases += [(whole.replace(f"{name},", ""), 1) for name in names]
     cases += [(whole.replace(", clippy::string_slice", ""), 1)]
-    cases += [(whole.replace("#![warn", "// #![warn"), len(ALWAYS)), (whole.replace("#![warn", "#![allow"), 2 * len(ALWAYS))]
+    cases += [(whole.replace("clippy::panic,", "") + "mod a {\n    #![warn(clippy::panic)]\n}\n", 1)]
+    cases += [(whole.replace("#![warn(", "/* #![warn(").replace("missing_docs\n)]", "missing_docs\n)] */"), len(ALWAYS)), (whole.replace("#![warn", "#![allow"), 2 * len(ALWAYS))]
     cases += [(whole.replace("#![warn(", "#![cfg_attr(not(test), warn(").replace("missing_docs\n)]", "missing_docs\n))]"), len(ALWAYS))]
     failures = [f"self-test: finds {errors(source)}, not {want} errors, in:\n{source}" for source, want in cases if len(errors(source)) != want]
     # A module: what it turns off, and what only looks as if it did.
@@ -121,6 +202,8 @@ def self_test():
         ("const A: [char; 2] = ['\"', '\"'];\n" + allow, 1),
         ("#![allow(clippy::restriction)]\n#![allow(warnings)]\n", 2),
         ("#[expect(clippy::panic)]\npub(crate) mod a;\n", 1),
+        ("#[expect(clippy::panic)]\npub mod/* a */a;\n", 1),
+        ("macro_rules! a {\n    ($b:vis $c:ident) => {\n        #[allow(clippy::panic)]\n        $b mod $c;\n    };\n}\n", 1),
         ("#[cfg(any(test, rind_std))]\n#[allow(clippy::panic)]\nmod a;\n", 1),
         ("#[cfg(test)]\n#[allow(clippy::panic)]\nmod a;\n", 0),
         ("#[expect(clippy::panic)]\nfn a() {}\nmod b;\n", 0),
@@ -132,6 +215,62 @@ def self_test():
         (f"// {allow}/* {allow} */\n", 0),
         (f'const A: &str = r#"\n{allow}"#;\n', 0),
     ]
+    # A macro's calls, by what Clippy would not say of each.
+    macro = "macro_rules! a {\n    ($b:expr) => {\n        %s\n    };\n}\n"
+    allowed_fn = '#[allow(clippy::allow_attributes, clippy::%s, reason = "fn b() {}")]\nfn a() { b.unwrap() }\n'
+    macros = [(macro % call, 1) for call in ("$b.unwrap()", "$b\n.unwrap_err()", '$b.expect("a")', '$b.expect_err("a")', "$b.map(Option::unwrap)")]
+    macros += [(macro % f"core::{name}!()", 1) for name in ("panic", "todo", "unimplemented", "unreachable")]
+    macros += [
+        ("mod a {\n" + macro % "$b.unwrap()" + "}\n", 1),
+        (macro % "macro_rules! c { () => { panic!() }; }", 1),
+        (macro % "panic!(); todo!()", 2),
+        ("macro_rules! a [ () => { panic!() } ];\n", 1),
+        (macro % "$b.unwrap_or(0); $b.expected(); assert!($b); panic::catch($b); // panic!()", 0),
+        (macro % "$b[0] + 1", 0),
+        (macro % 'f(".unwrap()")', 0),
+        (macro % "$b" + "fn b() { a!(c.unwrap()) }\n", 0),
+        (macro % (allowed_fn % "unwrap_used"), 0),
+        (macro % (allowed_fn % "expect_used"), 1),
+        (macro % (allowed_fn % "unwrap_used" + "fn c() { d.unwrap() }"), 1),
+        ("#[cfg(test)]\nmod b {\n" + macro % "$b.unwrap()" + "}\n", 0),
+        ("#[cfg(test)]\n#[macro_use]\n" + macro % "$b.unwrap()", 0),
+        ("#[cfg(test)]\nmod b {}\n" + macro % "$b.unwrap()", 1),
+        ("struct B {\n    #[cfg(test)]\n    c: u8\n}\n" + macro % "$b.unwrap()", 1),
+        ('#[cfg(feature = "test")]\n' + macro % "$b.unwrap()", 1),
+        # What a test-only arm, field, or item ends at.
+        (macro % "match $b { #[cfg(test)] None => 0, other => other.unwrap(), }", 1),
+        (macro % "match $b { #[cfg(test)] None => $b.unwrap(), other => 0, }", 0),
+        (macro % "match $b { #[cfg(test)] None => { 0 } other => other.unwrap() }", 1),
+        (macro % "B { #[cfg(test)] c: 0, d: $b.unwrap() }", 1),
+        (macro % "#[cfg(test)]\npub(crate) fn a<A, B>() { $b.unwrap() }", 0),
+        (macro % "#[cfg(test)]\n$c fn a() -> Result<A, B> { $b.unwrap() }", 0),
+        (macro % "#[cfg(test)]\nlet a: Result<A, B> = $b.unwrap();", 0),
+        # An allowance that a release build may not have.
+        (macro % '#[cfg_attr(test, allow(clippy::unwrap_used, reason = "a"))]\nfn a() { b.unwrap() }', 1),
+        (macro % '#[cfg(a)]\n#[allow(clippy::unwrap_used, reason = "a")]\nfn a() { b.unwrap() }', 0),
+    ]
+    panics = macro % "$b.unwrap()"
+    for source, want in macros:
+        if len(found := hidden(source)) != want:
+            failures.append(f"self-test: finds {found}, not {want} hidden calls, in:\n{source}")
+    # Which files are only tests', from how the crate declares them.
+    for declared, path, want in [
+        ("#[cfg(test)]\nmod b;\n", "src/b.rs", 0),
+        ("#[cfg(test)]\nmod b;\n", "src/b/c.rs", 0),
+        ("#[cfg(test)]\nmod b;\n", "src/bc.rs", 1),
+        ("#[cfg(test)]\nmod b;\nmod c;\n", "src/c.rs", 1),
+        ("#[cfg(any(test, rind_std))]\nmod b;\n", "src/b.rs", 1),
+        ('#[cfg(test)]\n#[path = "c/d.rs"]\nmod b;\n', "src/c/d.rs", 0),
+        ("// #[cfg(test)]\nmod b;\n", "src/b.rs", 1),
+        ("mod a { #[cfg(test)] mod b; }\nmod b;\n", "src/b.rs", 1),
+        ("mod a { #[cfg(test)] mod b; }\nmod b;\n", "src/a/b.rs", 0),
+        ("mod a { mod c { } #[cfg(test)] mod b; }\n", "src/a/b.rs", 0),
+        ('mod a { #[cfg(test)] #[path = "d.rs"] mod b; }\n', "src/a/d.rs", 0),
+        ('mod a { #[cfg(test)] #[path = "d.rs"] mod b; }\n', "src/d.rs", 1),
+        ("#[cfg(test)]\nmod b;\n#[cfg(not(test))]\nmod b;\n", "src/b.rs", 1),
+    ]:
+        if len(found := crate_errors("src/lib.rs", {"src/lib.rs": whole + declared, path: panics})) != want:
+            failures.append(f"self-test: finds {found}, not {want} errors, in {path} of:\n{declared}")
     harness = min(HARNESSES)
     for source, want in modules:
         for files, count in (({"lib.rs": whole, "a.rs": source}, want), ({"lib.rs": whole, harness: source}, 0 if want else 1)):
