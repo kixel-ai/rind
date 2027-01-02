@@ -80,8 +80,10 @@ assert hand_model("Rind.X86_64.Funs") is None and hand_model("Rind.SymCrypt.Sha3
 for module, name in [("Rind.Exec.NewSpec", "rind.spec.new"), ("Rind.X86_64.NewSpec", "rind.x86_64.spec"), ("Rind.Portable.Sub.NewSpec", "x"),
                      ("VerifiedGarbage.TCB.New", "x"), ("RindIsa.Rust", "x"), ("VgOwned.New", "x"), ("Foundations.New", "x"), ("NewLibrary.Spec", "x")]:
     assert unclassified(tuple(module.split(".")), tuple(name.split("."))), module
-for module in ("Rind.Exec.Sha2", "Rind.Aarch64.P256", "Rind.X86_64.Generated.VgRsa", "Rind.X86_64.Funs", "Rind.X86_64.Abi.Sha256",
-               "Rind.SymCrypt.Sha3", "Rind.Der.Keys", "Rind.Abi", "Rind.Core.Num", "VerifiedGarbage.TCB.Mem", "Foundations.Isa.Observer"):
+for module in ("Rind.Exec.Sha2", "Rind.Aarch64.P256", "Rind.X86_64.Generated.VgRsa", "Rind.X86_64.Abi.Sha256",
+               "Rind.X86_64.Release.Sha1", "Rind.Abi", "Rind.X86_64.Generated.Funs"):
+    assert unclassified(tuple(module.split(".")), ("newSpec",)) == "definition", module
+for module in ("Rind.X86_64.Funs", "Rind.SymCrypt.Sha3", "Rind.Der.Keys", "Rind.Core.Num", "VerifiedGarbage.TCB.Mem", "Foundations.Isa.Observer"):
     assert not unclassified(tuple(module.split(".")), ("x",)), module
 for module in ("VerifiedGarbage.Spec.X25519", "RindIsa.Spec.New"):
     assert lean_foundations.module_trust_tags(tuple(module.split(".")), ("x",), "definition", "") == {"rind-spec"}, module
@@ -200,16 +202,29 @@ def Aeneas.Std.bind {α β : Type} (x : Result α) (f : α → Result β) : Resu
     "ArmPilot.Step": "def sailStep : Nat := 0\ntheorem sailLemma : sailStep = 0 := rfl",
     "RindIsa.X86_64.Step": "def x86Step : Nat := 0",
     "Rind.X86_64.Simd": "def simd : Nat := 1",
-    "Rind.X86_64.Generated.VgFixture": "axiom rind.x86_64.sysv_x86_64_call.hol : True\naxiom rind.x86_64.sysv_x86_64_call.opaqueRoutine : Nat → Nat",
+    "Rind.X86_64.Generated.VgFixture": """
+axiom rind.x86_64.sysv_x86_64_call.hol : True
+axiom rind.x86_64.sysv_x86_64_call.opaqueRoutine : Nat → Nat
+def generatedSpec : Nat := 5
+""",
+    "Rind.X86_64.Release.Words": "def releaseSpec : Nat := 3",
+    "Rind.X86_64.P256Signature": "def targetSpec : Nat := 7",
+    "Rind.X86_64.Generated.AesNiLinked": "def wildSpec : Nat := 5",
+    "Rind.X86_64.Release.Compare": "def releaseWildSpec : Nat := 5",
+    "Rind.X86_64.Generated.Funs": "def funsSpec : Nat := 5",
+    "Rind.X86_64.Generated.Types": "def typesSpec : Nat := 5",
+    "Rind.X86_64.RsaKey": "def rind.x86_64.KeyOk.freshSpec : Nat := 5",
+    "Rind.Abi": "def sharedAbiSpec : Nat := 5",
     "Foundations.Isa.Observer": "def observer : Nat := 3",
-    "Rind.CallDesc": "structure rind.abi.CallDesc where\n  reads : Nat\n  writes : Nat",
+    "Rind.CallDesc": "structure rind.abi.CallDesc where\n  reads : Nat\n  writes : Nat\ndef callDescSpec : Nat := 5",
     "Rind.X86_64.Abi.Select": """import Rind.CallDesc
 namespace rind.x86_64
 open rind.abi
+def abiSpec : Nat := 1
 inductive SelectLinked : CallDesc → Prop where
   | select (n : Nat) : SelectLinked ⟨n, n⟩
 /-- ABI call axiom fixture. -/
-axiom sysv_x86_64_call.select {c : CallDesc} : SelectLinked c → c.reads = c.writes
+axiom sysv_x86_64_call.select {c : CallDesc} : SelectLinked c → abiSpec = 1 → c.reads = c.writes
 end rind.x86_64""",
     # As a new rule that describes a call by a model nobody classified.
     "Rind.Planted": "def rind.plantedModel (reads writes : Nat) : Prop := reads = writes",
@@ -237,7 +252,26 @@ axiom sha256_block_data_order_avx2_generated : True
 axiom bignum_cmp_lt_spec_generated : x86Step = 0
 end rind.x86_64
 """,
-    "Rind.Exec.Rsa": "def rind.spec.rsa.emsaPkcs1v15Encode : Nat := 5\ndef rind.spec.rsa.other : Nat := 5",
+    "Rind.Exec.Rsa": """
+import Lean
+def rind.spec.rsa.emsaPkcs1v15Encode : Nat := 5
+def rind.spec.rsa.other : Nat := 5
+def rind.spec.rsa.os2ip : Nat := 5
+def rind.spec.rsa.os2ip._newSpec : Nat := 5
+def rind.spec.rsa.os2ip.match_731 : Nat := 5
+def rind.spec.«rsa.os2ip» : Nat := 5
+def rind.spec.rsa.os2ip.«77» : Nat := 5
+def rind.spec.rsa.i2osp : Nat := 5
+
+-- A numeric component is distinct from the string «77». Expose it through an
+-- inventoried wrapper so the statement reaches it without parsing its name.
+open Lean Elab Command
+run_cmd do
+  let n := Name.num `rind.spec.rsa.os2ip 77
+  liftCoreM do
+    addDecl (.defnDecl {name := n, levelParams := [], type := mkConst ``Nat, value := mkNatLit 5, hints := .abbrev, safety := .safe})
+    addDecl (.defnDecl {name := `rind.spec.rsa.mgf1, levelParams := [], type := mkConst ``Nat, value := mkConst n, hints := .abbrev, safety := .safe})
+""",
     "Rind.Nested": """
 import Rind.X86_64.Generated.VgFixture
 import Unknown
@@ -266,7 +300,26 @@ theorem clean : True := trivial
 theorem unknownLemma : True := deep
 theorem sailProofOnly : (0 : Nat) = 0 := sailLemma.symm.trans sailLemma
 theorem ungroundedLemma : True := (fun _ : rind.spec.rsa.emsaPkcs1v15Encode = 5 => trivial) rfl
-theorem unlisted : rind.spec.rsa.other = 5 := rfl
+def throughWrapper := rind.spec.rsa.other
+theorem unlisted : throughWrapper = 5 := rfl
+theorem statedGenerated : generatedSpec = 5 := rfl
+theorem statedRelease : releaseSpec = 3 := rfl
+theorem statedTarget : targetSpec = 7 := rfl
+theorem generatedProofOnly : True := (fun _ : generatedSpec = 5 => trivial) rfl
+theorem listedParent : rind.spec.rsa.os2ip = 5 := rfl
+theorem nowProofOnly : True := (fun _ : rind.spec.rsa.i2osp = 5 => trivial) rfl
+theorem underscore : rind.spec.rsa.os2ip._newSpec = 5 := rfl
+theorem likeMatcher : rind.spec.rsa.os2ip.match_731 = 5 := rfl
+theorem escaped : rind.spec.«rsa.os2ip» = 5 := rfl
+theorem numericString : rind.spec.rsa.os2ip.«77» = 5 := rfl
+theorem numeric : rind.spec.rsa.mgf1 = 5 := rfl
+theorem generatedBinding : wildSpec = 5 := rfl
+theorem releaseListing : releaseWildSpec = 5 := rfl
+theorem generatedFuns : funsSpec = 5 := rfl
+theorem generatedTypes : typesSpec = 5 := rfl
+theorem policyChild : KeyOk.freshSpec = 5 := rfl
+theorem sharedAbi : sharedAbiSpec = 5 := rfl
+theorem sharedDesc : callDescSpec = 5 := rfl
 
 -- Reached axioms are recorded and their statements contribute trust footnotes.
 theorem arm : True := rind.x86_64.sysv_x86_64_call.hol
@@ -275,7 +328,7 @@ theorem nested : True := outer
 theorem upstream : True := bignum_eq_spec_generated
 theorem localHol : True := sha256_block_data_order_avx2_generated
 theorem trustedAxiom : True := (fun _ : x86Step = 0 => trivial) bignum_cmp_lt_spec_generated
-theorem abiCall (n : Nat) : n = n := sysv_x86_64_call.select (.select n)
+theorem abiCall (n : Nat) : n = n := sysv_x86_64_call.select (.select n) rfl
 theorem plantedCall (n : Nat) : n = n := sysv_x86_64_call.planted (.known n)
 end rind.x86_64
 """
@@ -431,6 +484,12 @@ expected_api = {
     "sailProofOnly": ([], []),
     "ungroundedLemma": ([], []),
     "unlisted": ([], []),
+    "statedGenerated": (["cosim-isa"], []),
+    "statedRelease": ([], []),
+    "statedTarget": ([], []),
+    "generatedProofOnly": ([], []),
+    "listedParent": ([], []),
+    "nowProofOnly": ([], []),
     "arm": (["cosim-isa", "abi"], ["Rind.X86_64.Generated.VgFixture:rind.x86_64.sysv_x86_64_call.hol"]),
     "bv": ([], []),
     "nested": (["cosim-isa", "abi"], ["Rind.X86_64.Generated.VgFixture:rind.x86_64.sysv_x86_64_call.hol"]),
@@ -442,7 +501,7 @@ expected_api = {
 }
 # The proof uses only the rule's other constructor, and its statement neither. The
 # axiom accepts both, so what the planted one says is still under the theorem.
-expected_blockers = {"plantedCall": [f"{lean_dependencies.UNCLASSIFIED}Rind.Planted"]}
+expected_blockers = {"plantedCall": ["unclassified module Rind.Planted"]}
 
 # Each entry's pinned theorems, and those left resting on an open assumption.
 entries = [
@@ -543,6 +602,28 @@ fixture_allowed = {
 }
 
 
+planted = {
+    "unlisted": "Rind.Exec.Rsa:rind.spec.rsa.other",
+    "statedGenerated": "Rind.X86_64.Generated.VgFixture:generatedSpec",
+    "statedRelease": "Rind.X86_64.Release.Words:releaseSpec",
+    "statedTarget": "Rind.X86_64.P256Signature:targetSpec",
+    "abiCall": "Rind.X86_64.Abi.Select:rind.x86_64.abiSpec",
+    "underscore": "Rind.Exec.Rsa:rind.spec.rsa.os2ip._newSpec",
+    "likeMatcher": "Rind.Exec.Rsa:rind.spec.rsa.os2ip.match_731",
+    "escaped": "Rind.Exec.Rsa:rind.spec.«rsa.os2ip»",
+    "numericString": "Rind.Exec.Rsa:rind.spec.rsa.os2ip.«77»",
+    "numeric": "Rind.Exec.Rsa:rind.spec.rsa.os2ip.77",
+    "generatedBinding": "Rind.X86_64.Generated.AesNiLinked:wildSpec",
+    "releaseListing": "Rind.X86_64.Release.Compare:releaseWildSpec",
+    "generatedFuns": "Rind.X86_64.Generated.Funs:funsSpec",
+    "generatedTypes": "Rind.X86_64.Generated.Types:typesSpec",
+    "policyChild": "Rind.X86_64.RsaKey:rind.x86_64.KeyOk.freshSpec",
+    "sharedAbi": "Rind.Abi:sharedAbiSpec",
+    "sharedDesc": "Rind.CallDesc:callDescSpec",
+}
+for theorem, declaration in planted.items():
+    expected_blockers[theorem] = [f"unclassified definition {declaration}"]
+    expected_api.setdefault(theorem, (["abi"] if theorem in ("sharedAbi", "sharedDesc") else [], []))
 fixture_modules = {
     **lean_foundations.STATED_MODULES,
     "shared": lean_foundations.STATED_MODULES["shared"] | {"Api", "Assumed", "Nested", "Other"},
@@ -566,9 +647,33 @@ with (
         lean(tree, (directory, library), "-Dlinter.unusedVariables=false", f"--root={lib_root}", "-o", built, src)
     kernel_replay(root, (directory, library), [m for m in fixtures if m != "Aeneas.Std"], unused=True)
 
-    with patch.object(lean_dependencies, "allowed_axioms_set", lambda: fixture_allowed):
-        evidence = evidence_of(root, roots, sources=root)
-        # Every fixture axiom is in fixture_allowed, so only an unclassified definition blocks.
+    fixture_inventory = root / "fixture" / "stated-definitions.jsonl"
+    fixture_inventory.parent.mkdir()
+    candidate = root / "candidate"
+    candidate.mkdir()
+    fixture_inventory.write_text("""[["Rind","Api"],["_private","Rind","Api",0,"rind","x86_64"],"wrapper"]
+[["Rind","Api"],["rind","x86_64"],"throughWrapper","viaProof"]
+[["Rind","CallDesc"],["rind","abi","CallDesc"],"mk","reads","writes"]
+[["Rind","CallDesc"],["rind","abi"],"CallDesc"]
+[["Rind","Exec","Rsa"],["rind","spec","rsa"],"i2osp","mgf1","os2ip"]
+[["Rind","X86_64","Abi","Planted"],["rind","x86_64","PlantedLinked"],"known","planted"]
+[["Rind","X86_64","Abi","Planted"],["rind","x86_64"],"PlantedLinked"]
+[["Rind","X86_64","Abi","Select"],["rind","x86_64","SelectLinked"],"select"]
+[["Rind","X86_64","Abi","Select"],["rind","x86_64"],"SelectLinked"]
+""")
+    with patch.object(lean_foundations, "STATED_DEFINITIONS", fixture_inventory), \
+            patch.object(lean_dependencies, "allowed_axioms_set", lambda: fixture_allowed):
+        lean_foundations.stated_definitions.cache_clear()
+        lean_foundations.check_stated_definitions(lean_foundations.stated_definitions(), candidate, False)
+        glue = set()
+        evidence = evidence_of(root, roots, sources=root, glue=glue)
+        for delta in (True, False):
+            refused(lambda: lean_foundations.check_stated_definitions(glue, candidate, delta), "generatedSpec")
+            # The complete replay drops even a still-declared name when the
+            # only use left is in a proof body. A partial one cannot tell.
+            assert ('"i2osp"' in (candidate / fixture_inventory.name).read_text()) == delta
+        # Every fixture axiom is allowed. Only the planted definitions block,
+        # including the one reached through the statement of a used axiom.
         for theorem, (want_trust, want_axioms) in expected_api.items():
             row = evidence[qualified(theorem)]
             assert row["blockers"] == expected_blockers.get(theorem, []), (theorem, row["blockers"])
@@ -625,6 +730,7 @@ with (
             "Rind.X86_64.Generated.VgFixture.rind.x86_64.sysv_x86_64_call.hol",
         ]
 
+    lean_foundations.stated_definitions.cache_clear()
     # Negative test: an axiom removed from allowed-axioms.jsonl becomes a hard blocker!
     with patch.object(lean_dependencies, "allowed_axioms_set", lambda: fixture_allowed - {("rind", "x86_64", "sysv_x86_64_call", "hol")}):
         blocked = evidence_of(root, roots, sources=root)
@@ -719,7 +825,8 @@ for name, chain, want in [
 
 # Inventory validation and full-replay declaration coverage.
 def summarized(declared):
-    def replayed(_directory, _roots, found, owners=None, workers=1):
+    def replayed(_directory, _roots, found, owners=None, workers=1, glue=None):
+        glue.update(lean_foundations.stated_definitions())
         found.update((tuple(module.split(".")), tuple(name.split("."))) for module, _, name in (d.partition(":") for d in declared))
         return {}
 

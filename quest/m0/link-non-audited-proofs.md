@@ -45,7 +45,7 @@ to every non-audited proof/model/spec as the transparency middle ground
 (rejected: keeping manual maintainer signing via `foundation-signature-gate`;
 holding `✓` at 5/157 entries behind manual review).
 
-Amended 2027-01-01 (maintainer, `/quest-plan` vision backlog audit): ✅ promote from `m1/foundations/` to `m0` beside [tighten-proof-bar-site-and-stated-modules](/quest/m0/tighten-proof-bar-site-and-stated-modules.md) and drop the stale `## Waiting` on [PR #3224](https://github.com/kixel-ai/rind/pull/3224) (merged at `7562c263a5`) so direct source links land immediately behind every `✓¹–⁶` footnote without blocking `0.6.0`'s release gate.
+Amended 2027-01-01 (maintainer, `/quest-plan` vision backlog audit): ✅ promote from `m1/foundations/` to `m0` beside [PR #3334](https://github.com/kixel-ai/rind/pull/3334) and drop the stale `## Waiting` on [PR #3224](https://github.com/kixel-ai/rind/pull/3224) (merged at `7562c263a5`) so direct source links land immediately behind every `✓¹–⁶` footnote without blocking `0.6.0`'s release gate.
 
 Implementation steps:
 

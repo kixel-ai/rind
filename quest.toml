@@ -609,7 +609,7 @@ paths = [
   "admin/prove-fork-dependents", "admin/prove-fork-dependents-test",
 ]
 # admin/lean-verdicts-test reads all that decides a verdict.
-inputs = ["benchmarks/verified/", "benchmarks/lean-proofs/", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/copies.toml", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
+inputs = ["benchmarks/verified/", "benchmarks/lean-proofs/", "proofs/allowed-axioms.jsonl", "proofs/stated-definitions.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/copies.toml", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
 run = "sh/dispatch.sh task prove-test"
 
 [tests.artifact-cache]
@@ -1022,6 +1022,36 @@ paths = [
 cache = false
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/win64-stack.sh"]
 run = "sh/dispatch.sh task win64-stack"
+
+# Windows runs the assembly the proofs are of only if its own build holds the
+# same bytes, and its callers keep what Windows expects kept. LLVM can put such a
+# call in any module, so this takes all of the library. Not cached, as above.
+[tests.pe-bytes]
+tier = "pr"
+paths = [
+  "rind/src/",
+  "rind/build.rs",
+  "rind/Cargo.toml",
+  "Cargo.toml",
+  "Cargo.lock",
+  "flake.nix",
+  "flake.lock",
+  "admin/apple-bytes",
+  "admin/pe-bytes",
+  "admin/pe-bytes-test",
+  "admin/prove-bytes",
+  "admin/prove_lib/asm.py",
+  "admin/prove_lib/cargo.py",
+  "admin/prove_lib/host.py",
+  "admin/wrapper-abi/",
+  "proofs/hol-light/objects.txt",
+  "proofs/verified-garbage/RindIsa/Proven.lean",
+  "proofs/verified-garbage/RindIsa/Proven/",
+  "sh/subshell.sh",
+]
+cache = false
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/pe-bytes.sh"]
+run = "sh/dispatch.sh task pe-bytes"
 
 # The scan's self-test, on fixtures of its own and OpenSSL's two flavors.
 [tests.win64-stack-test]
