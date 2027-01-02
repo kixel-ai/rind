@@ -3,7 +3,7 @@
 # base, then a main upstream, then origin/main), or every task with --all.
 # Over a diff it runs the pr tier, the merge queue's set, plus the nightly
 # tasks a PR owes before it opens: rs-extended, semver, site if the diff edits
-# it or deletes a file, and rs-extended-full if it edits the fuzz targets or the
+# it or the prose that deploys it or deletes a file, and rs-extended-full if it edits the fuzz targets or the
 # benches. Quest reuses this host's passes for the same inputs.
 # CHECK_QUEUE=1, for the merge queue, runs the pr tier's affected tasks alone,
 # stops at the first failure, and reuses no pass an earlier run left on disk.
@@ -89,15 +89,17 @@ elif [[ "$base" != --all ]]; then
     fi
     # The nightly run builds the site, the fuzz targets and the benches
     # whatever reaches them. A PR owes them for a change to their own code. It
-    # also owes the site for a deleted file, whose link the site's check
-    # catches, and which site/inputs.txt need not list.
+    # also owes the site for the prose whose merge deploys it at once
+    # (.github/workflows/site-deploy.yml), and for a deleted file, whose link
+    # the site's check catches, and which site/inputs.txt need not list.
     if [[ -z "${CHECK_QUEUE:-}" ]]; then
         edited=$({
             git diff --name-only --no-renames "$merge_base"
             git ls-files --others --exclude-standard
         })
         deleted=$(git diff --name-only --no-renames --diff-filter=D "$merge_base")
-        if [[ -n "$deleted" ]] || grep -qE '^(site/|sh/site\.sh$)' <<<"$edited"; then only+=(site); fi
+        site='^(site/|(sh/site\.sh|README\.md|docs/(cookbook|migrating/guide|platforms|randomness)\.md)$)'
+        if [[ -n "$deleted" ]] || grep -qE "$site" <<<"$edited"; then only+=(site); fi
         if grep -qE '^(fuzz|rind-bench[^/]*)/' <<<"$edited"; then only+=(rs-extended-full); fi
     fi
     # The queue's CHECK_MODULES keeps only the affected tasks it names, as

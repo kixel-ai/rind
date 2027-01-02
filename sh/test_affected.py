@@ -281,6 +281,9 @@ class Agreement(unittest.TestCase):
         self.assertLessEqual(prose, listed)
         self.assertEqual(set(workflow_paths("site-deploy")), prose | {
             "site/**", ".github/workflows/site-deploy.yml"})
+        # `just ci` builds the site for what deploys it, and not for its other inputs.
+        owes = re.search(r"^ +site='(.*)'$", Path("sh/ci.sh").read_text(encoding="utf-8"), re.M)[1]
+        self.assertEqual({path for path in listed if re.search(owes, path)}, prose)
 
         schedule = json.loads(output("yq", "-o=json", ".on.schedule", ".github/workflows/site-deploy.yml"))
         self.assertTrue(schedule, "site-deploy.yml needs a schedule for inputs outside the push filter")
