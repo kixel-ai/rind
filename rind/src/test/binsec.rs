@@ -320,13 +320,13 @@ fn ct_binsec_digest() {
     checked(|| {
         fn run<H: Algorithm>() {
             let message = secret::<150>(1);
-            let _ = black_box(digest::<H>(&message));
+            let _one_shot = black_box(digest::<H>(&message));
             let mut ctx = Context::<H>::new();
             ctx.update(&message[..75]);
-            let _ = black_box(ctx.fork_finish());
+            let _prefix = black_box(ctx.fork_finish());
             ctx.update(&message[75..]);
-            let _ = black_box(ctx.finish_reset());
-            let _ = black_box(ctx.finish());
+            let _full = black_box(ctx.finish_reset());
+            let _empty = black_box(ctx.finish());
         }
         run::<legacy::Md5>();
         run::<legacy::Sha1>();
