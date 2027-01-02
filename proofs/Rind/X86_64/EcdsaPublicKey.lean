@@ -1213,16 +1213,16 @@ theorem p521_ecdsa_public_key_new_asn1 (h : Runs) (hheld : Held)
 
 /-- The two quoted `from_spki` methods call the same translated reader,
 passing its error through and parsing only the returned BIT STRING. -/
-def spkiThen {α : Type} (ids : Slice rind.der.high.asn1.ObjectId)
+def spkiThen {α : Type} (ids : Slice rind.high.asn1.ObjectId)
     (params : Option rind.der.high.asn1.Any)
     (parse : Slice U8 → Result (core.result.Result α error.Error)) (der : Slice U8) :
     Result (core.result.Result α error.Error) := do
   let r ← rind.der.high.spki.decode der ids params
   match r with
-  | .Err e => ok (.Err (errOfDer e))
+  | .Err e => ok (.Err e)
   | .Ok b => parse b
 
-theorem spkiThen_safe {α : Type} (ids : Slice rind.der.high.asn1.ObjectId)
+theorem spkiThen_safe {α : Type} (ids : Slice rind.high.asn1.ObjectId)
     (params : Option rind.der.high.asn1.Any)
     (parse : Slice U8 → Result (core.result.Result α error.Error)) (der : Slice U8)
     (h : ∀ b, PanicFree (parse b)) : PanicFree (spkiThen ids params parse der) := by
@@ -1237,7 +1237,7 @@ theorem spkiThen_safe {α : Type} (ids : Slice rind.der.high.asn1.ObjectId)
 
 /-- The descriptor's curve and parser, projected separately as in the
 `PublicKey` quote in `EcdsaDispatch`. -/
-def high.signature.ecdsa.PublicKey.from_spki (curve : rind.der.high.asn1.ObjectId)
+def high.signature.ecdsa.PublicKey.from_spki (curve : rind.high.asn1.ObjectId)
     (algorithm : high.signature.ecdsa.VerificationAlgorithm) (der : Slice U8) :=
   spkiThen (Array.make 1#usize [rind.der.ecPublicKeyOid]).to_slice
     (some (.ObjectId curve)) (high.signature.ecdsa.PublicKey.new algorithm) der

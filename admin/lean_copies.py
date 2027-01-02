@@ -309,6 +309,8 @@ class Manifest:
         self.tags = self._tags(data.get("tags", {}))
         self.families, self.translations = self._families(data.get("families", {}))
         self.over = {name: tuple(entry["over"]) for name, entry in data.get("families", {}).items() if "over" in entry}
+        self.type_imports = {name: tuple(f"Rind.{module}" for module in entry["type_imports"])
+                             for name, entry in data.get("families", {}).items() if "type_imports" in entry}
         self.tables = tuple(data.get("tables", {}).get("modules", ()))
         # What a copy's declarations are called, beyond its target's name.
         self.declarations = tuple(
@@ -343,7 +345,7 @@ class Manifest:
         """The families each needs, and the family of each module Aeneas writes."""
         families, modules = {}, {}
         for name, entry in table.items():
-            if extra := sorted(entry.keys() - {"imports", "modules", "over"}):
+            if extra := sorted(entry.keys() - {"imports", "modules", "over", "type_imports"}):
                 fail(MANIFEST, f"families.{name} has unknown {', '.join(extra)}")
             families[name] = tuple(entry.get("imports", ()))
             for leaf in entry.get("modules", ("Types", "Funs")):
@@ -559,6 +561,8 @@ class Manifest:
             base, _, leaf = module.rpartition(".")
             if leaf not in ("Types", "Funs"):
                 return []
+            if leaf == "Types" and family in self.type_imports:
+                return list(self.type_imports[family])
             below = [f"Rind.{other}.{leaf}" for other in self.over.get(family, ())]
             external = [f"{module}External"] * self.exists(f"{module}External")
             # `Portable.Curves.Funs` is split from its family's own `Funs`, whose

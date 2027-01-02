@@ -99,8 +99,8 @@ structure IsSign {X : Type} {n m s : Usize}
 
 /-- `P`'s OID is `oid`. -/
 def HasOid {X PK SK Sig : Type} (P : high.signature.ml_dsa.ParameterSet X PK SK Sig)
-    (oid : rind.der.high.asn1.ObjectId) : Prop :=
-  ∃ a, P.ALGORITHM = ok a ∧ oid = oidToDer a.oid
+    (oid : rind.high.asn1.ObjectId) : Prop :=
+  ∃ a, P.ALGORITHM = ok a ∧ oid = a.oid
 
 /-- `[u8; n]`'s translated `ByteArray` impl. -/
 theorem isBytes (n : Usize) : IsBytes (ArrayU8LEN.Insts.RindMidUtilByteArray n) := ⟨rfl, rfl, rfl⟩
@@ -224,13 +224,13 @@ theorem sign87 : IsSign ops87 30#usize := ⟨isBytes _, fun _ _ _ _ => rfl⟩
 
 theorem oid44 : HasOid p44 rind.der.mlDsa44Oid := by
   obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_44_spec
-  simp [HasOid, global_simps, high.asn1.oid.id_ml_dsa_44, he, oidToDer, oidOfDer]
+  simp [HasOid, global_simps, he]
 theorem oid65 : HasOid p65 rind.der.mlDsa65Oid := by
   obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_65_spec
-  simp [HasOid, global_simps, high.asn1.oid.id_ml_dsa_65, he, oidToDer, oidOfDer]
+  simp [HasOid, global_simps, he]
 theorem oid87 : HasOid p87 rind.der.mlDsa87Oid := by
   obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_87_spec
-  simp [HasOid, global_simps, high.asn1.oid.id_ml_dsa_87, he, oidToDer, oidOfDer]
+  simp [HasOid, global_simps, he]
 
 /-! ## All three at once -/
 
@@ -268,7 +268,7 @@ abbrev Suite.Pair (S : Suite) := high.signature.ml_dsa.KeyPair S.Marker (Std.Arr
   (Std.Array U8 S.sk) (Std.Array U8 S.sig)
 
 /-- Its OID. -/
-abbrev Suite.oid : Suite → rind.der.high.asn1.ObjectId
+abbrev Suite.oid : Suite → rind.high.asn1.ObjectId
   | .s44 => rind.der.mlDsa44Oid | .s65 => rind.der.mlDsa65Oid | .s87 => rind.der.mlDsa87Oid
 
 theorem Suite.impl : (S : Suite) → IsImpl S.api.midmldsaOperationsInst

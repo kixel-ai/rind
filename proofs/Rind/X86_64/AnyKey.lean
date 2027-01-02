@@ -200,7 +200,7 @@ namespace rind.x86_64.anyKey
 
 open rind.x86_64.mldsa rind.x86_64.curve25519 rind.x86_64.rsa
 
-abbrev Oid := rind.der.high.asn1.ObjectId
+abbrev Oid := rind.high.asn1.ObjectId
 
 /-- An entry in `POST_QUANTUM`: a parameter set, by its translated impl. -/
 abbrev Row := MlDsaParams.Suite

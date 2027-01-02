@@ -1,5 +1,5 @@
 module
-public import Rind.Portable.DerLink
+public import Rind.Der.Exports
 public import Rind.Portable.Funs
 public import Rind.Portable.MlDsa.Types
 @[expose] public section
@@ -16,26 +16,5 @@ opaque low.generic.zeroise.zeroise {T : Type _} (inst : low.generic.zeroise.Zero
 
 opaque low.generic.zeroise.zeroise_value {T : Type} (inst : low.generic.zeroise.Zeroable T) :
   T → Result T
-
-def mlDsaOfDer : rind.der.high.signature.ml_dsa.PrivateKey → high.signature.ml_dsa.PrivateKey
-  | .Seed ξ => .Seed ξ
-  | .Expanded sk => .Expanded sk
-  | .Both ξ sk => .Both ξ sk
-
-/-- ML-DSA links the target-independent SPKI decoder. -/
-def high.signature.ml_dsa.decode_spki (der : Slice Std.U8) (oid : high.asn1.ObjectId) :
-    Result (core.result.Result (Slice Std.U8) error.Error) := do
-  let r ← rind.der.high.signature.ml_dsa.decode_spki der (oidToDer oid)
-  match r with
-  | .Ok k => ok (.Ok k)
-  | .Err e => ok (.Err (errOfDer e))
-
-/-- ML-DSA links the target-independent PKCS#8 decoder. -/
-def high.signature.ml_dsa.decode_pkcs8 (der : Slice Std.U8) (oid : high.asn1.ObjectId) :
-    Result (core.result.Result (high.signature.ml_dsa.PrivateKey × Option (Slice Std.U8)) error.Error) := do
-  let r ← rind.der.high.signature.ml_dsa.decode_pkcs8 der (oidToDer oid)
-  match r with
-  | .Ok (k, pub) => ok (.Ok (mlDsaOfDer k, pub))
-  | .Err e => ok (.Err (errOfDer e))
 
 end rind.portable.mldsa

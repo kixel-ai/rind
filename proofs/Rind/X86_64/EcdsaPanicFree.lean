@@ -125,7 +125,7 @@ theorem p521_ecdsa_sha384_verify_panic_free (h : Runs) (hheld : Held)
 /-! ## Cross-digest SPKI parsing -/
 
 private theorem spki_of_verify {alg : high.signature.ecdsa.VerificationAlgorithm}
-    {curve : rind.der.high.asn1.ObjectId} {der : Slice U8}
+    {curve : rind.high.asn1.ObjectId} {der : Slice U8}
     (h : ∀ b, VerifyPanicFree alg b) :
     PanicFree (high.signature.ecdsa.PublicKey.from_spki curve alg der) :=
   spkiThen_safe _ _ _ _ fun b => .of_spec (h b)

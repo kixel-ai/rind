@@ -62,7 +62,7 @@ theorem f_spec (X H : List (BitVec 32)) (t j : Nat) (hfn : md5.fn t = md5.F) (a 
     low.generic.md5.f a b c d x k s ⦃ r =>
       [d.bv, r.bv, b.bv, c.bv] = (List.range (t + 1)).foldl (md5.op X) H ⦄ := by
   unfold low.generic.md5.f
-  simp only [lift, bind_ok, low.generic.hide.hide, rind.hide, WP.spec_ok]
+  simp only [lift, bind_ok, low.generic.hide.hide, WP.spec_ok]
   refine op_spec X H t j a.bv b.bv c.bv d.bv x.bv k.bv _ s.val hs hj hx hk hsh ?_
   rw [hfn, ← F_eq]
   rfl
@@ -74,7 +74,7 @@ theorem g_spec (X H : List (BitVec 32)) (t j : Nat) (hfn : md5.fn t = md5.G) (a 
     low.generic.md5.g a b c d x k s ⦃ r =>
       [d.bv, r.bv, b.bv, c.bv] = (List.range (t + 1)).foldl (md5.op X) H ⦄ := by
   unfold low.generic.md5.g
-  simp only [lift, bind_ok, low.generic.hide.hide, rind.hide, WP.spec_ok]
+  simp only [lift, bind_ok, low.generic.hide.hide, WP.spec_ok]
   refine op_spec X H t j a.bv b.bv c.bv d.bv x.bv k.bv _ s.val hs hj hx hk hsh ?_
   rw [hfn, ← G_eq]
   rfl
@@ -86,7 +86,7 @@ theorem h_spec (X H : List (BitVec 32)) (t j : Nat) (hfn : md5.fn t = md5.H) (a 
     low.generic.md5.h a b c d x k s ⦃ r =>
       [d.bv, r.bv, b.bv, c.bv] = (List.range (t + 1)).foldl (md5.op X) H ⦄ := by
   unfold low.generic.md5.h
-  simp only [lift, bind_ok, low.generic.hide.hide, rind.hide, WP.spec_ok]
+  simp only [lift, bind_ok, low.generic.hide.hide, WP.spec_ok]
   refine op_spec X H t j a.bv b.bv c.bv d.bv x.bv k.bv _ s.val hs hj hx hk hsh ?_
   rw [hfn, ← H_eq]
   rfl
@@ -98,7 +98,7 @@ theorem i_spec (X H : List (BitVec 32)) (t j : Nat) (hfn : md5.fn t = md5.I) (a 
     low.generic.md5.i a b c d x k s ⦃ r =>
       [d.bv, r.bv, b.bv, c.bv] = (List.range (t + 1)).foldl (md5.op X) H ⦄ := by
   unfold low.generic.md5.i
-  simp only [lift, bind_ok, low.generic.hide.hide, rind.hide, WP.spec_ok]
+  simp only [lift, bind_ok, low.generic.hide.hide, WP.spec_ok]
   refine op_spec X H t j a.bv b.bv c.bv d.bv x.bv k.bv _ s.val hs hj hx hk hsh ?_
   rw [hfn, md5.I]
   rfl

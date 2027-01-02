@@ -6,7 +6,7 @@ public import Rind.ExecWitness
 public import Rind.Mcu.WordCast
 public import Rind.Aes
 public import Rind.X86_64.Aes.Funs
-public import Rind.X86_64.DerLink
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.Simd
 @[expose] public section
 
@@ -63,7 +63,7 @@ def vec (n : Nat) (b : List Byte) : Except String (Spec.𝔹 n) :=
 /-! ## DER -/
 
 section
-open rind.x86_64 Aeneas.Std.Result
+open rind.x86_64.nist Aeneas.Std.Result
 
 deriving instance Repr for high.asn1.Error
 deriving instance Repr for error.KeyFormatError

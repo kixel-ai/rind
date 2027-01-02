@@ -19,14 +19,14 @@ private theorem spki_of (parse : ∀ b, high.signature.ed25519.PublicKey.new b �
     (der : Slice U8) :
     PanicFree (high.signature.ed25519.PublicKey.from_spki der) := by
   apply PanicFree.of_spec (P := fun _ => True)
-  unfold high.signature.ed25519.PublicKey.from_spki high.asn1.oid.id_ed25519 high.spki.decode
+  unfold high.signature.ed25519.PublicKey.from_spki
   step with rind.der.id_ed25519_spec as ⟨o, _⟩
   simp only [bind_ok, lift]
   step with rind.der.spki_decode_spec der _ none as ⟨r, _⟩
   rcases r with b | e
-  · simp only [resultOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+  · simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
     exact parse b
-  · simp [resultOfDer]
+  · simp
 
 theorem ed25519_spki_panic_free (h : Runs) (hs : RunsSha512)
     (hi : NoCurveIfma) (der : Slice U8) :
@@ -49,13 +49,12 @@ private theorem pkcs8_of (h : Runs)
     PanicFree (high.signature.ed25519.KeyPair.from_pkcs8 der) := by
   apply PanicFree.of_spec (P := fun _ => True)
   unfold high.signature.ed25519.KeyPair.from_pkcs8 high.ed25519.Ed25519SigningKey.from_pkcs8_der
-    high.asn1.oid.id_ed25519 high.pkcs8.decode_curve
   simp only [Std.bind_assoc]
   step with new_secret_spec h
   step with rind.der.id_ed25519_spec as ⟨o, _⟩
   step with rind.der.decode_curve_spec der _ as ⟨r, _⟩
   rcases r with ⟨seed, pub⟩ | e
-  · simp only [resultOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, uncurry_apply_pair]
+  · simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch, uncurry_apply_pair]
     unfold core.array.TryFromSharedArraySlice.try_from
     split
     · simp only [bind_ok, core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch]
@@ -76,7 +75,7 @@ private theorem pkcs8_of (h : Runs)
     · simp [core.result.Result.map_err,
         high.ed25519.Ed25519SigningKey.from_pkcs8_der.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorKeyFormatError.call_once,
         error.Error.Insts.CoreConvertFromKeyFormatError.from]
-  · simp [resultOfDer]
+  · simp
 
 theorem ed25519_pkcs8_panic_free (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (der : Slice U8) :
     PanicFree (high.signature.ed25519.KeyPair.from_pkcs8 der) :=

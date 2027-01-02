@@ -789,10 +789,11 @@ def check_translation_boundaries():
     def leaves(*modules):
         return set(translations("--leaves", *(f"Rind.X86_64.{module}" for module in modules)))
 
-    # Only the link module joins a target's types to DER's decoders.
+    # Export the original decoders without pulling any target into DER.
+    if translations("--leaves", "Rind.Der.Exports") != ["Rind.Der.Funs"]:
+        sys.exit("error: Rind.Der.Exports should import only the DER translation")
     for module, expected in (
         ("TypesExternal", set()),
-        ("DerLink", {"Rind.X86_64.Types", "Rind.Der.Funs"}),
         ("MlKem.TypesExternal", {"Rind.X86_64.Types"}),
     ):
         if (found := leaves(module)) != expected:
@@ -823,8 +824,8 @@ def check_translation_boundaries():
     for name in (*lean_copies.TARGETS, "X86_64.MlKem", "Aarch64.Symmetric", "Portable.XWing"):
         if "Der" in translations(f"Rind.{name}.Funs"):
             sys.exit(f"error: Rind.{name}.Funs unexpectedly needs DER")
-    if translations("Rind.Portable.Curves.Funs") != ["Der", "Portable"]:
-        sys.exit("error: Rind.Portable.Curves.Funs should need just Der and Portable")
+    if translations("Rind.Portable.Curves.Funs") != ["Der", "Portable", "Shared"]:
+        sys.exit("error: Rind.Portable.Curves.Funs should need just Der, Portable and Shared")
     if "Der" not in translations("Rind.X86_64.Curve25519.Funs"):
         sys.exit("error: Rind.X86_64.Curve25519.Funs no longer needs DER")
     # Every proof and copy imports only what exists or can be made.

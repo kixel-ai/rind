@@ -730,7 +730,7 @@ theorem ecdsa_verify_asn1_spec (h : Runs) {H Ctx St : Type}
     (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
     high.ecdsa.VerifyingKey.verify_asn1 P521C hinst key msg sig ⦃ r =>
       ecdsaDerVerdict521 Q (beNat (dg.val.take 66) % n521) sig.val r ⦄ := by
-  unfold high.ecdsa.VerifyingKey.verify_asn1 high.ecdsa.VerifyingKey.asn1_to_fixed high.ecdsa.der_to_fixed
+  unfold high.ecdsa.VerifyingKey.verify_asn1 high.ecdsa.VerifyingKey.asn1_to_fixed
   step with new_public_spec h
   simp only [mid.p521.Scalar.Insts.RindHighCurveScalar.LEN_BYTES, mid.p521.Scalar.BYTES]
   step with Std.Array.to_slice_mut_spec as ⟨s, back, hs, hb⟩

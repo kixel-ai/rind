@@ -11,10 +11,6 @@ set_option linter.dupNamespace false
 
 namespace rind.mcu
 
-/-- The entry guard every operation holds, which changes no value and which no
-model reads. -/
-structure low.entry.Entry where
-
 /-- A SHA-3 context, whose sponge no proof covers. -/
 opaque mid.sha3.Sha3Context (R : Std.Usize) (OUT : Std.Usize) : Type
 

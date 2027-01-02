@@ -105,12 +105,12 @@ theorem load_scalar_spec (h : Runs) (hi : CurveIfma o) (algorithm : high.agreeme
 private theorem load_pkcs8_spec (h : Runs) (hi : CurveIfma o) (algorithm : high.agreement.Algorithm)
     (der : Slice U8) :
     high.agreement.x25519_from_pkcs8 algorithm der ⦃ _ => True ⦄ := by
-  unfold high.agreement.x25519_from_pkcs8 high.asn1.oid.id_X25519 high.pkcs8.decode_curve
+  unfold high.agreement.x25519_from_pkcs8
   step with new_secret_spec h
   step with rind.der.id_X25519_spec as ⟨o, _⟩
   step with rind.der.decode_curve_spec der _ as ⟨r, _⟩
   rcases r with ⟨scalar, pub⟩ | e
-  · simp only [resultOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, uncurry_apply_pair]
+  · simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch, uncurry_apply_pair]
     step with from_bytes_spec h scalar as ⟨r, _⟩
     rcases r with k | e
     · simp only [bind_ok]
@@ -122,7 +122,7 @@ private theorem load_pkcs8_spec (h : Runs) (hi : CurveIfma o) (algorithm : high.
         step with public_bytes_ne (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8) rfl rfl bytes s as ⟨b, _⟩
         cases b <;> simp [error.Error.Insts.CoreConvertFromKeyFormatError.from]
     · simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  · simp [resultOfDer, core.result.Result.Insts.CoreOpsTry.branch,
+  · simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-! ## The agreement API, `high::agreement`, through its dispatch -/

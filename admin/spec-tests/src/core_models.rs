@@ -269,13 +269,6 @@ const MODELS: &[Model] = &[
     ("I32.Insts.CoreConvertFromU8.from", |i| {
         number(i32::from(i.y as u8))
     }),
-    ("I64.Insts.CoreConvertFromU32.from", |i| {
-        number(i64::from(i.y as u32))
-    }),
-    (
-        "U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from",
-        |i| opt(u8::try_from(i.y as usize).ok(), number),
-    ),
     (
         "U16.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from",
         |i| opt(u16::try_from(i.y as usize).ok(), number),
@@ -286,15 +279,6 @@ const MODELS: &[Model] = &[
     ),
     ("alloc.vec.Vec.into_boxed_slice", |i| {
         hex(&i.a.clone().into_boxed_slice())
-    }),
-    ("core.num.U32.wrapping_div", |i| {
-        number((i.x as u32).wrapping_div(i.y as u32))
-    }),
-    ("core.num.U32.wrapping_rem", |i| {
-        number((i.x as u32).wrapping_rem(i.y as u32))
-    }),
-    ("core.num.U64.wrapping_rem", |i| {
-        number(i.x.wrapping_rem(i.y))
     }),
     ("Shared0T.Insts.CoreConvertAsRef.as_ref", |i| {
         hex(<&[u8] as AsRef<[u8]>>::as_ref(&i.a.as_slice()))

@@ -11,10 +11,11 @@ namespace rind.x86_64
 
 theorem p521_oid_spec :
     high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid ⦃ o =>
-      oidToDer o = rind.der.secp521r1Oid ⦄ := by
+      o = rind.der.secp521r1Oid ⦄ := by
   unfold high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
   step with rind.der.secp521r1_spec as ⟨o, ho⟩
-  simp [oidToDer_oidOfDer, ho]
+  rw [ho]
+  exact rind.der.oid_clone_spec _
 
 /-- X9.62's compressed encoding of the P-521 point whose uncompressed
 encoding is `b`: 2 or 3 by the parity of y's last byte, then x. -/

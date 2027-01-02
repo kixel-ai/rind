@@ -81,24 +81,7 @@ def core.convert.FromU64Bool : Aeneas.Std.core.convert.From U64 Bool :=
 def I32.Insts.CoreConvertFromU8.from (x : Std.U8) : Result Std.I32 :=
   ok ⟨x.bv.setWidth _⟩
 
-/-- `<i64 as From<u32>>::from` zero-extends the word. -/
-def I64.Insts.CoreConvertFromU32.from (x : Std.U32) : Result Std.I64 :=
-  ok ⟨x.bv.setWidth _⟩
-
-/-- `u8::try_from(usize)`, used to validate ML-DSA's context length. -/
-def U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from (i : Usize) :
-    Result (core.result.Result U8 core.num.error.TryFromIntError) :=
-  core.num.tryFromUScalar .U8 i
-
 /-- `u16::try_from(usize)`, used to encode HPKE's `LabeledExpand` length. -/
 def U16.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from (i : Usize) :
     Result (core.result.Result U16 core.num.error.TryFromIntError) :=
   core.num.tryFromUScalar .U16 i
-
-/-- Unsigned wrapping division and remainder use the ordinary operations.
-A zero divisor fails, where Rust panics. -/
-def core.num.U32.wrapping_div (x y : Std.U32) : Result Std.U32 := x / y
-
-def core.num.U32.wrapping_rem (x y : Std.U32) : Result Std.U32 := x % y
-
-def core.num.U64.wrapping_rem (x y : Std.U64) : Result Std.U64 := x % y

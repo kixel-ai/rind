@@ -12,6 +12,7 @@ target_dir = "mcu"
 name = "Mcu"
 args = [
     "hashes",
+    "--include crate::low::entry::Entry",
     "portable_chacha20",
     "chacha20_sealer",
     "--include crate::low::portable::cpu::ct_compare_16",

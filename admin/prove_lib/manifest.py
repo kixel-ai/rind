@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from prove_lib.host import ROOT, Failed
@@ -38,6 +38,7 @@ class Translation:
     target_dir: str = ""
     # The families of its target whose names it reads.
     siblings: tuple[str, ...] = ()
+    type_imports: tuple[str, ...] = ()
     namespace: str = ""
     # x86_64's generator table rows are 512-word literals, and Ed25519's tables
     # of B's odd multiples 1024-word ones, which elaborate past Aeneas's default
@@ -101,8 +102,9 @@ def resolve(texts, copies):
     for stem, file in files.items():
         if unused := sorted(name for name in file.get("groups", {}) if (stem, name) not in used):
             raise wrong(stem, f"has groups that no translation uses: {', '.join(unused)}")
-    check_families(translations, tomllib.loads(copies)["families"])
-    return list(translations.values())
+    families = tomllib.loads(copies)["families"]
+    check_families(translations, families)
+    return [replace(t, type_imports=tuple(families[t.name].get("type_imports", ()))) for t in translations.values()]
 
 
 def flags(root=ROOT):
@@ -200,7 +202,7 @@ def layers(translations):
         if left.pop(translation.name, None):
             ordered.append(translation)
 
-    for translation in sorted(translations, key=lambda translation: bool(translation.part)):
+    for translation in sorted(translations, key=lambda t: (t.name != "Shared", bool(t.part))):
         if translation.name in left:
             take(translation)
     return ordered

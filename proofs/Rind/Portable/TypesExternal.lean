@@ -11,13 +11,6 @@ set_option linter.dupNamespace false
 
 namespace rind.portable
 
-/-- The entry guard every operation holds, which changes no value and which no
-model reads. -/
-structure low.entry.Entry where
-
-/-- The guard is opaque. The API theorems assume entry returns. -/
-opaque low.mcdt.Mcdt : Type
-
 /-- A hash's context functions, as `Rind.Portable.DigestDispatch` models them:
 nothing, since `Hashing::start` builds the only one, of `C`'s own
 `HashContext` functions, which the model calls directly. -/

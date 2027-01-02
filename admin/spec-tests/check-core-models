@@ -17,9 +17,8 @@ SHARED = ("Rind.Core.Basic", "Rind.Core.Num", "Rind.Core.Alloc", "Rind.Core.Fmt"
 # to_le_bytes or from_be_bytes, which mean the same on every target, legal.
 NATIVE_ENDIAN = re.compile(r"(?:_ne_bytes|\.(?:to|from)_(?:be|le))$")
 EXPLICIT_ENDIAN = "write the Rust with an explicit byte order instead of modelling this native-endian operation"
-# Aeneas gives no way to observe the formatter. The enum helper returns
-# the same token with success. Slice Debug is opaque and only supplies
-# the instance for an unreachable assertion failure.
+# Both formatting calls are opaque. Only derived Debug and unreachable
+# assertion failures need them.
 # NonZeroU32Inner aliases Std.U32, so its
 # Clone is the identity, which only a nightly rustc could compare with Rust's,
 # the type being unstable. The remaining items only alias types.

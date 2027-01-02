@@ -56,7 +56,7 @@ triple = "x86_64-unknown-linux-gnu"
 # opaque, from what the digest API, ML-KEM, and ML-DSA call.
 # MD5's padding and block function, `low::generic::md5`, are translated: its
 # steps' optimiser barrier, `low::generic::hide`, an empty `asm!`, is opaque,
-# and each target's hand model is the identity.
+# and `Rind.Hide` models the identity for all targets.
 # The NIST curves' key generation is translated over any `RandomSource`, and
 # `EcdsaDispatch.lean` models the signature API's ECDSA key pairs and statics,
 # which hold function pointers. Each target's generator table is translated, so
@@ -78,7 +78,7 @@ triple = "x86_64-unknown-linux-gnu"
 # `SigningKey::decrypt_oaep` over `pkcs1::encode_oaep` and `decode_oaep`.
 # `SigningKey`'s `private_components` and
 # `pkcs8_private_components` are opaque here and `Rind.Der`'s through
-# `FunsExternal.lean`, down to
+# `Rind.Der.Exports`, down to
 # `low::posint`, `low::x86_64::mont_exp`, and the Montgomery products'
 # dispatch in `low::x86_64::mont`, whose s2n-bignum and aws-lc routines are
 # opaque, and to `RsaIfma::check`, `rsa_vg::Precompute::check`, and the RSAZ
@@ -354,7 +354,10 @@ args = [
     "--opaque crate::high::sec1::decode_pkcs8",
     "--opaque crate::high::sec1::encode",
     "--opaque crate::high::sec1::encode_pkcs8",
-    "--opaque crate::high::curve::_::oid",
+    # Translate Curve::oid over the shared OIDs and ObjectId::clone.
+    "--opaque crate::high::asn1::oid::id_prime256v1",
+    "--opaque crate::high::asn1::oid::secp384r1",
+    "--opaque crate::high::asn1::oid::secp521r1",
     "--start-from crate::mid::p256::PublicKey::decompress",
     "--start-from crate::mid::p256::PrivateKey::diffie_hellman",
     "--start-from crate::mid::p256::PrivateKey::public_key_uncompressed",
@@ -1012,6 +1015,19 @@ args = [
     "--opaque crate::low",
     "--opaque crate::mid",
     "--opaque crate::aead",
+]
+
+# Keep the types used on both sides of the DER boundary in the parent
+# namespace. No target imports the decoders just to name an error.
+[[translation]]
+name = "Shared"
+namespace = "rind"
+args = [
+    "--start-from crate::error::Error",
+    "--start-from crate::high::asn1::ObjectId",
+    "--start-from crate::high::sec1::Decoded",
+    "--start-from crate::high::rsa::Components",
+    "--start-from crate::high::signature::ml_dsa::PrivateKey",
 ]
 
 # DER decoding, in a translation of its own that every target's links: DER

@@ -76,7 +76,6 @@ def answer (hex : List (BitVec 8) → String)
   let x64 : U64 := ⟨BitVec.ofNat 64 x⟩
   let y64 : U64 := ⟨BitVec.ofNat 64 y⟩
   let x32 : U32 := ⟨BitVec.ofNat 32 x⟩
-  let y32 : U32 := ⟨BitVec.ofNat 32 y⟩
   let y8 := byte y
   let width : Usize := ⟨BitVec.ofNat _ (x % 3)⟩
   let bit := x % 2 == 1
@@ -176,12 +175,6 @@ def answer (hex : List (BitVec 8) → String)
     encode (fun u => number u.val) (core.convert.FromU64Bool.«from» bit)
   | "I32.Insts.CoreConvertFromU8.from" =>
     encode (fun u => toString u.val) (I32.Insts.CoreConvertFromU8.from y8)
-  | "I64.Insts.CoreConvertFromU32.from" =>
-    encode (fun u => toString u.val) (I64.Insts.CoreConvertFromU32.from y32)
-  | "U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from" =>
-    encode (fun
-      | .Ok u => u8n u
-      | .Err _ => "none") (U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from sy)
   | "U16.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from" =>
     encode (fun
       | .Ok u => number u.val
@@ -190,12 +183,6 @@ def answer (hex : List (BitVec 8) → String)
     encode (optional u8n) (core.option.Option.Insts.CoreDefaultDefault.default U8)
   | "alloc.vec.Vec.into_boxed_slice" =>
     encode (fun s => bytes s.val) (alloc.vec.Vec.into_boxed_slice Unit v)
-  | "core.num.U32.wrapping_div" =>
-    encode (fun u => number u.val) (core.num.U32.wrapping_div x32 y32)
-  | "core.num.U32.wrapping_rem" =>
-    encode (fun u => number u.val) (core.num.U32.wrapping_rem x32 y32)
-  | "core.num.U64.wrapping_rem" =>
-    encode (fun u => number u.val) (core.num.U64.wrapping_rem x64 y64)
   | "Shared0T.Insts.CoreConvertAsRef.as_ref" =>
     let inner : core.convert.AsRef (Slice U8) (Slice U8) :=
       ⟨Slice.Insts.CoreConvertAsRefSlice.as_ref⟩

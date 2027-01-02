@@ -25,8 +25,39 @@ because the translation leaves `crate::low` opaque. `{X86_64,Aarch64}/ChaCha20/F
 models `VgState::uninit` as returning bytes no proof can read, since Rust does not
 say what they are. Each `Rsa/TypesExternal` and `Rsa/FunsExternal` but the
 microcontrollers' models `WaitOnce`, the atomic cell an RSA public key keeps its encoding in, as the
-placeholder its constructor takes. `X86_64/DerLink`
-takes each `Curve::oid` from DER's own translation.
+placeholder its constructor takes.
+
+## Shared Rust types and core operations
+
+`Rind.Shared.Types` translates the error enums, `KeyRejected`, `ObjectId`,
+`sec1::Decoded`, RSA components and ML-DSA's private key in the parent
+`rind` namespace. Normalization rejects a different declaration under
+the same name, including a different discriminant attribute. Only the
+key families import `Rind.Der.Exports`, which makes the translated
+functions available at the same paths without converting results. Aeneas
+translates `Curve::oid` and the call to `ObjectId::clone`.
+
+The remaining models supply operations missing from the pinned Aeneas library.
+
+- `Core.Basic` supplies slice views and write-back, option borrows, trait
+  methods and `ManuallyDrop`. `Core.Alloc` connects owned byte buffers to
+  slice views and models `Vec` extension, including the write-back and
+  length checks the AEAD and cipher proofs use.
+- `Core.Num` supplies numeric conversions, nonzero operations and rounding.
+  It also proves arithmetic lemmas about Aeneas's operations. Formatting
+  calls in `Core.Fmt` stay opaque because proofs do not use their results.
+- `FunsExternal` leaves the system draw opaque. `Core.Random` projects its
+  length-preserving borrow to the translated slice signature. Witnesses use
+  both the return condition and that length, even on an error.
+- `Hide` models empty assembly and `black_box` once for all four targets.
+  The arithmetic proofs need their identity semantics. The quote check
+  covers each Rust body, including a 64-bit word passed as two halves.
+- Target externals leave CPU feature tokens, entry and dispatch checks,
+  and assembly calls opaque. Portable and Mcu translate the entry guard
+  type so the differential tests can construct it. The constructors stay
+  opaque to proofs. Where a proof needs a wipe to return, the
+  returned bytes stay opaque. The translated code cannot express the
+  raw-pointer writes or the inline assembly.
 
 The AEAD, QUIC, and HKDF key APIs pick their algorithm by type, so Aeneas
 translates them whole, the `Sealer` and its key borrow included. Key agreement,
@@ -60,8 +91,8 @@ boundary and random inputs ([spec tests](spec-tests.md)).
 | `hmac-model` | `HmacDispatch` |
 | `hkdf-model` | `Kdf`'s externals |
 | `pbkdf2-model` | PBKDF2's `Keyed.chain` |
-| `rsa-model` | the translated RSA API's loading and verification, over `DerLink`'s DER lifts |
-| `der-model` | x86_64's `DerLink`, which the other targets' are generated from |
+| `rsa-model` | the translated RSA API's loading and verification, using the shared DER decoders |
+| `der-model` | the shared DER decoders with x86_64's translated curve OIDs |
 | `poly-words` | `Mcu/WordCast` |
 
 `digest-model` to `pbkdf2-model` run Portable's translation and `rsa-model`
@@ -92,9 +123,6 @@ Nothing runs these, for the reason given:
   `Rsa/AssemblyExternal`'s length guards.
 - **They have no value to compare**: `VgState::uninit`, and `WaitOnce::new`, an
   empty cell no translated function reads.
-- **Their decoded value never leaves rind**: `privateComponentsOfDer`,
-  `mlDsaOfDer`, and `DerLink`'s `pkcs8.Key.decode`, which maps its result as
-  the tested `decode_curve` does.
 - **[Their epic](/quest/m1/foundations/simd-to-asm/README.md) or its splits
   replace them first**: assembly replaces the SIMD ones, `AesGcmModel` and
   `GhashModel`.

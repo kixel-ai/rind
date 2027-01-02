@@ -28,16 +28,18 @@ generic = ["Portable", "Mcu"]
 # whose translations it needs, and the modules it writes, `Types` and `Funs`
 # unless listed. Each imports the `TypesExternal` or `FunsExternal` beside it, but
 # for a family `over` others, which imports their translations instead. Only a
-# family whose externals link `Der`'s decoders needs it.
+# family using DER decoders needs Der. `type_imports` specifies the direct
+# imports of generated Types instead of the default TypesExternal.
 [families]
-"Der" = {}
+"Shared" = { modules = ["Types"] }
+"Der" = { imports = ["Shared"], type_imports = ["Shared.Types"] }
 "ReuseCache" = {}
-"X86_64" = {}
+"X86_64" = { imports = ["Shared"], type_imports = ["Shared.Types", "X86_64.TypesExternal"] }
 "X86_64.MlKem" = { imports = ["X86_64"] }
 "X86_64.MlDsa" = { imports = ["X86_64", "Der", "ReuseCache"] }
 "X86_64.Rsa" = { imports = ["X86_64", "Der"] }
 "X86_64.AesOps" = { imports = ["X86_64"], modules = ["Types", "Funs", "KeyBits"] }
-"X86_64.Aes" = { imports = ["X86_64.AesOps"] }
+"X86_64.Aes" = { imports = ["X86_64.AesOps"], type_imports = ["X86_64.AesOps.Types"] }
 "X86_64.ChaCha20" = { imports = ["X86_64"] }
 "X86_64.Symmetric" = { imports = ["X86_64.Aes", "X86_64.ChaCha20"] }
 "X86_64.Kdf" = { imports = ["X86_64.Symmetric"] }
@@ -46,11 +48,11 @@ generic = ["Portable", "Mcu"]
 "X86_64.XWing" = { imports = ["X86_64.MlKem", "X86_64.Curve25519"] }
 "X86_64.Curves" = { imports = ["X86_64.Curve25519", "X86_64.Nist"] }
 "X86_64.Setup" = { imports = ["X86_64.XWing", "X86_64.Kdf", "X86_64.Curves"], over = ["X86_64.Curves", "X86_64.Kdf", "X86_64.MlKem", "X86_64.XWing", "X86_64.AesOps", "X86_64.Aes", "X86_64.ChaCha20", "X86_64.Symmetric"] }
-"Aarch64" = {}
+"Aarch64" = { imports = ["Shared"], type_imports = ["Shared.Types", "Aarch64.TypesExternal"] }
 "Aarch64.MlKem" = { imports = ["Aarch64"] }
 "Aarch64.MlDsa" = { imports = ["Aarch64", "Der", "ReuseCache"] }
 "Aarch64.Rsa" = { imports = ["Aarch64", "Der"] }
-"Aarch64.Aes" = { imports = ["Aarch64"] }
+"Aarch64.Aes" = { imports = ["Aarch64"], type_imports = ["Aarch64.Types", "Vale"] }
 "Aarch64.ChaCha20" = { imports = ["Aarch64"] }
 "Aarch64.Symmetric" = { imports = ["Aarch64.Aes", "Aarch64.ChaCha20"] }
 "Aarch64.Kdf" = { imports = ["Aarch64.Symmetric"] }
@@ -60,8 +62,8 @@ generic = ["Portable", "Mcu"]
 "Aarch64.Curves" = { imports = ["Aarch64.Curve25519", "Aarch64.Nist"] }
 "Aarch64.Setup" = { imports = ["Aarch64.XWing", "Aarch64.Kdf", "Aarch64.Curves"], over = ["Aarch64.Curves", "Aarch64.Kdf", "Aarch64.MlKem", "Aarch64.XWing", "Aarch64.Aes", "Aarch64.ChaCha20", "Aarch64.Symmetric"] }
 # `Curves.Funs` holds the agreement API, whose key loader alone needs `Der`.
-"Portable" = { modules = ["Types", "Funs", "Curves.Funs"] }
-"Portable.Aes" = { imports = ["Portable"] }
+"Portable" = { imports = ["Shared"], type_imports = ["Shared.Types", "Portable.TypesExternal"], modules = ["Types", "Funs", "Curves.Funs"] }
+"Portable.Aes" = { imports = ["Portable"], type_imports = ["Portable.Types"] }
 "Portable.Symmetric" = { imports = ["Portable.Aes"] }
 "Portable.Kdf" = { imports = ["Portable.Symmetric"] }
 "Portable.Rsa" = { imports = ["Portable", "Der"] }
@@ -71,8 +73,8 @@ generic = ["Portable", "Mcu"]
 "Portable.XWing" = { imports = ["Portable.MlKem"] }
 "Portable.Edwards" = { imports = ["Portable", "Der"] }
 "Portable.Edwards32" = { imports = ["Portable", "Der"] }
-"Mcu" = {}
-"Mcu.Aes" = { imports = ["Mcu"] }
+"Mcu" = { imports = ["Shared"], type_imports = ["Shared.Types", "Mcu.TypesExternal"] }
+"Mcu.Aes" = { imports = ["Mcu"], type_imports = ["Mcu.Types"] }
 "Mcu.Symmetric" = { imports = ["Mcu.Aes"] }
 "Mcu.Edwards" = { imports = ["Mcu", "Der"] }
 "Mcu.Rsa" = { imports = ["Mcu", "Der"] }
@@ -216,7 +218,7 @@ modules = [
   "AeadApi", "AeadVec", "AesCipher", "AesGcmApi", "AesKw", "AesModesApi", "AesQuic", "AgreementApi",
   "Blockwise", "Buffer", "ChaCha20", "ChaCha20Poly1305Api", "ChaCha20Poly1305Core", "ChaChaParts", "ChaChaQuic", "ChaChaWitnesses", "CipherBytes", "CipherConstants", "CtEqual",
   "Curve25519.FunsExternal", "Curve25519.TypesExternal", "Curves.FunsExternal", "Curves.TypesExternal", "DerDecode",
-  "DerLink", "DigestAlgorithm", "DigestApi", "DigestDispatch", "EcdsaDispatch",
+  "DigestAlgorithm", "DigestApi", "DigestDispatch", "EcdsaDispatch",
   "GcmKey", "GcmParts", "GcmSealer", "GcmState", "HalfSize", "HashWitnesses", "Hkdf", "HkdfAead", "HkdfAes", "Hmac",
   "HmacApi", "HmacDispatch", "Hpke", "Kdf.FunsExternal", "Kdf.TypesExternal", "KdfWitnesses",
   "KwWitnesses", "Md5", "MlDsa.FunsExternal", "MlDsa.TypesExternal", "MlKem.FunsExternal", "MlKemCbd", "MlKemCoding",
@@ -358,8 +360,7 @@ edits = [{ text = "Rind.X86_64.AwsLc", with = "Rind.Portable.Sha512Entry" }]
 [[copy]]
 from = "X86_64"
 to = "Portable"
-modules = ["CtEqual", "DerLink", "GhashWide", "HmacDispatch", "VgHmac"]
-drop = ["sec1"]
+modules = ["CtEqual", "GhashWide", "HmacDispatch", "VgHmac"]
 
 # The block proofs need only the entry checks. Neither assumes an opaque SHA-1.
 [[copy]]
@@ -583,8 +584,7 @@ forbid = 'hroom : .*Usize\.max'
 [[copy]]
 from = "X86_64"
 to = "Mcu"
-modules = ["DerLink", "RsaDer"]
-drop = ["sec1"]
+modules = ["RsaDer"]
 
 [[copy]]
 from = "X86_64"

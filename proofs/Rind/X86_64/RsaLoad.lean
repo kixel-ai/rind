@@ -175,11 +175,6 @@ theorem secret_spec (N : Usize) (hN : 8 * N.val ≤ Usize.max) (x : Slice U8) (e
   step with from_secret_bytes_any_spec N hN x as ⟨r, hr⟩
   cases r <;> simp only [WP.spec_ok] <;> exact hr
 
-/-- A private key's components as `Rind.Der.Keys` reads them: each slice's
-bytes. -/
-def privV (c : high.rsa.Components) : rind.der.RsaPrivV :=
-  ⟨c.n.val, c.e.val, c.d.val, c.p.val, c.q.val, c.dp.val, c.dq.val, c.qi.val⟩
-
 /-- The decoded integers that load. The exponent alone has a byte limit
 independent of its value. -/
 def CanLoad (k : rind.der.RsaPrivV) : Prop :=
@@ -250,8 +245,8 @@ theorem signing_key_from_unsigned_spec (h : Runs) (hheld : low.entry.Entry.asser
 -- COPY-END x86_64
 -- aarch64:     (c : high.rsa.Components) :
     high.rsa.SigningKey.from_unsigned c ⦃ r => match r with
-      | .Ok key => PrivKeyIs key (privV c)
-      | .Err _ => ¬ CanLoad (privV c) ⦄ := by
+      | .Ok key => PrivKeyIs key (rind.der.componentsV c)
+      | .Err _ => ¬ CanLoad (rind.der.componentsV c) ⦄ := by
   unfold high.rsa.SigningKey.from_unsigned
   step with posint_from_bytes_any_spec c.n as ⟨r, hr⟩
   rcases r with n | _
@@ -336,8 +331,8 @@ theorem signing_key_from_components_spec (h : Runs) (hheld : low.entry.Entry.ass
 -- COPY-END x86_64
 -- aarch64:     (c : high.rsa.Components) :
     high.rsa.SigningKey.from_components c ⦃ r => match r with
-      | .Ok key => c.n.val.head? ≠ some 0#u8 ∧ c.e.val.head? ≠ some 0#u8 ∧ PrivKeyIs key (privV c)
-      | .Err _ => ¬ (c.n.val.head? ≠ some 0#u8 ∧ c.e.val.head? ≠ some 0#u8 ∧ CanLoad (privV c)) ⦄ := by
+      | .Ok key => c.n.val.head? ≠ some 0#u8 ∧ c.e.val.head? ≠ some 0#u8 ∧ PrivKeyIs key (rind.der.componentsV c)
+      | .Err _ => ¬ (c.n.val.head? ≠ some 0#u8 ∧ c.e.val.head? ≠ some 0#u8 ∧ CanLoad (rind.der.componentsV c)) ⦄ := by
   unfold high.rsa.SigningKey.from_components
   step with new_secret_spec h
   simp only [core.slice.Slice.first, core.option.Option.Insts.CoreCmpPartialEqOption.eq, bind_ok]
@@ -384,34 +379,31 @@ theorem signing_key_from_der_tail (h : Runs) (hheld : low.entry.Entry.assert_hel
     (hP : ∀ k, decode der = some k → MontProducts (keyWords (beNat k.p) (beNat k.q)))
 -- COPY-END x86_64
 -- aarch64:     (decode : List U8 → Option rind.der.RsaPrivV) (der : List U8)
-    (x : core.result.Result rind.der.high.rsa.Components rind.der.error.Error)
+    (x : core.result.Result rind.high.rsa.Components rind.error.Error)
     (hx : match x with
       | .Ok c => decode der = some (rind.der.componentsV c)
       | .Err _ => decode der = none) :
-    (match privateComponentsOfDer x with
+    (match x with
       | .Ok c => high.rsa.SigningKey.from_unsigned c
       | .Err e => ok (.Err e)) ⦃ r => SigningKeyLoad decode der r ⦄ := by
   rcases x with c | err
-  · let c' : high.rsa.Components := ⟨c.n, c.e, c.d, c.p, c.q, c.dp, c.dq, c.qi⟩
-    have hv : rind.der.componentsV c = privV c' := rfl
-    have hx' : decode der = some (privV c') := by rw [← hv]; exact hx
-    show high.rsa.SigningKey.from_unsigned c' ⦃ r => SigningKeyLoad decode der r ⦄
+  · change decode der = some (rind.der.componentsV c) at hx
 -- COPY-BEGIN x86_64
-    have hP' : MontProducts (keyWords (beNat c'.p.val) (beNat c'.q.val)) := by
-      have := hP _ hx'
-      simp only [privV] at this
+    have hP' : MontProducts (keyWords (beNat c.p.val) (beNat c.q.val)) := by
+      have := hP _ hx
+      simp only [rind.der.componentsV] at this
       exact this
-    apply WP.spec_mono (signing_key_from_unsigned_spec h hheld hifma c' hP')
+    apply WP.spec_mono (signing_key_from_unsigned_spec h hheld hifma c hP')
 -- COPY-END x86_64
--- aarch64:     apply WP.spec_mono (signing_key_from_unsigned_spec h hheld c')
+-- aarch64:     apply WP.spec_mono (signing_key_from_unsigned_spec h hheld c)
     rintro r hr
     unfold SigningKeyLoad
-    rw [hx']
+    rw [hx]
     exact hr
-  · have hx' : decode der = none := hx
-    simp only [privateComponentsOfDer, WP.spec_ok]
+  · change decode der = none at hx
+    simp only [WP.spec_ok]
     unfold SigningKeyLoad
-    rw [hx']
+    rw [hx]
     exact ⟨_, rfl⟩
 
 /-- `SigningKey::from_pkcs8_der`: refused unless its DER decodes, as
@@ -427,14 +419,13 @@ theorem signing_key_from_pkcs8_der_spec (h : Runs) (hheld : low.entry.Entry.asse
       SigningKeyLoad rind.der.pkcs8PrivateComponents der.val r ⦄ := by
   unfold high.rsa.SigningKey.from_pkcs8_der
   step with new_secret_spec h
-  unfold high.rsa.pkcs8_private_components
   step with rind.der.pkcs8_private_components_spec der as ⟨x, hx⟩
 -- COPY-BEGIN x86_64
   have := signing_key_from_der_tail h hheld hifma _ _ hP x hx
 -- COPY-END x86_64
 -- aarch64:   have := signing_key_from_der_tail h hheld _ _ x hx
   rcases x with c | err <;>
-    simpa only [privateComponentsOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
+    simpa only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, bind_tc_ok] using this
 
@@ -451,14 +442,13 @@ theorem signing_key_from_pkcs1_der_spec (h : Runs) (hheld : low.entry.Entry.asse
       SigningKeyLoad rind.der.privateComponents der.val r ⦄ := by
   unfold high.rsa.SigningKey.from_pkcs1_der
   step with new_secret_spec h
-  unfold high.rsa.private_components
   step with rind.der.private_components_spec der as ⟨x, hx⟩
 -- COPY-BEGIN x86_64
   have := signing_key_from_der_tail h hheld hifma _ _ hP x hx
 -- COPY-END x86_64
 -- aarch64:   have := signing_key_from_der_tail h hheld _ _ x hx
   rcases x with c | err <;>
-    simpa only [privateComponentsOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
+    simpa only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, bind_tc_ok] using this
 
