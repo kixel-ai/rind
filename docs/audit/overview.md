@@ -202,8 +202,9 @@ flowchart TD
   [Release Rust proofs](../../proofs/docs/release-rust.md#release-rust) check
   selected compiled routines directly. The weekly rechecks and drop-glue
   proofs are separate from the functional verdict.
-- Windows PE/COFF objects have no byte check or drop-glue proof, and no mark
-  covers them. A Linux-only mark does not extend to macOS.
+- `admin/pe-bytes` checks that Windows PE/COFF objects hold the Linux build's
+  bytes for each proven routine but AVX2 SHA-256 and SHA-512. They have no
+  drop-glue proof, and no mark covers them. A Linux-only mark does not extend to macOS.
 
 ## Checks and their limits
 
@@ -263,6 +264,16 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   last touch or whose size it cannot tell, which can skip a guard page. It cannot
   judge an indexed address, one through another register, or a loop that grows
   the stack.
+- **`admin/pe-bytes`**, for a change to the library, builds the release library for
+  each Windows target. It compares each assembly routine, proven or not, its
+  relocations, and the tables it reads with Linux's, and fails on assembly that
+  only Windows has. It checks that each compiled function reaches the same tables
+  as on Linux, since some hand a routine its table in a register, but not which
+  register. On x86_64, it checks that each compiled function that calls assembly
+  of System V's convention saves rdi, rsi, and xmm6 to xmm15, which that may
+  overwrite, by the function's unwind directives, and that one that writes any of
+  them itself, as its `asm!` block may, saves those. On aarch64, it checks that no instruction uses x18 but to load
+  through it.
 - **`admin/ct-vartime`**, in the nightly check, scans the release builds of every
   Linux target rind builds, and `thumbv6m-none-eabi`, for divisions and
   floating point, against an allowlist of public operands; on `thumbv6m`

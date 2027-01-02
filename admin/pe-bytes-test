@@ -1,0 +1,564 @@
+#!/usr/bin/env python3
+"""Tests admin/pe-bytes's COFF reading, comparison, and calling-convention
+checks on synthetic input.
+
+Usage: admin/pe-bytes-test
+"""
+
+import importlib.machinery
+import importlib.util
+import os
+import re
+import struct
+import sys
+import unittest
+from unittest.mock import patch
+
+# The script has no .py name to cache bytecode under.
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+loader = importlib.machinery.SourceFileLoader("pe_bytes", os.path.join(HERE, "pe-bytes"))
+pe = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(pe)
+ab = pe.ab
+
+TEXT = 0x60000020
+RDATA = 0x40000040
+LINUX, WINDOWS = "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"
+
+
+def coff(sections, symbols, machine=0x8664):
+    """An object with `sections`, each (name, data, [(offset, type, symbol)],
+    alignment, flags), and `symbols`, each (name, value, section, storage)."""
+    names, head, body = b"", b"", b""
+
+    def named(name):
+        nonlocal names
+        raw = name.encode()
+        if len(raw) <= 8:
+            return raw.ljust(8, b"\0"), None
+        names += raw + b"\0"
+        return None, 4 + len(names) - len(raw) - 1
+
+    start = 20 + 40 * len(sections)
+    for name, data, relocations, alignment, flags in sections:
+        short, at = named(name)
+        raw = start + len(body)
+        body += data
+        relocs = start + len(body)
+        records = b"".join(struct.pack("<IIH", o, s, k) for o, k, s in relocations)
+        number = len(relocations)
+        if number >= 0xFFFF:
+            records, number, flags = struct.pack("<IIH", number + 1, 0, 0) + records, 0xFFFF, flags | pe.EXTENDED_RELOCATIONS
+        body += records
+        flags |= alignment.bit_length() << 20
+        head += struct.pack("<8sIIIIIIHHI", short or f"/{at}".encode(), 0, 0, len(data), raw, relocs, 0, number, 0, flags)
+    table = b""
+    for name, value, section, storage in symbols:
+        short, at = named(name)
+        table += struct.pack("<8sIhHBB", short or struct.pack("<II", 0, at), value, section, 0, storage, 0)
+    return (struct.pack("<HHIIIHH", machine, len(sections), 0, start + len(body), len(symbols), 0, 0)
+            + head + body + table + struct.pack("<I", 4 + len(names)) + names)
+
+
+class Parsing(unittest.TestCase):
+    def test_sections_symbols_and_relocations_are_read(self):
+        obj = pe.parse(coff([(".text", b"\x90\xc3", [], 16, TEXT), (".rdata$a_long_name", b"table", [(1, 4, 0)], 64, RDATA)],
+                            [("short", 1, 1, pe.EXTERNAL), ("a_name_past_eight", 0, 2, pe.STATIC)]))
+        self.assertEqual(obj.arch, "x86_64")
+        self.assertEqual(obj.sections[1], pe.Section(".text", b"\x90\xc3", (), 16))
+        self.assertEqual(obj.sections[2], pe.Section(".rdata$a_long_name", b"table", ((1, 4, 0),), 64))
+        self.assertEqual(obj.symbols, {0: pe.Symbol("short", 1, 1, True), 1: pe.Symbol("a_name_past_eight", 0, 2, False)})
+
+    def test_more_relocations_than_the_header_counts_are_all_read(self):
+        many = [(n, 4, 0) for n in range(0x10001)]
+        obj = pe.parse(coff([(".text", bytes(0x10005), many, 16, TEXT)], [("f", 0, 1, pe.EXTERNAL)]))
+        self.assertEqual(obj.sections[1].relocations, tuple((n, 4, 0) for n in range(0x10001)))
+
+    def test_another_machine_or_a_section_past_the_end_stops_the_check(self):
+        with self.assertRaisesRegex(SystemExit, "machine 0x14c"):
+            pe.parse(coff([], [], machine=0x14C))
+        whole = bytearray(coff([(".text", b"\xc3", [], 1, TEXT)], []))
+        struct.pack_into("<I", whole, 20 + 16, 1000)
+        with self.assertRaisesRegex(SystemExit, "past the end"):
+            pe.parse(bytes(whole))
+
+    def test_a_listing_that_is_not_the_objects_bytes_stops_the_check(self):
+        for shown, fine in [("c3", True), ("c2", False)]:
+            listing = f"Disassembly of section .text:\n\n0000000000000000 <f>:\n       0: 90{' ' * 28}\tnop\n       1: {shown}{' ' * 28}\tretq\n"
+            pe.disassembled.cache_clear()
+            obj = pe.parse(coff([(".text", b"\x90\xc3", [], 16, TEXT)], [("f", 0, 1, pe.EXTERNAL)]))
+            with self.subTest(shown), patch.object(pe, "read", lambda path: obj), patch.object(ab, "tool", lambda *args: listing):
+                if fine:
+                    self.assertEqual(pe.disassembled("o"), {1: [[0, b"\x90", "nop"], [1, b"\xc3", "retq"]]})
+                else:
+                    with self.assertRaisesRegex(SystemExit, "as the object holds it"):
+                        pe.disassembled("o")
+        pe.disassembled.cache_clear()
+
+
+class Fields(unittest.TestCase):
+    def test_an_x86_64_field_counts_from_its_instructions_end(self):
+        # REL32 counts from the field's end, and REL32_1 from one byte later.
+        self.assertEqual(pe.field("x86_64", 4, struct.pack("<i", 8), 4), (0, 8))
+        self.assertEqual(pe.field("x86_64", 5, struct.pack("<i", 8), 5), (0, 8))
+        self.assertEqual(pe.field("x86_64", 4, struct.pack("<i", -1), 5), (0, 0))
+
+    def test_an_aarch64_field_loses_only_what_the_linker_fills(self):
+        def word(value):
+            return value.to_bytes(4, "little")
+
+        self.assertEqual(pe.field("aarch64", pe.BRANCH26, word(0x94000000 | 0x3FFFFFF), 4), (0x94000000, -4))
+        self.assertEqual(pe.field("aarch64", pe.PAGEBASE, word(0x90000000 | 1 << 29 | 2 << 5 | 7), 4), (0x90000007, 9))
+        self.assertEqual(pe.field("aarch64", pe.PAGEOFFSET_A, word(0x91000000 | 0x40 << 10 | 0x21), 4), (0x91000021, 0x40))
+        # ldr q0, [x1, #32] and ldr x0, [x1, #16] both hold 2.
+        self.assertEqual(pe.field("aarch64", pe.PAGEOFFSET_L, word(0x3DC00020 | 2 << 10), 4), (0x3DC00020, 32))
+        self.assertEqual(pe.field("aarch64", pe.PAGEOFFSET_L, word(0xF9400020 | 2 << 10), 4), (0xF9400020, 16))
+
+    def test_a_relocation_it_cannot_read_stops_the_check(self):
+        for arch in ab.ARCHES:
+            with self.subTest(arch), self.assertRaisesRegex(SystemExit, "no reading of"):
+                pe.field(arch, 1, bytes(4), 4)
+
+
+    def test_an_aarch64_relocation_fits_the_instruction_it_patches(self):
+        fits = {pe.BRANCH26: 0x94000000, pe.PAGEBASE: 0x90000001, pe.PAGEOFFSET_A: 0x91000021, pe.PAGEOFFSET_L: 0xF9400021}
+        for kind in fits:
+            for other, word in fits.items():
+                with self.subTest(kind=kind, word=hex(word)):
+                    if kind == other:
+                        self.assertEqual(pe.field("aarch64", kind, word.to_bytes(4, "little"), 4), (word, 0))
+                    else:
+                        with self.assertRaisesRegex(SystemExit, "no instruction for it"):
+                            pe.field("aarch64", kind, word.to_bytes(4, "little"), 4)
+        for shifted in (0x91400021, 0xF8400021):  # add ..., lsl #12, and ldur
+            for kind in (pe.PAGEOFFSET_A, pe.PAGEOFFSET_L):
+                with self.assertRaisesRegex(SystemExit, "no instruction for it"):
+                    pe.field("aarch64", kind, shifted.to_bytes(4, "little"), 4)
+
+
+class Comparison(unittest.TestCase):
+    """One routine, `leaq TAB(%rip), %rax; retq`, and the table it reaches."""
+
+    PATH, TAB = "rind::low::x86_64::f", "rind::low::x86_64::TAB"
+    CODE = b"\x48\x8d\x05\0\0\0\0\xc3"
+
+    def compare(self, code=CODE, table=b"\1\2\3\4", reaches=0, alignment=32, table_alignment=64, defined=True, linux=True):
+        obj = pe.parse(coff([(".text", code, [(3, 4, reaches)], alignment, TEXT), (".rdata", table, [], table_alignment, RDATA), (".rdata", table, [], 64, RDATA)],
+                            [("TAB", 0, 2, pe.EXTERNAL), ("f", 0, 1, pe.EXTERNAL), ("OTHER", 0, 3, pe.EXTERNAL)]))
+        names = {"f": self.PATH, "TAB": self.TAB, "OTHER": "rind::low::x86_64::OTHER"}
+        insns = [[0, code[:7], "leaq (%rip), %rax"], [7, code[7:8], "retq"], *([8 + n, b"\x90", "nop"] for n in range(len(code) - 8))]
+        where = {names[s.name]: [("o", s)] for s in obj.symbols.values()}
+        if not defined:
+            del where[self.PATH]
+        want = {"data": self.CODE, "relocs": [(3, self.TAB, 0)], "statics": {self.TAB: b"\1\2\3\4"}, "insns": insns[:2]}
+        with (
+            patch.object(pe, "read", lambda path: obj), patch.object(pe, "definitions", lambda triple: where),
+            patch.object(pe, "disassembled", lambda path: {1: insns}), patch.object(ab, "demangled", lambda path: names),
+            patch.object(ab, "extract", lambda *args: want), patch.object(ab, "static_alignment", lambda *args: 64),
+            patch.object(ab, "home", lambda *args: (".text.f", 0, 0)), patch.object(ab, "sections", lambda path: {".text.f": (8, 32)}),
+        ):
+            return pe.compare("x86_64", "naked", self.PATH, {self.PATH: [("l", "f")]} if linux else {})
+
+    def test_the_same_routine_matches_with_or_without_padding(self):
+        self.assertEqual(self.compare(), ("same", "8 B"))
+        self.assertEqual(self.compare(code=self.CODE + b"\x90\x90"), ("same", "8 B"))
+        self.assertEqual(self.compare(table=b"\1\2\3\4\0\0"), ("same", "8 B"))
+
+    def test_each_planted_fault_differs(self):
+        for planted, why in [
+            ({"code": b"\x48\x8d\x0d\0\0\0\0\xc3"}, "instructions"),
+            ({"code": b"\x48\x8d\x05\1\0\0\0\xc3"}, "instructions or what they reach"),
+            ({"reaches": 2}, "instructions or what they reach"),
+            ({"table": b"\1\2\3\5"}, "holds other bytes"),
+            ({"table": b"\1\2\3"}, "holds other bytes"),
+            ({"table_alignment": 32}, "aligned to 32 B"),
+            ({"alignment": 16}, "entry alignment"),
+            ({"defined": False}, "only in the Linux build"),
+            ({"linux": False}, "only in the Windows build"),
+        ]:
+            with self.subTest(planted):
+                state, detail = self.compare(**planted)
+                self.assertEqual(state, "differs")
+                self.assertIn(why, detail)
+
+    def test_a_difference_fails_unless_listed_and_a_stale_entry_fails(self):
+        def judge(state, *unchecked):
+            return pe.judge({("x86_64", "f", self.PATH): (state, "detail")}, dict.fromkeys(unchecked, "why"))
+
+        listed = ("x86_64", "f")
+        self.assertEqual(judge("same"), [])
+        self.assertEqual(judge("differs", listed), [])
+        self.assertEqual(judge("differs"), [f"x86_64 {self.PATH}: detail"])
+        self.assertEqual(judge("differs", ("aarch64", "f"))[0], f"x86_64 {self.PATH}: detail")
+        self.assertIn("drop it from UNCHECKED", judge("same", listed)[0])
+        self.assertIn("no proof covers it", judge("same", ("x86_64", "gone"))[0])
+
+
+SAVES = ["\t.seh_pushreg %rdi", "\t.seh_pushreg %rsi", *(f"\t.seh_savexmm %xmm{n}, {16 * n}" for n in range(6, 16))]
+
+
+class Callers(unittest.TestCase):
+    """Functions, each {name: (what it calls, whose address it takes, whether
+    it calls through a pointer, its unwind directives)}."""
+
+    def check(self, naked=("routine",), held=None, **functions):
+        names = [*functions, "routine", "win64"]
+        symbols = [(name, 0, n + 1, pe.EXTERNAL) for n, name in enumerate(names)]
+        sections = [(".text", b"\xc3", [], 16, TEXT) for _ in names]
+        if held:
+            sections.append((".rdata", bytes(8), [(0, 1, names.index(held))], 8, RDATA))
+        obj = pe.parse(coff(sections, symbols))
+        known = {**functions, "routine": ((), (), False, []), "win64": ((), (), False, [])}
+        with (
+            patch.object(ab, "units_of", lambda triple: ["o"]), patch.object(pe, "read", lambda path: obj),
+            patch.object(ab, "demangled", lambda path: {name: name for name in names}),
+            patch.object(pe, "reaches", lambda path, symbol: (set(known[symbol.name][0]), set(known[symbol.name][1]), known[symbol.name][2])),
+            patch.object(pe, "assembly", lambda triple, path, name: known[name][3]),
+        ):
+            return pe.callers(WINDOWS, {*naked}, {*naked, "win64"})
+
+    def test_a_caller_must_save_every_register(self):
+        self.assertEqual(self.check(f=(["routine"], [], False, SAVES)), ([], 1))
+        for n, save in enumerate(SAVES):
+            failures, _ = self.check(f=(["routine"], [], False, SAVES[:n] + SAVES[n + 1:]))
+            self.assertEqual(len(failures), 1, save)
+            self.assertIn(f"without saving {save.split('%')[1].split(',')[0]}", failures[0])
+
+    def test_a_caller_of_an_unproven_routine_must_save_them(self):
+        jump = (["routine"], [], False, [])
+        self.assertEqual(self.check(naked=("routine", "jump"), jump=jump, f=(["jump"], [], False, SAVES)), ([], 1))
+        failures, _ = self.check(naked=("routine", "jump"), jump=jump, f=(["jump"], [], False, []))
+        self.assertIn("f calls jump without saving", failures[0])
+
+    def test_a_caller_of_a_win64_routine_need_not(self):
+        self.assertEqual(self.check(f=(["win64"], [], False, [])), ([], 0))
+
+    def test_a_call_through_a_pointer_is_found_below_the_function_that_takes_it(self):
+        def chain(saves, indirect=True):
+            return self.check(f=(["g"], ["routine"], False, []), g=(["h"], [], False, []), h=([], [], indirect, saves))
+
+        self.assertEqual(chain(SAVES), ([], 1))
+        self.assertIn("h may call routine through a pointer without saving", chain([])[0][0])
+        self.assertIn("nothing it leads to calls through a pointer", chain(SAVES, indirect=False)[0][0])
+
+    def test_data_that_holds_a_routines_address_fails(self):
+        self.assertEqual(self.check(held="routine"), (["data holds the address of routine"], 0))
+        self.assertEqual(self.check(held="win64"), ([], 0))
+
+    def test_a_call_is_told_from_an_address_and_an_import(self):
+        names = {n: n for n in ("f", "called", "taken", "__imp_g")}
+        insns = [
+            [0, b"\xe8\0\0\0\0", "callq 0x5 <f+0x5>"], [5, b"\x48\x8d\x05\0\0\0\0", "leaq (%rip), %rax"],
+            [12, b"\xff\x15\0\0\0\0", "callq *(%rip)"], [18, b"\xff\xe0", "jmpq *%rax"],
+        ]
+        for last, pointer in [([], False), ([[20, b"\xff\xd0", "callq *%rax"]], True), ([[20, b"\xff\x54\x24\x08", "callq *0x8(%rsp)"]], True)]:
+            code = insns + last
+            obj = pe.parse(coff([(".text", b"".join(i[1] for i in code), [(1, 4, 1), (8, 4, 2), (14, 4, 3)], 16, TEXT)],
+                                [("f", 0, 1, pe.EXTERNAL), *((n, 0, 0, pe.EXTERNAL) for n in ("called", "taken", "__imp_g"))]))
+            with (self.subTest(last), patch.object(pe, "read", lambda path: obj), patch.object(ab, "demangled", lambda path: names),
+                  patch.object(pe, "disassembled", lambda path: {1: code})):
+                self.assertEqual(pe.reaches("o", obj.symbols[0]), ({"called"}, {"taken", "__imp_g"}, pointer))
+
+
+class Clobbers(unittest.TestCase):
+    """A compiled function whose own code, such as an `asm!` block's, writes
+    what only Windows preserves."""
+
+    def check(self, directives, *texts):
+        obj = pe.parse(coff([(".text", b"\xc3", [], 16, TEXT)], [("f", 0, 1, pe.EXTERNAL)]))
+        with (
+            patch.object(ab, "units_of", lambda triple: ["o"]), patch.object(pe, "read", lambda path: obj),
+            patch.object(ab, "demangled", lambda path: {"f": "f"}), patch.object(pe, "assembly", lambda *args: directives),
+            patch.object(pe, "function", lambda *args: [[n, b"\x90", text] for n, text in enumerate(texts)]),
+        ):
+            return pe.clobbers(WINDOWS, set()), pe.clobbers(WINDOWS, {"f"})
+
+    def test_a_function_must_save_what_it_writes(self):
+        for reg in sorted(pe.SYSV_CLOBBERS):
+            vector = reg.startswith("xmm")
+            write = f"pxor %xmm0, %{reg}" if vector else f"xorl %eax, %e{reg[1:]}"
+            save = f"\t.seh_savexmm %{reg}, 32" if vector else f"\t.seh_pushreg %{reg}"
+            self.assertEqual(self.check([save], write, "retq"), ([], []))
+            self.assertEqual(self.check([], write, "retq"), ([f"f writes {reg} without saving it"], []))
+
+    def test_what_both_conventions_preserve_is_the_linux_proofs_to_check(self):
+        self.assertEqual(self.check([], "pushq %rbx", "xorl %ebx, %ebx", "popq %rbx", "movdqa (%rsi), %xmm0", "retq"), ([], []))
+
+
+class Tables(unittest.TestCase):
+    """The tables compiled code hands to assembly in a register."""
+
+    K, L = ("rind::low::x86_64::K", 0, ""), ("rind::low::x86_64::L", 0, "")
+
+    def check(self, linux, windows, linux_calls={}, **calls):
+        return pe.misplaced(linux, windows, {name: set(linux_calls.get(name, ())) for name in linux}, {name: set(calls.get(name, ())) for name in windows})
+
+    def test_the_same_tables_pass(self):
+        self.assertEqual(self.check({"f": {self.K}, "inlined": {self.L}}, {"f": {self.K}, "g": {self.L}}), [])
+
+    def test_another_table_or_offset_fails(self):
+        for other in (self.L, (self.K[0], 8, "")):
+            with self.subTest(other):
+                self.assertEqual(len(self.check({"f": {self.K}}, {"f": {other}})), 2)
+                # One of two loads is wrong.
+                self.assertEqual(len(self.check({"f": {self.K}}, {"f": {self.K, other}})), 1)
+
+    def test_a_table_may_come_from_every_caller_or_fails(self):
+        linux = {"f": {self.K}, "g": {self.K}, "h": {self.K}}
+        self.assertEqual(self.check(linux, linux | {"f": set()}, g=["f"], h=["f"]), [])
+        self.assertIn("in the Linux build alone", self.check(linux, linux | {"f": set()})[0])
+        self.assertEqual(len(self.check({"f": {self.K}, "g": {self.K}}, {"f": set(), "g": {self.K}, "h": set()}, g=["f"], h=["f"])), 1)
+
+    def test_a_table_may_move_into_a_callee(self):
+        """As `mldsa_ntt`'s does, which Linux's callers pass it."""
+        passed, own = {"f": {self.K}, "g": {self.K}, "ntt": set()}, {"f": set(), "g": set(), "ntt": {self.K}}
+        calls = {"f": ["ntt"], "g": ["ntt"]}
+        self.assertEqual(self.check(passed, own, calls, **calls), [])
+        self.assertEqual(self.check(own, passed, calls, **calls), [])
+        # One build inlines the callee, or both do in some callers.
+        self.assertEqual(self.check({"f": {self.K}, "ntt": {self.K}}, {"f": set(), "ntt": {self.K}}, {}, f=["ntt"]), [])
+        self.assertEqual(self.check({"f": set(), "ntt": {self.K}}, {"f": {self.K}, "ntt": {self.K}}, {"f": ["ntt"]}), [])
+        self.assertEqual(self.check({"f": {self.K}}, {"f": set(), "ntt": {self.K}}, {}, f=["ntt"]), [])
+
+    def test_a_callee_explains_no_other_table(self):
+        calls = {"f": ["ntt"]}
+        for linux, windows, linux_calls, count in [
+            # The callee has its own in both builds, so the function lost one.
+            ({"f": {self.K}, "ntt": {self.K}}, {"f": set(), "ntt": {self.K}}, calls, 1),
+            ({"f": {self.K}, "ntt": set()}, {"f": set(), "ntt": {self.L}}, calls, 2),
+            ({"f": {self.K}, "ntt": set()}, {"f": set(), "ntt": set()}, calls, 1),
+            # A caller of the callee does not pass it on Linux.
+            ({"f": {self.K}, "g": set(), "ntt": set()}, {"f": set(), "g": set(), "ntt": {self.K}}, {**calls, "g": ["ntt"]}, 1),
+        ]:
+            with self.subTest(linux=linux, windows=windows):
+                self.assertEqual(len(self.check(linux, windows, linux_calls, **calls)), count)
+
+    def test_the_windows_side_is_read_from_the_object(self):
+        """`leaq K+8(%rip), %rcx`, as a wrapper of an `asm!` block loads one."""
+        def reach(field, symbol, section=".rdata"):
+            code = b"\x48\x8d\x0d" + struct.pack("<i", field) + b"\xc3"
+            obj = pe.parse(coff([(".text", code, [(3, 4, symbol)], 16, TEXT), (section, bytes(16), [], 64, RDATA), (section, bytes(16), [], 64, RDATA)],
+                                [("f", 0, 1, pe.EXTERNAL), ("K", 0, 2, pe.EXTERNAL), ("L", 0, 3, pe.EXTERNAL)]))
+            names = {"f": "f", "K": self.K[0], "L": self.L[0]}
+            with (
+                patch.object(ab, "units_of", lambda triple: ["o"]), patch.object(pe, "read", lambda path: obj), patch.object(ab, "demangled", lambda path: names),
+                patch.object(pe, "definitions", lambda triple: {names[s.name]: [("o", s)] for s in obj.symbols.values()}),
+                patch.object(pe, "disassembled", lambda path: {1: [[0, code[:7], "leaq (%rip), %rcx"], [7, code[7:], "retq"]]}),
+            ):
+                return pe.windows_tables("x86_64", set())[0]
+
+        self.assertEqual(reach(0, 1), {"f": {self.K}})
+        self.assertEqual(reach(8, 1), {"f": {(self.K[0], 8, "")}})
+        self.assertEqual(reach(0, 2), {"f": {self.L}})
+        self.assertEqual(reach(0, 1, ".bss"), {"f": set()})
+
+
+class Halves(unittest.TestCase):
+    """The `adrp` and `add` that an aarch64 wrapper passes a table with."""
+
+    K = "rind::low::aarch64::mlkem::K"
+
+    def windows(self, relocations, texts=("adrp x2, 0x0", "add x2, x2, #0x0", "ret")):
+        words = [0x90000002 if text.startswith("adrp") else 0x91000042 if text.startswith("add") else 0xD65F03C0 for text in texts]
+        code = struct.pack(f"<{len(words)}I", *words)
+        obj = pe.parse(coff([(".text", code, relocations, 16, TEXT), (".rdata", bytes(16), [], 64, RDATA), (".rdata", bytes(16), [], 64, RDATA)],
+                            [("f", 0, 1, pe.EXTERNAL), ("K", 0, 2, pe.EXTERNAL), ("L", 0, 3, pe.EXTERNAL)]))
+        names = {"f": "f", "K": self.K, "L": self.K[:-1] + "L"}
+        with (
+            patch.object(ab, "units_of", lambda triple: ["o"]), patch.object(pe, "read", lambda path: obj), patch.object(ab, "demangled", lambda path: names),
+            patch.object(pe, "definitions", lambda triple: {names[s.name]: [("o", s)] for s in obj.symbols.values()}),
+            patch.object(pe, "disassembled", lambda path: {1: [[4 * n, code[4 * n:4 * n + 4], text] for n, text in enumerate(texts)]}),
+        ):
+            return pe.windows_tables("aarch64", set())[0], pe.half_addresses(WINDOWS)
+
+    PAIR = ((0, pe.PAGEBASE, 1), (4, pe.PAGEOFFSET_A, 1))
+
+    def test_both_halves_count(self):
+        whole, failures = self.windows(self.PAIR)
+        self.assertEqual((whole, failures), ({"f": {(self.K, 0, pe.half("aarch64", page)) for page in (True, False)}}, []))
+        for at, why in enumerate(("uses a page without the rest", "finds a page that no relocation names")):
+            kept = [self.PAIR[at]]
+            with self.subTest(kept):
+                found, failures = self.windows(kept)
+                self.assertEqual(len(pe.misplaced(whole, found, {}, {"f": set()})), 1)
+                self.assertIn(why, failures[0])
+
+    def test_a_half_lost_beside_a_whole_address_fails(self):
+        """Where the set of what a function reaches does not change."""
+        texts = ("adrp x2, 0x0", "add x2, x2, #0x0") * 2 + ("ret",)
+        pairs = [*self.PAIR, (8, pe.PAGEBASE, 1), (12, pe.PAGEOFFSET_A, 1)]
+        whole, failures = self.windows(pairs, texts)
+        self.assertEqual(failures, [])
+        for lost in pairs:
+            with self.subTest(lost):
+                found, failures = self.windows([pair for pair in pairs if pair != lost], texts)
+                self.assertEqual((found, len(failures)), (whole, 1))
+
+    def test_halves_of_two_tables_fail(self):
+        self.assertIn("uses a page without the rest", self.windows([self.PAIR[0], (4, pe.PAGEOFFSET_A, 2)])[1][0])
+
+
+class Handwritten(unittest.TestCase):
+    def test_a_function_is_told_by_its_section_wherever_its_source_is(self):
+        """So a macro or an inline module cannot hide one."""
+        names = {"naked": "rind::low::x86_64::a::inner::naked", "compiled": "rind::f", "alias": "rind::g", "label": "label"}
+        obj = pe.parse(coff([(".text", b"\xc3", [], 16, TEXT)] * 2,
+                            [("naked", 0, 1, pe.EXTERNAL), ("label", 0, 1, pe.STATIC), ("compiled", 0, 2, pe.EXTERNAL), ("alias", 0, 2, pe.EXTERNAL)]))
+        lines = ['\t.section\t.text,"xr",one_only,naked', "naked:", "label:", "\tretq",
+                 '\t.section\t.text,"xr",one_only,compiled,unique,3', "compiled:", "\tretq", "alias = compiled"]
+        for arch in ab.ARCHES:
+            triple = f"{arch}-test"
+            with (patch.object(ab, "units_of", lambda triple: ["o"]), patch.object(pe, "read", lambda path: obj), patch.object(ab, "demangled", lambda path: names),
+                  patch.object(pe, "assembly_lines", lambda triple, path: (lines, {}))):
+                self.assertEqual(pe.handwritten(triple), {names["naked"]})
+
+
+class Win64(unittest.TestCase):
+    def keeps(self, *texts):
+        return pe.keeps([[n, b"\x90", text] for n, text in enumerate(texts)])
+
+    def test_a_routine_that_saves_and_restores_passes(self):
+        self.assertEqual(self.keeps("pushq %rsi", "movaps %xmm6, 0x20(%rsp)", "movq %rcx, %rsi", "vpxor %ymm6, %ymm6, %ymm6", "cmpq %rdi, %rsi",
+                                    "movaps 0x20(%rsp), %xmm6", "popq %rsi", "retq"), [])
+
+    def test_slots_are_followed_through_another_register(self):
+        """As OpenSSL's Win64 SHA-2 does, which aligns its frame between."""
+        saves = ("movq %rdi, 0x8(%rsp)", "movq %rsp, %rax", "pushq %rbx", "pushq %rbp", "andq $-0x400, %rsp", "addq $0x1c0, %rsp",
+                 "movq %rax, 0x58(%rsp)", "movaps %xmm6, 0x60(%rsp)", "movaps %xmm7, 0x70(%rsp)")
+        writes = ("xorl %edi, %edi", "xorl %ebx, %ebx", "leaq (%rsp), %rbp", "pxor %xmm6, %xmm6", "pxor %xmm7, %xmm7")
+        loads = ["movq 0x58(%rbp), %rsi", "movaps 0x60(%rbp), %xmm6", "movaps 0x70(%rbp), %xmm7", "movq -0x10(%rax), %rbp", "movq -0x8(%rax), %rbx",
+                 "leaq (%rax), %rsp", "movq 0x8(%rsp), %rdi", "retq"]
+        loads[0] = "movq 0x58(%rbp), %rax"
+        self.assertEqual(self.keeps(*saves, *writes, *loads), [])
+        for at, load in [(0, "movq 0x50(%rbp), %rax"), (0, "movq 0x58(%rcx), %rax"), (0, "leaq 0x58(%rbp), %rax"), (1, "movaps 0x70(%rbp), %xmm6"), (3, "movq -0x8(%rax), %rbp"), (6, "movq 0x10(%rsp), %rdi"), (5, "leaq 0x8(%rax), %rsp"),
+                         (4, "movq -0x8(%rcx), %rbx")]:
+            with self.subTest(load):
+                self.assertIn("returns with another value in", "".join(self.keeps(*saves, *writes, *loads[:at], load, *loads[at + 1:])))
+
+    def test_each_planted_fault_fails(self):
+        for texts, why in [
+            (["movq %rcx, %rsi", "retq"], "writes rsi before it saves it"),
+            (["xorl %edi, %edi", "retq"], "writes rdi before it saves it"),
+            (["vpxor %ymm6, %ymm6, %ymm6", "retq"], "writes xmm6 before it saves it"),
+            (["pushq %rsi", "movq %rcx, %rsi", "retq"], "returns with another value in rsi"),
+            (["movaps %xmm15, (%rsp)", "pxor %xmm15, %xmm15", "retq"], "returns with another value in xmm15"),
+            (["popq %rbx", "retq"], "writes rbx before it saves it"),
+            (["pushq %rbx", "pushq %rdi", "xorl %ebx, %ebx", "xorl %edi, %edi", "popq %rbx", "popq %rdi", "retq"], "returns with another value in rdi"),
+            # Something else took the slot, or part of it, or half of it was loaded.
+            (["pushq %rbx", "xorl %ebx, %ebx", "movq %rax, (%rsp)", "popq %rbx", "retq"], "returns with another value in rbx"),
+            (["pushq %rbx", "xorl %ebx, %ebx", "vmovdqa %ymm0, -0x18(%rsp)", "popq %rbx", "retq"], "returns with another value in rbx"),
+            (["pushq %rbx", "xorl %ebx, %ebx", "movl $0x0, 0x4(%rsp)", "popq %rbx", "retq"], "returns with another value in rbx"),
+            (["movaps %xmm6, (%rsp)", "pxor %xmm6, %xmm6", "vmovdqa (%rsp), %ymm6", "retq"], "returns with another value in xmm6"),
+            (["pushq %rax", "retq"], "returns with another value in rsp"),
+            # A load of data is no restore, where a later write or load does not follow it.
+            (["pushq %rbx", "popq %rbx", "addq $0x8, %rbx", "retq"], "returns with another value in rbx"),
+            (["mulxq %rax, %rbx, %rcx", "retq"], "writes rbx before it saves it"),
+            (["xchgq %rbx, %rax", "retq"], "writes rbx before it saves it"),
+            (["cmpxchgq %rax, %rbx", "retq"], "writes rbx before it saves it"),
+            (["cpuid", "retq"], "writes rbx before it saves it"),
+            (["leave", "retq"], "writes rbp before it saves it"),
+            (["rep movsq (%rsi), %es:(%rdi)", "retq"], "writes rdi before it saves it"),
+            (["rep stosq %rax, %es:(%rdi)", "retq"], "writes rdi before it saves it"),
+            (["vzeroall", "retq"], "writes xmm15 before it saves it"),
+        ]:
+            with self.subTest(texts):
+                self.assertIn(why, self.keeps(*texts))
+
+    def test_what_follows_a_return_is_a_function_of_its_own(self):
+        body = ("pushq %rbx", "xorl %ebx, %ebx", "popq %rbx", "retq")
+        self.assertEqual(self.keeps(*body, *body), [])
+        self.assertEqual(self.keeps(*body, *body[:2], body[3]), ["returns with another value in rbx", "returns with another value in rsp"])
+
+    def test_every_register_windows_keeps_is_covered(self):
+        for reg in pe.WIN64_SAVED:
+            write = f"pxor %xmm0, %{reg}" if reg.startswith("xmm") else f"movq %rax, %{reg}"
+            self.assertIn(f"writes {reg} before it saves it", self.keeps(write, "retq"))
+
+    def test_the_listed_routines_are_the_sources_win64_ones(self):
+        """So a new one cannot pass as one that follows System V's."""
+        source, found = ab.asm.host.ROOT / "rind/src", set()
+        for file in source.rglob("*.rs"):
+            modules = "::".join(("rind", *file.relative_to(source).with_suffix("").parts)).removesuffix("::mod")
+            found |= {f"{modules}::{name}" for name in re.findall(r'^\s*unsafe extern "win64" fn (\w+)\(', file.read_text(), re.M)}
+        self.assertEqual(found, pe.WIN64)
+        self.assertEqual({(arch, name) for arch, name in pe.UNCHECKED}, {("x86_64", path.rsplit("::", 1)[1]) for path in pe.WIN64})
+
+
+class OpensslWin64(unittest.TestCase):
+    """OpenSSL's own routines, with a fault planted in each."""
+
+    @staticmethod
+    def source(n):
+        """The routine as `llvm-objdump` would print it, up to its exception handler."""
+        text = (ab.asm.host.ROOT / f"rind/src/low/x86_64/openssl/sha{n}_block_data_order_avx2.windows.s").read_text()
+        hexed = lambda value: f"{'-' * (value < 0)}{abs(value):#x}"
+        number = lambda m: m.group(1) + hexed(sum(int(part, 0) for part in re.findall(r"[+-]?(?:0x[0-9a-f]+|\d+)", m.group(2))))
+        found = []
+        for line in text[:text.index(f".Lsha{n}_SEH_end_")].splitlines():
+            if line.startswith("\t.byte\t0xf3,0xc3"):
+                found.append("rep retq")
+            elif re.match(r"\t[a-z]", line):
+                line = re.sub(r"(^|[\s,$])(-?\d[\dx+a-f-]*)(?=\(|,|$)", number, line.strip().replace("\t", " "))
+                found.append(re.sub(r",(?=\S)(?![^(]*\))", ", ", line))
+        return found
+
+    def test_each_restore_counts(self):
+        keeps = lambda texts: pe.keeps([[at, b"\x90", text] for at, text in enumerate(texts)])
+        for n, count in ((256, 12), (512, 14)):
+            texts = self.source(n)
+            self.assertEqual(keeps(texts), [], n)
+            first = max(at for at, text in enumerate(texts) if text.startswith("vzeroupper"))
+            restores = [at for at in range(first, len(texts)) if re.match(r"mov(q|aps) .*\(%r\w+\), %(xmm\d+|r\w+)$", texts[at])]
+            self.assertEqual(len(restores), count)
+            for at in restores:
+                with self.subTest(n=n, dropped=texts[at]):
+                    self.assertTrue(keeps(texts[:at] + texts[at + 1:]))
+            # The spilled stack pointer is loaded before them, and no neighbour of it will do.
+            spill = next(at for at in range(first, 0, -1) if re.match(r"movq 0x[0-9a-f]+\(%rbp\), %rsi$", texts[at]))
+            for at in (spill, *restores):
+                offset = re.search(r"-?0x[0-9a-f]+", texts[at])[0]
+                for by in (-16, -8, 8, 16):
+                    moved = int(offset, 16) + by
+                    with self.subTest(n=n, moved=texts[at], by=by):
+                        self.assertTrue(keeps([*texts[:at], texts[at].replace(offset, f"{'-' * (moved < 0)}{abs(moved):#x}", 1), *texts[at + 1:]]))
+
+
+class X18(unittest.TestCase):
+    def test_only_a_load_through_it_passes(self):
+        for text in ("mov x18, x0", "add w18, w0, #1", "bic x18, x0, x1", "bfi x18, x0, #4, #8", "bfxil w18, w0, #4, #8", "ldadd x0, x18, [x1]",
+                     "swp x0, x18, [x1]", "stlxr w18, x0, [x1]", "ldr x18, [sp], #16", "ldp x0, x18, [sp]", "ldr x0, [x18, #8]!", "str x0, [x18], #8",
+                     "ldr x0, [x18], #8", "ldr x18, [x18]", "str x0, [x18, #8]", "mov x0, x18", "blr x18", "ldr x0, [x1, x18]", "str x18, [sp, #16]"):
+            self.assertTrue(pe.misuses_x18(text), text)
+        for text in ("ldr x9, [x18, #0x58]", "ldr x9, [x18]", "ldrb w0, [x18, #88]", "ldr x0, [x1, #0x18]", "b 0x18 <x180+0x18>"):
+            self.assertFalse(pe.misuses_x18(text), text)
+
+
+class Convention(unittest.TestCase):
+    """That the whole x86_64 check fails closed, not only its parts."""
+
+    def check(self, count=1, own=pe.WIN64, naked=(), linux=(), arch="x86_64"):
+        name = lambda path: (path, pe.Symbol(path, 0, 1, True))
+        with (
+            patch.object(pe, "definitions", lambda triple: {p: [name(p)] for p in (*own, *naked)}),
+            patch.object(pe, "callers", lambda *args: ([], count)), patch.object(pe, "handwritten", lambda triple: {*own, *naked}),
+            patch.object(pe, "clobbers", lambda *args: []), patch.object(ab, "units_of", lambda triple: []),
+            patch.object(ab, "index", lambda triple: dict.fromkeys(linux)), patch.object(pe, "function", lambda *args: [[0, b"\xc3", "retq"]]),
+        ):
+            return pe.convention(arch, set())[0]
+
+    def test_it_passes_only_where_it_read_rinds_build(self):
+        self.assertEqual(self.check(), [])
+        with self.assertRaisesRegex(SystemExit, "some other build"):
+            self.check(count=0)
+        with self.assertRaisesRegex(SystemExit, "defines no rind::low"):
+            self.check(own=())
+
+    def test_assembly_of_the_windows_build_alone_fails(self):
+        self.assertEqual(self.check(naked=("rind::low::x86_64::f",), linux=("rind::low::x86_64::f",)), [])
+        self.assertIn("is assembly of the Windows build alone", self.check(naked=("rind::low::x86_64::f",))[0])
+        self.assertIn("is assembly of the Windows build alone", self.check(own=(), naked=("rind::low::aarch64::m::f",), arch="aarch64")[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

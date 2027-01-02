@@ -171,12 +171,12 @@ class Marks(Planted):
     def test_a_theorem_resting_on_an_unaudited_calling_rule(self):
         # As a replay says of a rule whose new `*Linked` constructor describes its call by
         # a model nobody classified, which `admin/test-lean-dependencies` compiles and replays.
-        blocker = f"{lean_dependencies.UNCLASSIFIED}Rind.Planted"
+        blocker = "unclassified module Rind.Planted"
         def change(evidence):
             evidence["rind.x86_64.sha3_family_digest"]["blockers"].append(blocker)
         checkout = self.checkout()
         checkout.forge_evidence(change)
-        self.refuses(checkout, f"sha3_family_digest reaches unpermitted axiom {blocker}, mark it assumed", *CHECK)
+        self.refuses(checkout, f"sha3_family_digest reaches {blocker}, mark it assumed", *CHECK)
 
     def test_an_open_assumption(self):
         def change(evidence):
