@@ -33,6 +33,3 @@ Implementation steps:
 
 - linux - tests `devShells.hol-light`, `admin/prove-lib-test`, and `sh/test_affected.py`
 - aarch64 - verifies merge-queue `prove-bytes` behavior on `azure-arm`
-
-## Related
-
