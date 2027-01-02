@@ -160,17 +160,28 @@ def lock_holder_caps(root, locks):
 SLOT_RAM = 32 * 2**30
 SLOT_CPUS = 8
 
+# The most `memory.max` of a run that counts as half a slot: `light_caps` there.
+LIGHT_MAX = 14 * 2**30
+
 NO_CAP = "this run has no memory cap; start it with `just prove`"
 SHARED_CAP = "both proofs share one memory cap"
 
 
-def refusal(root, locks):
-    """Charge each distinct scope for its remaining growth up to memory.max.
+def halves(caps):
+    """How many half slots a run with these caps takes: two, unless every process
+    of it is under a light run's cap. One whose processes cannot be seen takes two."""
+    return 1 if caps and all(cap and cap[1] <= LIGHT_MAX for cap in caps) else 2
+
+
+def refusal(root, locks, limit, full):
+    """Refuse a run past `limit` slots, or one the host has no memory for. Charge each distinct scope for its remaining growth up to memory.max.
     The 1/8 margin `--live` leaves also covers what they swap to zram."""
     mine = job_cap(root)
     if mine is None:
         return NO_CAP
     holders = lock_holder_caps(root, locks)
+    if halves({mine}) + sum(map(halves, holders)) > 2 * limit:
+        return full
     if not all(holders):
         return "a process holding another slot is not visible"
     theirs = set().union(*holders)
@@ -228,10 +239,8 @@ def lean_slot(root, locks, queue, owner, wait_seconds):
             if alone == SHARED_CAP and queue in held:
                 return "letting the other slots clear for exclusive use"
             return alone
-        if len(others) >= limit:
-            return full
         try:
-            return refusal(root, others)
+            return refusal(root, others, limit, full)
         except OSError:
             return "the running proof exited while its limits were read"
 
@@ -281,7 +290,7 @@ def lean_slot(root, locks, queue, owner, wait_seconds):
         if first not in held and queue not in held:
             reason = alone or "an earlier run is next in line"
         else:
-            candidate = first if first in held else next(filter(try_lock, locks[1:limit]), None)
+            candidate = first if first in held else next(filter(try_lock, locks[1:2 * limit]), None)
             reason = full if candidate is None else refused(candidate)
             if candidate is not None and candidate != first:
                 # The kernel can grant us slot one before the waiting

@@ -57,16 +57,24 @@ def main(options):
         lean.prove()
 
 
-def hold_lean_host_after_deps():
+# The most modules of this repository, what it imports included, that a run naming
+# its modules may build in half a Lean slot. The 130-odd modules measured under it
+# peaked at 11.6 GiB, where one with 1,267 imports took 13.5.
+LIGHT_MODULES = 300
+
+
+def hold_lean_host_after_deps(modules=()):
     """Resolve Lake dependencies before waiting for a Lean host slot, which only
     building them takes.
 
     Release Lake before waiting for the slot, then take it again so heavy Lean
-    phases retain the established slot-then-Lake lock order.
+    phases retain the established slot-then-Lake lock order. A run that only
+    builds `modules`, if they import few enough others, takes half a slot.
     """
     lake.lean_deps()
+    light = bool(modules) and len(lake.repo_closure(modules)) <= LIGHT_MODULES
     host.release("lake")
-    host.hold_lean_host()
+    host.hold_lean_host(light)
     host.hold("lake")
 
 
@@ -271,7 +279,9 @@ class Lean:
     def prove_modules(self, sha1):
         """Build only the modules the caller named, and replay them if asked. Only a
         full run writes a key or summary."""
-        hold_lean_host_after_deps()
+        # A replay, and Kraken's check of every release listing, take a whole slot.
+        light = not self.options.replay and "Rind.X86_64.Kraken" not in self.modules
+        hold_lean_host_after_deps(self.modules if light else ())
         modules = self.build(sha1)
         if "Rind.X86_64.Kraken" in self.modules:
             kraken_bytes()

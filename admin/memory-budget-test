@@ -229,6 +229,10 @@ except host.Failed as error:
 CAP = 40 * GiB
 # The memory and swap a proof run may use, in GiB.
 SLOT_GIB = sum(map(int, bash("-c", 'unset "${!RIND_SUBSHELL_@}"; source sh/memory-cap.sh; numfmt --from=iec --to-unit=Gi "$mem_max" "$swap_max"').stdout.split()))
+# The same of a light run, which counts as half of one, and its memory alone.
+LIGHT_GIB, LIGHT_SWAP_GIB = map(int, bash("-c", 'unset "${!RIND_SUBSHELL_@}"; source sh/memory-cap.sh; light_caps; numfmt --from=iec --to-unit=Gi "$mem_max" "$swap_max"').stdout.split())
+LIGHT = LIGHT_GIB * GiB
+assert 2 * (LIGHT_GIB + LIGHT_SWAP_GIB) == SLOT_GIB
 HOUR = 3600
 # For a run that keeps its slot while the clock moves.
 LONG = {"RIND_PROVE_BUDGET_MINUTES": "659"}
@@ -383,17 +387,57 @@ def three_runs():
 
 
 def scaled_slots(ram, cpus, count):
-    """Both resources constrain the slot count. Tiny caps isolate the count
+    """Both resources constrain the slot count. Full caps isolate the count
     from the live headroom check, and a slot takes all the RAM and swap that
     `sh/memory-cap.sh` lets a run use. Refill a hole with higher slots occupied."""
     with Host(ram * GiB, ram=ram, cpus=cpus) as host:
-        start(host, "lean", "old", cap=GiB)
-        second = start(host, "lean-2", cap=GiB)
+        start(host, "lean", "old", used=CAP)
+        second = start(host, "lean-2", used=CAP)
         for n in range(3, count + 1):
-            start(host, f"lean-{n}", cap=GiB)
-        next_run = wait(host, "slots are taken", cap=GiB)
+            start(host, f"lean-{n}", used=CAP)
+        next_run = wait(host, "slots are taken", cap=LIGHT, used=LIGHT)
         second.release()
         next_run.expect_held("lean-2")
+
+
+def light_slots():
+    """Two runs under the light cap take one slot between them, beside full runs,
+    and a full run takes no half slot. One byte more of a cap is a full run."""
+    light = dict(cap=LIGHT, used=2 * GiB)
+    with Host() as host:
+        start(host, "lean", "old")
+        half = start(host, "lean-2", **light)
+        full = wait(host, "both slots are taken")
+        # It is behind that one, which a later run does not pass.
+        behind = wait(host, "next in line", **light)
+        half.release()
+        full.expect_held("lean-2")
+        full.release()
+        behind.expect_held("lean-2")
+        wait(host, "both slots are taken", cap=LIGHT + 1)
+    with Host() as host:
+        runs = [start(host, slot, **light) for slot in ("lean", "lean-2", "lean-3", "lean-4")]
+        fifth = wait(host, "both slots are taken", **light)
+        runs[2].release()
+        fifth.expect_held("lean-3")
+        # Two halves make room for one full run.
+        full = wait(host, "both slots are taken")
+        runs[1].release()
+        full.expect_unchanged()
+        runs[3].release()
+        full.expect_held("lean-2")
+
+
+def light_growth():
+    """A light and a full run are each charged what their own cap still allows."""
+    light = dict(cap=LIGHT, used=4 * GiB)
+    with Host(56 * GiB) as host:
+        full = start(host, "lean", used=CAP - 30 * GiB)
+        start(host, "lean-2", **light)
+        host.available(45 * GiB)
+        waiting = wait(host, "50 GiB more, and only 39 GiB is free", **light)
+        full.release()
+        waiting.expect_held("lean")
 
 
 def aggregate_growth():
@@ -687,7 +731,7 @@ if sys.platform == "linux":
     # Together, since each mostly waits for a run to look at its slots again.
     with ThreadPoolExecutor(16) as pool:
         for scenario in [
-            *map(pool.submit, (three_runs, aggregate_growth, growth_past_eight, wait_alone, mixed_scripts, waiters_queue, queue_beside_old_scripts, slot_two_passes_over,
+            *map(pool.submit, (three_runs, light_slots, light_growth, aggregate_growth, growth_past_eight, wait_alone, mixed_scripts, waiters_queue, queue_beside_old_scripts, slot_two_passes_over,
                                 counts_growth, admitted_later, slot_one_beside_slot_two, cancelled_waiter, budget_starts_at_slot,
                                 budget_during_capture, parallel_cleanup, ignored_term, budget_per_slot, gives_up_waiting, own_status, stopped_proof)),
             *(pool.submit(scaled_slots, *shape) for shape in ((32, 16, 2), (3 * SLOT_GIB - 1, 128, 2), (3 * SLOT_GIB, 128, 3), (502, 32, 4),

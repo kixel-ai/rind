@@ -114,6 +114,7 @@ gate_scope() {
         tee "$overrides/memory-guard.conf" | apply
     # shellcheck source=sh/memory-cap.sh
     source "$root/sh/memory-cap.sh"
+    if [ -n "${light:-}" ]; then light_caps; fi
     cap_gate_scope "$fake"
     expect_limits "at once"
     for dropin in "$overrides"/*.conf; do apply <"$dropin"; done
@@ -129,6 +130,9 @@ looser memory and tighter swap|113 110 2 28 24 2
 tighter memory and looser swap|20 18 16 20 18 4
 tighter memory and swap|20 18 2 20 18 2
 EOF
+# A light run's are half of those, or what the caller set where that is less.
+(unset "${!RIND_SUBSHELL_@}" && light=1 gate_scope "a light run" max max max 14 12 2)
+(unset "${!RIND_SUBSHELL_@}" && light=1 RIND_SUBSHELL_MEMORY_MAX=10G RIND_SUBSHELL_SWAP_MAX=0 gate_scope "a light run and caps" max max 3 10 12 3)
 
 # A kernel without swap accounting still lets us lower the memory limits.
 (

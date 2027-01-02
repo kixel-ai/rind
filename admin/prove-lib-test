@@ -287,7 +287,7 @@ class LeanSchedulingTests(unittest.TestCase):
         not. Whoever has the slot can take `lake` whenever this run asks for it."""
         steps, slot = [], []
 
-        def lock_free_slot():
+        def lock_free_slot(_light=False):
             if not slot:
                 self.other_command()
                 slot.append(True)
@@ -303,13 +303,35 @@ class LeanSchedulingTests(unittest.TestCase):
         with patch.object(host, "CACHE", self.work), patch.object(host, "hold_lean_host", side_effect=lock_free_slot), \
                 patch.object(lean.lake, "CACHE", self.work), patch.object(lean.lake, "lean_packages", side_effect=lambda action: steps.append(action)), \
                 patch.object(lean.lake, "status_of", side_effect=step("check", 0 if warm else 3)), \
-                patch.object(lean.lake, "run", side_effect=step("fetch")), patch.object(lean.lake, "build_proofs", side_effect=step("build")):
+                patch.object(lean.lake, "run", side_effect=step("fetch")), patch.object(lean.lake, "build_proofs", side_effect=step("build")), \
+                patch.object(lean.lake, "repo_closure", side_effect=lambda _: self.lake_held() or []):
             lean.Lean(cli.parse(["lean", "Rind"])).prove_modules([])
         return steps
 
     def test_only_cold_dependencies_wait_for_the_slot(self):
         self.assertEqual(self.steps(warm=True), ["restore", "check", "save", "slot", "build"])
         self.assertEqual(self.steps(warm=False), ["restore", "check", "slot", "check", "fetch", "fetch", "fetch", "save", "build"])
+
+    def test_only_a_small_scoped_build_takes_half_a_slot(self):
+        few, many = ["M"] * lean.LIGHT_MODULES, ["M"] * (lean.LIGHT_MODULES + 1)
+        for args, closure, light in (
+            (["Rind.Der"], few, True), (["Rind.Der", "Rind.Slice"], few, True), (["Rind.Der"], many, False),
+            (["--replay", "Rind.Der"], few, False), (["Rind.Der", "Rind.X86_64.Kraken"], few, False),
+        ):
+            with self.subTest(args, closure=len(closure)), patch.object(lean.lake, "lean_deps", side_effect=lambda: host.hold("lake")), \
+                    patch.object(lean.lake, "repo_closure", return_value=closure) as asked, patch.object(host, "hold_lean_host") as slot, \
+                    patch.object(lean, "kraken_bytes"), patch.object(lean.replay, "replay_modules"):
+                proof = lean.Lean(cli.parse(["lean", *args]))
+                proof.certificates = MagicMock(missed=False)
+                with patch.object(proof, "build", return_value=[]):
+                    proof.prove_modules([])
+                slot.assert_called_once_with(light)
+                if asked.called:
+                    asked.assert_called_once_with([arg for arg in args if arg != "--replay"])
+        # Nor does a full run, or one over a diff.
+        with patch.object(lean.lake, "lean_deps", side_effect=lambda: host.hold("lake")), patch.object(host, "hold_lean_host") as slot:
+            lean.hold_lean_host_after_deps()
+        slot.assert_called_once_with(False)
 
     def test_the_release_check_holds_lake(self):
         def deps():
