@@ -361,7 +361,7 @@ def extraction_owners(relative):
     if not groups or groups - OWNERS.keys():
         return set()
     owners = set().union(*(OWNERS[group] for group in groups))
-    if relative.as_posix() in {"high/asn1.rs", "error.rs", "high/sec1.rs", "high/rsa.rs", "high/signature/ml_dsa.rs"}:
+    if relative.as_posix() in {"high/sec1.rs", "high/rsa.rs", "high/signature/ml_dsa.rs"}:
         owners.add("Shared")
     if relative.as_posix() == "high/signature/ml_dsa.rs":
         owners.add("Der")

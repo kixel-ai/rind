@@ -168,8 +168,7 @@ theorem to_pkcs1_der_spec (h : Runs) (key : high.rsa.VerifyingKey) {N E : Nat}
     simp [hb', hexp]
   have hbl : b.length = 8 := by simp [Slice.length, hb', hexp]
   have hn : beNat bytes.val = N := hv.trans hk.2.1
-  step with rind.der.write_uint_pair_spec out bytes b (by omega) (by omega) as ⟨x, hwr⟩
-  obtain ⟨r, o⟩ := x
+  step with rind.der.write_uint_pair_spec out bytes b (by omega) (by omega) as ⟨r, o, hwr⟩
   rw [hn, hbv] at hwr
   have hol := hwr.1
   have hw := hwr.zero

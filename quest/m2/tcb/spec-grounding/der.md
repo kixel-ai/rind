@@ -24,4 +24,3 @@ Decided 2027-01-01 (maintainer, `/quest-plan` vision backlog audit): ✅ keep fo
 ## Related
 
 - [Ground Rind-authored specs in publicly maintained upstream specs](/quest/m2/tcb/spec-grounding/README.md) - parent epic tracking `SPECS_AWAITING_GROUNDING` burn-down
-- [Trim Core/FunsExternal shims and DerLink](/quest/m1/foundations/trim-core-shims-and-retire-graph-alias.md) - sibling hand-model cleanup

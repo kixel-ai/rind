@@ -83,14 +83,12 @@ theorem rsa_verifying_key_from_spki_der_spec (h : Runs) (hheld : low.entry.Entry
   step with new_public_spec h
   step with rind.der.spki_components_spec der as ⟨x, hx⟩
   rcases x with ⟨n, e⟩ | err
-  · simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+  · simp only
     step with from_unsigned_spec h hheld n e as ⟨r, hr⟩
     unfold rsaKeyLoad
     rw [hx]
     rcases r <;> exact hr
-  · simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from, rsaKeyLoad, hx]
+  · simp [rsaKeyLoad, hx]
 
 /-- `VerifyingKey::from_pkcs1_der`, in full. -/
 theorem rsa_verifying_key_from_pkcs1_der_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())

@@ -16,12 +16,12 @@ public import Aeneas
 open Aeneas Aeneas.Std Result
 
 /-!
-# The optimiser barrier `low::generic::hide`
+# Optimiser barriers for MD5 and constant-time arithmetic
 
-Aeneas cannot read inline assembly, so the translations leave `hide` opaque
-and each target's `FunsExternal` takes this model of it, which quotes its Rust,
-as `admin/prove` checks against the source: the assembly is empty, so it
-returns its input, as `black_box` does on WebAssembly and under Miri.
+All four targets use the parent namespace's definitions of `hide`,
+`opaque_u32` and `opaque_u64`. Aeneas leaves the inline assembly opaque.
+`admin/prove` checks the quoted Rust. The empty assembly returns its input,
+as `black_box` does on WebAssembly and under Miri.
 
 ```rust
 pub(crate) fn hide(mut v: u32) -> u32 {
