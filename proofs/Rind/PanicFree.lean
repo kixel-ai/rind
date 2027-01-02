@@ -47,6 +47,15 @@ theorem spec_eq_ok {α : Type} {m : Result α} {P : α → Prop} (h : WP.spec m 
   | vis e k => exact absurd h (by simp [WP.spec_vis])
   | div => exact absurd h (by simp [WP.spec_div])
 
+/-- What a post of two calls in turn says of each: the first never fails, and
+neither does the second on what the first returns. -/
+theorem PanicFree.of_bind_spec {α β : Type} {m : Result α} {k : α → Result β} {P : α → Prop} {Q : β → Prop}
+    (hm : WP.spec m P) (h : WP.spec (do let x ← m; k x) Q) :
+    PanicFree m ∧ WP.spec m fun x => PanicFree (k x) := by
+  obtain ⟨x, rfl, -⟩ := spec_eq_ok hm
+  simp only [bind_ok, bind_tc_ok] at h
+  exact ⟨.of_spec hm, (WP.spec_ok x).mpr (.of_spec h)⟩
+
 /-- The predicate is not vacuous: every failure, a panic or an out-of-bounds
 index alike, breaks it. -/
 theorem PanicFree.not_fail {α : Type u} (e : Error) : ¬ PanicFree (Result.fail e : Result α) :=

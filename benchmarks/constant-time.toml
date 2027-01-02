@@ -279,7 +279,9 @@ arch = "aarch64"
 routines = ["curve25519_x25519", "curve25519_x25519base"]
 proofs = ["proofs/Rind/Aarch64/BignumEqCt.lean"]
 
-# `bignum_mod_n256`, `bignum_mod_n384` and x86_64's `bignum_eq` have no theorem.
+# OrderReductionCt.lean covers both AArch64 order reductions. On x86_64
+# those and bignum_eq still lack theorems. The AArch64 reductions alone
+# do not establish coverage of the full NIST call lists.
 [[constant_time]]
 operations = ["p256-ecdh", "p384-ecdh", "p521-ecdh"]
 status = "tested"

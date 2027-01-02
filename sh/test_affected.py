@@ -185,6 +185,13 @@ class Selection(unittest.TestCase):
         self.check("deny", ["Cargo.lock", "admin/parse-asm/Cargo.lock", "deny.toml", "rind/Cargo.toml"], ["rind-tests/Cargo.toml"])
         self.check("vet", ["Cargo.lock", "supply-chain/audits.toml", "rind/Cargo.toml"], ["rind-tests/Cargo.toml"])
 
+    def test_pe_bytes(self):
+        # A module outside the backends can hold an inlined call of a routine.
+        self.check("pe-bytes", ["rind/src/low/x86_64/aes_gcm.rs", "rind/src/mid/aes_gcm.rs", "rind/src/high/rsa.rs", "admin/apple-bytes", "proofs/hol-light/objects.txt"],
+                   ["docs/architecture.md", "quest/README.md", "site/build.py"])
+        self.assertEqual(TASKS["pe-bytes"]["tier"], "pr")
+        self.assertFalse(TASKS["pe-bytes"]["cache"])
+
     def test_prove_bytes(self):
         self.check("prove-bytes", [
             "rind/src/low/x86_64/bignum_mux.rs", "admin/parse-asm/src/main.rs", "ALGORITHMS.md", "thirdparty/s2n-bignum/arm/proofs/base.ml",

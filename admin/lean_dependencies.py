@@ -26,6 +26,7 @@ from lean_foundations import (
     TRUST_FOOTNOTE_ORDER,
     check_declared,
     check_inventory,
+    check_stated_definitions,
     committed,
     copied,
     lean_path,
@@ -49,8 +50,8 @@ from s2n_fork import changed_files, forked
 
 ROOT = Path(__file__).resolve().parents[1]
 SUMMARY = ROOT / "benchmarks/lean-proofs"
-# What a blocker for an unclassified module starts with.
-UNCLASSIFIED = "unclassified module "
+# Distinguish missing classifications from axiom blockers (module:name).
+UNCLASSIFIED = "unclassified "
 # Toolchain libraries and upstream mathematics and Rust semantics pinned by Lake.
 UPSTREAM = {"Init", "Std", "Lean", "Mathlib", "Batteries", "Aeneas", "AeneasMeta", "Aesop"}
 GITHUB_URL = re.compile(r"https://github\.com/[^\s),>\"']+")
@@ -63,7 +64,7 @@ def format_name(parts):
         if isinstance(part, int):
             rendered.append(str(part))
         elif isinstance(part, str):
-            rendered.append(f"«{part}»" if "." in part else part)
+            rendered.append(f"«{part}»" if "." in part or part.isdigit() else part)
         else:
             raise ValueError(f"invalid Lean name component {part!r}")
     return ".".join(rendered)
@@ -342,14 +343,16 @@ class Graph:
     def kind_of(self, owner, name):
         return classify_axiom(owner, name, self.hol_entries, self.fork_changed, self.quoted)
 
-    def blockers(self, name, stated):
+    def blockers(self, name, stated, glue=None):
         """Axioms not permitted or of no known kind, and definitions a statement
         rests on in a module that `admin/lean_foundations.py` does not classify."""
         for owner, kind, _, _ in self.declarations[name]:
             if kind == "axiom" and name not in STANDARD and (name not in self.allowed_axioms or self.kind_of(owner, name) is None):
                 yield owner, f"{format_name(owner)}:{format_name(name)}"
-            elif kind == "definition" and stated and not upstream(owner) and unclassified(owner, name):
-                yield owner, f"{UNCLASSIFIED}{format_name(owner)}"
+            elif kind == "definition" and stated and not upstream(owner):
+                if missing := unclassified(owner, name, glue):
+                    detail = f":{format_name(name)}" if missing == "definition" else ""
+                    yield owner, f"{UNCLASSIFIED}{missing} {format_name(owner)}{detail}"
 
     def successors(self, name, stated):
         """What a declaration visited one way leads to, and how that is visited."""
@@ -412,7 +415,7 @@ class Graph:
         )
         return [format_name(owner), committed_file]
 
-    def classify(self, roots):
+    def classify(self, roots, glue=None):
         """Propagate blockers, axioms, trust footnotes, and upstream foundations
         in one fixed-point pass over the dependency graph."""
         order = self.visit(roots)
@@ -425,7 +428,7 @@ class Graph:
 
         for name, stated in order:
             bm = am = tm = um = 0
-            for _, reason in self.blockers(name, stated):
+            for _, reason in self.blockers(name, stated, glue):
                 bm |= bit(blocker_idx, reason)
             for owner, kind, _, _ in self.declarations[name]:
                 if kind == "axiom" and name not in STANDARD and (known := self.kind_of(owner, name)):
@@ -543,6 +546,7 @@ class GroupEvidence(NamedTuple):
     owners: dict
     statements: dict
     declared: set
+    glue: set
     witnesses: set
 
 
@@ -550,7 +554,8 @@ def group_evidence(path, wanted, sources, required=frozenset(), allowed_axioms=N
     """Read one replay group for `evidence_of`."""
     graph = replay_group(path, sources, allowed_axioms=allowed_axioms)
     here = sorted(wanted.keys() & graph.declarations.keys())
-    blockers, axioms, trust, up, axiom_records = graph.classify(here)
+    glue = set()
+    blockers, axioms, trust, up, axiom_records = graph.classify(here, glue)
     return GroupEvidence(
         {wanted[name]: blockers[name] for name in here},
         {wanted[name]: axioms[name] for name in here},
@@ -562,11 +567,12 @@ def group_evidence(path, wanted, sources, required=frozenset(), allowed_axioms=N
         graph.statements,
         {(owner, name) for name, alternatives in graph.declarations.items()
          for owner, kind, _, _ in alternatives if kind == "definition"},
+        glue,
         {(name, owner) for name in required for owner, *_ in graph.declarations.get(name, ())},
     )
 
 
-def evidence_of(directory, roots, declared=None, sources=ROOT / "proofs", owners=None, workers=1, allowed_axioms=None):
+def evidence_of(directory, roots, declared=None, sources=ROOT / "proofs", owners=None, workers=1, allowed_axioms=None, glue=None):
     """Compute per-theorem blockers, axioms, trust footnotes, upstream
     foundations, locations, and statement assumptions across all replay groups."""
     wanted = {tuple(n.split(".")): n for n in roots}
@@ -596,6 +602,8 @@ def evidence_of(directory, roots, declared=None, sources=ROOT / "proofs", owners
                     raise ValueError(f"the kernel replay read an unpinned or second statement of {format_name(name)}")
             if declared is not None:
                 declared |= group.declared
+            if glue is not None:
+                glue |= group.glue
     if collisions := {name: owners for name, owners in required_owners.items() if len(owners) > 1}:
         detail = ", ".join(f"{format_name(name)} ({', '.join(sorted(format_name(owner) for owner in owners))})"
                            for name, owners in sorted(collisions.items()))
@@ -1103,8 +1111,9 @@ def check_partial_declarations(declared):
 
 def summarize(directory, roots, owners=None, workers=1, delta=False):
     """The evidence for every root."""
-    declared = set()
-    evidence = evidence_of(directory, roots, declared, owners=owners, workers=workers)
+    declared, glue = set(), set()
+    evidence = evidence_of(directory, roots, declared, owners=owners, workers=workers, glue=glue)
+    check_stated_definitions(glue, directory.parent, delta)
     if not delta:
         if stale := sorted(untargeted_unused(declared)):
             raise ValueError(f"admin/lean_foundations.py names definitions the kernel replay never declares: {stale}")

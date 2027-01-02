@@ -34,6 +34,7 @@ sys.addaudithook(note)
 
 import git_env
 import lean_dependencies as d
+import lean_foundations
 
 git_env.clear()
 
@@ -323,6 +324,26 @@ class Shards(unittest.TestCase):
 
 
 class Inputs(unittest.TestCase):
+    def test_stated_inventory_is_exact_and_prunes_only_on_full_replay(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        inventory = root / "stated-definitions.jsonl"
+        candidate = root / "replay"
+        candidate.mkdir()
+        module = ("Rind", "Exec", "Rsa")
+        present = {(module, ("rind", "a.b", 0)), (module, ("rind", "a", "b", "0"))}
+        inventory.write_text(lean_foundations.stated_text(present))
+        with mock.patch.object(lean_foundations, "STATED_DEFINITIONS", inventory):
+            lean_foundations.stated_definitions.cache_clear()
+            self.addCleanup(lean_foundations.stated_definitions.cache_clear)
+            self.assertEqual(lean_foundations.stated_definitions(), present)
+            lean_foundations.check_stated_definitions(set(), candidate, delta=True)
+            with self.assertRaisesRegex(ValueError, "differs from replay"):
+                lean_foundations.check_stated_definitions(set(), candidate, delta=False)
+            self.assertEqual((candidate / inventory.name).read_text(), "")
+            for name in (("rind", "a", "b", 0), ("rind", "a.b", "0"), ("rind", "a.b", 0, "spec")):
+                self.assertEqual(lean_foundations.unclassified(module, name), "definition")
+            self.assertEqual(inventory.read_text(), lean_foundations.stated_text(present))
+
     def test_all_that_decides_a_verdict_checks_them(self):
         """Every file the classifier reads, apart from the graphs, is one whose
         change makes a scoped run check the verdicts."""
@@ -333,6 +354,7 @@ class Inputs(unittest.TestCase):
         d.pinned_upstream()
         d.quoted_axiom_sources()
         d.check_inventory()
+        lean_foundations.stated_definitions()
         # A copy's definitions are classified under its source's name.
         self.assertIn(
             "rind-spec",
@@ -354,7 +376,7 @@ class Inputs(unittest.TestCase):
                   for name in (p.name for p in (d.ROOT / "benchmarks/verified").glob("*.toml"))}
         verdicts = {p.relative_to(d.ROOT).as_posix() for p in d.SUMMARY.rglob("*.json")}
         expected = {"admin/lean_foundations.py", "admin/proof-quotes", "admin/verified.py", "admin/lean_copies.py",
-                    "proofs/allowed-axioms.jsonl", "proofs/copies.toml", "thirdparty/s2n-bignum/RIND.md"} | shards | verdicts
+                    "proofs/allowed-axioms.jsonl", "proofs/stated-definitions.jsonl", "proofs/copies.toml", "thirdparty/s2n-bignum/RIND.md"} | shards | verdicts
         self.assertLessEqual(expected, read)
         # `affected` compares what the manifest says, since most edits to it change no verdict but their copy's.
         # A Lean module's own text says whether it is a hand model, and an edit to one rechecks every theorem over it.

@@ -32,6 +32,7 @@ import * as v from "../lib/verified";
 		</details>
 
 		<section>
+			<h2>Summary</h2>
 			<p>{v.summaryLead}</p>
 			<div class="scroll">
 				<table class="summary">
@@ -50,7 +51,7 @@ import * as v from "../lib/verified";
 										<span class="cpu">{v.osName[h.os]}</span>
 									</th>
 									{v.summaryColumns.map(([kind]) => (
-										<td class:list={["count", { none: v.counts(i)[kind] === 0 }]}>{v.counts(i)[kind]}</td>
+										<td class:list={["count", { none: v.hostCounts[i][kind] === 0 }]}>{v.hostCounts[i][kind]}</td>
 									))}
 								</tr>
 							))
