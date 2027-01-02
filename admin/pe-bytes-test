@@ -199,7 +199,7 @@ class Callers(unittest.TestCase):
             patch.object(pe, "reaches", lambda path, symbol: (set(known[symbol.name][0]), set(known[symbol.name][1]), known[symbol.name][2])),
             patch.object(pe, "assembly", lambda triple, path, name: known[name][3]),
         ):
-            return pe.callers(WINDOWS, {"routine"}, {"win64"}, {*naked, "win64"})
+            return pe.callers(WINDOWS, {*naked}, {*naked, "win64"})
 
     def test_a_caller_must_save_every_register(self):
         self.assertEqual(self.check(f=(["routine"], [], False, SAVES)), ([], 1))
@@ -208,7 +208,7 @@ class Callers(unittest.TestCase):
             self.assertEqual(len(failures), 1, save)
             self.assertIn(f"without saving {save.split('%')[1].split(',')[0]}", failures[0])
 
-    def test_a_caller_through_a_naked_jump_must_save_them(self):
+    def test_a_caller_of_an_unproven_routine_must_save_them(self):
         jump = (["routine"], [], False, [])
         self.assertEqual(self.check(naked=("routine", "jump"), jump=jump, f=(["jump"], [], False, SAVES)), ([], 1))
         failures, _ = self.check(naked=("routine", "jump"), jump=jump, f=(["jump"], [], False, []))
@@ -252,6 +252,22 @@ class Win64(unittest.TestCase):
         self.assertEqual(self.keeps("pushq %rsi", "movaps %xmm6, 0x20(%rsp)", "movq %rcx, %rsi", "vpxor %ymm6, %ymm6, %ymm6", "cmpq %rdi, %rsi",
                                     "movaps 0x20(%rsp), %xmm6", "popq %rsi", "retq"), [])
 
+    def test_slots_are_followed_through_another_register(self):
+        """As OpenSSL's Win64 SHA-2 does, which aligns its frame between."""
+        saves = ("movq %rdi, 0x8(%rsp)", "movq %rsp, %rax", "pushq %rbx", "pushq %rbp", "andq $-0x400, %rsp", "addq $0x1c0, %rsp",
+                 "movq %rax, 0x58(%rsp)", "movaps %xmm6, 0x60(%rsp)", "movaps %xmm7, 0x70(%rsp)")
+        writes = ("xorl %edi, %edi", "xorl %ebx, %ebx", "leaq (%rsp), %rbp", "pxor %xmm6, %xmm6", "pxor %xmm7, %xmm7")
+        loads = ["movq 0x58(%rbp), %rsi", "movaps 0x60(%rbp), %xmm6", "movaps 0x70(%rbp), %xmm7", "movq -0x10(%rax), %rbp", "movq -0x8(%rax), %rbx",
+                 "leaq (%rax), %rsp", "movq 0x8(%rsp), %rdi", "retq"]
+        loads[0] = "movq 0x58(%rbp), %rax"
+        self.assertEqual(self.keeps(*saves, *writes, *loads), [])
+        for at, load in [(1, "movaps 0x70(%rbp), %xmm6"), (3, "movq -0x8(%rax), %rbp"), (6, "movq 0x10(%rsp), %rdi"), (5, "leaq 0x8(%rax), %rsp"),
+                         (4, "movq -0x8(%rcx), %rbx")]:
+            with self.subTest(load):
+                found = self.keeps(*saves, *writes, *loads[:at], load, *loads[at + 1:])
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("from slots other than it saved them to", found[0])
+
     def test_each_planted_fault_fails(self):
         for texts, why in [
             (["movq %rcx, %rsi", "retq"], "writes rsi before it saves it"),
@@ -260,6 +276,17 @@ class Win64(unittest.TestCase):
             (["pushq %rsi", "movq %rcx, %rsi", "retq"], "returns without restoring rsi"),
             (["movaps %xmm15, (%rsp)", "pxor %xmm15, %xmm15", "retq"], "returns without restoring xmm15"),
             (["popq %rbx", "retq"], "loads rbx before it saves it"),
+            (["pushq %rbx", "pushq %rdi", "xorl %ebx, %ebx", "xorl %edi, %edi", "popq %rbx", "popq %rdi", "retq"], "restores rbx, rdi from slots other than it saved them to"),
+            # A load of data is no restore, where a later write or load does not follow it.
+            (["pushq %rbx", "popq %rbx", "addq $0x8, %rbx", "retq"], "returns without restoring rbx"),
+            (["mulxq %rax, %rbx, %rcx", "retq"], "writes rbx before it saves it"),
+            (["xchgq %rbx, %rax", "retq"], "writes rbx before it saves it"),
+            (["cmpxchgq %rax, %rbx", "retq"], "writes rbx before it saves it"),
+            (["cpuid", "retq"], "writes rbx before it saves it"),
+            (["leave", "retq"], "writes rbp before it saves it"),
+            (["rep movsq (%rsi), %es:(%rdi)", "retq"], "writes rdi before it saves it"),
+            (["rep stosq %rax, %es:(%rdi)", "retq"], "writes rdi before it saves it"),
+            (["vzeroall", "retq"], "writes xmm15 before it saves it"),
         ]:
             with self.subTest(texts):
                 self.assertIn(why, self.keeps(*texts))
@@ -283,11 +310,13 @@ class Win64(unittest.TestCase):
 
 
 class X18(unittest.TestCase):
-    def test_writes_are_told_from_reads(self):
-        for text in ("mov x18, x0", "add w18, w0, #1", "ldr x18, [sp], #16", "ldp x0, x18, [sp]", "ldp x18, x19, [sp]", "ldr x0, [x18, #8]!", "str x0, [x18], #8", "eor x18, x18, x1"):
-            self.assertTrue(pe.writes_x18(text), text)
-        for text in ("ldr x8, [x18, #88]", "str x18, [sp, #16]", "stp x18, x19, [sp, #-16]!", "cmp x18, x0", "cbz x18, 0x10", "mov x0, x18", "blr x18", "ldr x0, [x1, x18]"):
-            self.assertFalse(pe.writes_x18(text), text)
+    def test_only_a_load_through_it_passes(self):
+        for text in ("mov x18, x0", "add w18, w0, #1", "bic x18, x0, x1", "bfi x18, x0, #4, #8", "bfxil w18, w0, #4, #8", "ldadd x0, x18, [x1]",
+                     "swp x0, x18, [x1]", "stlxr w18, x0, [x1]", "ldr x18, [sp], #16", "ldp x0, x18, [sp]", "ldr x0, [x18, #8]!", "str x0, [x18], #8",
+                     "ldr x0, [x18], #8", "ldr x18, [x18]", "str x0, [x18, #8]", "mov x0, x18", "blr x18", "ldr x0, [x1, x18]", "str x18, [sp, #16]"):
+            self.assertTrue(pe.misuses_x18(text), text)
+        for text in ("ldr x9, [x18, #0x58]", "ldr x9, [x18]", "ldrb w0, [x18, #88]", "ldr x0, [x1, #0x18]", "b 0x18 <x180+0x18>"):
+            self.assertFalse(pe.misuses_x18(text), text)
 
 
 class Convention(unittest.TestCase):

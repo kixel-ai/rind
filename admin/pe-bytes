@@ -19,23 +19,23 @@ also checks each Windows build for the ways its callers could go wrong:
 
 - On x86_64, rind's routines follow System V's convention, which lets them
   overwrite registers that Windows code expects to keep: rdi, rsi, and xmm6 to
-  xmm15. Each compiled function that calls one, directly or through a naked
-  function that jumps to it, must save all twelve, by the unwind directives
-  rustc writes for it.
+  xmm15. Each compiled function that calls one, proven or not, must save all
+  twelve, by the unwind directives rustc writes for it.
 - A routine with Windows' own convention must save each register that
   convention preserves before it first writes it, and load it back before each
-  return.
+  return, from slots laid out as it saved them.
 - On aarch64, x18 holds the thread's environment block, which Windows may read
-  at any time, so no instruction may write it.
+  at any time, so no instruction may use it but to load through it.
 
-It reads the unwind directives rather than each save, trusts a routine's loads
-to read the slot it saved to, and follows a routine's address only into the
+It reads the unwind directives rather than each save, trusts that a routine's
+slots still hold what it saved, and follows a routine's address only into the
 functions that the one taking it leads to. `admin/win64-stack` checks the stack.
 
 No `benchmarks/verified/` row covers Windows, so this earns none a mark.
 """
 
 import argparse
+import collections
 import functools
 import importlib.machinery
 import importlib.util
@@ -441,14 +441,14 @@ def assembled(arch):
     return found
 
 
-def callers(triple, routines, own, naked):
-    """Fails each compiled function that calls one of `routines`, which follow
-    System V's convention, without saving what one may overwrite. One of the
-    `naked` functions outside `own` that jumps to one follows it too, so its callers
-    must save the same. Where a compiled function takes the address of one, each
-    function that calls through a pointer, of it and those it leads to, must
-    save it as well, and there must be one. No data may hold such an address.
-    Also returns how many functions it checked."""
+def callers(triple, follow, naked):
+    """Fails each compiled function that calls one of `follow`, the assembly
+    functions of System V's convention, without saving what one may overwrite.
+    Where a compiled function takes the address of one, each function that calls
+    through a pointer, of it and those it leads to, must save it as well, and
+    there must be one. No data may hold such an address.
+    `naked` also has those of Windows' convention, whose own code is no
+    caller's. Also returns how many functions it checked."""
     found, held = {}, set()
     for path in ab.units_of(triple):
         names = ab.demangled(path)
@@ -458,9 +458,6 @@ def callers(triple, routines, own, naked):
         for section in read(path).sections.values():
             if section.name.split("$")[0] not in (".text", ".pdata", ".xdata", ".eh_frame") and not section.name.startswith(".debug"):
                 held |= {reached(path, target, 0)[0] for _, _, target in section.relocations}
-    follow = set(routines)
-    while more := {name for name, calls, _, _ in found.values() if name in naked - follow - own and calls & follow}:
-        follow |= more
     failures, checked = [f"data holds the address of {name}" for name in held & follow], set()
     keys = {}
     for key, (name, *_) in found.items():
@@ -495,48 +492,112 @@ def callers(triple, routines, own, naked):
 
 
 # An instruction that only reads its last operand.
-READS = re.compile(r"(cmp|test|push|v?u?comis|v?ptest|bt[lqw]?\b|j|call|nop|prefetch)")
+READS = re.compile(r"(cmp(?!xchg)|test|push|v?u?comis|v?ptest|bt[lqw]?\b|j|call|nop|prefetch)")
+# What one writes that its last operand does not say.
+ALSO_WRITES = (
+    (re.compile(r"(rep\w* )?movs[bwlq] \("), ("rsi", "rdi")),
+    (re.compile(r"(rep\w* )?stos"), ("rdi",)),
+    (re.compile(r"(rep\w* )?lods"), ("rsi",)),
+    (re.compile(r"cpuid"), ("rbx",)),
+    (re.compile(r"leave"), ("rbp", "rsp")),
+    (re.compile(r"vzeroall|fx?rstor|xrstor"), XMM),
+)
+SLOT = r"(?P<offset>-?0x[0-9a-f]+)?\(%(?P<base>\w+)\)"
+MOVES = r"(?:movq|v?mov[au]p[sd]|v?movdq[au])"
 
 
 def written(text):
-    """The preserved register an x86_64 instruction writes, if any: its last
-    operand, unless that is in memory or the instruction only reads it."""
-    last = re.search(r"%(\w+)$", text)
-    return WHOLE.get(last.group(1)) if last and not READS.match(text) else None
+    """The registers an x86_64 instruction writes, each by its whole name: its
+    last operand, unless that is in memory or the instruction only reads it,
+    and what `ALSO_WRITES` adds. One with two destinations has both."""
+    found = {reg for pattern, regs in ALSO_WRITES if pattern.match(text) for reg in regs}
+    registers = re.findall(r"%(\w+)", re.sub(r"\([^)]*\)", "", text))
+    if re.match(r"mulx|xchg|xadd|v\w*gather", text):
+        found |= set(registers)
+    elif re.search(r"%\w+$", text) and not READS.match(text):
+        found.add(registers[-1])
+    return {WHOLE.get(reg, reg) for reg in found}
 
 
 def keeps(insns):
     """Why a routine with Windows' convention may not return the registers it
-    preserves, or [] if it does."""
-    saved, dirty, failures = set(), set(), []
+    preserves, or [] if it does. It reads the code once, in order. At a return,
+    each register written since it was saved must have been loaded last, and
+    those saved at offsets from one address must be loaded from one address, as
+    far apart. So a register that gets another's value fails. It does not check
+    that the two addresses are the same, or that nothing overwrote the slots."""
+    fresh = iter(range(1 << 30))
+    # Each register that may hold an address: what it is an offset from, and the offset.
+    at = collections.defaultdict(lambda: (next(fresh), 0))
+    # Where each preserved register was saved, and where its value now is from,
+    # which is None once it is no longer the caller's.
+    slots, loaded, failures = {}, {}, []
+
+    def moved(reg, by):
+        at[reg] = at[reg][0], at[reg][1] + by
+
     for _, _, text in insns:
-        if m := re.match(r"(?:push\w*|v?mov[au]?[dp][sq][au]?|v?movdq[au]|movq) %(\w+)(?:, (?:-?0x[0-9a-f]+)?\(%\w+\))?$", text):
-            if (reg := WHOLE.get(m.group(1))) and reg not in dirty:
-                saved.add(reg)
-        elif m := re.match(r"pop\w* %(\w+)$|(?:movq|v?mov[au]ps|v?movdq[au]) (?:-?0x[0-9a-f]+)?\(%\w+\), %(\w+)$", text):
-            reg = WHOLE.get(m.group(1) or m.group(2))
-            if reg in saved:
-                dirty.discard(reg)
-            elif reg:
-                failures.append(f"loads {reg} before it saves it")
+        if m := re.match(r"push\w*(?: %(\w+))?$", text):
+            moved("rsp", -8)
+            if (reg := WHOLE.get(m.group(1))) and reg not in loaded:
+                slots[reg] = at["rsp"]
+        elif (m := re.match(rf"{MOVES} %(?P<reg>\w+), {SLOT}$", text)) and m["base"] == "rsp":
+            if (reg := WHOLE.get(m["reg"])) and reg not in loaded:
+                slots[reg] = at["rsp"][0], at["rsp"][1] + int(m["offset"] or "0", 16)
+        elif (m := re.match(r"pop\w* %(?P<reg>\w+)$", text)) or (m := re.match(rf"{MOVES} {SLOT}, %(?P<reg>\w+)$", text)):
+            popped = text.startswith("pop")
+            base, offset = at["rsp"] if popped else at[m["base"]]
+            reg = WHOLE.get(m["reg"], m["reg"])
+            if popped:
+                moved("rsp", 8)
+            at[reg] = next(fresh), 0
+            if reg in WIN64_SAVED:
+                if reg not in slots:
+                    failures.append(f"loads {reg} before it saves it")
+                loaded[reg] = base, offset + (0 if popped else int(m["offset"] or "0", 16))
+        elif text.startswith("popf"):
+            moved("rsp", 8)
+        elif m := re.match(r"(add|sub)q \$(-?0x[0-9a-f]+), %(\w+)$", text):
+            moved(m.group(3), int(m.group(2), 16) * (1 if m.group(1) == "add" else -1))
+            if m.group(3) in WIN64_SAVED:
+                if m.group(3) not in slots:
+                    failures.append(f"writes {m.group(3)} before it saves it")
+                loaded[m.group(3)] = None
         elif re.match(r"(rep )?ret", text):
-            failures += [f"returns without restoring {reg}" for reg in sorted(dirty)]
-        elif reg := written(text):
-            if reg not in saved:
-                failures.append(f"writes {reg} before it saves it")
-            dirty.add(reg)
+            groups = {}
+            for reg, source in loaded.items():
+                if reg not in slots:
+                    continue  # reported where it was written
+                if source is None:
+                    failures.append(f"returns without restoring {reg}")
+                else:
+                    base, offset = slots[reg]
+                    groups.setdefault(base, {}).setdefault((source[0], source[1] - offset), []).append(reg)
+            failures += [f"restores {', '.join(sorted(r for regs in group.values() for r in regs))} from slots other than it saved them to"
+                         for group in groups.values() if len(group) > 1]
+            loaded.clear()
+        else:
+            moves = re.match(rf"(?:movq %(?P<from>\w+)|leaq {SLOT}), %\w+$", text)
+            source = at[moves["from"] or moves["base"]] if moves and moves["base"] != "rip" else None
+            if text.startswith("call"):
+                for reg in ("rax", "rcx", "rdx", *(f"r{n}" for n in range(8, 12))):
+                    at[reg] = next(fresh), 0
+            for reg in written(text):
+                at[reg] = (source[0], source[1] + int(moves["offset"] or "0", 16)) if source else (next(fresh), 0)
+                if reg in WIN64_SAVED:
+                    if reg not in slots:
+                        failures.append(f"writes {reg} before it saves it")
+                    loaded[reg] = None
     return sorted(set(failures))
 
 
-# x18 as what an instruction writes: its first operand, or a pair load's
-# second, or the base of an address it also updates.
-STORE = re.compile(r"(st|cmp|cmn|tst|ccm|cb|tb|b|ret|msr|prfm)")
-WRITES_X18 = re.compile(r"^\S+ [xw]18\b|^ld\w*p\w* \w+, [xw]18\b")
-UPDATES_X18 = re.compile(r"\[x18\]?, [^\]]*\]!|\[x18\], ")
+# Windows keeps the thread's environment block in x18, which a load may go through.
+THROUGH_X18 = re.compile(r"ldr\w* (?![xw]18\b)\w+, \[x18(, #-?\w+)?\]$")
 
 
-def writes_x18(text):
-    return bool(UPDATES_X18.search(text) or WRITES_X18.match(text) and not STORE.match(text))
+def misuses_x18(text):
+    """Whether an instruction does anything with x18 but load through it."""
+    return bool(re.search(r"\b[xw]18\b", text)) and not THROUGH_X18.match(text)
 
 
 def convention(arch, naked):
@@ -549,14 +610,16 @@ def convention(arch, naked):
             for index, insns in disassembled(path).items():
                 count += len(insns)
                 for at, _, text in insns:
-                    if writes_x18(text):
+                    if misuses_x18(text):
                         owner = next((s.name for s in read(path).symbols.values() if s.section == index and s.external), index)
-                        failures.append(f"{ab.demangled(path).get(owner, owner)}+{at:#x} writes x18: {text}")
-        return failures, f"no instruction of {count} writes x18"
+                        failures.append(f"{ab.demangled(path).get(owner, owner)}+{at:#x} uses x18: {text}")
+        return failures, f"no instruction of {count} does more with x18 than load through it"
     own = {path for path in definitions(triple) if path in WIN64}
     if own != WIN64:
         stop(f"the {triple} build defines no {', '.join(sorted(WIN64 - own))}")
-    failures, count = callers(triple, naked - own, own, assembled(arch))
+    # Those no proof covers, such as SHA-1's, follow System V's convention too.
+    every = naked | assembled(arch) & definitions(triple).keys()
+    failures, count = callers(triple, every - own, every)
     failures += [f"{path} is assembly of the Windows build alone: prove it, or list it in WIN64 and say so in the docs"
                  for path in sorted((assembled(arch) & definitions(triple).keys()) - own - ab.index(ab.LINUX[arch]).keys())]
     if not count:
