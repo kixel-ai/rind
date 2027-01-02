@@ -69,7 +69,6 @@ workspace = "cargo"
 cpu_features = true
 paths = [
   "rind*/**",
-  "docs/cookbook.md",
   "admin/loom/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
@@ -86,7 +85,6 @@ run = "sh/dispatch.sh task rs"
 
 # Cross-package #[path] imports are invisible to Cargo metadata.
 [tests.rs.unit_inputs]
-rind = ["docs/cookbook.md"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
 rind-loom = ["rind/src/low/generic/"]
 
@@ -122,7 +120,7 @@ paths = [
   "rind/Cargo.toml", "rind-tests/Cargo.toml", "Cargo.toml", "Cargo.lock",
   "flake.nix", "flake.lock",
 ]
-inputs = ["rind/src/", "rind-test-support/", "rind-tests/tests/", "thirdparty/", "clippy.toml", ".config/nextest.toml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/abi-check-extended.sh"]
+inputs = ["rind/src/", "rind-test-support/", "rind-tests/src/", "rind-tests/tests/", "thirdparty/", "clippy.toml", ".config/nextest.toml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/abi-check-extended.sh"]
 run = "sh/dispatch.sh task abi-check-extended"
 
 # admin/test-scope.toml's map against the tests nextest lists: on a change to
@@ -643,7 +641,6 @@ workspace = "cargo"
 cpu_features = true
 paths = [
   "rind*/**",
-  "docs/cookbook.md",
   "admin/loom/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
@@ -658,9 +655,10 @@ inputs = ["flake.nix", "flake.lock", "sh/crates.sh", "sh/doctest.sh", "sh/doctes
 cache = true
 run = "sh/dispatch.sh task rs-extended"
 
-# Cross-package #[path] imports are invisible to Cargo metadata.
+# Cross-package #[path] imports are invisible to Cargo metadata. Only the doc tests
+# here read the cookbook, which `paths` would take for an input of every crate.
 [tests.rs-extended.unit_inputs]
-rind = ["docs/cookbook.md"]
+rind-tests = ["docs/cookbook.md"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
 rind-loom = ["rind/src/low/generic/"]
 
@@ -673,7 +671,6 @@ workspace = "cargo"
 cpu_features = true
 paths = [
   "rind*/**",
-  "docs/cookbook.md",
   "admin/loom/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
@@ -690,7 +687,6 @@ run = "sh/dispatch.sh task rs-extended-full"
 
 # Cross-package #[path] imports are invisible to Cargo metadata.
 [tests.rs-extended-full.unit_inputs]
-rind = ["docs/cookbook.md"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
 rind-loom = ["rind/src/low/generic/"]
 

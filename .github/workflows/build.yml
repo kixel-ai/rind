@@ -196,7 +196,7 @@ jobs:
         run: sh/crates.sh -- cargo nextest run --cargo-profile test-fast -p rind-tests
       - name: Run doc tests (debug)
         timeout-minutes: 5
-        run: sh/crates.sh -- cargo test --doc --profile test-fast
+        run: sh/crates.sh -- cargo test --doc --profile test-fast -p rind-tests
       - name: Run tests (release)
         run: env SLOW_TESTS=1 sh/crates.sh -- cargo nextest run -p rind-tests --release
 
@@ -239,7 +239,7 @@ jobs:
       - name: Run doc tests (debug)
         timeout-minutes: 5
         shell: bash
-        run: sh/crates.sh -- cargo test --doc --profile test-fast --locked
+        run: sh/crates.sh -- cargo test --doc --profile test-fast -p rind-tests --locked
       - name: Run tests (release)
         shell: bash
         run: env SLOW_TESTS=1 sh/crates.sh -- cargo nextest run -p rind-tests --locked --release

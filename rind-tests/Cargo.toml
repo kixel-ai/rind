@@ -7,6 +7,10 @@ publish = false
 [package.metadata.rind]
 role = "internal"
 
+# It holds only doc tests.
+[lib]
+test = false
+
 [features]
 default = ["ml-dsa"]
 ml-dsa = ["rind/ml-dsa"]

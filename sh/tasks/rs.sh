@@ -79,6 +79,16 @@ task() {
             fi
             report=$(cargo metadata --format-version 1 --no-deps --locked | jq -er .target_directory)/nextest/quest/junit.xml
             rm -f "$junit" "$report"
+            # The adapters without their default features, which no other build
+            # here turns off, so an item only those use is dead code there.
+            if [[ "$units" == *" rind "* || "$units" == *" rind-ring "* ]]; then
+                run cargo clippy -p rind-ring --no-default-features --lib --locked --profile test-fast -- --deny warnings
+                run cargo clippy -p rind-ring --no-default-features --features alloc --lib --locked --profile test-fast -- --deny warnings
+            fi
+            if [[ "$units" == *" rind "* || "$units" == *" rind-rustls "* ]]; then
+                run cargo clippy -p rind-rustls --no-default-features --lib --locked --profile test-fast -- --deny warnings
+                run cargo clippy -p rind-rustls --no-default-features --features tls12 --lib --locked --profile test-fast -- --deny warnings
+            fi
             run cargo nextest run "${packages[@]}" --tests --locked --no-tests=warn --cargo-profile test-fast --profile quest
             mkdir -p "${junit%/*}"
             cp "$report" "$junit"

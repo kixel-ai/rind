@@ -259,9 +259,15 @@ class Selection(unittest.TestCase):
 class Agreement(unittest.TestCase):
     def test_rust_tasks(self):
         # rs-extended and rs-extended-full are the rest of rs, for the same crates.
-        for key in ("paths", "unit_inputs"):
-            for name in ("rs-extended", "rs-extended-full"):
-                self.assertEqual(TASKS["rs"][key], TASKS[name][key])
+        # Only rind-tests' doc tests, which rs-extended runs, read the cookbook: in
+        # `paths` it would select every crate.
+        rs, extended, full = (TASKS[name] for name in ("rs", "rs-extended", "rs-extended-full"))
+        self.assertEqual(rs["paths"], extended["paths"])
+        self.assertEqual(rs["paths"], full["paths"])
+        self.assertEqual(rs["unit_inputs"], full["unit_inputs"])
+        self.assertNotIn("rind-tests", rs["unit_inputs"])
+        self.assertEqual({**rs["unit_inputs"], "rind-tests": ["docs/cookbook.md"]}, extended["unit_inputs"])
+        self.assertFalse(selector(MANIFEST, "rs")("docs/cookbook.md"))
 
     def test_every_filter_is_checked(self):
         named = {path.stem for path in Path(".github/workflows").glob("*.yml") if push_paths(path)}
