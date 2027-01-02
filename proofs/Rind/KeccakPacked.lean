@@ -403,7 +403,7 @@ theorem absorb_short (R : Nat) (d : Byte) (M : List Byte) (h : M.length < R) (hR
       blocks, ite_eq_right (by simp; omega)]
   rw [absorb, hb, List.foldl_cons, List.foldl_nil]
   refine ⟨length_keccakF _, ?_⟩
-  rw [← perm_ofBytes _ (by simp [xorAt]), ofBytes_xorAt _ _ _ (by simp; omega), ofBytes_zeros, keccakPad,
+  rw [← perm_ofBytes _ (by rw [xorAt, List.length_mapIdx, List.length_replicate]), ofBytes_xorAt _ _ _ (by simp; omega), ofBytes_zeros, keccakPad,
     ofBytes_xorAt _ _ _ (by simp [Nat.mod_eq_of_lt h]; omega), ofBytes_append, ofBytes, ofBytes_zeros,
     Nat.mod_eq_of_lt h, show M.length + (R - M.length) - 1 = R - 1 by omega]
   simp only [Nat.zero_xor, Nat.mul_zero, Nat.shiftLeft_zero, start]
