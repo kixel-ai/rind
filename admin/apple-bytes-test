@@ -594,7 +594,7 @@ class ImportVgAppleSection(unittest.TestCase):
 DEFECTS = [
     ("x86_64", "rind::low::x86_64::sha3_keccak_f1600::sha3_keccak_f1600", "code"),
     ("aarch64", "rind::low::aarch64::curve25519_x25519::curve25519_x25519", "code"),
-    ("x86_64", "rind::low::x86_64::curve25519_x25519base::curve25519_x25519base_asm", "table"),
+    ("x86_64", "rind::low::x86_64::curve25519_x25519base::curve25519_x25519base", "table"),
 ]
 
 

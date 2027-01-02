@@ -4,15 +4,20 @@
 Usage: admin/red-team-test [Marks | Snapshots | Sources]
 
 Every other self-test exercises one check on a fixture. These plant one defect
-at a time in a throwaway copy of this checkout, run the command CI runs, and
-require it to fail for that defect. So they show that a refusal reaches the ✓,
-and that no check in between accepts what the one before it would not. Where a
-defect takes a kernel replay to find, the copy's evidence is changed to say what
-an honest replay would.
+at a time in a throwaway copy of this checkout, run the command that checks for
+it, and require it to fail for that defect. So they show that a refusal reaches
+the ✓, and that no check in between accepts what the one before it would not.
+Where a defect takes a kernel replay to find, the copy's evidence is changed to
+say what an honest replay would.
 
 They do not show that forged evidence is refused. Only a replay can tell what a
 theorem rests on, so evidence that leaves an axiom or an assumption out, with its
 checksum right, passes them all.
+
+Nor is stale evidence refused offline. The command CI and the site run reads the
+committed evidence without comparing its input digest, so a changed spec or axiom
+keeps its ✓ until a replay. Only `render --strict-lean`, which no job passes,
+refuses it, and `Marks` tests both.
 
 A control in each class runs the same command without a defect. Otherwise a copy
 that is broken some other way would pass for a refusal.
@@ -62,13 +67,28 @@ class Checkout:
     def copy(cls, root):
         """The files Git tracks or would, with this repository's history."""
         listed = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT, text=True)
+        gone = []
         for name in filter(None, listed.split("\0")):
             source, target = ROOT / name, root / name
             if source.is_symlink() or source.is_file():
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, target, follow_symlinks=False)
+            elif not source.exists():
+                gone.append(name)
         git_dir = subprocess.check_output(["git", "rev-parse", "--absolute-git-dir"], cwd=ROOT, text=True).strip()
-        (root / ".git").write_text(f"gitdir: {git_dir}\n")
+        # A Git directory of its own, as a linked worktree has, whose index leaves
+        # out the files deleted here. The history and objects stay shared.
+        git = ["git", "rev-parse", "--path-format=absolute"]
+        common, index = (subprocess.check_output([*git, *args], cwd=ROOT, text=True).strip()
+                         for args in (("--git-common-dir",), ("--git-path", "index")))
+        private = root.with_name(f"{root.name}.git")
+        private.mkdir()
+        (private / "commondir").write_text(f"{common}\n")
+        shutil.copy2(Path(git_dir, "HEAD"), private / "HEAD")
+        shutil.copy2(index, private / "index")
+        (root / ".git").write_text(f"gitdir: {private}\n")
+        subprocess.run(["git", "update-index", "--force-remove", "-z", "--stdin"], cwd=root, text=True, check=True,
+                       input="".join(f"{name}\0" for name in gone))
         return cls(root)
 
     def write(self, path, text):
@@ -149,12 +169,14 @@ class Marks(Planted):
         self.refuses(checkout, "sha3_family_digest reaches unpermitted axiom rind.x86_64.sha3_planted_spec_generated, mark it assumed", *CHECK)
 
     def test_a_theorem_resting_on_an_unaudited_calling_rule(self):
-        # As a replay says of a proof that comes to use a new `*Linked` constructor.
+        # As a replay says of a rule whose new `*Linked` constructor describes its call by
+        # a model nobody classified, which `admin/test-lean-dependencies` compiles and replays.
+        blocker = f"{lean_dependencies.UNCLASSIFIED}Rind.Planted"
         def change(evidence):
-            evidence["rind.x86_64.sha3_family_digest"]["blockers"].append("Rind.X86_64.Generated.PlantedLinked")
+            evidence["rind.x86_64.sha3_family_digest"]["blockers"].append(blocker)
         checkout = self.checkout()
         checkout.forge_evidence(change)
-        self.refuses(checkout, "sha3_family_digest reaches unpermitted axiom Rind.X86_64.Generated.PlantedLinked, mark it assumed", *CHECK)
+        self.refuses(checkout, f"sha3_family_digest reaches unpermitted axiom {blocker}, mark it assumed", *CHECK)
 
     def test_an_open_assumption(self):
         def change(evidence):
@@ -185,13 +207,15 @@ class Marks(Planted):
         self.refuses(checkout, "invalid Lean evidence", *CHECK)
 
     def test_evidence_of_older_proofs(self):
+        """Only the strict render refuses it. What CI and the site run keeps the ✓s."""
         checkout = self.checkout()
         # The evidence on main may be behind already, which only a nightly replay mends.
         digest = checkout.python("import lean_dependencies as ld; from verified import load; "
                                  "print(ld.input_digest(ld.theorem_roots(load(ld.ROOT / 'benchmarks/verified'))))").strip()
         checkout.forge_evidence(lambda _: digest)
         strict = (*SITE, "--strict-lean")
-        self.assertTrue(marked(self.accepts(checkout, *strict)))
+        marks = marked(self.accepts(checkout, *strict))
+        self.assertTrue(marks)
         for defect, (path, name, old, new) in {**DEFINITIONS, **AXIOMS}.items():
             with self.subTest(defect):
                 text = (checkout.root / path).read_text()
@@ -199,6 +223,7 @@ class Marks(Planted):
                 self.assertNotEqual(changed, text)
                 checkout.write(path, changed)
                 self.refuses(checkout, "stale Lean evidence", *strict)
+                self.assertEqual(marked(self.accepts(checkout, *SITE)), marks)
                 checkout.write(path, text)
         self.accepts(checkout, *strict)
 
