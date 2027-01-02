@@ -19,8 +19,11 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 FOLDER = ROOT / "proofs/Rind/Aarch64/Release"
 ARM = "rind::low::aarch64::"
+# Inline reductions with direct timing proofs over the release words.
+REDUCTIONS = [f"bignum_mod_n{bits}::bignum_mod_n{bits}" for bits in (256, 384)]
 # Each family's title and routines, by Rust path below `ARM`.
 FAMILIES = {
+    "OrderReduction": ("P-256 and P-384 order reductions", REDUCTIONS),
     "Sha256": ("SHA-256's block functions",
                ["sha256::sha256_block_data_order_nohw", "sha256::sha256_block_data_order_hw"]),
     "Aes": ("AES routines over the cryptography instructions",
@@ -180,7 +183,14 @@ def pieces(name, words, relocs):
     relocs = dict(relocs)
     while i < len(words):
         if 4 * i not in relocs:
-            run.append(words[i])
+            # ArmPilot records the successor PC. A conditional branch to
+            # PC+4 would hide its decision. Match B.cond, CB(N)Z and TB(N)Z
+            # as in Generated/Decode.lean, with imm19 or imm14 fixed to 1.
+            word = words[i]
+            if (word & 0xfffffff0 == 0x54000020 or word & 0x7effffe0 == 0x34000020
+                    or word & 0x7e07ffe0 == 0x36000020):
+                fail(f"{name}: conditional branch to fallthrough at {4 * i} hides its direction")
+            run.append(word)
             i += 1
             continue
         if run:
@@ -308,6 +318,8 @@ def strays(folder):
 
 def main():
     if sys.argv[1:] == ["--others"]:
+        for name in REDUCTIONS:
+            print("block", ARM + name)
         for name, statics in {**OTHERS, **vg_closure(name for _, names in FAMILIES.values() for name in names)}.items():
             print("function", ARM + name)
             for symbol, path, size in statics:

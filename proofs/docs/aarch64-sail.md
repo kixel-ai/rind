@@ -12,6 +12,30 @@ on `ArmPilot` carries footnote `¹` until
    every instruction form in the inventory.
 3. Rind accounts for the edits to Sail's inputs before generating that output.
 
+[ObserverCheck](../Rind/Aarch64/ObserverCheck.lean) checks what the current
+slice reveals. A Lean elaboration check follows each of the 175 execution
+equations to its hooks, rejects raw memory and trace access outside the
+checked updates and requires classification of new forms. The kernel checks
+the hook results. For grouped LD1 and ST1 it checks the ordered addresses
+for one to four registers, with and without writeback. For LD2 it checks
+the interleaved stream and proves that recording only one register's worth
+of addresses fails for every successful transfer. The dependency check
+alone shows reachability. It cannot count calls on each path or establish
+equivalence to Arm's output.
+
+A run records the PC of every instruction. With a public exit (including
+x30 for a return), two runs of a constant-time routine also agree on the
+last successor. A conditional branch to the following instruction would
+hide its direction, so `admin/aarch64-words` rejects it in release listings.
+The slice contains no integer divide or floating-point arithmetic. Operand
+timing assumes [DIT or equivalent hardware behaviour](../../docs/platforms.md).
+The observer cannot establish that hardware assumption.
+
+[OrderReductionCt](../Rind/Aarch64/OrderReductionCt.lean) checks both NIST
+order reductions directly on the inline release words. Only the destination
+and source addresses need agree. Execution advances four bytes at each
+instruction, even when the two runs select different limbs.
+
 In the execution proofs below, “Sail” refers to `ArmPilot`. It checks single
 instructions in the EL0 projection of the model.
 The [scope](../verified-garbage/ArmPilot/Scope.lean)
@@ -487,3 +511,7 @@ in `bv_decide`, Lean 4.36's `Lean.Meta.nativeEqTrue` adds a separate
 returns true, whose certificate cake_lpr then checks over the same closure,
 as [`bv_decide` certificates](ledger.md#bv_decide-certificates) describes. The axiom ledger alone cannot
 establish instruction coverage.
+
+## Waiting
+
+- Maintainer (action): Review both timing models before promoting either observer in the [constant-time quest](/quest/m2/tcb/constant-time/ground-leakage-observers-and-close-tested-gaps.md). This review applies only to status changes. Independent proofs can proceed. [Kraken checks](/proofs/Rind/X86_64/Kraken/ObserverCheck.lean) cover access effects, Jcc/JRCXZ decisions, public relative transfers, RET targets, prefetch, POPCNT and CL shifts. [Arm checks](/proofs/Rind/Aarch64/ObserverCheck.lean) cover the current 175 ArmPilot forms and need a public exit for equal final PCs. Neither model specifies latency. Confirm the [DIT, DOITM and MXCSR assumptions](/docs/platforms.md) and the audited provenance required by [the manifest](/benchmarks/constant-time.toml) against the final Sail and Kraken evidence. Keep both observers unaudited until that review and the corresponding grounding are complete.

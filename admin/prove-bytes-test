@@ -1746,6 +1746,15 @@ class ReleaseWordTests(unittest.TestCase):
     def setUp(self):
         self.script = runpy.run_path(str(ROOT / "admin/aarch64-words"))
 
+    def test_branch_observation(self):
+        pieces = self.script["pieces"]
+        for opcode in (0x54000001, 0x3400001f, 0xb5000010, 0x36f80013, 0xb7f8000f):
+            with self.subTest(opcode=hex(opcode)):
+                with self.assertRaisesRegex(SystemExit, "hides its direction"):
+                    pieces("f", [opcode | 1 << 5], {})
+                words = [opcode, opcode | 2 << 5]
+                self.assertEqual(pieces("f", words, {}), [words])
+
     def test_pieces(self):
         pieces = self.script["pieces"]
         self.assertEqual(pieces("f", self.WORDS, self.RELOCS),
