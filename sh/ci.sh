@@ -3,8 +3,9 @@
 # base, then a main upstream, then origin/main), or every task with --all.
 # Over a diff it runs the pr tier, the merge queue's set, plus the nightly
 # tasks a PR owes before it opens: rs-extended, semver, site if the diff edits
-# it or the prose that deploys it or deletes a file, and rs-extended-full if it edits the fuzz targets or the
-# benches. Quest reuses this host's passes for the same inputs.
+# it, edits the prose that deploys it, or deletes a file, and rs-extended-full
+# if it edits the fuzz targets or the benches. Quest reuses this host's passes
+# for the same inputs.
 # CHECK_QUEUE=1, for the merge queue, runs the pr tier's affected tasks alone,
 # stops at the first failure, and reuses no pass an earlier run left on disk.
 # CHECK_MODULES names the tasks to run instead, whatever their tier, or in the
