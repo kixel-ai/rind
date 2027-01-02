@@ -41,6 +41,10 @@ Keep diffs tightly localized to `admin/bench-report` lines 595–728 and `run()`
    - Run `just ci` locally.
    - Verify live on `nixos` (systemd 262 + Linux 6.18.63) in both states: (a) with `bench.slice` idle, run a targeted `admin/bench-report collect --host nixos` (or reservation smoke test), confirm `/sys/fs/cgroup/<s>/cpuset.cpus` is empty on sibling slices after release, and confirm `bench.slice` can start cleanly afterward without `root invalid`; (b) with `bench.slice` active, confirm `admin/bench-report` picks cores outside `bench.slice`, leaves `bench.slice`'s partition intact, and releases cleanly.
 
+### Remaining verification
+
+The local reservation tests cover release and timer cleanup against temporary cgroup files. On nixos with systemd 262, verify an idle reservation clears inherited sibling masks on release and allows a later `bench.slice` start. Repeat with an active partition and confirm `bench.slice` keeps its CPUs and the reservation selects CPUs outside it. In both states, also let the timer do the release (`kill -9` the collector, then `sudo systemctl start --wait bench-report-release.service`) and confirm the masks clear.
+
 ## Closes
 
 - [kixel-ai/rind#2979](https://github.com/kixel-ai/rind/issues/2979)
