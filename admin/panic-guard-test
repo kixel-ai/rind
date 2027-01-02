@@ -24,6 +24,8 @@ git_env.clear()
 
 g = runpy.run_path(__file__.removesuffix("-test"))
 GuardError, Site, Entry, Theorem, Manifest = (g[name] for name in ("GuardError", "Site", "Entry", "Theorem", "Manifest"))
+# What is no one Rust function: a `do` block, an `if`, a `match`, and a name like rind's.
+OTHERS = ("Aeneas.Std.bind", "Bind.bind", "ite", "dite", "Option.casesOn", "rindle.x86_64.mid.a.a")
 INDEX, ARITHMETIC = "clippy::indexing_slicing", "clippy::arithmetic_side_effects"
 
 
@@ -261,12 +263,13 @@ class Checkout(unittest.TestCase):
         self.assertEqual(g["check"](self.root), Manifest([held()], [], []))
 
     def test_a_do_block_is_not_to_be_listed(self):
-        block = theorem(rust="", function="Aeneas.Std.bind")
-        self.manifest.write_text(g["render"](Manifest([held()], [theorem(), block], [])))
-        with self.assertRaisesRegex(GuardError, "`do` block.*a_panic_free"):
-            g["check"](self.root)
-        # A base from before this was refused can still be read.
-        self.assertIn(block, g["committed"](self.root).theorems)
+        for function in OTHERS:
+            block = theorem(rust="", function=function)
+            self.manifest.write_text(g["render"](Manifest([held()], [theorem(), block], [])))
+            with self.assertRaisesRegex(GuardError, rf"`do` block.*a_panic_free \({function}\)"):
+                g["check"](self.root)
+            # A base from before this was refused can still be read.
+            self.assertIn(block, g["committed"](self.root).theorems)
 
     def test_a_generated_module_is_there(self):
         (self.root / "proofs/copies.toml").write_text('[tables]\nmodules = ["Rind.Aarch64.A"]\n')
@@ -558,7 +561,7 @@ class Proofs(unittest.TestCase):
         self.refresh([row(), {"unread": "rind.x86_64.witness.b_panic_free", "module": "Rind.X86_64.A"}])
 
     def test_refuses_a_do_block(self):
-        for function in ("Aeneas.Std.bind", "Bind.bind"):
+        for function in OTHERS:
             # Even where it is no evidence, and so would be left out.
             for circular in (False, True):
                 with self.assertRaisesRegex(GuardError, "`do` block.*a_panic_free"):
