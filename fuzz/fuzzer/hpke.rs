@@ -281,10 +281,16 @@ fn later(
     }
 }
 
-/// Whether `point` is a NIST KEM's point in compressed form, or SEC1's compact
-/// one without a sign, neither of which RFC 9180 defines a key in.
+/// Whether `point` is a NIST KEM's point in compressed form, or a [`compact`]
+/// one, neither of which RFC 9180 defines a key in.
 fn compressed(kem: &Kem, point: &[u8]) -> bool {
-    kem != &DHKEM_X25519_HKDF_SHA256 && matches!(point.first(), Some(2 | 3 | 5))
+    kem != &DHKEM_X25519_HKDF_SHA256 && matches!(point.first(), Some(2 | 3)) || compact(kem, point)
+}
+
+/// Whether `point` is a NIST KEM's point in SEC1's compact form, an
+/// x-coordinate without a sign.
+fn compact(kem: &Kem, point: &[u8]) -> bool {
+    kem != &DHKEM_X25519_HKDF_SHA256 && point.first() == Some(&5)
 }
 
 /// `kem` against hpke-rs alone, in the suite `input` picks. Its libcrux
@@ -381,12 +387,13 @@ fn alone<C: HpkeCrypto + HpkeDefaultPrng + 'static>(
             )
         });
         // libcrux refuses a well-formed X-Wing encapsulation whose X25519
-        // share is non-contributory, which rind takes, and RustCrypto parses
-        // no hybrid point, which rind takes as aws-lc-rs does. RustCrypto
-        // also takes a compressed one, which RFC 9180 does not.
+        // share is non-contributory, which rind takes. RustCrypto parses no
+        // hybrid point, which rind takes as aws-lc-rs does. Both take a
+        // compressed one, though RFC 9180 does not, so their outputs must
+        // agree, and RustCrypto alone takes SEC1's compact one.
         let policy = match (&ours, &theirs_out) {
             (Some((_, Some(_))), None) => non_contributory(kem, &enc) || dhkem && hybrid(kem, &enc),
-            (None, Some(_)) => dhkem && compressed(kem, &enc),
+            (None, Some(_)) => dhkem && compact(kem, &enc),
             _ => false,
         };
         if !policy {

@@ -205,7 +205,7 @@ fn check(
     let loaded = ours::PublicKey::new(ours_algorithm, peer);
     let ours_secret = loaded.and_then(|peer| ours_key.agree(peer.as_ref()));
     let direct = ours_key.agree(peer);
-    let nist = scalar.len() != 32 || peer.len() != 32;
+    let nist = ours_algorithm != &ours::X25519;
     if nist && matches!(peer.first(), Some(0x02 | 0x03 | 0x06 | 0x07)) {
         assert!(direct.is_err());
     } else {

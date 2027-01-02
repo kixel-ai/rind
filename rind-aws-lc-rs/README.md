@@ -109,12 +109,11 @@ These items are left out, so code using them fails to build:
 - `error::KeyRejected` shows rind's reason in `Display`. Its `description_()` uses aws-lc-rs's names. A malformed key of another algorithm, curve or size may be named for that difference where aws-lc-rs reports `InvalidEncoding`, `UnexpectedError` or `InconsistentComponents`. Unsupported DSA keys and DH public keys can give `InvalidEncoding` where aws-lc-rs reports `WrongAlgorithm`.
 - `VerificationAlgorithm::verify_digest_sig` and `verify_digest` fail for RSA, as they do for Ed25519: rind verifies RSA only over a message it hashes itself.
 - An Ed25519 public key of small order verifies no signature. `signature::ParsedPublicKey::new` refuses it, and one that is not a point of the curve, where aws-lc-rs loads both.
-- A PKCS#8 v2 Ed25519 key whose public key does not match is refused.
 - ECDSA and ECDH key pairs whose curve is given by explicit parameters rather
   than its name are refused, which AWS-LC loads when they match a curve it knows.
 - A private key, or an Ed25519, RSA, or ML-DSA `SubjectPublicKeyInfo`, with bytes after it is refused, as is an RSA `SubjectPublicKeyInfo` with malformed algorithm parameters. aws-lc-rs loads them.
 - `pbkdf2::verify` fails if the value to check is longer than PBKDF2 allows, where aws-lc-rs panics.
-- An RSA public key, from `rsa::PublicKey::from_der` or elsewhere, must have a modulus of 1024 to 8192 bits, the range rind verifies with.
+- An RSA public key, from `rsa::PublicKey::from_der` or elsewhere, must have a modulus of 1017 to 8192 bits, the range rind verifies with: sizes count in bytes, so 1017 bits pass for 1024.
 - `sign` on an RSA key pair fails if the signature buffer is not as long as the modulus, where aws-lc-rs panics.
 - `hkdf::Prk::new_less_safe` takes a key of any length, where aws-lc-rs panics over 64 bytes.
 - `try_fips_cpu_jitter_entropy()` fails, where aws-lc-rs's default build answers `Ok`: rind seeds from the operating system, not from CPU jitter.

@@ -6,7 +6,9 @@
 //! same public key, but for what rind-ring's README lists.
 
 use der::elements;
+use edit::edited;
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use num_bigint::BigUint;
 use rind_ring as ours;
 use ring as theirs;
 use ring::signature::KeyPair as _;
@@ -101,22 +103,16 @@ fuzz_target!(|input: Input| {
     }
 });
 
-/// `bytes` after `edit`.
-fn edited(bytes: &[u8], edit: &edit::Edit) -> Vec<u8> {
-    let mut bytes = bytes.to_vec();
-    edit.apply(&mut bytes);
-    bytes
-}
-
-const RSA_2048: &[u8] = include_bytes!("../../rind/src/high/rsa/rsa2048.der");
-
 fn rsa(load: &Rsa, encoding: u8, message: &[u8], signature: &edit::Edit) {
-    let (ours, theirs) = match load {
+    // Each crate's key, and the integers it has, if they parse.
+    let (ours, theirs, integers) = match load {
         Rsa::Pkcs8(key) => {
             let key = key.bytes();
+            let pkcs1 = der::sequence(&key).and_then(|fields| elements(fields).nth(2));
             (
                 ours::rsa::KeyPair::from_pkcs8(&key),
                 theirs::rsa::KeyPair::from_pkcs8(&key),
+                pkcs1.map_or(Vec::new(), |(_, pkcs1)| integers(pkcs1)),
             )
         }
         Rsa::Der(key) => {
@@ -124,24 +120,21 @@ fn rsa(load: &Rsa, encoding: u8, message: &[u8], signature: &edit::Edit) {
             (
                 ours::rsa::KeyPair::from_der(&key),
                 theirs::rsa::KeyPair::from_der(&key),
+                integers(&key),
             )
         }
         Rsa::Components { field, zeros, edit } => {
-            // Without the version, which comes first, or DER's sign bytes.
-            let mut integers: Vec<Vec<u8>> = elements(der::sequence(RSA_2048).unwrap())
-                .skip(1)
-                .map(|(_, integer)| integer.strip_prefix(&[0]).unwrap_or(integer).to_vec())
-                .collect();
-            let field = usize::from(*field) % integers.len();
-            let changed = edited(&integers[field], edit);
-            let zeros = usize::from(*zeros % 4);
-            integers[field] = [vec![0; zeros], changed].concat();
-            let [n, e, d, p, q, dp, dq, qi] = &integers[..] else {
-                unreachable!()
-            };
+            let mut stripped = integers(fixtures::RSA_PKCS1);
+            let field = usize::from(*field) % stripped.len();
+            stripped[field] = edited(&stripped[field], edit);
+            let mut padded = stripped.clone();
+            padded[field].splice(..0, vec![0; usize::from(*zeros % 4)]);
             macro_rules! components {
-                ($c:ident) => {{
+                ($c:ident, $integers:expr) => {{
                     use $c::rsa::{KeyPair, KeyPairComponents, PublicKeyComponents};
+                    let [n, e, d, p, q, dp, dq, qi] = &$integers[..] else {
+                        unreachable!()
+                    };
                     KeyPair::from_components(&KeyPairComponents {
                         public_key: PublicKeyComponents { n, e },
                         d,
@@ -153,12 +146,13 @@ fn rsa(load: &Rsa, encoding: u8, message: &[u8], signature: &edit::Edit) {
                     })
                 }};
             }
-            let (ours, theirs) = (components!(ours), components!(theirs));
-            // rind takes private integers however wide their encoding is.
-            if zeros > 0 && field >= 2 {
-                return;
-            }
-            (ours, theirs)
+            // rind takes private integers however wide their encoding is, so
+            // zeros before one must change nothing, where ring refuses them.
+            let theirs = match field {
+                0 | 1 => components!(theirs, padded),
+                _ => components!(theirs, stripped),
+            };
+            (components!(ours, padded), theirs, stripped)
         }
     };
     /// Each crate's signature by `$key` under the encoding picked, and the
@@ -188,7 +182,7 @@ fn rsa(load: &Rsa, encoding: u8, message: &[u8], signature: &edit::Edit) {
         // exponent only as it signs.
         (Err(_), Ok(theirs)) => {
             let signs = sign!(theirs, theirs).0.is_ok();
-            assert!(!signs || wrong_exponent(load), "refused a sound key");
+            assert!(!signs || wrong_exponent(&integers), "refused a sound key");
             return;
         }
         (Ok(_), Err(e)) => panic!("took a key ring refuses: {e}"),
@@ -217,18 +211,26 @@ fn rsa(load: &Rsa, encoding: u8, message: &[u8], signature: &edit::Edit) {
     }
 }
 
-/// Whether the private exponent `load` gives is not its key's, which aws-lc
-/// checks as rind does.
-fn wrong_exponent(load: &Rsa) -> bool {
-    use aws_lc_rs::rsa::KeyPair;
-    match load {
-        Rsa::Pkcs8(key) => KeyPair::from_pkcs8(&key.bytes()).is_err(),
-        Rsa::Der(key) => KeyPair::from_der(&key.bytes()).is_err(),
-        Rsa::Components { field, edit, .. } => {
-            let (_, d) = elements(der::sequence(RSA_2048).unwrap()).nth(3).unwrap();
-            field % 8 == 2 && edit.apply(&mut d.strip_prefix(&[0]).unwrap_or(d).to_vec())
-        }
-    }
+/// The integers of the PKCS#1 private key `pkcs1` after its version, without
+/// DER's sign bytes, up to the first that does not parse.
+fn integers(pkcs1: &[u8]) -> Vec<Vec<u8>> {
+    elements(der::sequence(pkcs1).unwrap_or_default())
+        .skip(1)
+        .map(|(_, integer)| integer.strip_prefix(&[0]).unwrap_or(integer).to_vec())
+        .collect()
+}
+
+/// Whether the private exponent among a key's `integers` does not invert its
+/// public one, modulo each prime less one.
+fn wrong_exponent(integers: &[Vec<u8>]) -> bool {
+    let [_, e, d, p, q, ..] = integers else {
+        return false;
+    };
+    let [e, d, p, q] = [e, d, p, q].map(|integer| BigUint::from_bytes_be(integer));
+    let one = BigUint::from(1u8);
+    [p, q]
+        .into_iter()
+        .any(|prime| &e * &d % (prime - &one) != one)
 }
 
 fn ecdsa(load: &Ecdsa, algorithm: u8, message: &[u8], signature: &edit::Edit, public: &edit::Edit) {

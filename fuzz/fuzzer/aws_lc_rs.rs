@@ -7,6 +7,7 @@
 //! wraps. rind may refuse a key aws-lc-rs loads only as its README says.
 
 use aws_lc_rs as theirs;
+use edit::edited;
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
 use rind_aws_lc_rs as ours;
 
@@ -108,13 +109,6 @@ fuzz_target!(init: loaders_load(), |input: Input| {
         Input::Cipher(input) => cipher(&input),
     }
 });
-
-/// `bytes` after `edit`.
-fn edited(bytes: &[u8], edit: &edit::Edit) -> Vec<u8> {
-    let mut bytes = bytes.to_vec();
-    edit.apply(&mut bytes);
-    bytes
-}
 
 /// What loading a key gives: its public key, or its own bytes where a call
 /// gives none, or `KeyRejected`'s name for why it was refused.
@@ -231,6 +225,31 @@ fn loaders_load() {
         assert!(theirs.is_ok());
         check(loader, &sized, load_ours(loader, &sized), theirs);
     }
+    // DSA and DH keys, which aws-lc-rs reads before it refuses their
+    // algorithm, and rind does not. DSA's q has to be of 160 bits, though
+    // neither it nor p need be prime.
+    const DSA: &[u8] = &[6, 7, 0x2a, 0x86, 0x48, 0xce, 0x38, 4, 1];
+    const DH: &[u8] = &[6, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 3, 1];
+    let two = [2, 1, 2];
+    let integer = |len| der::encode(0x02, &vec![0x7f; len]);
+    let q = der::encode(0x02, &[&[0][..], &[0xff; 20]].concat());
+    let dsa = der::encode(0x30, &[&integer(21), &q, &two[..]].concat());
+    let dsa = der::encode(0x30, &[DSA, &dsa].concat());
+    let dh = der::encode(0x30, &[&integer(21), &two[..]].concat());
+    let dh = der::encode(0x30, &[DH, &dh].concat());
+    let bits = der::encode(0x03, &[&[0], &two[..]].concat());
+    let private = [&[2, 1, 0], &dsa[..], &der::encode(0x04, &two)].concat();
+    for (loader, key) in [
+        (ED25519_PUBLIC, [&dsa[..], &bits].concat()),
+        (ED25519_PUBLIC, [&dh[..], &bits].concat()),
+        (ED25519_PRIVATE, private),
+    ] {
+        let key = der::encode(0x30, &key);
+        let (ours, theirs) = (load_ours(loader, &key), load_theirs(loader, &key));
+        assert_eq!(theirs, Err("WrongAlgorithm"));
+        assert_eq!(ours, Err("InvalidEncoding"));
+        check(loader, &key, ours, theirs);
+    }
 }
 
 /// Checks what loader `loader` made of `key` on each side: the same public
@@ -252,7 +271,7 @@ fn check(loader: u8, key: &[u8], ours: Loaded, theirs: Loaded) {
                         *theirs,
                         "InvalidEncoding" | "UnexpectedError" | "InconsistentComponents"
                     )
-                || (*ours, *theirs) == ("InvalidEncoding", "WrongAlgorithm"),
+                || (*ours, *theirs) == ("InvalidEncoding", "WrongAlgorithm") && der::dsa_or_dh(key),
             "loader {loader}: rind says {ours}, aws-lc-rs {theirs}"
         ),
     }
@@ -291,6 +310,9 @@ fn modulus_out_of_range(key: &[u8]) -> bool {
     })
 }
 
+/// The loader of Ed25519 key pairs from PKCS#8.
+const ED25519_PRIVATE: u8 = 5;
+
 /// The loader of Ed25519 public keys.
 const ED25519_PUBLIC: u8 = 29;
 
@@ -298,7 +320,7 @@ const ED25519_PUBLIC: u8 = 29;
 /// under which nothing verifies.
 fn no_ed25519_key(key: &[u8]) -> bool {
     key.last_chunk()
-        .is_none_or(|key| !oracle::ed25519_point(key) || oracle::ed25519_small_order(key))
+        .is_some_and(|key| !oracle::ed25519_point(key) || oracle::ed25519_small_order(key))
 }
 
 fn check_scalar(curve: u8, scalar: &[u8], edit: &edit::Edit) {

@@ -478,6 +478,19 @@ fn ed25519_api_parity() {
             ),
         ),
         (
+            "v2 with another pubkey",
+            der(
+                0x30,
+                &[
+                    &[0x02, 0x01, 0x01][..],
+                    &der(0x30, &oid),
+                    &key,
+                    &der(0x81, &[0; 33]),
+                ]
+                .concat(),
+            ),
+        ),
+        (
             "v2 pubkey tagged [0]",
             der(
                 0x30,

@@ -4,7 +4,7 @@
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
 
 /// Bytes to flip in a message, then how many to cut from its end.
-#[derive(Arbitrary, Debug)]
+#[derive(Arbitrary, Debug, Default)]
 pub struct Edit {
     flips: Vec<(u16, u8)>,
     cut: u8,
@@ -23,4 +23,13 @@ impl Edit {
         bytes.truncate(bytes.len().saturating_sub(usize::from(self.cut)));
         *bytes != original
     }
+}
+
+/// `bytes` after `edit`.
+// Only some targets use it.
+#[allow(dead_code)]
+pub fn edited(bytes: &[u8], edit: &Edit) -> Vec<u8> {
+    let mut bytes = bytes.to_vec();
+    edit.apply(&mut bytes);
+    bytes
 }

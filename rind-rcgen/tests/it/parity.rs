@@ -116,23 +116,50 @@ fn encodings() -> Vec<(&'static str, Vec<u8>)> {
 
 /// Keys rcgen loads through AWS-LC that rind refuses: curves given by
 /// explicit parameters, and bytes after the key.
-fn refused() -> Vec<(&'static str, Vec<u8>)> {
+fn refused() -> Vec<(&'static str, &'static SignatureAlgorithm, Vec<u8>)> {
     let key = EcdsaKeyPair::generate(&ecdsa::sign::P256_SHA256_ASN1).unwrap();
+    let ed25519 = rind::ed25519::KeyPair::generate().unwrap();
+    let rsa_pkcs1 = &include_bytes!("../../../rind/src/high/rsa/rsa2048.der")[..];
+    let rsa_pkcs8 = &include_bytes!("../../../rind/src/high/rsa/rsa2048.pkcs8.der")[..];
     vec![
         (
+            "RSA PKCS#1 with a byte after it",
+            &PKCS_RSA_SHA256,
+            [rsa_pkcs1, &[0]].concat(),
+        ),
+        (
+            "RSA PKCS#8 with a byte after it",
+            &PKCS_RSA_SHA256,
+            [rsa_pkcs8, &[0]].concat(),
+        ),
+        (
+            "Ed25519 PKCS#8 v1 with a byte after it",
+            &PKCS_ED25519,
+            [ed25519.to_pkcs8v1().as_ref(), &[0]].concat(),
+        ),
+        (
+            "Ed25519 PKCS#8 v2 with a byte after it",
+            &PKCS_ED25519,
+            [ed25519.to_pkcs8().as_ref(), &[0]].concat(),
+        ),
+        (
             "P-256 SEC1 with a byte after it",
+            &PKCS_ECDSA_P256_SHA256,
             [key.to_sec1().as_ref(), &[0]].concat(),
         ),
         (
             "P-256 PKCS#8 with a byte after it",
+            &PKCS_ECDSA_P256_SHA256,
             [key.to_pkcs8().as_ref(), &[0]].concat(),
         ),
         (
             "P-256 SEC1 with explicit parameters",
+            &PKCS_ECDSA_P256_SHA256,
             include_bytes!("../data/p256-explicit.sec1.der").to_vec(),
         ),
         (
             "P-256 PKCS#8 with explicit parameters",
+            &PKCS_ECDSA_P256_SHA256,
             include_bytes!("../data/p256-explicit.pkcs8.der").to_vec(),
         ),
     ]
@@ -140,11 +167,13 @@ fn refused() -> Vec<(&'static str, Vec<u8>)> {
 
 #[test]
 fn refuses_what_rcgen_loads() {
-    for (name, der) in refused() {
-        let theirs = rcgen::KeyPair::from_der_and_sign_algo(
-            &labels(&der)[if name.contains("PKCS#8") { 0 } else { 1 }],
-            &PKCS_ECDSA_P256_SHA256,
-        );
+    for (name, alg, der) in refused() {
+        // The label of its own encoding.
+        let own = ["PKCS#8", "SEC1", "PKCS#1"]
+            .iter()
+            .position(|encoding| name.contains(encoding))
+            .unwrap();
+        let theirs = rcgen::KeyPair::from_der_and_sign_algo(&labels(&der)[own], alg);
         assert!(theirs.is_ok(), "{name}: rcgen refuses it");
         for key in labels(&der) {
             assert!(KeyPair::try_from(&key).is_err(), "{name}");

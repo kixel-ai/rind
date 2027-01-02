@@ -23,7 +23,9 @@ use aws_lc_rs::signature::KeyPair as _;
 use aws_lc_rs::{
     agreement as theirs_ecdh, kem as their_kem, rsa as their_rsa, signature as theirs,
 };
-use der::{element, elements, sequence, spki, spki_parameters, trailing};
+use der::{
+    elements, sequence, spki, spki_algorithm, spki_explicit_curve, spki_parameters, trailing,
+};
 use libfuzzer_sys::fuzz_target;
 use rind::agreement as ours_ecdh;
 use rind::kem as our_kem;
@@ -965,7 +967,7 @@ fn ecdsa_spki(curve: &Curve, input: &[u8]) {
     let theirs = theirs::ParsedPublicKey::new(curve.theirs_verify, input);
     // aws-lc-rs takes a bare point here too, and a curve's explicit
     // parameters in place of its name.
-    let refused = !spki(input) || trailing(input) || explicit_curve(input);
+    let refused = !spki(input) || trailing(input) || spki_explicit_curve(input);
     agree(&ours, &theirs, refused.into());
     let Ok(ours) = ours else {
         return;
@@ -1029,7 +1031,7 @@ fn ecdh_spki(ecdh: &Ecdh, input: &[u8]) {
         .as_ref()
         .is_ok_and(|key| key.format() != Format::X509)
         || trailing(input)
-        || explicit_curve(input);
+        || spki_explicit_curve(input);
     if !id_ecdh(input) {
         agree(&ours, &theirs, refused.into());
     }
@@ -1090,19 +1092,6 @@ fn same_peer(ecdh: &Ecdh, ours: &[u8], theirs: &[u8]) {
 fn spki_point(input: &[u8]) -> Option<&[u8]> {
     let (tag, bits) = elements(sequence(input)?).nth(1)?;
     (tag == 0x03).then_some(bits)?.strip_prefix(&[0])
-}
-
-/// The object identifier and parameters of the `SubjectPublicKeyInfo`
-/// `input`'s algorithm.
-fn spki_algorithm(input: &[u8]) -> Option<(&[u8], &[u8])> {
-    let (tag, oid, parameters) = element(sequence(sequence(input)?)?)?;
-    (tag == 0x06).then_some((oid, parameters))
-}
-
-/// Whether the `SubjectPublicKeyInfo` `input` gives its curve's parameters
-/// in place of its name, which aws-lc-rs takes for a curve it knows.
-fn explicit_curve(input: &[u8]) -> bool {
-    spki_algorithm(input).is_some_and(|(_, parameters)| parameters.first() == Some(&0x30))
 }
 
 /// Whether the `SubjectPublicKeyInfo` `input` names id-ecDH, which WebCrypto
