@@ -47,6 +47,10 @@ opaque low.x86_64.aes.aes128_encrypt : Std.Array U8 16#usize → Std.Array U8 16
 opaque low.x86_64.aes.aes128_encrypt_words : Std.Array U8 16#usize → Std.Array U8 16#usize →
   Std.Array (Std.Array U8 16#usize) 11#usize → Result (Std.Array U8 16#usize)
 
+/-- The first eight bytes of the cipher of the first argument, as a little-endian word. -/
+opaque low.x86_64.aes.aes128_encrypt_low : Std.Array U8 16#usize →
+  Std.Array (Std.Array U8 16#usize) 11#usize → Result U64
+
 /-- The inverse cipher of the second argument, over whatever the first holds. -/
 opaque low.x86_64.aes.aes128_decrypt : Std.Array U8 16#usize → Std.Array U8 16#usize →
   Std.Array (Std.Array U8 16#usize) 11#usize → Result (Std.Array U8 16#usize)
@@ -78,6 +82,10 @@ opaque low.x86_64.aes.aes256_encrypt : Std.Array U8 16#usize → Std.Array U8 16
 /-- The cipher of the second argument, over whatever the first holds, passed in registers. -/
 opaque low.x86_64.aes.aes256_encrypt_words : Std.Array U8 16#usize → Std.Array U8 16#usize →
   Std.Array (Std.Array U8 16#usize) 15#usize → Result (Std.Array U8 16#usize)
+
+/-- The first eight bytes of the cipher of the first argument, as a little-endian word. -/
+opaque low.x86_64.aes.aes256_encrypt_low : Std.Array U8 16#usize →
+  Std.Array (Std.Array U8 16#usize) 15#usize → Result U64
 
 /-- The inverse cipher of the second argument, over whatever the first holds. -/
 opaque low.x86_64.aes.aes256_decrypt : Std.Array U8 16#usize → Std.Array U8 16#usize →

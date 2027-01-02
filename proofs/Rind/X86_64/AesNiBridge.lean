@@ -11,7 +11,7 @@ public import Rind.BytesLayout
 
 The generic call rule gives each block's proof its entry state and turns the
 final memory into what Rust reads: `aes*_encrypt` is the cipher under the
-round keys Rust passes, `aes*_decrypt` the equivalent inverse cipher under
+round keys Rust passes, `aes*_encrypt_low` its first word, `aes*_decrypt` the equivalent inverse cipher under
 the same keys reversed, and `aes*_invert` writes those keys. `aes*_expand`
 writes the key's round keys.
 -/
@@ -62,6 +62,17 @@ def blockDesc {N : Usize} (small : N.val ≤ 15) (out b : Std.Array U8 16#usize)
   fits := by simp [Arg.room]; omega
   onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes])
 
+/-- What the two encryptions that return a word pass. -/
+def lowDesc {N : Usize} (small : N.val ≤ 15) (b : Std.Array U8 16#usize)
+    (rk : Std.Array (Std.Array U8 16#usize) N) : CallDesc Unit where
+  args := [(.rdi, .ref (bytes b)), (.rsi, .ref (bytes rk))]
+  clobbers := volatile
+  low := true
+  high := true
+  masks := true
+  fits := by simp [Arg.room]; omega
+  onto := fun _ _ => ⟨(), rfl⟩
+
 /-- What the three inverse schedules pass. -/
 def invertDesc {N : Usize} (small : N.val ≤ 15) (out rk : Std.Array (Std.Array U8 16#usize) N) :
     CallDesc (Std.Array (Std.Array U8 16#usize) N) where
@@ -105,20 +116,24 @@ theorem cipher_congr {step last : BitVec 128 → BitVec 128 → BitVec 128} {n :
     | succ j ih => rw [rounds, rounds, ih (by omega), h _ hj]
   rw [cipher, cipher, same _ _ (by omega), h 0 (by omega), h n (Nat.le_refl n)]
 
+/-- Round key `i` at `r`, where Rust passes its round keys. -/
+theorem key_row {n : Nat} {N : Usize} (hN : N.val = n + 1) {rk : Std.Array (Std.Array U8 16#usize) N} {mem : Mem}
+    {a : Addr} (keys : memoryBytes mem a (bytes rk).length = bytes rk) (i : Nat) (hi : i ≤ n) :
+    row mem a i = (rk.val.map decodeKeyBlock)[i]! := by
+  have len : rk.val.length = n + 1 := by rw [rk.property, hN]
+  rw [getElem!_pos _ i (by simp [len]; omega), List.getElem_map]
+  exact row_of keys (by omega)
+
 /-- What a cipher's proof says of the bytes Rust reads back, when Rust's round keys are at RDX. -/
 theorem Post.result {n : Nat} {N : Usize} (hN : N.val = n + 1) {step last : BitVec 128 → BitVec 128 → BitVec 128}
     {x : BitVec 128} {s u : asm.S} (post : Post step last n x s u) {rk : Std.Array (Std.Array U8 16#usize) N}
     (keys : memoryBytes s.vg.mem (s.vg.gpr .rdx) (bytes rk).length = bytes rk) {r : Std.Array U8 16#usize}
     (hr : bytes r = memoryBytes u.vg.mem (s.vg.gpr .rdi) 16) :
     r = storeBytes (cipher step last n (fun i => (rk.val.map decodeKeyBlock)[i]!) x) := by
-  have len : rk.val.length = n + 1 := by rw [rk.property, hN]
-  have key (i : Nat) (hi : i ≤ n) : row s.vg.mem (s.vg.gpr .rdx) i = (rk.val.map decodeKeyBlock)[i]! := by
-    rw [getElem!_pos _ i (by simp [len]; omega), List.getElem_map]
-    exact row_of keys (by omega)
   have read : u.vg.mem.readW (s.vg.gpr .rdi) 128 = decodeKeyBlock r := by
     have := row_of (xs := [r]) (by simpa using hr.symm) (i := 0) (by simp)
     simpa [row] using this
-  rw [← store_decode r, ← read, post.out, cipher_congr key]
+  rw [← store_decode r, ← read, post.out, cipher_congr (key_row hN keys)]
 
 theorem encrypt_call {n : Nat} {N : Usize} (hN : N.val = n + 1) (small : N.val ≤ 15)
     {step last : BitVec 128 → BitVec 128 → BitVec 128} {code : Prog asm.I}
@@ -181,6 +196,38 @@ theorem encrypt_words_call {n : Nat} {N : Usize} (hN : N.val = n + 1) (small : N
       simp [wordsDesc, Operands.owned, refMuts])
   · change bytes r = memoryBytes u.vg.mem (s.vg.gpr .rdi) _ ++ [] at hr
     simpa using hr
+
+theorem encrypt_low_call {n : Nat} {N : Usize} (hN : N.val = n + 1) (small : N.val ≤ 15)
+    {step last : BitVec 128 → BitVec 128 → BitVec 128} {code : Prog asm.I}
+    (correct : ∀ s, LowPre n s → ∃ t u, Exec asm.I code s t u ∧
+      LowPost step last n (row s.vg.mem (s.vg.gpr .rdi) 0) s u)
+    {b : Std.Array U8 16#usize} {rk : Std.Array (Std.Array U8 16#usize) N} {rust : Result U64}
+    (sound : Sound (CallDesc.callWith rust code (lowDesc small b rk) fun (_ : Unit) (r : U64) => r)) :
+    rust = ok ⟨(cipher step last n (fun i => (rk.val.map decodeKeyBlock)[i]!) (loadBytes b.val)).setWidth 64⟩ := by
+  refine result_eq (sound _ fun s e => ?_)
+  obtain ⟨rd, wr⟩ := Entry.plain e ⟨rfl, rfl, rfl⟩
+  have regs := e.args
+  simp only [lowDesc, List.forall_mem_cons, Arg.At] at regs
+  obtain ⟨⟨input, -⟩, ⟨keys, -⟩, -⟩ := regs
+  have pre : LowPre n s := by
+    refine ⟨?_, ?_⟩
+    · rw [rd]
+      simp only [lowDesc, refs, List.filterMap_cons, List.filterMap_nil, bytes_length, size_array, size_u8, hN]; rfl
+    · rw [wr]
+      rfl
+  have block : row s.vg.mem (s.vg.gpr .rdi) 0 = loadBytes b.val :=
+    row_of (xs := [b]) (by simpa using input) (i := 0) (by simp)
+  obtain ⟨t, u, run, post⟩ := correct s pre
+  rw [block] at post
+  refine ⟨t, u, run, .of (changed := [.rax]) rfl ⟨rfl, rfl, rfl⟩ (fun r hr => post.gpr r (by simpa using hr))
+    (congrArg (·.2.2.1) post.rest) fun a _ => congrFun post.mem a, fun r ⟨_, _, hr⟩ => ?_⟩
+  rw [hr, ← cipher_congr (key_row hN keys), ← post.out]
+  simp only [Returns.read]
+  congr 1
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [BitVec.getLsbD_setWidth, BitVec.getLsbD_append]
+  simp [show i < 64 from hi]
 
 theorem decrypt_call {n : Nat} {N : Usize} (hN : N.val = n + 1) (small : N.val ≤ 15)
     {step last : BitVec 128 → BitVec 128 → BitVec 128} {code : Prog asm.I}
@@ -382,6 +429,20 @@ theorem aes256_encrypt_words_eq (rk : Std.Array (Std.Array U8 16#usize) 15#usize
   rw [← cipher_eq .AES_256 _ (length rk rfl)]
   exact encrypt_words_call (n := 14) rfl (by decide) (encrypt_words_correct (.inr (.inr rfl))).1
     (sysv_x86_64_call.aesni (.aes256EncryptWords out b rk))
+
+theorem aes128_encrypt_low_eq (rk : Std.Array (Std.Array U8 16#usize) 11#usize) :
+    low.x86_64.aes.aes128_encrypt_low b rk =
+      ok ⟨(evalCipher .AES_128 (loadBytes b.val) (rk.val.map decodeKeyBlock)).setWidth 64⟩ := by
+  rw [← cipher_eq .AES_128 _ (length rk rfl)]
+  exact encrypt_low_call (n := 10) rfl (by decide) (encrypt_low_correct (.inl rfl)).1
+    (sysv_x86_64_call.aesni (.aes128EncryptLow b rk))
+
+theorem aes256_encrypt_low_eq (rk : Std.Array (Std.Array U8 16#usize) 15#usize) :
+    low.x86_64.aes.aes256_encrypt_low b rk =
+      ok ⟨(evalCipher .AES_256 (loadBytes b.val) (rk.val.map decodeKeyBlock)).setWidth 64⟩ := by
+  rw [← cipher_eq .AES_256 _ (length rk rfl)]
+  exact encrypt_low_call (n := 14) rfl (by decide) (encrypt_low_correct (.inr (.inr rfl))).1
+    (sysv_x86_64_call.aesni (.aes256EncryptLow b rk))
 
 theorem aes128_decrypt_eq (rk : Std.Array (Std.Array U8 16#usize) 11#usize) :
     low.x86_64.aes.aes128_decrypt out b rk =

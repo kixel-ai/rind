@@ -208,6 +208,39 @@ These layouts were rejected:
   P-cores, so only key wrap does. Neither aligning the kernels nor AESENC with
   a memory operand helped.
 
+### The header mask in a register
+
+A header mask needs five bytes of the block. Its AES-128 and AES-256 kernels now
+take the sample by pointer as before, but return the block's first eight bytes
+in RAX instead of writing all 16 to the stack for Rust to load again. Nothing
+else calls them. The cells are ranges over five `swole bench` runs on a Zen 5
+laptop, each the ratio of new to old time of the public call. aws-lc-rs took
+4.5 ns and 6.2 ns there.
+
+| Compared with | AES-128 | AES-256 |
+| --- | --- | --- |
+| Before the change, 2.8 ns and 2.8 ns | 0.85–0.86 | 0.91–0.93 |
+| Before rind#3263 | 1.09 | 0.90–0.92 |
+| Before rind#2946 | 0.80–0.81 | 0.80–0.82 |
+
+On that laptop rind#2946 had made the AES-128 mask faster, and rind#3263 took
+back most of that. What is left of rind#3263's cost is one cycle of twelve.
+On a Ryzen 5 7535HS (Zen 3+) the
+change takes 0.79 to 0.81 of the time with AES-128 and 0.74 to 0.80 with AES-256.
+
+On a Core Ultra 7 270K Plus (Arrow Lake), shared with other work, the cells are
+the median and range of five runs on a P-core and three on an E-core, against
+the code just before the change:
+
+| Mask | P-core | E-core |
+| --- | --- | --- |
+| AES-128 | 0.863 (0.852–0.869), 1.69 to 1.46 ns | 0.499 (0.494–0.501), 4.72 to 2.35 ns |
+| AES-256 | 0.920 (0.916–0.926), 2.14 to 1.97 ns | 0.629 (0.627–0.630), 4.76 to 2.99 ns |
+
+The mask with ChaCha20, whose code did not change, took 1.000 on both. aws-lc-rs
+took 3.82 ns and 5.96 ns on the P-core. The Xeon 6973P-C was not timed, nor was
+the code before rind#2946 on Arrow Lake.
+
 ## VAES from 65 through 255 bytes
 
 The table gives the median and range of elapsed time relative to the

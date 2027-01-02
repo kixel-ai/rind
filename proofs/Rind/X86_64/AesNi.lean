@@ -11,9 +11,9 @@ import Rind.CallDescProof
 /-!
 # The AES-NI single blocks and key schedules, proven
 
-`encrypt_correct`, `encrypt_words_correct`, `decrypt_correct`, `invert_correct` and `expand_correct` hold for AES's three
+`encrypt_correct`, `encrypt_words_correct`, `encrypt_low_correct`, `decrypt_correct`, `invert_correct` and `expand_correct` hold for AES's three
 key sizes: each block writes FIPS 197's result under the round keys Rust
-passed, and nothing else, and its time depends on its pointers alone. The
+passed, or returns its first word, and nothing else, and its time depends on its pointers alone. The
 decryption is the equivalent inverse cipher's.
 
 `AesNiExpand` proves the key schedules.
@@ -100,12 +100,13 @@ theorem Pre.buffers {n : Nat} {s : S} (h : Pre n s) : Buffers n s := ⟨by rw [h
 
 theorem EncryptPre.buffers {n : Nat} {s : S} (h : EncryptPre n s) : Buffers n s := ⟨by rw [h.rd]; simp, h.wr⟩
 
-theorem round_run {n i : Nat} {e s : S} {v : BitVec 128} (he : Buffers n e) (hi : i ≤ n) (op : XBinOp) (h : At e v s) :
-    WP I (.block (Rind.X86_64.AesNi.round op i)) s (At e (op.eval v (row e.vg.mem (e.vg.gpr .rdx) i))) := by
+theorem round_run {n i : Nat} {k : Reg} {e s : S} {v : BitVec 128} (he : ⟨e.vg.gpr k, 16 * (n + 1)⟩ ∈ e.vg.rd) (hi : i ≤ n)
+    (op : XBinOp) (h : At e v s) :
+    WP I (.block (Rind.X86_64.AesNi.round op i k)) s (At e (op.eval v (row e.vg.mem (e.vg.gpr k) i))) := by
   have rd : s.vg.rd = e.vg.rd := congrArg (·.2.1) h.frame.fixed
-  have key : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .rdx + BitVec.ofNat 64 (16 * i)) 16 := by
+  have key : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr k + BitVec.ofNat 64 (16 * i)) 16 := by
     rw [rd, h.gpr]
-    exact inside (List.mem_append_left _ he.rd) hi
+    exact inside (List.mem_append_left _ he) hi
   apply start
   simp only [Rind.X86_64.AesNi.round, x]
   rw [run_key key, run_x, run_nil]
@@ -117,13 +118,13 @@ theorem round_run {n i : Nat} {e s : S} {v : BitVec 128} (he : Buffers n e) (hi 
   · simpa using h.frame.fixed
   · simp [h.state, h.gpr, h.mem]
 
-theorem rounds_run {n : Nat} {e s : S} {v : BitVec 128} (he : Buffers n e) (op : XBinOp) (h : At e v s) :
-    ∀ k ≤ n, WP I (.block (Rind.X86_64.AesNi.rounds op k)) s
-      (At e (rounds op.eval (row e.vg.mem (e.vg.gpr .rdx)) v k))
+theorem rounds_run {n : Nat} {k : Reg} {e s : S} {v : BitVec 128} (he : ⟨e.vg.gpr k, 16 * (n + 1)⟩ ∈ e.vg.rd) (op : XBinOp)
+    (h : At e v s) :
+    ∀ i ≤ n, WP I (.block (Rind.X86_64.AesNi.rounds op i k)) s (At e (rounds op.eval (row e.vg.mem (e.vg.gpr k)) v i))
   | 0, _ => WP.of_runBlock ⟨s, run_nil s, h⟩
-  | k + 1, hk => by
+  | i + 1, hi => by
     rw [Rind.X86_64.AesNi.rounds]
-    exact WP.block_append (WP.mono (rounds_run he op h k (by omega)) fun _ ht => round_run he hk op ht)
+    exact WP.block_append (WP.mono (rounds_run he op h i (by omega)) fun _ ht => round_run he hi op ht)
 
 theorem store_run {n : Nat} {e s : S} {v : BitVec 128} (he : Buffers n e) (h : At e v s) :
     WP I (.block [.vg (.movdquStore (m .rdi 0) .xmm0)]) s fun u =>
@@ -151,10 +152,36 @@ theorem block_run {n : Nat} {e : S} {x : BitVec 128} {enter : List Ins} (he : Bu
     WP I (Rind.X86_64.AesNi.block enter op last n) e (Post op.eval last.eval n x e) := by
   rw [Rind.X86_64.AesNi.block]
   refine WP.block_append (WP.mono entered fun a ha => ?_)
-  refine WP.block_append (WP.mono (round_run he (Nat.zero_le _) .pxor ha) fun b hb => ?_)
-  refine WP.block_append (WP.mono (rounds_run he op hb (n - 1) (by omega)) fun c hc => ?_)
-  refine WP.block_append (WP.mono (round_run he (Nat.le_refl _) last hc) fun d hd => ?_)
+  refine WP.block_append (WP.mono (round_run he.rd (Nat.zero_le _) .pxor ha) fun b hb => ?_)
+  refine WP.block_append (WP.mono (rounds_run he.rd op hb (n - 1) (by omega)) fun c hc => ?_)
+  refine WP.block_append (WP.mono (round_run he.rd (Nat.le_refl _) last hc) fun d hd => ?_)
   exact WP.mono (store_run he hd) fun u ⟨gpr, rest, mem, out⟩ => ⟨gpr, rest, mem, out⟩
+
+theorem low_run {n : Nat} {e : S} (he : LowPre n e) :
+    WP I (Rind.X86_64.AesNi.encryptLow n) e
+      (LowPost (XBinOp.eval .aesenc) (XBinOp.eval .aesenclast) n (row e.vg.mem (e.vg.gpr .rdi) 0) e) := by
+  have keys : ⟨e.vg.gpr .rsi, 16 * (n + 1)⟩ ∈ e.vg.rd := by rw [he.rd]; simp
+  have src : InRegions (e.vg.rd ++ e.vg.wr) (e.vg.gpr .rdi + BitVec.ofNat 64 (16 * 0)) 16 := by
+    rw [he.rd]
+    exact ⟨_, List.mem_cons_self, by simp [Region.Contains]⟩
+  have entered : WP I (.block [.vg (.movdquLoad .xmm0 (m .rdi 0))]) e (At e (row e.vg.mem (e.vg.gpr .rdi) 0)) := by
+    have run := run_key (d := .xmm0) (i := 0) src [] e
+    rw [run_nil] at run
+    refine start ⟨_, run, ⟨fun r _ => by simp, fun r hr => ?_, by simp⟩, by simp⟩
+    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+    simp [hr]
+  rw [Rind.X86_64.AesNi.encryptLow, ← List.singleton_append]
+  refine WP.block_append (WP.mono entered fun a ha => ?_)
+  refine WP.block_append (WP.mono (round_run keys (Nat.zero_le _) .pxor ha) fun b hb => ?_)
+  refine WP.block_append (WP.mono (rounds_run keys .aesenc hb (n - 1) (by omega)) fun c hc => ?_)
+  refine WP.block_append (WP.mono (round_run keys (Nat.le_refl _) .aesenclast hc) fun d hd => ?_)
+  refine start ⟨on d (d.vg.setReg .rax ((d.vg.xmm .xmm0).extractLsb' 0 64)), by rw [runBlock]; rfl, fun r hr => ?_, ?_, hd.mem, ?_⟩
+  · simpa [State.setReg, hr] using hd.gpr r
+  · exact congrArg (·.2.2.2) hd.frame.fixed
+  · refine Eq.trans ?_ (congrArg (BitVec.setWidth 64) hd.state)
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    simp [State.setReg, hi]
 
 /-! ## The inverse schedules -/
 
@@ -273,8 +300,8 @@ theorem encrypt_constant_time {P : S → Prop} {code : Prog I}
       cases r <;> first | exact pub.1 | exact pub.2.1 | exact pub.2.2 | exact absurd hr (by decide))
     ⟨by decide, by decide, by decide⟩
 
-theorem invert_constant_time_of {n : Nat} {code : Prog I} (hc : (check [] code (entry [.rdi, .rsi])).isSome = true) :
-    ConstantTime I (InvertPre n) InvertPublic code :=
+theorem pointers_constant_time {P : S → Prop} {code : Prog I} (hc : (check [] code (entry [.rdi, .rsi])).isSome = true) :
+    ConstantTime I P InvertPublic code :=
   constant_time_of hc (fun s t pub r hr => by cases r <;> first | exact pub.1 | exact pub.2 | exact absurd hr (by decide))
     ⟨by decide, by decide, by decide⟩
 
@@ -295,6 +322,12 @@ def initialEncrypt (n : Nat) : S :=
   { initial 0 16 with vg := { (initial 0 16).vg with rd := [⟨0x100000000, 16⟩, ⟨0x100000000, 16 * (n + 1)⟩] } }
 
 theorem initial_encrypt (n : Nat) : EncryptPre n (initialEncrypt n) := ⟨rfl, rfl⟩
+
+/-- As Rust enters an encryption that returns a word, the block at 0 and the round keys at 2^32. -/
+def initialLow (n : Nat) : S :=
+  { initial 0 0 with vg := { (initial 0 0).vg with rd := [⟨0, 16⟩, ⟨0x100000000, 16 * (n + 1)⟩], wr := [] } }
+
+theorem initial_low (n : Nat) : LowPre n (initialLow n) := ⟨rfl, rfl⟩
 
 theorem initial_block (n : Nat) : Pre n (initial (16 * (n + 1)) 16) := ⟨rfl, rfl⟩
 
@@ -339,6 +372,17 @@ theorem encrypt_words_correct {n : Nat} (hn : Rounds n) :
   · rcases hn with rfl | rfl | rfl <;> exact block_constant_time (by decide +kernel)
 
 set_option maxRecDepth 100000 in
+/-- The first word of the cipher of a block at RDI. -/
+theorem encrypt_low_correct {n : Nat} (hn : Rounds n) :
+    (∀ s, LowPre n s → ∃ t u, Exec I (Rind.X86_64.AesNi.encryptLow n) s t u ∧
+      LowPost evalRound (fun s k => shiftRows (subBytes s) ^^^ k) n (row s.vg.mem (s.vg.gpr .rdi) 0) s u) ∧
+      ConstantTime I (LowPre n) InvertPublic (Rind.X86_64.AesNi.encryptLow n) ∧ ∃ s, LowPre n s := by
+  refine ⟨fun s h => ?_, ?_, _, initial_low n⟩
+  · rw [← encrypt_round, ← encrypt_last]
+    exact low_run h
+  · rcases hn with rfl | rfl | rfl <;> exact pointers_constant_time (by decide +kernel)
+
+set_option maxRecDepth 100000 in
 theorem decrypt_correct {n : Nat} (hn : Rounds n) :
     (∀ s, Pre n s → ∃ t u, Exec I (Rind.X86_64.AesNi.decrypt n) s t u ∧
       Post eqInvRound (fun s k => invShiftRows (invSubBytes s) ^^^ k) n (s.vg.gpr .rcx ++ s.vg.gpr .rax) s u) ∧
@@ -357,7 +401,7 @@ theorem invert_correct {n : Nat} (hn : Rounds n) :
       ConstantTime I (InvertPre n) InvertPublic (Rind.X86_64.AesNi.invert n) ∧ ∃ s, InvertPre n s := by
   have small : n ≤ 14 := by rcases hn with rfl | rfl | rfl <;> decide
   refine ⟨fun _ h => invert_run (by omega) h, ?_, _, initial_invert small⟩
-  rcases hn with rfl | rfl | rfl <;> exact invert_constant_time_of (by decide +kernel)
+  rcases hn with rfl | rfl | rfl <;> exact pointers_constant_time (by decide +kernel)
 
 set_option maxRecDepth 100000 in
 /-- The schedules' pointers are public, and the key is not. -/
@@ -374,6 +418,10 @@ theorem expand_correct (alg : Algorithm) :
 /-- info: 'rind.x86_64.aesNi.encrypt_words_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms encrypt_words_correct
+
+/-- info: 'rind.x86_64.aesNi.encrypt_low_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms encrypt_low_correct
 
 /-- info: 'rind.x86_64.aesNi.decrypt_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

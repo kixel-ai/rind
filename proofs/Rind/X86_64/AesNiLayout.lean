@@ -11,7 +11,7 @@ public import Rind.X86_64.HashBlocksLayout
 
 The single blocks take `n + 1` round keys at RDX, and write 16 bytes at RDI.
 Encryption takes its block at RSI, or in RSI and RCX, and decryption in RAX and
-RCX. The inverse schedules take the round keys at RSI, and write as many at RDI. The key schedules take the key at RDI, and
+RCX. The encryption that returns a word takes its block at RDI and the round keys at RSI. The inverse schedules take the round keys at RSI, and write as many at RDI. The key schedules take the key at RDI, and
 write its round keys at RDX. `AesNi` proves the blocks against these terms,
 and `AesNiBridge` finds them in the buffers Rust passes.
 -/
@@ -60,6 +60,18 @@ structure Post (step last : BitVec 128 → BitVec 128 → BitVec 128) (n : Nat) 
   mem : abi.Outside [⟨s.vg.gpr .rdi, 16⟩] s.vg.mem u.vg.mem
   out : u.vg.mem.readW (s.vg.gpr .rdi) 128 = cipher step last n (row s.vg.mem (s.vg.gpr .rdx)) x
 
+/-- Rust's entry to an encryption that returns a word: the block and the round keys shared at RDI and RSI. -/
+structure LowPre (n : Nat) (s : S) : Prop where
+  rd : s.vg.rd = [⟨s.vg.gpr .rdi, 16⟩, ⟨s.vg.gpr .rsi, 16 * (n + 1)⟩]
+  wr : s.vg.wr = []
+
+/-- RAX is the first eight bytes of the cipher's output for `x`, and nothing else changed but XMM0 and XMM1. -/
+structure LowPost (step last : BitVec 128 → BitVec 128 → BitVec 128) (n : Nat) (x : BitVec 128) (s u : S) : Prop where
+  gpr : ∀ r, r ≠ Reg.rax → u.vg.gpr r = s.vg.gpr r
+  rest : hashBlocks.rest u = hashBlocks.rest s
+  mem : u.vg.mem = s.vg.mem
+  out : u.vg.gpr .rax = (cipher step last n (row s.vg.mem (s.vg.gpr .rsi)) x).setWidth 64
+
 /-- Rust's entry to an inverse schedule: the round keys shared at RSI, and as
 many exclusive bytes at RDI. -/
 structure InvertPre (n : Nat) (s : S) : Prop where
@@ -67,6 +79,7 @@ structure InvertPre (n : Nat) (s : S) : Prop where
   wr : s.vg.wr = [⟨s.vg.gpr .rdi, 16 * (n + 1)⟩]
   apart : (⟨s.vg.gpr .rsi, 16 * (n + 1)⟩ : Region).Disjoint ⟨s.vg.gpr .rdi, 16 * (n + 1)⟩
 
+/-- The pointers are public. The bytes at them are not. -/
 def InvertPublic (s t : S) : Prop := s.vg.gpr .rdi = t.vg.gpr .rdi ∧ s.vg.gpr .rsi = t.vg.gpr .rsi
 
 /-- Round key `i` of the inverse schedule, from the cipher's `k`. -/
