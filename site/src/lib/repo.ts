@@ -26,6 +26,8 @@ export const sources = [
 	"admin/tcb-allowlist",
 	"proofs/Rind/",
 	"docs/migrating/guide.md",
+	"docs/platforms.md",
+	"docs/randomness.md",
 	// What benchmarks.ts's report is rendered from.
 	"admin/bench-report",
 	"admin/lean_foundations.py",

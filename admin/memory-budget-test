@@ -729,7 +729,8 @@ with TemporaryDirectory(dir=ROOT / ".tmp") as d:
     write(Path(d) / "quest", "#!/bin/sh\necho \"$@\"\nexit 75\n")
     (Path(d) / "quest").chmod(0o755)
     os.environ.pop("QUEST_GATE_ADMITTED", None)
-    for admitted, want in ({}, (75, "gate --timeout 12h sh/subshell.sh prove -- admin/prove lean Rind.Der\n")), ({"QUEST_GATE_ADMITTED": "1"}, (2, "")):
+    os.environ.pop("QUEST_GATE_LEASE", None)
+    for admitted, want in ({}, (75, "gate --timeout 12h sh/subshell.sh prove -- admin/prove lean Rind.Der\n")), ({"QUEST_GATE_ADMITTED": "1"}, (2, "")), ({"QUEST_GATE_LEASE": "cmd-1"}, (2, "")):
         run = bash(ROOT / "sh/prove.sh", "lean", "Rind.Der", env={"PATH": f"{d}:{os.environ['PATH']}", "RIND_PROVE_NO_PREFLIGHT": "1", **admitted})
         if (run.returncode, run.stdout) != want:
             sys.exit(f"admin/memory-budget-test: sh/prove.sh with {admitted}: {run}")
