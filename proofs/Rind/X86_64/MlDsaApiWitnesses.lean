@@ -397,7 +397,7 @@ theorem seeded44 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry) :
   obtain ⟨pk, sk, hg⟩ := seed44
   exact ⟨h, hm, he, seed.to_slice, minBounds, pk, sk, hg, trivial⟩
 
-private theorem valid44 :
+theorem valid44 :
     ∃ (kp : Pair44), ∃ pk sk,
       MlDsaStream.Valid p44 kp mlDsa44 minBounds (some (bv seed.val)) pk sk := by
   obtain ⟨pk, sk, hg⟩ := seed44
@@ -406,14 +406,14 @@ private theorem valid44 :
   exact ⟨kp, pk, sk, hv⟩
 
 noncomputable def validKp44 : Pair44 := Classical.choose valid44
-private theorem validKp44_spec : ∃ pk sk,
+theorem validKp44_spec : ∃ pk sk,
     MlDsaStream.Valid p44 validKp44 mlDsa44 minBounds (some (bv seed.val)) pk sk :=
-  Classical.choose_spec valid44
+  by simpa [validKp44] using (Classical.choose_spec valid44)
 noncomputable def validSk44 : List Byte := Classical.choose (Classical.choose_spec validKp44_spec)
-private theorem valid44_chosen :
+theorem valid44_chosen :
     MlDsaStream.Valid p44 validKp44 mlDsa44 minBounds (some (bv seed.val))
       (Classical.choose (Classical.choose_spec validKp44_spec)) validSk44 :=
-  Classical.choose_spec (Classical.choose_spec validKp44_spec)
+  by simpa [validSk44] using (Classical.choose_spec (Classical.choose_spec validKp44_spec))
 theorem signs44 : Signs validKp44 mlDsa44 minBounds validSk44 := valid44_chosen.signs
 
 theorem generateExact44 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry)
@@ -475,7 +475,7 @@ theorem seeded65 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry) :
   obtain ⟨pk, sk, hg⟩ := seed65
   exact ⟨h, hm, he, seed.to_slice, minBounds, pk, sk, hg, trivial⟩
 
-private theorem valid65 :
+theorem valid65 :
     ∃ (kp : Pair65), ∃ pk sk,
       MlDsaStream.Valid p65 kp mlDsa65 minBounds (some (bv seed.val)) pk sk := by
   obtain ⟨pk, sk, hg⟩ := seed65
@@ -484,14 +484,14 @@ private theorem valid65 :
   exact ⟨kp, pk, sk, hv⟩
 
 noncomputable def validKp65 : Pair65 := Classical.choose valid65
-private theorem validKp65_spec : ∃ pk sk,
+theorem validKp65_spec : ∃ pk sk,
     MlDsaStream.Valid p65 validKp65 mlDsa65 minBounds (some (bv seed.val)) pk sk :=
-  Classical.choose_spec valid65
+  by simpa [validKp65] using (Classical.choose_spec valid65)
 noncomputable def validSk65 : List Byte := Classical.choose (Classical.choose_spec validKp65_spec)
-private theorem valid65_chosen :
+theorem valid65_chosen :
     MlDsaStream.Valid p65 validKp65 mlDsa65 minBounds (some (bv seed.val))
       (Classical.choose (Classical.choose_spec validKp65_spec)) validSk65 :=
-  Classical.choose_spec (Classical.choose_spec validKp65_spec)
+  by simpa [validSk65] using (Classical.choose_spec (Classical.choose_spec validKp65_spec))
 theorem signs65 : Signs validKp65 mlDsa65 minBounds validSk65 := valid65_chosen.signs
 
 theorem generateExact65 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry)
@@ -553,7 +553,7 @@ theorem seeded87 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry) :
   obtain ⟨pk, sk, hg⟩ := seed87
   exact ⟨h, hm, he, seed.to_slice, minBounds, pk, sk, hg, trivial⟩
 
-private theorem valid87 :
+theorem valid87 :
     ∃ (kp : Pair87), ∃ pk sk,
       MlDsaStream.Valid p87 kp mlDsa87 minBounds (some (bv seed.val)) pk sk := by
   obtain ⟨pk, sk, hg⟩ := seed87
@@ -562,14 +562,14 @@ private theorem valid87 :
   exact ⟨kp, pk, sk, hv⟩
 
 noncomputable def validKp87 : Pair87 := Classical.choose valid87
-private theorem validKp87_spec : ∃ pk sk,
+theorem validKp87_spec : ∃ pk sk,
     MlDsaStream.Valid p87 validKp87 mlDsa87 minBounds (some (bv seed.val)) pk sk :=
-  Classical.choose_spec valid87
+  by simpa [validKp87] using (Classical.choose_spec valid87)
 noncomputable def validSk87 : List Byte := Classical.choose (Classical.choose_spec validKp87_spec)
-private theorem valid87_chosen :
+theorem valid87_chosen :
     MlDsaStream.Valid p87 validKp87 mlDsa87 minBounds (some (bv seed.val))
       (Classical.choose (Classical.choose_spec validKp87_spec)) validSk87 :=
-  Classical.choose_spec (Classical.choose_spec validKp87_spec)
+  by simpa [validSk87] using (Classical.choose_spec (Classical.choose_spec validKp87_spec))
 theorem signs87 : Signs validKp87 mlDsa87 minBounds validSk87 := valid87_chosen.signs
 
 theorem generateExact87 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry)
