@@ -250,7 +250,7 @@ theorem contextNew : hypotheses_of% MlDsaApi.context_new_spec :=
 
 attribute [local irreducible] keyGenInternal
 
-private abbrev seed := Array.repeat 32#usize 0#u8
+abbrev seed := Array.repeat 32#usize 0#u8
 private theorem bufferLength (n : Usize) : (Array.repeat n 0#u8).to_slice.length = n.val := by
   simp [Slice.length]
 
