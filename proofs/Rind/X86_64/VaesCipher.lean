@@ -286,13 +286,14 @@ theorem vaes_cipher_of_bulk (ENC : Bool) (kernel : VaesKernel)
     rintro ⟨tb', acc⟩ ⟨ht, hacc⟩
     simp only at ht
     subst ht
+    simp only [bind_ok, Std.uncurry_apply_pair]
     apply WP.spec_bind pad
     intro p hp
     obtain ⟨-, -, cipher⟩ := text p hp
     refine (WP.spec_ok _).2 ⟨rfl, cipher, ?_⟩
     rw [hacc, low.x86_64.ghash.Ghash.poly, hhash, join _ _ rfl, ← whole]
     rfl
-  · simp only [↓reduceIte] at hhash ⊢
+  · simp only [↓reduceIte, bind_ok, Std.uncurry_apply_pair] at hhash ⊢
     apply WP.spec_bind pad
     intro p hp
     obtain ⟨len, joined, cipher⟩ := text p hp
