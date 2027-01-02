@@ -367,6 +367,7 @@ impl<P: ParameterSet> KeyPair<P> {
     }
 }
 
+#[cfg(test)]
 impl<P: ParameterSet> KeyPair<P> {
     /// The parameter set's OID.
     pub(crate) const fn oid() -> &'static asn1::ObjectId {

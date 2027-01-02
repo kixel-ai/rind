@@ -290,90 +290,33 @@ fn pbkdf2_tests() {
     }
 }
 
-type EcdsaVector = (
-    &'static str,
-    &'static ecdsa::VerificationAlgorithm,
-    fn(&ecdsa::PublicKey, &[u8], &[u8]) -> Result<(), Error>,
-);
-
-fn ecdsa_vectors() -> [EcdsaVector; 11] {
-    use rind::digest::{Algorithm, Sha256, Sha384, Sha512, digest};
-
-    fn verify<H: Algorithm>(key: &ecdsa::PublicKey, msg: &[u8], sig: &[u8]) -> Result<(), Error> {
-        key.verify_digest(&digest::<H>(msg), sig)
-    }
-
-    // Bind each key to the file's curve, hash, and encoding.
-    [
-        (
-            "ecdsa_secp256r1_sha256_p1363_test.json",
-            &ecdsa::verify::P256_SHA256_FIXED,
-            verify::<Sha256>,
-        ),
-        (
-            "ecdsa_secp256r1_sha256_test.json",
-            &ecdsa::verify::P256_SHA256_ASN1,
-            verify::<Sha256>,
-        ),
-        (
-            "ecdsa_secp256r1_sha512_p1363_test.json",
-            &ecdsa::verify::P256_SHA512_FIXED,
-            verify::<Sha512>,
-        ),
-        (
-            "ecdsa_secp256r1_sha512_test.json",
-            &ecdsa::verify::P256_SHA512_ASN1,
-            verify::<Sha512>,
-        ),
-        (
-            "ecdsa_secp384r1_sha256_test.json",
-            &ecdsa::verify::P384_SHA256_ASN1,
-            verify::<Sha256>,
-        ),
-        (
-            "ecdsa_secp384r1_sha384_p1363_test.json",
-            &ecdsa::verify::P384_SHA384_FIXED,
-            verify::<Sha384>,
-        ),
-        (
-            "ecdsa_secp384r1_sha384_test.json",
-            &ecdsa::verify::P384_SHA384_ASN1,
-            verify::<Sha384>,
-        ),
-        (
-            "ecdsa_secp384r1_sha512_p1363_test.json",
-            &ecdsa::verify::P384_SHA512_FIXED,
-            verify::<Sha512>,
-        ),
-        (
-            "ecdsa_secp384r1_sha512_test.json",
-            &ecdsa::verify::P384_SHA512_ASN1,
-            verify::<Sha512>,
-        ),
-        (
-            "ecdsa_secp521r1_sha512_p1363_test.json",
-            &ecdsa::verify::P521_SHA512_FIXED,
-            verify::<Sha512>,
-        ),
-        (
-            "ecdsa_secp521r1_sha512_test.json",
-            &ecdsa::verify::P521_SHA512_ASN1,
-            verify::<Sha512>,
-        ),
-    ]
+macro_rules! ecdsa_vectors {
+    ($check:ident) => {
+        $check::<ecdsa::P256Sha256Fixed>("ecdsa_secp256r1_sha256_p1363_test.json");
+        $check::<ecdsa::P256Sha256Asn1>("ecdsa_secp256r1_sha256_test.json");
+        $check::<ecdsa::P256Sha512Fixed>("ecdsa_secp256r1_sha512_p1363_test.json");
+        $check::<ecdsa::P256Sha512Asn1>("ecdsa_secp256r1_sha512_test.json");
+        $check::<ecdsa::P384Sha256Asn1>("ecdsa_secp384r1_sha256_test.json");
+        $check::<ecdsa::P384Sha384Fixed>("ecdsa_secp384r1_sha384_p1363_test.json");
+        $check::<ecdsa::P384Sha384Asn1>("ecdsa_secp384r1_sha384_test.json");
+        $check::<ecdsa::P384Sha512Fixed>("ecdsa_secp384r1_sha512_p1363_test.json");
+        $check::<ecdsa::P384Sha512Asn1>("ecdsa_secp384r1_sha512_test.json");
+        $check::<ecdsa::P521Sha512Fixed>("ecdsa_secp521r1_sha512_p1363_test.json");
+        $check::<ecdsa::P521Sha512Asn1>("ecdsa_secp521r1_sha512_test.json");
+    };
 }
 
 #[test]
 fn test_verify_ecdsa() {
-    for (file, algorithm, _) in ecdsa_vectors() {
+    ecdsa_vectors!(check);
+    fn check<S: ecdsa::Scheme>(file: &'static str) {
         let mut summary = Summary::new();
 
         for group in wycheproof_groups::<TestGroup>(file) {
             summary.group(&group);
 
-            let public_key =
-                ecdsa::PublicKey::new(algorithm, &group.public_key.uncompressed).unwrap();
-            check_ecdsa_spki(algorithm, &group, &public_key);
+            let public_key = ecdsa::PublicKey::<S>::new(&group.public_key.uncompressed).unwrap();
+            check_ecdsa_spki(&group, &public_key);
 
             for test in group.tests {
                 summary.start(&test);
@@ -391,13 +334,9 @@ fn test_verify_ecdsa() {
 
 /// The group's SPKI parses as its point, and encodes back to itself; and
 /// with its point compressed, parses as the same point.
-fn check_ecdsa_spki(
-    algorithm: &'static ecdsa::VerificationAlgorithm,
-    group: &TestGroup,
-    key: &ecdsa::PublicKey,
-) {
+fn check_ecdsa_spki<S: ecdsa::Scheme>(group: &TestGroup, key: &ecdsa::PublicKey<S>) {
     let der = &group.public_key_der;
-    let from_spki = ecdsa::PublicKey::from_spki(algorithm, der).unwrap();
+    let from_spki = ecdsa::PublicKey::<S>::from_spki(der).unwrap();
     assert_eq!(from_spki.as_ref(), key.as_ref());
     assert_eq!(from_spki.to_spki().as_ref(), &der[..]);
 
@@ -405,7 +344,7 @@ fn check_ecdsa_spki(
     let (x, y) = point[1..].split_at(point.len() / 2);
     let compressed = [&[2 | (y[y.len() - 1] & 1)][..], x].concat();
     let compressed_der = spki(algorithm_identifier(der), &compressed);
-    let from_compressed = ecdsa::PublicKey::from_spki(algorithm, &compressed_der);
+    let from_compressed = ecdsa::PublicKey::<S>::from_spki(&compressed_der);
     assert_eq!(from_compressed.unwrap().as_ref(), key.as_ref());
 }
 
@@ -428,19 +367,20 @@ fn algorithm_identifier(spki: &[u8]) -> &[u8] {
 
 #[test]
 fn test_verify_ecdsa_digest() {
-    for (file, algorithm, verify) in ecdsa_vectors() {
+    ecdsa_vectors!(check);
+    fn check<S: ecdsa::Scheme>(file: &'static str) {
         let mut summary = Summary::new();
 
         for group in wycheproof_groups::<TestGroup>(file) {
             summary.group(&group);
 
-            let public_key =
-                ecdsa::PublicKey::new(algorithm, &group.public_key.uncompressed).unwrap();
+            let public_key = ecdsa::PublicKey::<S>::new(&group.public_key.uncompressed).unwrap();
 
             for test in group.tests {
                 summary.start(&test);
 
-                let result = verify(&public_key, &test.msg, &test.sig);
+                let result = public_key
+                    .verify_digest(&rind::digest::digest::<S::Hash>(&test.msg), &test.sig);
                 match (test.result, result) {
                     (ExpectedResult::Valid, Ok(())) => {}
                     (ExpectedResult::Invalid, Err(Error::BadSignature)) => {}

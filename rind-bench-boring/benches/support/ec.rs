@@ -124,7 +124,7 @@ macro_rules! curve {
             let key = Key::generate(NID);
             let (pk, n) = key.public();
             let (sig, len) = key.sign(&digest());
-            rind::ecdsa::PublicKey::new(&rind::ecdsa::verify::$verify_alg, &pk[..n])
+            rind::ecdsa::PublicKey::<rind::ecdsa::$verify_alg>::new(&pk[..n])
                 .unwrap()
                 .verify(MSG, &sig[..len])
                 .unwrap();

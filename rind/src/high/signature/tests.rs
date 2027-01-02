@@ -10,32 +10,16 @@ use crate::low;
 use crate::ml_dsa::{self, MlDsa44, MlDsa65, MlDsa87, ParameterSet};
 use crate::{ecdsa, ed25519, rsa};
 
-const ECDSA_SIGNING: [&ecdsa::SigningAlgorithm; 6] = [
-    &ecdsa::sign::P256_SHA256_ASN1,
-    &ecdsa::sign::P256_SHA256_FIXED,
-    &ecdsa::sign::P384_SHA384_ASN1,
-    &ecdsa::sign::P384_SHA384_FIXED,
-    &ecdsa::sign::P521_SHA512_ASN1,
-    &ecdsa::sign::P521_SHA512_FIXED,
-];
-
 fn rejected(result: Result<impl fmt::Debug, Error>) -> Error {
     result.expect_err("accepted")
 }
 
 #[test]
 fn public_keys_refuse_malformed_keys() {
-    let pair = ecdsa::KeyPair::generate(&ecdsa::sign::P256_SHA256_ASN1).unwrap();
+    let pair = ecdsa::KeyPair::<ecdsa::P256Sha256Asn1>::generate().unwrap();
     let point = pair.public_key().as_ref();
-    for (algorithm, bytes) in [
-        (&ecdsa::verify::P256_SHA256_ASN1, &point[1..]),
-        (&ecdsa::verify::P384_SHA384_ASN1, point),
-    ] {
-        assert!(
-            ecdsa::PublicKey::new(algorithm, bytes).is_err(),
-            "{algorithm:?}"
-        );
-    }
+    assert!(ecdsa::PublicKey::<ecdsa::P256Sha256Asn1>::new(&point[1..]).is_err());
+    assert!(ecdsa::PublicKey::<ecdsa::P384Sha384Asn1>::new(point).is_err());
     assert!(ed25519::PublicKey::new(&point[..31]).is_err());
     assert!(rsa::PublicKey::from_pkcs1(point).is_err());
 
@@ -46,55 +30,39 @@ fn public_keys_refuse_malformed_keys() {
 
 #[test]
 fn ecdsa_private_key_round_trips() {
-    for signing in ECDSA_SIGNING {
-        let pair = ecdsa::KeyPair::generate(signing).unwrap();
-        let len = signing.scalar_len();
-        // The scalar stays secret, so ctgrind checks the copy out and the
-        // load back in.
+    fn check<S: ecdsa::Scheme<ScalarBytes = [u8; N]>, const N: usize>() {
+        let pair = ecdsa::KeyPair::<S>::generate().unwrap();
+        // Keep the scalar secret through export and reload under ctgrind.
         let scalar = pair.to_scalar();
-        let scalar = scalar.as_ref();
-        assert_eq!(scalar.len(), len);
-
-        let public = pair.public_key().as_ref();
-        let reloaded = ecdsa::KeyPair::from_scalar_and_public_key(signing, scalar, public).unwrap();
-        assert_eq!(reloaded.public_key().as_ref(), public);
+        assert_eq!(scalar.as_ref().len(), N);
+        let public = pair.public_key();
+        let reloaded =
+            ecdsa::KeyPair::from_scalar_and_public_key(scalar.as_bytes(), public).unwrap();
+        assert_eq!(reloaded.public_key().as_ref(), public.as_ref());
         assert_eq!(reloaded.to_pkcs8().as_ref(), pair.to_pkcs8().as_ref());
-
-        // The scalar must be exactly the curve's length, even with a zero
-        // byte added or removed.
-        let padded = [&[0][..], scalar].concat();
-        for scalar in [&padded[..], &scalar[1..]] {
+        for invalid in [[0u8; N], [0xff; N]] {
             assert_eq!(
-                rejected(ecdsa::KeyPair::from_scalar_and_public_key(
-                    signing, scalar, public
-                )),
-                KeyFormatError::WrongLength.into()
-            );
-        }
-
-        // Zero and anything at or above the order are refused.
-        for scalar in [[0u8; 66], [0xff; 66]] {
-            assert_eq!(
-                rejected(ecdsa::KeyPair::from_scalar_and_public_key(
-                    signing,
-                    &scalar[..len],
-                    public
-                )),
+                rejected(ecdsa::KeyPair::from_scalar_and_public_key(&invalid, public)),
                 KeyFormatError::ScalarOutOfRange.into()
             );
         }
-
-        // Another key's point, or the point truncated, is refused.
-        let other = ecdsa::KeyPair::generate(signing).unwrap();
-        for public in [other.public_key().as_ref(), &public[..public.len() - 1]] {
-            assert_eq!(
-                rejected(ecdsa::KeyPair::from_scalar_and_public_key(
-                    signing, scalar, public
-                )),
-                KeyFormatError::MismatchedPublicKey.into()
-            );
-        }
+        let other = ecdsa::KeyPair::<S>::generate().unwrap();
+        assert_eq!(
+            rejected(ecdsa::KeyPair::from_scalar_and_public_key(
+                scalar.as_bytes(),
+                other.public_key()
+            )),
+            KeyFormatError::MismatchedPublicKey.into()
+        );
+        let point = public.as_ref();
+        assert!(ecdsa::PublicKey::<S>::new(&point[..point.len() - 1]).is_err());
     }
+    check::<ecdsa::P256Sha256Asn1, 32>();
+    check::<ecdsa::P256Sha256Fixed, 32>();
+    check::<ecdsa::P384Sha384Asn1, 48>();
+    check::<ecdsa::P384Sha384Fixed, 48>();
+    check::<ecdsa::P521Sha512Asn1, 66>();
+    check::<ecdsa::P521Sha512Fixed, 66>();
 }
 
 /// A scalar with its negation's point, which has the same x and the other
@@ -106,8 +74,7 @@ fn ecdsa_p256_refuses_the_negated_point() {
         0xff, 0xbc, 0xe6, 0xfa, 0xad, 0xa7, 0x17, 0x9e, 0x84, 0xf3, 0xb9, 0xca, 0xc2, 0xfc, 0x63,
         0x25, 0x51,
     ];
-    let signing = &ecdsa::sign::P256_SHA256_FIXED;
-    let pair = ecdsa::KeyPair::generate(signing).unwrap();
+    let pair = ecdsa::KeyPair::<ecdsa::P256Sha256Fixed>::generate().unwrap();
     // The subtraction below branches on the scalar in a debug build.
     let scalar = pair.to_scalar();
     let scalar = low::ct::public_bytes(scalar.as_ref());
@@ -120,9 +87,8 @@ fn ecdsa_p256_refuses_the_negated_point() {
     }
     assert_eq!(
         rejected(ecdsa::KeyPair::from_scalar_and_public_key(
-            signing,
             &negated,
-            pair.public_key().as_ref()
+            pair.public_key()
         )),
         KeyFormatError::MismatchedPublicKey.into()
     );
@@ -130,33 +96,31 @@ fn ecdsa_p256_refuses_the_negated_point() {
 
 #[test]
 fn ecdsa_key_is_bound_to_its_curve() {
-    use crate::ecdsa::{KeyPair, PublicKey, sign, verify};
+    use crate::ecdsa::{KeyPair, PublicKey};
 
     let p256 = include_bytes!("../ecdsa/secp256r1.pkcs8.der");
     let p384 = include_bytes!("../ecdsa/secp384r1.pkcs8.der");
     let p521 = include_bytes!("../ecdsa/secp521r1.pkcs8.der");
-    KeyPair::from_pkcs8(&sign::P256_SHA256_ASN1, p256).unwrap();
-    KeyPair::from_pkcs8(&sign::P384_SHA384_ASN1, p384).unwrap();
-    KeyPair::from_pkcs8(&sign::P521_SHA512_ASN1, p521).unwrap();
-    assert!(KeyPair::from_pkcs8(&sign::P256_SHA256_ASN1, p384).is_err());
-    assert!(KeyPair::from_pkcs8(&sign::P384_SHA384_ASN1, p256).is_err());
-    assert!(KeyPair::from_pkcs8(&sign::P384_SHA384_ASN1, p521).is_err());
-    assert!(KeyPair::from_pkcs8(&sign::P521_SHA512_ASN1, p384).is_err());
+    KeyPair::<ecdsa::P256Sha256Asn1>::from_pkcs8(p256).unwrap();
+    KeyPair::<ecdsa::P384Sha384Asn1>::from_pkcs8(p384).unwrap();
+    KeyPair::<ecdsa::P521Sha512Asn1>::from_pkcs8(p521).unwrap();
+    assert!(KeyPair::<ecdsa::P256Sha256Asn1>::from_pkcs8(p384).is_err());
+    assert!(KeyPair::<ecdsa::P384Sha384Asn1>::from_pkcs8(p256).is_err());
+    assert!(KeyPair::<ecdsa::P384Sha384Asn1>::from_pkcs8(p521).is_err());
+    assert!(KeyPair::<ecdsa::P521Sha512Asn1>::from_pkcs8(p384).is_err());
 
     let p256 = include_bytes!("../ecdsa/secp256r1.der");
     let p384 = include_bytes!("../ecdsa/secp384r1.der");
-    KeyPair::from_sec1(&sign::P256_SHA256_ASN1, p256).unwrap();
-    assert!(KeyPair::from_sec1(&sign::P256_SHA256_ASN1, p384).is_err());
+    KeyPair::<ecdsa::P256Sha256Asn1>::from_sec1(p256).unwrap();
+    assert!(KeyPair::<ecdsa::P256Sha256Asn1>::from_sec1(p384).is_err());
 
     // A P-384 point is the wrong length for a P-256 key.
-    let pair = KeyPair::from_pkcs8(
-        &sign::P384_SHA384_ASN1,
-        include_bytes!("../ecdsa/secp384r1.pkcs8.der"),
-    )
+    let pair = KeyPair::<ecdsa::P384Sha384Asn1>::from_pkcs8(include_bytes!(
+        "../ecdsa/secp384r1.pkcs8.der"
+    ))
     .unwrap();
     assert_eq!(
-        rejected(PublicKey::new(
-            &verify::P256_SHA384_ASN1,
+        rejected(PublicKey::<ecdsa::P256Sha384Asn1>::new(
             pair.public_key().as_ref()
         )),
         KeyFormatError::WrongLength.into()
@@ -168,16 +132,16 @@ fn key_loaders_refuse_trailing_bytes() {
     type Load = fn(&[u8]) -> Result<(), Error>;
     let cases: [(&[u8], Load); 8] = [
         (include_bytes!("../ecdsa/secp256r1.pkcs8.der"), |der| {
-            ecdsa::KeyPair::from_pkcs8(&ecdsa::sign::P256_SHA256_ASN1, der).map(drop)
+            ecdsa::KeyPair::<ecdsa::P256Sha256Asn1>::from_pkcs8(der).map(drop)
         }),
         (include_bytes!("../ecdsa/secp384r1.pkcs8.der"), |der| {
-            ecdsa::KeyPair::from_pkcs8(&ecdsa::sign::P384_SHA384_ASN1, der).map(drop)
+            ecdsa::KeyPair::<ecdsa::P384Sha384Asn1>::from_pkcs8(der).map(drop)
         }),
         (include_bytes!("../ecdsa/secp521r1.pkcs8.der"), |der| {
-            ecdsa::KeyPair::from_pkcs8(&ecdsa::sign::P521_SHA512_ASN1, der).map(drop)
+            ecdsa::KeyPair::<ecdsa::P521Sha512Asn1>::from_pkcs8(der).map(drop)
         }),
         (include_bytes!("../ecdsa/secp256r1.der"), |der| {
-            ecdsa::KeyPair::from_sec1(&ecdsa::sign::P256_SHA256_ASN1, der).map(drop)
+            ecdsa::KeyPair::<ecdsa::P256Sha256Asn1>::from_sec1(der).map(drop)
         }),
         (include_bytes!("../rsa/rsa2048.pkcs8.der"), |der| {
             rsa::KeyPair::from_pkcs8(der).map(drop)
@@ -483,34 +447,36 @@ fn ed25519_seed_loads_alone() {
 
 #[test]
 fn ecdsa_sec1_round_trips() {
-    for signing in ECDSA_SIGNING {
+    fn check<S: ecdsa::Scheme>() {
         // The key is secret, so ctgrind checks the encoding.
-        let pair = ecdsa::KeyPair::generate(signing).unwrap();
+        let pair = ecdsa::KeyPair::<S>::generate().unwrap();
         let sec1 = pair.to_sec1();
-        let reloaded = ecdsa::KeyPair::from_sec1(signing, sec1.as_ref()).unwrap();
+        let reloaded = ecdsa::KeyPair::<S>::from_sec1(sec1.as_ref()).unwrap();
         assert_eq!(reloaded.to_pkcs8().as_ref(), pair.to_pkcs8().as_ref());
 
         // It names its curve and holds its public key, as the
         // `ECPrivateKey` inside PKCS#8 does, which names neither.
         let (_, curve, public) = reference::ec_private(sec1.as_ref()).unwrap();
-        assert_eq!(curve, Some(signing.curve_oid().as_ref()));
+        assert_eq!(curve, Some(ecdsa::KeyPair::<S>::curve_oid().as_ref()));
         assert_eq!(public, Some(pair.public_key().as_ref()));
     }
+    check::<ecdsa::P256Sha256Asn1>();
+    check::<ecdsa::P256Sha256Fixed>();
+    check::<ecdsa::P384Sha384Asn1>();
+    check::<ecdsa::P384Sha384Fixed>();
+    check::<ecdsa::P521Sha512Asn1>();
+    check::<ecdsa::P521Sha512Fixed>();
 }
 
 #[test]
 fn ecdsa_spki_decompresses() {
-    use crate::ecdsa::{KeyPair, PublicKey, sign, verify};
+    use crate::ecdsa::{KeyPair, PublicKey};
 
-    for (signing, verification) in [
-        (&sign::P256_SHA256_ASN1, &verify::P256_SHA256_ASN1),
-        (&sign::P384_SHA384_ASN1, &verify::P384_SHA384_ASN1),
-        (&sign::P521_SHA512_ASN1, &verify::P521_SHA512_ASN1),
-    ] {
-        let pair = KeyPair::generate(signing).unwrap();
+    fn check<S: ecdsa::Scheme>() {
+        let pair = KeyPair::<S>::generate().unwrap();
         let point = pair.public_key().as_ref();
         let (x, y) = point[1..].split_at(point.len() / 2);
-        let curve = Some(asn1::Any::ObjectId(signing.curve_oid()));
+        let curve = Some(asn1::Any::ObjectId(KeyPair::<S>::curve_oid()));
         let spki = |key: &[u8]| {
             let mut der = [0; 256];
             let der = spki::encode(key, &asn1::oid::id_ecPublicKey, curve.clone(), &mut der);
@@ -518,7 +484,7 @@ fn ecdsa_spki_decompresses() {
         };
 
         let compressed = [&[2 | (y[y.len() - 1] & 1)][..], x].concat();
-        let parsed = PublicKey::from_spki(verification, &spki(&compressed)).unwrap();
+        let parsed = PublicKey::<S>::from_spki(&spki(&compressed)).unwrap();
         assert_eq!(parsed.as_ref(), point);
         let signature = pair.sign(b"message").unwrap();
         parsed.verify(b"message", signature.as_ref()).unwrap();
@@ -529,8 +495,8 @@ fn ecdsa_spki_decompresses() {
         let other_y = [&[7 ^ (y[y.len() - 1] & 1)][..], &point[1..]].concat();
         for encoded in [&compressed, &hybrid] {
             for parsed in [
-                PublicKey::new(verification, encoded).unwrap(),
-                PublicKey::from_spki(verification, &spki(encoded)).unwrap(),
+                PublicKey::<S>::new(encoded).unwrap(),
+                PublicKey::<S>::from_spki(&spki(encoded)).unwrap(),
             ] {
                 assert_eq!(parsed.as_ref(), point);
                 assert_eq!(parsed.to_spki().as_ref(), spki(point));
@@ -538,11 +504,11 @@ fn ecdsa_spki_decompresses() {
             }
         }
         assert_eq!(
-            rejected(PublicKey::new(verification, &other_y)),
+            rejected(PublicKey::<S>::new(&other_y)),
             KeyFormatError::PointEncoding.into()
         );
         assert_eq!(
-            rejected(PublicKey::from_spki(verification, &spki(&other_y))),
+            rejected(PublicKey::<S>::from_spki(&spki(&other_y))),
             KeyFormatError::PointEncoding.into()
         );
 
@@ -550,10 +516,13 @@ fn ecdsa_spki_decompresses() {
         let mut der = [0; 256];
         let ecdh = spki::encode(point, &asn1::oid::id_ecDH, curve.clone(), &mut der).unwrap();
         assert_eq!(
-            rejected(PublicKey::from_spki(verification, ecdh)),
+            rejected(PublicKey::<S>::from_spki(ecdh)),
             KeyFormatError::MismatchedSpkiAlgorithm.into()
         );
     }
+    check::<ecdsa::P256Sha256Asn1>();
+    check::<ecdsa::P384Sha384Asn1>();
+    check::<ecdsa::P521Sha512Asn1>();
 }
 
 // The owned encodings are sized for the largest key each loader takes, so
@@ -573,9 +542,9 @@ fn encodings_fit_the_largest_keys() {
         .unwrap();
 
     let p521 = include_bytes!("../ecdsa/secp521r1.pkcs8.der");
-    let signing = &ecdsa::sign::P521_SHA512_ASN1;
-    let ecdsa = ecdsa::KeyPair::from_pkcs8(signing, p521).unwrap();
-    let reloaded = ecdsa::KeyPair::from_pkcs8(signing, ecdsa.to_pkcs8().as_ref()).unwrap();
+    let ecdsa = ecdsa::KeyPair::<ecdsa::P521Sha512Asn1>::from_pkcs8(p521).unwrap();
+    let reloaded =
+        ecdsa::KeyPair::<ecdsa::P521Sha512Asn1>::from_pkcs8(ecdsa.to_pkcs8().as_ref()).unwrap();
     assert_eq!(reloaded.public_key().as_ref(), ecdsa.public_key().as_ref());
     let spki = ecdsa.public_key().to_spki();
     let (_, key) = reference::spki(spki.as_ref()).unwrap();

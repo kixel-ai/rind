@@ -5,10 +5,7 @@ use dimpl::crypto::{
     check_verify_scheme,
 };
 use dimpl::{CryptoError, CryptoOperation};
-use rind::ecdsa::{
-    KeyPair as EcdsaKeyPair, PublicKey, SigningAlgorithm as EcdsaSigningAlgorithm,
-    VerificationAlgorithm, sign, verify,
-};
+use rind::ecdsa::{self, KeyPair, PublicKey};
 use x509_cert::Certificate;
 use x509_cert::der::Decode;
 use x509_cert::spki::ObjectIdentifier;
@@ -18,23 +15,6 @@ const ID_EC_PUBLIC_KEY: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840
 const SECP256R1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.3.1.7");
 const SECP384R1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.132.0.34");
 
-/// Each curve, and the one hash its key signs with.
-///
-/// A key is bound to its hash when loaded, as with dimpl's aws-lc-rs
-/// provider, so each curve signs with its own hash only.
-const CURVES: [(NamedGroup, HashAlgorithm, &EcdsaSigningAlgorithm); 2] = [
-    (
-        NamedGroup::Secp256r1,
-        HashAlgorithm::SHA256,
-        &sign::P256_SHA256_ASN1,
-    ),
-    (
-        NamedGroup::Secp384r1,
-        HashAlgorithm::SHA384,
-        &sign::P384_SHA384_ASN1,
-    ),
-];
-
 #[derive(Debug)]
 pub(crate) struct Keys;
 
@@ -42,15 +22,28 @@ pub(crate) static KEYS: Keys = Keys;
 
 impl KeyProvider for Keys {
     fn load_private_key(&self, der: &[u8]) -> Result<Box<dyn SigningKey>, CryptoError> {
-        let boxed =
-            |key, (group, hash, _)| Box::new(Key { key, group, hash }) as Box<dyn SigningKey>;
+        fn p256(key: KeyPair<ecdsa::P256Sha256Asn1>) -> Box<dyn SigningKey> {
+            Box::new(Key {
+                key,
+                group: NamedGroup::Secp256r1,
+                hash: HashAlgorithm::SHA256,
+            })
+        }
+        fn p384(key: KeyPair<ecdsa::P384Sha384Asn1>) -> Box<dyn SigningKey> {
+            Box::new(Key {
+                key,
+                group: NamedGroup::Secp384r1,
+                hash: HashAlgorithm::SHA384,
+            })
+        }
         let der_key = |der: &[u8]| match rind::KeyPair::from_pkcs8(der) {
-            Ok(rind::KeyPair::EcdsaP256(key)) => Some(boxed(key, CURVES[0])),
-            Ok(rind::KeyPair::EcdsaP384(key)) => Some(boxed(key, CURVES[1])),
+            Ok(rind::KeyPair::EcdsaP256(key)) => Some(p256(key)),
+            Ok(rind::KeyPair::EcdsaP384(key)) => Some(p384(key)),
             // SEC1 has no rind call that reads its curve, so this tries each.
-            _ => CURVES
-                .into_iter()
-                .find_map(|curve| Some(boxed(EcdsaKeyPair::from_sec1(curve.2, der).ok()?, curve))),
+            _ => KeyPair::from_sec1(der)
+                .map(p256)
+                .or_else(|_| KeyPair::from_sec1(der).map(p384))
+                .ok(),
         };
         // dimpl's own providers also take a PEM-wrapped key, under any label.
         der_key(der)
@@ -88,13 +81,13 @@ fn decode_pem(pem: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
     Some(der)
 }
 
-struct Key {
-    key: EcdsaKeyPair,
+struct Key<S: ecdsa::Scheme> {
+    key: KeyPair<S>,
     group: NamedGroup,
     hash: HashAlgorithm,
 }
 
-impl fmt::Debug for Key {
+impl<S: ecdsa::Scheme> fmt::Debug for Key<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Key")
             .field("group", &self.group)
@@ -103,7 +96,7 @@ impl fmt::Debug for Key {
     }
 }
 
-impl SigningKey for Key {
+impl<S: ecdsa::Scheme> SigningKey for Key<S> {
     fn sign(&mut self, data: &[u8], hash: HashAlgorithm, out: &mut Buf) -> Result<(), CryptoError> {
         if hash != self.hash {
             return Err(CryptoError::SigningKeyHashMismatch {
@@ -172,11 +165,21 @@ impl SignatureVerifier for Verifier {
         check_verify_scheme(algorithm, hash, group)?;
 
         // DTLS 1.2 may pair either curve with either hash.
-        let verification: &'static VerificationAlgorithm = match (group, hash) {
-            (NamedGroup::Secp256r1, HashAlgorithm::SHA256) => &verify::P256_SHA256_ASN1,
-            (NamedGroup::Secp256r1, HashAlgorithm::SHA384) => &verify::P256_SHA384_ASN1,
-            (NamedGroup::Secp384r1, HashAlgorithm::SHA256) => &verify::P384_SHA256_ASN1,
-            (NamedGroup::Secp384r1, HashAlgorithm::SHA384) => &verify::P384_SHA384_ASN1,
+        fn verify<S: ecdsa::Scheme>(
+            point: &[u8],
+            group: NamedGroup,
+            data: &[u8],
+            signature: &[u8],
+        ) -> Result<Result<(), rind::Error>, CryptoError> {
+            let key =
+                PublicKey::<S>::new(point).map_err(|_| CryptoError::InvalidPublicKey(group))?;
+            Ok(key.verify(data, signature))
+        }
+        let verification = match (group, hash) {
+            (NamedGroup::Secp256r1, HashAlgorithm::SHA256) => verify::<ecdsa::P256Sha256Asn1>,
+            (NamedGroup::Secp256r1, HashAlgorithm::SHA384) => verify::<ecdsa::P256Sha384Asn1>,
+            (NamedGroup::Secp384r1, HashAlgorithm::SHA256) => verify::<ecdsa::P384Sha256Asn1>,
+            (NamedGroup::Secp384r1, HashAlgorithm::SHA384) => verify::<ecdsa::P384Sha384Asn1>,
             _ => {
                 return Err(CryptoError::UnsupportedSignatureVerification {
                     signature: algorithm,
@@ -190,13 +193,12 @@ impl SignatureVerifier for Verifier {
             .subject_public_key
             .as_bytes()
             .ok_or(CryptoError::InvalidSubjectPublicKey)?;
-        PublicKey::new(verification, point)
-            .map_err(|_| CryptoError::InvalidPublicKey(group))?
-            .verify(data, signature)
-            .map_err(|_| CryptoError::SignatureVerificationFailed {
+        verification(point, group, data, signature)?.map_err(|_| {
+            CryptoError::SignatureVerificationFailed {
                 signature: algorithm,
                 hash,
                 group,
-            })
+            }
+        })
     }
 }

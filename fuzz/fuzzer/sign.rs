@@ -109,7 +109,7 @@ fuzz_target!(|input: Input| match input {
 /// algorithm for the two.
 struct EcdsaCase {
     curve: Curve,
-    ours: &'static ecdsa::SigningAlgorithm,
+    sign: fn(&[u8], &[u8], &[u8], bool) -> ecdsa::Signature,
     digest: Option<Hash>,
     theirs: &'static theirs::EcdsaVerificationAlgorithm,
     /// Whether `ours` signs in DER, rather than fixed-width.
@@ -126,14 +126,37 @@ const P256: Curve = (&agreement::ECDH_P256, 32);
 const P384: Curve = (&agreement::ECDH_P384, 48);
 const P521: Curve = (&agreement::ECDH_P521, 66);
 
+fn sign_ec<S: ecdsa::Scheme>(
+    scalar: &[u8],
+    point: &[u8],
+    message: &[u8],
+    prehashed: bool,
+) -> ecdsa::Signature
+where
+    for<'a> &'a S::ScalarBytes: TryFrom<&'a [u8]>,
+{
+    let scalar = scalar
+        .try_into()
+        .unwrap_or_else(|_| panic!("wrong curve width"));
+    let public = ecdsa::PublicKey::<S>::new(point).unwrap();
+    let ours = ecdsa::KeyPair::from_scalar_and_public_key(scalar, &public)
+        .expect("refused a key with aws-lc's public key");
+    if prehashed {
+        ours.sign_digest(&rind::digest::digest::<S::Hash>(message))
+    } else {
+        ours.sign(message)
+    }
+    .unwrap()
+}
+
 macro_rules! ecdsa {
     ($curve:ident, $ours:ident, $digest:expr, $theirs:ident) => {
         EcdsaCase {
             curve: $curve,
-            ours: &ecdsa::sign::$ours,
+            sign: sign_ec::<ecdsa::$ours>,
             digest: $digest,
             theirs: &theirs::$theirs,
-            der: matches!(stringify!($ours).as_bytes(), [.., b'A', b'S', b'N', b'1']),
+            der: matches!(stringify!($ours).as_bytes(), [.., b'A', b's', b'n', b'1']),
             their_der: matches!(stringify!($theirs).as_bytes(), [.., b'A', b'S', b'N', b'1']),
         }
     };
@@ -141,120 +164,120 @@ macro_rules! ecdsa {
 
 const ECDSA: [EcdsaCase; 24] = {
     [
-        ecdsa!(P256, P256_SHA256_ASN1, None, ECDSA_P256_SHA256_ASN1),
-        ecdsa!(P256, P256_SHA256_FIXED, None, ECDSA_P256_SHA256_FIXED),
-        ecdsa!(P384, P384_SHA384_ASN1, None, ECDSA_P384_SHA384_ASN1),
-        ecdsa!(P384, P384_SHA384_FIXED, None, ECDSA_P384_SHA384_FIXED),
-        ecdsa!(P521, P521_SHA512_ASN1, None, ECDSA_P521_SHA512_ASN1),
-        ecdsa!(P521, P521_SHA512_FIXED, None, ECDSA_P521_SHA512_FIXED),
+        ecdsa!(P256, P256Sha256Asn1, None, ECDSA_P256_SHA256_ASN1),
+        ecdsa!(P256, P256Sha256Fixed, None, ECDSA_P256_SHA256_FIXED),
+        ecdsa!(P384, P384Sha384Asn1, None, ECDSA_P384_SHA384_ASN1),
+        ecdsa!(P384, P384Sha384Fixed, None, ECDSA_P384_SHA384_FIXED),
+        ecdsa!(P521, P521Sha512Asn1, None, ECDSA_P521_SHA512_ASN1),
+        ecdsa!(P521, P521Sha512Fixed, None, ECDSA_P521_SHA512_FIXED),
         // aws-lc-rs verifies a fixed-width P-256 or P-384 signature only
         // under the curve's own hash.
         ecdsa!(
             P256,
-            P256_SHA256_ASN1,
+            P256Sha256Asn1,
             Some(Hash::Sha256),
             ECDSA_P256_SHA256_ASN1
         ),
         ecdsa!(
             P256,
-            P256_SHA384_ASN1,
+            P256Sha384Asn1,
             Some(Hash::Sha384),
             ECDSA_P256_SHA384_ASN1
         ),
         ecdsa!(
             P256,
-            P256_SHA512_ASN1,
+            P256Sha512Asn1,
             Some(Hash::Sha512),
             ECDSA_P256_SHA512_ASN1
         ),
         ecdsa!(
             P256,
-            P256_SHA256_FIXED,
+            P256Sha256Fixed,
             Some(Hash::Sha256),
             ECDSA_P256_SHA256_FIXED
         ),
         ecdsa!(
             P384,
-            P384_SHA256_ASN1,
+            P384Sha256Asn1,
             Some(Hash::Sha256),
             ECDSA_P384_SHA256_ASN1
         ),
         ecdsa!(
             P384,
-            P384_SHA384_ASN1,
+            P384Sha384Asn1,
             Some(Hash::Sha384),
             ECDSA_P384_SHA384_ASN1
         ),
         ecdsa!(
             P384,
-            P384_SHA512_ASN1,
+            P384Sha512Asn1,
             Some(Hash::Sha512),
             ECDSA_P384_SHA512_ASN1
         ),
         ecdsa!(
             P384,
-            P384_SHA384_FIXED,
+            P384Sha384Fixed,
             Some(Hash::Sha384),
             ECDSA_P384_SHA384_FIXED
         ),
         ecdsa!(
             P521,
-            P521_SHA256_ASN1,
+            P521Sha256Asn1,
             Some(Hash::Sha256),
             ECDSA_P521_SHA256_ASN1
         ),
         ecdsa!(
             P521,
-            P521_SHA384_ASN1,
+            P521Sha384Asn1,
             Some(Hash::Sha384),
             ECDSA_P521_SHA384_ASN1
         ),
         ecdsa!(
             P521,
-            P521_SHA512_ASN1,
+            P521Sha512Asn1,
             Some(Hash::Sha512),
             ECDSA_P521_SHA512_ASN1
         ),
         ecdsa!(
             P521,
-            P521_SHA256_FIXED,
+            P521Sha256Fixed,
             Some(Hash::Sha256),
             ECDSA_P521_SHA256_FIXED
         ),
         ecdsa!(
             P521,
-            P521_SHA384_FIXED,
+            P521Sha384Fixed,
             Some(Hash::Sha384),
             ECDSA_P521_SHA384_FIXED
         ),
         ecdsa!(
             P521,
-            P521_SHA512_FIXED,
+            P521Sha512Fixed,
             Some(Hash::Sha512),
             ECDSA_P521_SHA512_FIXED
         ),
         // Verified in DER, as aws-lc-rs has no fixed-width algorithm for them.
         ecdsa!(
             P256,
-            P256_SHA384_FIXED,
+            P256Sha384Fixed,
             Some(Hash::Sha384),
             ECDSA_P256_SHA384_ASN1
         ),
         ecdsa!(
             P256,
-            P256_SHA512_FIXED,
+            P256Sha512Fixed,
             Some(Hash::Sha512),
             ECDSA_P256_SHA512_ASN1
         ),
         ecdsa!(
             P384,
-            P384_SHA256_FIXED,
+            P384Sha256Fixed,
             Some(Hash::Sha256),
             ECDSA_P384_SHA256_ASN1
         ),
         ecdsa!(
             P384,
-            P384_SHA512_FIXED,
+            P384Sha512Fixed,
             Some(Hash::Sha512),
             ECDSA_P384_SHA512_ASN1
         ),
@@ -282,21 +305,7 @@ fn ecdsa(case: &EcdsaCase, scalar: &mut [u8; 66], message: &[u8]) {
         _ => (Box::new(oracle::p521()), &digest::SHA512),
     };
     assert_eq!(oracle.public_key(scalar), point.as_ref());
-    let ours = ecdsa::KeyPair::from_scalar_and_public_key(case.ours, scalar, point.as_ref())
-        .expect("refused a key with aws-lc's public key");
-    let signature = match &case.digest {
-        None => ours.sign(message),
-        Some(Hash::Sha256) => {
-            ours.sign_digest(&rind::digest::digest::<rind::digest::Sha256>(message))
-        }
-        Some(Hash::Sha384) => {
-            ours.sign_digest(&rind::digest::digest::<rind::digest::Sha384>(message))
-        }
-        Some(Hash::Sha512) => {
-            ours.sign_digest(&rind::digest::digest::<rind::digest::Sha512>(message))
-        }
-    }
-    .unwrap();
+    let signature = (case.sign)(scalar, point.as_ref(), message, case.digest.is_some());
     let encoded = match (case.der, case.their_der) {
         (false, true) => der::asn1(signature.as_ref(), scalar_len).unwrap(),
         _ => signature.as_ref().to_vec(),

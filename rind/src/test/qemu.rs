@@ -299,22 +299,36 @@ pub(crate) fn ct_qemu_ecdh() {
 #[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
 pub(crate) fn ct_qemu_ecdsa() {
     use crate::agreement::{ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey};
-    use crate::ecdsa::{KeyPair, sign::*};
-
-    let curves = [
-        (&ECDH_P256, &P256_SHA256_FIXED),
-        (&ECDH_P384, &P384_SHA384_FIXED),
-        (&ECDH_P521, &P521_SHA512_FIXED),
-    ];
-    for ((ecdh, algorithm), (len, top)) in curves.into_iter().zip(NIST) {
+    use crate::ecdsa;
+    fn check<S: ecdsa::Scheme>(
+        ecdh: &'static crate::agreement::Algorithm,
+        (len, top): (usize, [u8; 2]),
+    ) where
+        for<'a> &'a S::ScalarBytes: TryFrom<&'a [u8]>,
+    {
         let scalar = nist_scalar(len, top);
         let public = PrivateKey::from_scalar(ecdh, &scalar).unwrap();
         let public = public.public_key().as_ref().to_vec();
         traced(|| {
-            let key = KeyPair::from_scalar_and_public_key(algorithm, &scalar, &public).unwrap();
+            let key = load_ec::<S>(&scalar, &public);
             black_box(key.sign(&[1; 40]).unwrap().as_ref());
         });
     }
+    check::<ecdsa::P256Sha256Fixed>(&ECDH_P256, NIST[0]);
+    check::<ecdsa::P384Sha384Fixed>(&ECDH_P384, NIST[1]);
+    check::<ecdsa::P521Sha512Fixed>(&ECDH_P521, NIST[2]);
+}
+
+fn load_ec<S: crate::ecdsa::Scheme>(scalar: &[u8], point: &[u8]) -> crate::ecdsa::KeyPair<S>
+where
+    for<'a> &'a S::ScalarBytes: TryFrom<&'a [u8]>,
+{
+    let public = crate::ecdsa::PublicKey::<S>::new(point).unwrap();
+    crate::ecdsa::KeyPair::from_scalar_and_public_key(
+        scalar.try_into().unwrap_or_else(|_| panic!("scalar width")),
+        &public,
+    )
+    .unwrap()
 }
 
 #[cfg_attr(not(target_os = "none"), test)]
@@ -596,22 +610,17 @@ pub(crate) fn ct_qemu_agreement_keys() {
         });
     }
 
-    let signing = [
-        &crate::ecdsa::sign::P256_SHA256_FIXED,
-        &crate::ecdsa::sign::P384_SHA384_FIXED,
-        &crate::ecdsa::sign::P521_SHA512_FIXED,
-    ];
-    for ((algorithm, signing), scalar) in [&ECDH_P256, &ECDH_P384, &ECDH_P521]
-        .into_iter()
-        .zip(signing)
-        .zip([&p256, &p384, &p521])
+    fn check<S: crate::ecdsa::Scheme>(algorithm: &'static Algorithm, scalar: &[u8])
+    where
+        for<'a> &'a S::ScalarBytes: TryFrom<&'a [u8]>,
     {
         let public = PrivateKey::from_scalar(algorithm, scalar).unwrap();
-        let public = public.public_key().as_ref().to_vec();
-        let key = crate::ecdsa::KeyPair::from_scalar_and_public_key(signing, scalar, &public);
-        let sec1 = key.unwrap().to_sec1();
+        let sec1 = load_ec::<S>(scalar, public.public_key().as_ref()).to_sec1();
         traced(|| black_box(PrivateKey::from_sec1(algorithm, sec1.as_ref()).unwrap()));
     }
+    check::<crate::ecdsa::P256Sha256Fixed>(&ECDH_P256, &p256);
+    check::<crate::ecdsa::P384Sha384Fixed>(&ECDH_P384, &p384);
+    check::<crate::ecdsa::P521Sha512Fixed>(&ECDH_P521, &p521);
 }
 
 // ECDSA's keys, generated, and through each encoding, and signing a secret
@@ -620,52 +629,59 @@ pub(crate) fn ct_qemu_agreement_keys() {
 #[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
 pub(crate) fn ct_qemu_ecdsa_keys() {
     use crate::agreement::{ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey};
-    use crate::digest::{Sha256, Sha384, Sha512, digest};
-    use crate::ecdsa::{KeyPair, sign::*};
-
-    let curves = [
-        (
-            &ECDH_P256,
-            [&P256_SHA256_FIXED, &P256_SHA384_FIXED, &P256_SHA512_FIXED],
-        ),
-        (
-            &ECDH_P384,
-            [&P384_SHA256_FIXED, &P384_SHA384_FIXED, &P384_SHA512_FIXED],
-        ),
-        (
-            &ECDH_P521,
-            [&P521_SHA256_FIXED, &P521_SHA384_FIXED, &P521_SHA512_FIXED],
-        ),
-    ];
+    use crate::ecdsa;
     let message = bytes::<40>();
-    for ((ecdh, algorithms), (len, top)) in curves.into_iter().zip(NIST) {
-        let scalar = nist_scalar(len, top);
-        let public = PrivateKey::from_scalar(ecdh, &scalar).unwrap();
-        let public = public.public_key().as_ref().to_vec();
-        macro_rules! sign {
-            ($algorithm:expr, $hash:ty) => {
-                traced(|| {
-                    let key =
-                        KeyPair::from_scalar_and_public_key($algorithm, &scalar, &public).unwrap();
-                    let digest = digest::<$hash>(&message);
-                    black_box(key.sign_digest(&digest).unwrap().as_ref());
-                });
-            };
-        }
-        sign!(algorithms[0], Sha256);
-        sign!(algorithms[1], Sha384);
-        sign!(algorithms[2], Sha512);
+    macro_rules! curve {
+        ($ecdh:ident, $index:literal, $first:ident, $($other:ident),+) => {{
+            let (len,top) = NIST[$index];
+            let scalar = nist_scalar(len,top);
+            let public = PrivateKey::from_scalar(&$ecdh,&scalar).unwrap();
+            let public = public.public_key().as_ref().to_vec();
+            sign::<ecdsa::$first>(&scalar,&public,&message);
+            $(sign::<ecdsa::$other>(&scalar,&public,&message);)+
+            traced(|| {
+                type Key = ecdsa::KeyPair<ecdsa::$first>;
+                let key=load_ec::<ecdsa::$first>(&scalar,&public);
+                black_box(key.to_scalar());
+                let (pkcs8, sec1) = (key.to_pkcs8(), key.to_sec1());
+                black_box(Key::from_pkcs8(pkcs8.as_ref()).unwrap());
+                black_box(Key::from_sec1(sec1.as_ref()).unwrap());
+                black_box(crate::KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap());
+                black_box(Key::generate().unwrap());
+            });
+        }};
+    }
+    fn sign<S: ecdsa::Scheme>(scalar: &[u8], point: &[u8], message: &[u8])
+    where
+        for<'a> &'a S::ScalarBytes: TryFrom<&'a [u8]>,
+    {
         traced(|| {
-            let [algorithm, ..] = algorithms;
-            let key = KeyPair::from_scalar_and_public_key(algorithm, &scalar, &public).unwrap();
-            black_box(key.to_scalar());
-            let (pkcs8, sec1) = (key.to_pkcs8(), key.to_sec1());
-            black_box(KeyPair::from_pkcs8(algorithm, pkcs8.as_ref()).unwrap());
-            black_box(KeyPair::from_sec1(algorithm, sec1.as_ref()).unwrap());
-            black_box(crate::KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap());
-            black_box(KeyPair::generate(algorithm).unwrap());
+            let key = load_ec::<S>(scalar, point);
+            let digest = crate::digest::digest::<S::Hash>(message);
+            black_box(key.sign_digest(&digest).unwrap().as_ref());
         });
     }
+    curve!(
+        ECDH_P256,
+        0,
+        P256Sha256Fixed,
+        P256Sha384Fixed,
+        P256Sha512Fixed
+    );
+    curve!(
+        ECDH_P384,
+        1,
+        P384Sha256Fixed,
+        P384Sha384Fixed,
+        P384Sha512Fixed
+    );
+    curve!(
+        ECDH_P521,
+        2,
+        P521Sha256Fixed,
+        P521Sha384Fixed,
+        P521Sha512Fixed
+    );
 }
 
 #[cfg_attr(not(target_os = "none"), test)]

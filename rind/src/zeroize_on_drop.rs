@@ -26,8 +26,6 @@ wipes!(
     crate::agreement::Scalar,
     crate::agreement::SharedSecret,
     crate::cipher::ChaCha20,
-    crate::ecdsa::KeyPair,
-    crate::ecdsa::Scalar,
     crate::ed25519::KeyPair,
     crate::ed25519::Seed,
     #[cfg(feature = "alloc")]
@@ -95,3 +93,6 @@ impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::SharedSecret<A> {}
 impl ZeroizeOnDrop for crate::ml_dsa::Seed {}
 #[cfg(feature = "ml-dsa")]
 impl<P: crate::ml_dsa::ParameterSet> ZeroizeOnDrop for crate::ml_dsa::KeyPair<P> {}
+
+impl<S: crate::ecdsa::Scheme> ZeroizeOnDrop for crate::ecdsa::KeyPair<S> {}
+impl<S: crate::ecdsa::Scheme> ZeroizeOnDrop for crate::ecdsa::Scalar<S> {}

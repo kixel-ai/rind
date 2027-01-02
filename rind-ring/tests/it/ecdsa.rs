@@ -6,19 +6,13 @@ use rind_test_support::vectors::der;
 
 #[test]
 fn key_pair_public_key_forms() {
-    for (ours, rind, curve) in [
-        (
-            &signature::ECDSA_P256_SHA256_ASN1_SIGNING,
-            &rind::ecdsa::sign::P256_SHA256_ASN1,
-            "2a8648ce3d030107",
-        ),
-        (
-            &signature::ECDSA_P384_SHA384_ASN1_SIGNING,
-            &rind::ecdsa::sign::P384_SHA384_ASN1,
-            "2b81040022",
-        ),
-    ] {
-        let key = rind::ecdsa::KeyPair::generate(rind).unwrap();
+    check::<rind::ecdsa::P256Sha256Asn1>(
+        &signature::ECDSA_P256_SHA256_ASN1_SIGNING,
+        "2a8648ce3d030107",
+    );
+    check::<rind::ecdsa::P384Sha384Asn1>(&signature::ECDSA_P384_SHA384_ASN1_SIGNING, "2b81040022");
+    fn check<S: rind::ecdsa::Scheme>(ours: &'static signature::EcdsaSigningAlgorithm, curve: &str) {
+        let key = rind::ecdsa::KeyPair::<S>::generate().unwrap();
         let scalar = key.to_scalar();
         let public = key.public_key();
         let point = public.as_ref();
@@ -66,7 +60,7 @@ fn key_pair_public_key_forms() {
         ] {
             let pkcs8 = pkcs8(version, public_key);
             // rind takes each, so any refusal is rind-ring's.
-            let rind = rind::ecdsa::KeyPair::from_pkcs8(rind, &pkcs8);
+            let rind = rind::ecdsa::KeyPair::<S>::from_pkcs8(&pkcs8);
             assert!(rind.is_ok(), "{public_key:02x?} {rind:?}");
             let loaded = signature::EcdsaKeyPair::from_pkcs8(ours, &pkcs8, &rng);
             assert_eq!(loaded.is_ok(), ok, "{public_key:02x?}");

@@ -70,11 +70,10 @@ pub fn all() -> Vec<Key> {
         ));
     }
 
-    for (algorithm, signing) in [
-        (Algorithm::ES256, &ecdsa::sign::P256_SHA256_FIXED),
-        (Algorithm::ES384, &ecdsa::sign::P384_SHA384_FIXED),
-    ] {
-        let pair = ecdsa::KeyPair::generate(signing).unwrap();
+    add::<ecdsa::P256Sha256Fixed>(&mut keys, Algorithm::ES256);
+    add::<ecdsa::P384Sha384Fixed>(&mut keys, Algorithm::ES384);
+    fn add<S: ecdsa::Scheme>(keys: &mut Vec<Key>, algorithm: Algorithm) {
+        let pair = ecdsa::KeyPair::<S>::generate().unwrap();
         keys.push(Key::new(
             algorithm,
             "rind",

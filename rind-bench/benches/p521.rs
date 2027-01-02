@@ -84,13 +84,13 @@ fn aws_verify_key() -> aws_lc_rs::signature::ParsedPublicKey {
     key
 }
 
-fn rind_ecdsa_key() -> rind::ecdsa::KeyPair {
-    rind::ecdsa::KeyPair::generate(&rind::ecdsa::sign::P521_SHA512_FIXED).unwrap()
+fn rind_ecdsa_key() -> rind::ecdsa::KeyPair<rind::ecdsa::P521Sha512Fixed> {
+    rind::ecdsa::KeyPair::<rind::ecdsa::P521Sha512Fixed>::generate().unwrap()
 }
 
-fn rind_verify_key() -> rind::ecdsa::PublicKey {
-    use rind::ecdsa::{PublicKey, verify};
-    let key = PublicKey::new(&verify::P521_SHA512_FIXED, &public_key()).unwrap();
+fn rind_verify_key() -> rind::ecdsa::PublicKey<rind::ecdsa::P521Sha512Fixed> {
+    use rind::ecdsa::{self, PublicKey};
+    let key = PublicKey::<ecdsa::P521Sha512Fixed>::new(&public_key()).unwrap();
     let sig = signature();
     key.verify(MESSAGE, &sig).unwrap();
     key.verify(MESSAGE, &sig).unwrap();
@@ -99,10 +99,10 @@ fn rind_verify_key() -> rind::ecdsa::PublicKey {
 
 /// A verified-garbage signing key, after rind verifies its signature.
 fn vg_signing_key() -> Dit<verified_garbage::ec::PrivateKey<verified_garbage::ec::P521>> {
-    use rind::ecdsa::{PublicKey, verify};
+    use rind::ecdsa::{self, PublicKey};
     use verified_garbage::hashes::sha512::Sha512;
     let (signing_key, public_key) = vg_generate();
-    let rind_key = PublicKey::new(&verify::P521_SHA512_FIXED, public_key.as_bytes()).unwrap();
+    let rind_key = PublicKey::<ecdsa::P521Sha512Fixed>::new(public_key.as_bytes()).unwrap();
     let signature = signing_key.sign::<Sha512>(MESSAGE).unwrap();
     rind_key.verify(MESSAGE, &signature).unwrap();
     Dit::hold(signing_key)
@@ -272,10 +272,10 @@ mod p521_ecdsa_verify {
 
     #[bench(setup = rind_signed)]
     fn rind(input: &Dit<(Vec<u8>, Vec<u8>)>) {
-        use rind::ecdsa::{PublicKey, verify};
+        use rind::ecdsa::{self, PublicKey};
         let (public_key, signature) = &**input;
 
-        PublicKey::new(&verify::P521_SHA512_FIXED, public_key)
+        PublicKey::<ecdsa::P521Sha512Fixed>::new(public_key)
             .unwrap()
             .verify(MESSAGE, signature)
             .unwrap();
@@ -336,10 +336,10 @@ mod p521_ecdsa_verify_der {
 
     #[bench(setup = rind_input)]
     fn rind(input: &Dit<(Vec<u8>, Vec<u8>)>) {
-        use rind::ecdsa::{PublicKey, verify};
+        use rind::ecdsa::{self, PublicKey};
         let (public_key, signature) = &**input;
 
-        PublicKey::new(&verify::P521_SHA512_ASN1, public_key)
+        PublicKey::<ecdsa::P521Sha512Asn1>::new(public_key)
             .unwrap()
             .verify(MESSAGE, signature)
             .unwrap();
@@ -386,12 +386,20 @@ mod p521_ecdsa_verify_parsed {
         public_key.verify_sig(MESSAGE, signature).unwrap();
     }
 
-    fn rind_input() -> Dit<(rind::ecdsa::PublicKey, Vec<u8>)> {
+    fn rind_input() -> Dit<(
+        rind::ecdsa::PublicKey<rind::ecdsa::P521Sha512Fixed>,
+        Vec<u8>,
+    )> {
         Dit::hold((rind_verify_key(), signature()))
     }
 
     #[bench(setup = rind_input)]
-    fn rind(input: &Dit<(rind::ecdsa::PublicKey, Vec<u8>)>) {
+    fn rind(
+        input: &Dit<(
+            rind::ecdsa::PublicKey<rind::ecdsa::P521Sha512Fixed>,
+            Vec<u8>,
+        )>,
+    ) {
         let (public_key, signature) = &**input;
         public_key.verify(MESSAGE, signature).unwrap();
     }
@@ -428,7 +436,7 @@ mod p521_ecdsa_verify_digest {
     }
 
     fn rind_input() -> Dit<(
-        rind::ecdsa::PublicKey,
+        rind::ecdsa::PublicKey<rind::ecdsa::P521Sha512Fixed>,
         rind::digest::Digest<rind::digest::Sha512>,
         Vec<u8>,
     )> {
@@ -438,7 +446,7 @@ mod p521_ecdsa_verify_digest {
     #[bench(setup = rind_input)]
     fn rind(
         input: &Dit<(
-            rind::ecdsa::PublicKey,
+            rind::ecdsa::PublicKey<rind::ecdsa::P521Sha512Fixed>,
             rind::digest::Digest<rind::digest::Sha512>,
             Vec<u8>,
         )>,
@@ -495,12 +503,12 @@ mod p521_ecdsa_sign {
         black_box(private_key.sign(rng, MESSAGE).unwrap());
     }
 
-    fn rind_key() -> Dit<rind::ecdsa::KeyPair> {
+    fn rind_key() -> Dit<rind::ecdsa::KeyPair<rind::ecdsa::P521Sha512Fixed>> {
         Dit::hold(rind_ecdsa_key())
     }
 
     #[bench(setup = rind_key)]
-    fn rind(signing_key: &Dit<rind::ecdsa::KeyPair>) {
+    fn rind(signing_key: &Dit<rind::ecdsa::KeyPair<rind::ecdsa::P521Sha512Fixed>>) {
         black_box(signing_key.sign(MESSAGE).unwrap().as_ref());
     }
 
@@ -530,7 +538,7 @@ mod p521_ecdsa_sign {
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_signer() -> ossl_evp::DigestSigner<openssl::pkey::Private> {
         let mut curve = openssl_curve();
-        curve.signer::<133, 144>(&rind::ecdsa::verify::P521_SHA512_ASN1, MESSAGE)
+        curve.signer::<rind::ecdsa::P521Sha512Asn1, 133, 144>(MESSAGE)
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
@@ -567,7 +575,7 @@ mod p521_ecdsa_sign_digest {
     }
 
     fn rind_input() -> Dit<(
-        rind::ecdsa::KeyPair,
+        rind::ecdsa::KeyPair<rind::ecdsa::P521Sha512Fixed>,
         rind::digest::Digest<rind::digest::Sha512>,
     )> {
         Dit::hold((rind_ecdsa_key(), rind_digest()))
@@ -576,7 +584,7 @@ mod p521_ecdsa_sign_digest {
     #[bench(setup = rind_input)]
     fn rind(
         input: &Dit<(
-            rind::ecdsa::KeyPair,
+            rind::ecdsa::KeyPair<rind::ecdsa::P521Sha512Fixed>,
             rind::digest::Digest<rind::digest::Sha512>,
         )>,
     ) {

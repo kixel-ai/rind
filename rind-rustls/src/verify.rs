@@ -8,63 +8,63 @@ use rustls::pki_types::{
 pub static ECDSA_P256_SHA256: &dyn SignatureVerificationAlgorithm = &Verify {
     public_key_alg_id: alg_id::ECDSA_P256,
     signature_alg_id: alg_id::ECDSA_SHA256,
-    algorithm: Algorithm::Ecdsa(&ecdsa::verify::P256_SHA256_ASN1),
+    algorithm: Algorithm::Ecdsa(verify_ecdsa::<ecdsa::P256Sha256Asn1>),
 };
 
 /// Verifies ECDSA signatures by P-256 keys over SHA-384.
 pub static ECDSA_P256_SHA384: &dyn SignatureVerificationAlgorithm = &Verify {
     public_key_alg_id: alg_id::ECDSA_P256,
     signature_alg_id: alg_id::ECDSA_SHA384,
-    algorithm: Algorithm::Ecdsa(&ecdsa::verify::P256_SHA384_ASN1),
+    algorithm: Algorithm::Ecdsa(verify_ecdsa::<ecdsa::P256Sha384Asn1>),
 };
 
 /// Verifies ECDSA signatures by P-256 keys over SHA-512.
 pub static ECDSA_P256_SHA512: &dyn SignatureVerificationAlgorithm = &Verify {
     public_key_alg_id: alg_id::ECDSA_P256,
     signature_alg_id: alg_id::ECDSA_SHA512,
-    algorithm: Algorithm::Ecdsa(&ecdsa::verify::P256_SHA512_ASN1),
+    algorithm: Algorithm::Ecdsa(verify_ecdsa::<ecdsa::P256Sha512Asn1>),
 };
 
 /// Verifies ECDSA signatures by P-384 keys over SHA-256.
 pub static ECDSA_P384_SHA256: &dyn SignatureVerificationAlgorithm = &Verify {
     public_key_alg_id: alg_id::ECDSA_P384,
     signature_alg_id: alg_id::ECDSA_SHA256,
-    algorithm: Algorithm::Ecdsa(&ecdsa::verify::P384_SHA256_ASN1),
+    algorithm: Algorithm::Ecdsa(verify_ecdsa::<ecdsa::P384Sha256Asn1>),
 };
 
 /// Verifies ECDSA signatures by P-384 keys over SHA-384.
 pub static ECDSA_P384_SHA384: &dyn SignatureVerificationAlgorithm = &Verify {
     public_key_alg_id: alg_id::ECDSA_P384,
     signature_alg_id: alg_id::ECDSA_SHA384,
-    algorithm: Algorithm::Ecdsa(&ecdsa::verify::P384_SHA384_ASN1),
+    algorithm: Algorithm::Ecdsa(verify_ecdsa::<ecdsa::P384Sha384Asn1>),
 };
 
 /// Verifies ECDSA signatures by P-384 keys over SHA-512.
 pub static ECDSA_P384_SHA512: &dyn SignatureVerificationAlgorithm = &Verify {
     public_key_alg_id: alg_id::ECDSA_P384,
     signature_alg_id: alg_id::ECDSA_SHA512,
-    algorithm: Algorithm::Ecdsa(&ecdsa::verify::P384_SHA512_ASN1),
+    algorithm: Algorithm::Ecdsa(verify_ecdsa::<ecdsa::P384Sha512Asn1>),
 };
 
 /// Verifies ECDSA signatures by P-521 keys over SHA-256.
 pub static ECDSA_P521_SHA256: &dyn SignatureVerificationAlgorithm = &Verify {
     public_key_alg_id: alg_id::ECDSA_P521,
     signature_alg_id: alg_id::ECDSA_SHA256,
-    algorithm: Algorithm::Ecdsa(&ecdsa::verify::P521_SHA256_ASN1),
+    algorithm: Algorithm::Ecdsa(verify_ecdsa::<ecdsa::P521Sha256Asn1>),
 };
 
 /// Verifies ECDSA signatures by P-521 keys over SHA-384.
 pub static ECDSA_P521_SHA384: &dyn SignatureVerificationAlgorithm = &Verify {
     public_key_alg_id: alg_id::ECDSA_P521,
     signature_alg_id: alg_id::ECDSA_SHA384,
-    algorithm: Algorithm::Ecdsa(&ecdsa::verify::P521_SHA384_ASN1),
+    algorithm: Algorithm::Ecdsa(verify_ecdsa::<ecdsa::P521Sha384Asn1>),
 };
 
 /// Verifies ECDSA signatures by P-521 keys over SHA-512.
 pub static ECDSA_P521_SHA512: &dyn SignatureVerificationAlgorithm = &Verify {
     public_key_alg_id: alg_id::ECDSA_P521,
     signature_alg_id: alg_id::ECDSA_SHA512,
-    algorithm: Algorithm::Ecdsa(&ecdsa::verify::P521_SHA512_ASN1),
+    algorithm: Algorithm::Ecdsa(verify_ecdsa::<ecdsa::P521Sha512Asn1>),
 };
 
 /// Verifies Ed25519 signatures.
@@ -182,12 +182,22 @@ struct Verify {
 /// The rind algorithm that verifies a webpki one, by key type.
 #[derive(Debug)]
 enum Algorithm {
-    Ecdsa(&'static ecdsa::VerificationAlgorithm),
+    Ecdsa(VerifyEcdsa),
     Ed25519,
     Rsa(&'static rsa::VerificationAlgorithm),
     MlDsa44,
     MlDsa65,
     MlDsa87,
+}
+
+type VerifyEcdsa = fn(&[u8], &[u8], &[u8]) -> Result<(), rind::Error>;
+
+fn verify_ecdsa<S: ecdsa::Scheme>(
+    point: &[u8],
+    message: &[u8],
+    signature: &[u8],
+) -> Result<(), rind::Error> {
+    ecdsa::PublicKey::<S>::new(point)?.verify(message, signature)
 }
 
 fn verify_ml_dsa<P: ml_dsa::ParameterSet>(
@@ -220,8 +230,7 @@ impl SignatureVerificationAlgorithm for Verify {
             Algorithm::Ecdsa(_) if !matches!(public_key.first(), Some(0x02..=0x04)) => {
                 Err(rind::Error::BadSignature)
             }
-            Algorithm::Ecdsa(algorithm) => ecdsa::PublicKey::new(algorithm, public_key)
-                .and_then(|key| key.verify(message, signature)),
+            Algorithm::Ecdsa(verify) => verify(public_key, message, signature),
             Algorithm::Ed25519 => {
                 ed25519::PublicKey::new(public_key).and_then(|key| key.verify(message, signature))
             }
@@ -259,27 +268,27 @@ mod tests {
     // algorithm for the same key type. Test the schemes this provider signs with.
     #[test]
     fn test_ecdsa_verify() {
-        for (pkcs8, signing, algorithm, others) in [
-            (
-                &include_bytes!("../../rind/src/high/ecdsa/secp256r1.pkcs8.der")[..],
-                &ecdsa::sign::P256_SHA256_ASN1,
-                ECDSA_P256_SHA256,
-                [ECDSA_P256_SHA384, ECDSA_P256_SHA512, ECDSA_P384_SHA256],
-            ),
-            (
-                &include_bytes!("../../rind/src/high/ecdsa/secp384r1.pkcs8.der")[..],
-                &ecdsa::sign::P384_SHA384_ASN1,
-                ECDSA_P384_SHA384,
-                [ECDSA_P384_SHA256, ECDSA_P384_SHA512, ECDSA_P256_SHA384],
-            ),
-            (
-                &include_bytes!("../../rind/src/high/ecdsa/secp521r1.pkcs8.der")[..],
-                &ecdsa::sign::P521_SHA512_ASN1,
-                ECDSA_P521_SHA512,
-                [ECDSA_P521_SHA256, ECDSA_P521_SHA384, ECDSA_P384_SHA512],
-            ),
-        ] {
-            let key = EcdsaKeyPair::from_pkcs8(signing, pkcs8).unwrap();
+        check::<ecdsa::P256Sha256Asn1>(
+            include_bytes!("../../rind/src/high/ecdsa/secp256r1.pkcs8.der"),
+            ECDSA_P256_SHA256,
+            [ECDSA_P256_SHA384, ECDSA_P256_SHA512, ECDSA_P384_SHA256],
+        );
+        check::<ecdsa::P384Sha384Asn1>(
+            include_bytes!("../../rind/src/high/ecdsa/secp384r1.pkcs8.der"),
+            ECDSA_P384_SHA384,
+            [ECDSA_P384_SHA256, ECDSA_P384_SHA512, ECDSA_P256_SHA384],
+        );
+        check::<ecdsa::P521Sha512Asn1>(
+            include_bytes!("../../rind/src/high/ecdsa/secp521r1.pkcs8.der"),
+            ECDSA_P521_SHA512,
+            [ECDSA_P521_SHA256, ECDSA_P521_SHA384, ECDSA_P384_SHA512],
+        );
+        fn check<S: ecdsa::Scheme>(
+            pkcs8: &[u8],
+            algorithm: &dyn SignatureVerificationAlgorithm,
+            others: [&dyn SignatureVerificationAlgorithm; 3],
+        ) {
+            let key = EcdsaKeyPair::<S>::from_pkcs8(pkcs8).unwrap();
             let message = message();
             let signature = key.sign(&message).unwrap();
             let public_key = key.public_key().as_ref();

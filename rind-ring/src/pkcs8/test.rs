@@ -4,10 +4,10 @@ use super::{Document, ED25519, MAX_LEN, P256, P384};
 #[test]
 #[cfg(feature = "alloc")]
 fn documents_match_rind() {
-    use rind::ecdsa::sign::{P256_SHA256_ASN1, P384_SHA384_ASN1};
-
-    for (algorithm, template) in [(&P256_SHA256_ASN1, &P256), (&P384_SHA384_ASN1, &P384)] {
-        let key = rind::ecdsa::KeyPair::generate(algorithm).unwrap();
+    check::<rind::ecdsa::P256Sha256Asn1>(&P256);
+    check::<rind::ecdsa::P384Sha384Asn1>(&P384);
+    fn check<S: rind::ecdsa::Scheme>(template: &'static super::Template) {
+        let key = rind::ecdsa::KeyPair::<S>::generate().unwrap();
         let document = Document::new(
             template,
             key.to_scalar().as_ref(),

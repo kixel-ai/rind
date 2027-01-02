@@ -75,16 +75,16 @@ fn vg_peer() -> Dit<[u8; 97]> {
     Dit::hold(*PUBLIC_KEY)
 }
 
-fn rind_ecdsa_key() -> rind::ecdsa::KeyPair {
-    rind::ecdsa::KeyPair::generate(&rind::ecdsa::sign::P384_SHA384_FIXED).unwrap()
+fn rind_ecdsa_key() -> rind::ecdsa::KeyPair<rind::ecdsa::P384Sha384Fixed> {
+    rind::ecdsa::KeyPair::<rind::ecdsa::P384Sha384Fixed>::generate().unwrap()
 }
 
 /// A verified-garbage signing key, after rind verifies its signature.
 fn vg_signing_key() -> Dit<verified_garbage::ec::PrivateKey<verified_garbage::ec::P384>> {
-    use rind::ecdsa::{PublicKey, verify};
+    use rind::ecdsa::{self, PublicKey};
     use verified_garbage::hashes::sha384::Sha384;
     let (signing_key, public_key) = vg_generate();
-    let rind_key = PublicKey::new(&verify::P384_SHA384_FIXED, public_key.as_bytes()).unwrap();
+    let rind_key = PublicKey::<ecdsa::P384Sha384Fixed>::new(public_key.as_bytes()).unwrap();
     let signature = signing_key.sign::<Sha384>(MESSAGE).unwrap();
     rind_key.verify(MESSAGE, &signature).unwrap();
     Dit::hold(signing_key)
@@ -249,9 +249,9 @@ mod p384_keygen {
 
 /// rind's verification, parsing the key each call as the other rows do.
 fn rind_verify() {
-    use rind::ecdsa::{PublicKey, verify};
+    use rind::ecdsa::{self, PublicKey};
 
-    PublicKey::new(&verify::P384_SHA384_FIXED, VERIFY_KEY)
+    PublicKey::<ecdsa::P384Sha384Fixed>::new(VERIFY_KEY)
         .unwrap()
         .verify(MESSAGE, SIGNATURE)
         .unwrap();
@@ -380,9 +380,9 @@ mod p384_ecdsa_verify_der {
     // Parsing the key each call, as the fixed-length row does.
     #[bench(setup = rind_input)]
     fn rind(signature: &Dit<Vec<u8>>) {
-        use rind::ecdsa::{PublicKey, verify};
+        use rind::ecdsa::{self, PublicKey};
 
-        PublicKey::new(&verify::P384_SHA384_ASN1, VERIFY_KEY)
+        PublicKey::<ecdsa::P384Sha384Asn1>::new(VERIFY_KEY)
             .unwrap()
             .verify(MESSAGE, signature)
             .unwrap();
@@ -423,16 +423,16 @@ mod p384_ecdsa_verify_parsed {
         public_key.verify_sig(MESSAGE, SIGNATURE).unwrap();
     }
 
-    pub(super) fn rind_key() -> Dit<rind::ecdsa::PublicKey> {
-        use rind::ecdsa::{PublicKey, verify};
-        let key = Dit::hold(PublicKey::new(&verify::P384_SHA384_FIXED, VERIFY_KEY).unwrap());
+    pub(super) fn rind_key() -> Dit<rind::ecdsa::PublicKey<rind::ecdsa::P384Sha384Fixed>> {
+        use rind::ecdsa::{self, PublicKey};
+        let key = Dit::hold(PublicKey::<ecdsa::P384Sha384Fixed>::new(VERIFY_KEY).unwrap());
         key.verify(MESSAGE, SIGNATURE).unwrap();
         key.verify(MESSAGE, SIGNATURE).unwrap();
         key
     }
 
     #[bench(setup = rind_key)]
-    fn rind(public_key: &Dit<rind::ecdsa::PublicKey>) {
+    fn rind(public_key: &Dit<rind::ecdsa::PublicKey<rind::ecdsa::P384Sha384Fixed>>) {
         public_key.verify(MESSAGE, SIGNATURE).unwrap();
     }
 }
@@ -465,7 +465,7 @@ mod p384_ecdsa_verify_digest {
     }
 
     fn rind_input() -> (
-        Dit<rind::ecdsa::PublicKey>,
+        Dit<rind::ecdsa::PublicKey<rind::ecdsa::P384Sha384Fixed>>,
         rind::digest::Digest<rind::digest::Sha384>,
     ) {
         (p384_ecdsa_verify_parsed::rind_key(), rind_digest())
@@ -474,7 +474,7 @@ mod p384_ecdsa_verify_digest {
     #[bench(setup = rind_input)]
     fn rind(
         (public_key, digest): &(
-            Dit<rind::ecdsa::PublicKey>,
+            Dit<rind::ecdsa::PublicKey<rind::ecdsa::P384Sha384Fixed>>,
             rind::digest::Digest<rind::digest::Sha384>,
         ),
     ) {
@@ -575,12 +575,12 @@ mod p384_ecdsa_sign {
         black_box(signature);
     }
 
-    fn rind_key() -> Dit<rind::ecdsa::KeyPair> {
+    fn rind_key() -> Dit<rind::ecdsa::KeyPair<rind::ecdsa::P384Sha384Fixed>> {
         Dit::hold(rind_ecdsa_key())
     }
 
     #[bench(setup = rind_key)]
-    fn rind(signing_key: &Dit<rind::ecdsa::KeyPair>) {
+    fn rind(signing_key: &Dit<rind::ecdsa::KeyPair<rind::ecdsa::P384Sha384Fixed>>) {
         black_box(signing_key.sign(MESSAGE).unwrap().as_ref());
     }
 
@@ -619,7 +619,7 @@ mod p384_ecdsa_sign {
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_signer() -> ossl_evp::DigestSigner<openssl::pkey::Private> {
         let mut curve = openssl_curve();
-        curve.signer::<97, 104>(&rind::ecdsa::verify::P384_SHA384_ASN1, MESSAGE)
+        curve.signer::<rind::ecdsa::P384Sha384Asn1, 97, 104>(MESSAGE)
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
@@ -666,7 +666,7 @@ mod p384_ecdsa_sign_digest {
     }
 
     fn rind_input() -> Dit<(
-        rind::ecdsa::KeyPair,
+        rind::ecdsa::KeyPair<rind::ecdsa::P384Sha384Fixed>,
         rind::digest::Digest<rind::digest::Sha384>,
     )> {
         Dit::hold((rind_ecdsa_key(), rind_digest()))
@@ -675,7 +675,7 @@ mod p384_ecdsa_sign_digest {
     #[bench(setup = rind_input)]
     fn rind(
         input: &Dit<(
-            rind::ecdsa::KeyPair,
+            rind::ecdsa::KeyPair<rind::ecdsa::P384Sha384Fixed>,
             rind::digest::Digest<rind::digest::Sha384>,
         )>,
     ) {
@@ -801,8 +801,8 @@ mod p384_ecdsa_load_pkcs8 {
 
     #[bench(setup = dit)]
     fn rind(_dit: &Dit<()>) {
-        use rind::ecdsa::{KeyPair, sign};
-        black_box(KeyPair::from_pkcs8(&sign::P384_SHA384_FIXED, black_box(PKCS8)).unwrap());
+        use rind::ecdsa::{self, KeyPair};
+        black_box(KeyPair::<ecdsa::P384Sha384Fixed>::from_pkcs8(black_box(PKCS8)).unwrap());
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
@@ -835,8 +835,8 @@ mod p384_ecdsa_load_sec1 {
 
     #[bench(setup = dit)]
     fn rind(_dit: &Dit<()>) {
-        use rind::ecdsa::{KeyPair, sign};
-        black_box(KeyPair::from_sec1(&sign::P384_SHA384_FIXED, black_box(SEC1)).unwrap());
+        use rind::ecdsa::{self, KeyPair};
+        black_box(KeyPair::<ecdsa::P384Sha384Fixed>::from_sec1(black_box(SEC1)).unwrap());
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]

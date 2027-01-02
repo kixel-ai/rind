@@ -209,10 +209,6 @@ impl<H: Algorithm> Digest<H> {
     pub fn as_bytes(&self) -> &H::Output {
         &self.0
     }
-
-    pub(super) fn id(&self) -> Id {
-        H::ID
-    }
 }
 
 impl<H: Algorithm> AsRef<[u8]> for Digest<H> {

@@ -323,29 +323,23 @@ fn rsa_oaep() {
 
 #[test]
 fn ecdsa() {
-    use rind::ecdsa::{KeyPair, sign};
-    for (algorithm, pkcs8) in [
-        (
-            &sign::P256_SHA256_ASN1,
-            &include_bytes!("../../rind/src/high/ecdsa/secp256r1.pkcs8.der")[..],
-        ),
-        (
-            &sign::P384_SHA384_ASN1,
-            &include_bytes!("../../rind/src/high/ecdsa/secp384r1.pkcs8.der")[..],
-        ),
-        (
-            &sign::P521_SHA512_ASN1,
-            &include_bytes!("../../rind/src/high/ecdsa/secp521r1.pkcs8.der")[..],
-        ),
-    ] {
-        let key = KeyPair::from_pkcs8(algorithm, pkcs8).unwrap();
-        // The pair holds its algorithm, which its drop wipes too.
-        assert_eq!(key.algorithm(), algorithm);
+    use rind::ecdsa::{KeyPair, P256Sha256Asn1, P384Sha384Asn1, P521Sha512Asn1, Scheme};
+    fn check<S: Scheme>()
+    where
+        KeyPair<S>: Unpin,
+        rind::ecdsa::Scalar<S>: Unpin,
+    {
+        let pair = KeyPair::<S>::generate().unwrap();
+        let pkcs8 = pair.to_pkcs8();
+        let key = KeyPair::<S>::from_pkcs8(pkcs8.as_ref()).unwrap();
         check_zeroed_on_drop(|| key.to_pkcs8());
         check_zeroed_on_drop(|| key.to_scalar());
         check_zeroed_on_drop(|| key.to_sec1());
-        check_zeroed_on_drop(|| KeyPair::from_pkcs8(algorithm, pkcs8).unwrap());
+        check_zeroed_on_drop(|| KeyPair::<S>::from_pkcs8(pkcs8.as_ref()).unwrap());
     }
+    check::<P256Sha256Asn1>();
+    check::<P384Sha384Asn1>();
+    check::<P521Sha512Asn1>();
 }
 
 #[test]
@@ -455,7 +449,10 @@ fn key_pair() {
         check_heap_wiped(|| {
             let key = Box::pin(KeyPair::from_pkcs8(&der).unwrap());
             let (at, len) = match &*key {
-                KeyPair::EcdsaP256(k) | KeyPair::EcdsaP384(k) | KeyPair::EcdsaP521(k) => span(k),
+                KeyPair::EcdsaP256(k) => span(k),
+                KeyPair::EcdsaP384(k) => span(k),
+                KeyPair::EcdsaP521(k) => span(k),
+
                 KeyPair::Ed25519(k) => span(k),
                 KeyPair::Rsa(k) => {
                     k.public_key().as_ref();

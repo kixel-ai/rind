@@ -27,8 +27,6 @@ glue!(drop_private, SIZE_PRIVATE, rind::agreement::PrivateKey);
 glue!(drop_agreement_scalar, SIZE_AGREEMENT_SCALAR, rind::agreement::Scalar);
 glue!(drop_secret, SIZE_SECRET, rind::agreement::SharedSecret);
 glue!(drop_chacha20, SIZE_CHACHA20, rind::cipher::ChaCha20);
-glue!(drop_ecdsa_key_pair, SIZE_ECDSA_KEY_PAIR, rind::ecdsa::KeyPair);
-glue!(drop_ecdsa_scalar, SIZE_ECDSA_SCALAR, rind::ecdsa::Scalar);
 glue!(drop_ed25519, SIZE_ED25519, rind::ed25519::KeyPair);
 glue!(drop_ed25519_seed, SIZE_ED25519_SEED, rind::ed25519::Seed);
 glue!(drop_pkcs8, SIZE_PKCS8, rind::encoding::Pkcs8);
@@ -94,6 +92,12 @@ glue!(drop_ml_dsa_seed, SIZE_ML_DSA_SEED, rind::ml_dsa::Seed);
 glue!(drop_ml_dsa_key_pair_44, SIZE_ML_DSA_KEY_PAIR_44, rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa44>);
 glue!(drop_ml_dsa_key_pair_65, SIZE_ML_DSA_KEY_PAIR_65, rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa65>);
 glue!(drop_ml_dsa_key_pair_87, SIZE_ML_DSA_KEY_PAIR_87, rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa87>);
+glue!(drop_ecdsa_key_pair_p256_sha256_asn1, SIZE_ECDSA_KEY_PAIR_P256_SHA256_ASN1, rind::ecdsa::KeyPair<rind::ecdsa::P256Sha256Asn1>);
+glue!(drop_ecdsa_key_pair_p384_sha384_asn1, SIZE_ECDSA_KEY_PAIR_P384_SHA384_ASN1, rind::ecdsa::KeyPair<rind::ecdsa::P384Sha384Asn1>);
+glue!(drop_ecdsa_key_pair_p521_sha512_asn1, SIZE_ECDSA_KEY_PAIR_P521_SHA512_ASN1, rind::ecdsa::KeyPair<rind::ecdsa::P521Sha512Asn1>);
+glue!(drop_ecdsa_scalar_p256_sha256_asn1, SIZE_ECDSA_SCALAR_P256_SHA256_ASN1, rind::ecdsa::Scalar<rind::ecdsa::P256Sha256Asn1>);
+glue!(drop_ecdsa_scalar_p384_sha384_asn1, SIZE_ECDSA_SCALAR_P384_SHA384_ASN1, rind::ecdsa::Scalar<rind::ecdsa::P384Sha384Asn1>);
+glue!(drop_ecdsa_scalar_p521_sha512_asn1, SIZE_ECDSA_SCALAR_P521_SHA512_ASN1, rind::ecdsa::Scalar<rind::ecdsa::P521Sha512Asn1>);
 
 // The variant `$variant` of the enum whose drop `$entry` is, holding a `$ty`:
 // its size, and the payload rustc's `match` finds, or null for another variant.
@@ -116,9 +120,9 @@ macro_rules! variant {
 // drop wipes the active variant's key, or frees a `Boxed` one's block, and
 // leaves its tag.
 glue!(drop_key_pair, SIZE_KEY_PAIR, rind::KeyPair);
-variant!(drop_key_pair, variant_key_pair_ecdsa_p256, SIZE_VARIANT_KEY_PAIR_ECDSA_P256, rind::KeyPair::EcdsaP256, rind::ecdsa::KeyPair);
-variant!(drop_key_pair, variant_key_pair_ecdsa_p384, SIZE_VARIANT_KEY_PAIR_ECDSA_P384, rind::KeyPair::EcdsaP384, rind::ecdsa::KeyPair);
-variant!(drop_key_pair, variant_key_pair_ecdsa_p521, SIZE_VARIANT_KEY_PAIR_ECDSA_P521, rind::KeyPair::EcdsaP521, rind::ecdsa::KeyPair);
+variant!(drop_key_pair, variant_key_pair_ecdsa_p256, SIZE_VARIANT_KEY_PAIR_ECDSA_P256, rind::KeyPair::EcdsaP256, rind::ecdsa::KeyPair<rind::ecdsa::P256Sha256Asn1>);
+variant!(drop_key_pair, variant_key_pair_ecdsa_p384, SIZE_VARIANT_KEY_PAIR_ECDSA_P384, rind::KeyPair::EcdsaP384, rind::ecdsa::KeyPair<rind::ecdsa::P384Sha384Asn1>);
+variant!(drop_key_pair, variant_key_pair_ecdsa_p521, SIZE_VARIANT_KEY_PAIR_ECDSA_P521, rind::KeyPair::EcdsaP521, rind::ecdsa::KeyPair<rind::ecdsa::P521Sha512Asn1>);
 variant!(drop_key_pair, variant_key_pair_ed25519, SIZE_VARIANT_KEY_PAIR_ED25519, rind::KeyPair::Ed25519, rind::ed25519::KeyPair);
 variant!(drop_key_pair, variant_key_pair_rsa, SIZE_VARIANT_KEY_PAIR_RSA, rind::KeyPair::Rsa, rind::Boxed<rind::rsa::KeyPair>);
 variant!(drop_key_pair, variant_key_pair_ml_dsa_44, SIZE_VARIANT_KEY_PAIR_ML_DSA_44, rind::KeyPair::MlDsa44, rind::Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa44>>);

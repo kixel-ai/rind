@@ -263,8 +263,12 @@ entries! {
     drop_cipher_aes_ctr_stream: rind::cipher::AesCtrStream<'static, rind::cipher::Aes128, 128>;
     drop_cipher_cha_cha20_stream: rind::cipher::ChaCha20Stream<'static>;
     drop_chacha20: rind::cipher::ChaCha20;
-    drop_ecdsa_key_pair: rind::ecdsa::KeyPair;
-    drop_ecdsa_scalar: rind::ecdsa::Scalar;
+    drop_ecdsa_key_pair_p256_sha256_asn1: rind::ecdsa::KeyPair<rind::ecdsa::P256Sha256Asn1>;
+    drop_ecdsa_key_pair_p384_sha384_asn1: rind::ecdsa::KeyPair<rind::ecdsa::P384Sha384Asn1>;
+    drop_ecdsa_key_pair_p521_sha512_asn1: rind::ecdsa::KeyPair<rind::ecdsa::P521Sha512Asn1>;
+    drop_ecdsa_scalar_p256_sha256_asn1: rind::ecdsa::Scalar<rind::ecdsa::P256Sha256Asn1>;
+    drop_ecdsa_scalar_p384_sha384_asn1: rind::ecdsa::Scalar<rind::ecdsa::P384Sha384Asn1>;
+    drop_ecdsa_scalar_p521_sha512_asn1: rind::ecdsa::Scalar<rind::ecdsa::P521Sha512Asn1>;
     drop_pkcs8: rind::encoding::Pkcs8;
     drop_sec1: rind::encoding::Sec1;
     drop_hkdf_prk: rind::hkdf::Prk;
@@ -319,9 +323,7 @@ unsafe fn drop_aes_any<A: rind::cipher::Algorithm>(value: *mut rind::cipher::Aes
     unsafe { drop_aes(value.cast()) }
 }
 
-unsafe fn drop_aes_ctr_any<A: rind::cipher::Algorithm>(
-    value: *mut rind::cipher::AesCtr<A, 128>,
-) {
+unsafe fn drop_aes_ctr_any<A: rind::cipher::Algorithm>(value: *mut rind::cipher::AesCtr<A, 128>) {
     // SAFETY: `AesCtr<A, 128>` and the certified `AesCtr<Aes128, 128>` have identical layouts.
     unsafe { drop_aes_ctr(value.cast()) }
 }
@@ -348,11 +350,19 @@ unsafe fn drop_aes_kek_any<A: rind::cipher::Algorithm>(
 }
 
 mod generic_entry {
-    pub fn aes<A: rind::cipher::Algorithm>(r: &mut super::Runner, label: &str, value: rind::cipher::Aes<A>) {
+    pub fn aes<A: rind::cipher::Algorithm>(
+        r: &mut super::Runner,
+        label: &str,
+        value: rind::cipher::Aes<A>,
+    ) {
         r.run("aes", label, value, super::drop_aes_any::<A>);
     }
 
-    pub fn ctr<A: rind::cipher::Algorithm>(r: &mut super::Runner, label: &str, value: rind::cipher::AesCtr<A, 128>) {
+    pub fn ctr<A: rind::cipher::Algorithm>(
+        r: &mut super::Runner,
+        label: &str,
+        value: rind::cipher::AesCtr<A, 128>,
+    ) {
         r.run("aes_ctr", label, value, super::drop_aes_ctr_any::<A>);
     }
 
@@ -361,7 +371,12 @@ mod generic_entry {
         label: &str,
         value: rind::cipher::AesCbcEncryptingKey<A>,
     ) {
-        r.run("aes_cbc_encrypting_key", label, value, super::drop_aes_cbc_encrypting_key_any::<A>);
+        r.run(
+            "aes_cbc_encrypting_key",
+            label,
+            value,
+            super::drop_aes_cbc_encrypting_key_any::<A>,
+        );
     }
 
     pub fn cbc_decrypting_key<A: rind::cipher::Algorithm>(
@@ -369,7 +384,12 @@ mod generic_entry {
         label: &str,
         value: rind::cipher::AesCbcDecryptingKey<A>,
     ) {
-        r.run("aes_cbc_decrypting_key", label, value, super::drop_aes_cbc_decrypting_key_any::<A>);
+        r.run(
+            "aes_cbc_decrypting_key",
+            label,
+            value,
+            super::drop_aes_cbc_decrypting_key_any::<A>,
+        );
     }
 
     pub fn kek<A: rind::cipher::Algorithm>(
@@ -384,23 +404,9 @@ mod generic_entry {
 const RSA: &[u8] = include_bytes!("../rind/src/high/rsa/rsa8192.der");
 const ED25519: &[u8] = include_bytes!("../rind/src/high/asn1/testdata/ed25519-p8v2.bin");
 
-fn ecdsa() -> [(&'static rind::ecdsa::SigningAlgorithm, &'static [u8]); 3] {
-    use rind::ecdsa::sign;
-    [
-        (
-            &sign::P256_SHA256_ASN1,
-            include_bytes!("../rind/src/high/ecdsa/secp256r1.pkcs8.der"),
-        ),
-        (
-            &sign::P384_SHA384_ASN1,
-            include_bytes!("../rind/src/high/ecdsa/secp384r1.pkcs8.der"),
-        ),
-        (
-            &sign::P521_SHA512_ASN1,
-            include_bytes!("../rind/src/high/ecdsa/secp521r1.pkcs8.der"),
-        ),
-    ]
-}
+const P256: &[u8] = include_bytes!("../rind/src/high/ecdsa/secp256r1.pkcs8.der");
+const P384: &[u8] = include_bytes!("../rind/src/high/ecdsa/secp384r1.pkcs8.der");
+const P521: &[u8] = include_bytes!("../rind/src/high/ecdsa/secp521r1.pkcs8.der");
 
 fn rsa() -> rind::rsa::KeyPair {
     let key = rind::rsa::KeyPair::from_pkcs1(RSA).unwrap();
@@ -448,13 +454,33 @@ fn agreement(r: &mut Runner) {
 }
 
 fn signatures(r: &mut Runner) {
-    for (algorithm, pkcs8) in ecdsa() {
-        let key = rind::ecdsa::KeyPair::from_pkcs8(algorithm, pkcs8).unwrap();
-        entry::drop_pkcs8(r, "ecdsa", key.to_pkcs8());
-        entry::drop_ecdsa_scalar(r, "-", key.to_scalar());
-        entry::drop_sec1(r, "-", key.to_sec1());
-        entry::drop_ecdsa_key_pair(r, "-", key);
+    macro_rules! ec {
+        ($scheme:ident, $der:ident, $scalar:ident, $pair:ident) => {{
+            let key = rind::ecdsa::KeyPair::<rind::ecdsa::$scheme>::from_pkcs8($der).unwrap();
+            entry::drop_pkcs8(r, "ecdsa", key.to_pkcs8());
+            entry::$scalar(r, "-", key.to_scalar());
+            entry::drop_sec1(r, "-", key.to_sec1());
+            entry::$pair(r, "-", key);
+        }};
     }
+    ec!(
+        P256Sha256Asn1,
+        P256,
+        drop_ecdsa_scalar_p256_sha256_asn1,
+        drop_ecdsa_key_pair_p256_sha256_asn1
+    );
+    ec!(
+        P384Sha384Asn1,
+        P384,
+        drop_ecdsa_scalar_p384_sha384_asn1,
+        drop_ecdsa_key_pair_p384_sha384_asn1
+    );
+    ec!(
+        P521Sha512Asn1,
+        P521,
+        drop_ecdsa_scalar_p521_sha512_asn1,
+        drop_ecdsa_key_pair_p521_sha512_asn1
+    );
     let ed25519 = rind::ed25519::KeyPair::from_pkcs8(ED25519).unwrap();
     entry::drop_pkcs8(r, "ed25519", ed25519.to_pkcs8());
     entry::drop_ed25519_seed(r, "-", ed25519.to_seed());
@@ -466,11 +492,14 @@ fn signatures(r: &mut Runner) {
     entry::drop_ed25519(r, "pkcs8", ed25519);
     entry::drop_rsa_key_pair(r, "-", rsa());
     entry::drop_boxed_rsa_key_pair(r, "-", rind::Boxed::new(rsa()));
-    let decrypting =
-        rind::rsa::DecryptingKey::from_pkcs1(&rind::rsa::OAEP_SHA256, RSA).unwrap();
+    let decrypting = rind::rsa::DecryptingKey::from_pkcs1(&rind::rsa::OAEP_SHA256, RSA).unwrap();
     let label = rind::rsa::OaepLabel::EMPTY;
     let ciphertext = decrypting.public_key().encrypt(b"message", label).unwrap();
-    entry::drop_rsa_plaintext(r, "-", decrypting.decrypt(ciphertext.as_ref(), label).unwrap());
+    entry::drop_rsa_plaintext(
+        r,
+        "-",
+        decrypting.decrypt(ciphertext.as_ref(), label).unwrap(),
+    );
     entry::drop_rsa_decrypting_key(r, "-", decrypting);
 
     macro_rules! ml_dsa {
@@ -518,11 +547,21 @@ fn signatures(r: &mut Runner) {
 /// Every variant of `rind::KeyPair` (the ML-DSA ones run with the ML-DSA keys).
 fn key_pair(r: &mut Runner) {
     use rind::KeyPair;
-    let [p256, p384, p521] =
-        ecdsa().map(|(a, der)| rind::ecdsa::KeyPair::from_pkcs8(a, der).unwrap());
-    entry::drop_key_pair(r, "ecdsa_p256", KeyPair::EcdsaP256(p256));
-    entry::drop_key_pair(r, "ecdsa_p384", KeyPair::EcdsaP384(p384));
-    entry::drop_key_pair(r, "ecdsa_p521", KeyPair::EcdsaP521(p521));
+    entry::drop_key_pair(
+        r,
+        "ecdsa_p256",
+        KeyPair::EcdsaP256(rind::ecdsa::KeyPair::from_pkcs8(P256).unwrap()),
+    );
+    entry::drop_key_pair(
+        r,
+        "ecdsa_p384",
+        KeyPair::EcdsaP384(rind::ecdsa::KeyPair::from_pkcs8(P384).unwrap()),
+    );
+    entry::drop_key_pair(
+        r,
+        "ecdsa_p521",
+        KeyPair::EcdsaP521(rind::ecdsa::KeyPair::from_pkcs8(P521).unwrap()),
+    );
     entry::drop_key_pair(
         r,
         "ed25519",
@@ -755,16 +794,8 @@ fn symmetric(r: &mut Runner) {
             let key = $key;
             generic_entry::aes(r, "-", cipher::Aes::<$a>::new(&key));
             generic_entry::ctr(r, "-", cipher::AesCtr::<$a, 128>::new(&key));
-            generic_entry::cbc_encrypting_key(
-                r,
-                "-",
-                cipher::AesCbcEncryptingKey::<$a>::new(&key),
-            );
-            generic_entry::cbc_decrypting_key(
-                r,
-                "-",
-                cipher::AesCbcDecryptingKey::<$a>::new(&key),
-            );
+            generic_entry::cbc_encrypting_key(r, "-", cipher::AesCbcEncryptingKey::<$a>::new(&key));
+            generic_entry::cbc_decrypting_key(r, "-", cipher::AesCbcDecryptingKey::<$a>::new(&key));
         }};
     }
     let key = [0xffu8; 16];
@@ -782,7 +813,9 @@ fn symmetric(r: &mut Runner) {
     );
     drop_cipher!(cipher::Aes192, [0xffu8; 24]);
     drop_cipher!(cipher::Aes256, [0xffu8; 32]);
-    let aes = Box::leak(Box::new(cipher::AesCtr::<cipher::Aes128, 128>::new(&[0xffu8; 16])));
+    let aes = Box::leak(Box::new(cipher::AesCtr::<cipher::Aes128, 128>::new(
+        &[0xffu8; 16],
+    )));
     let mut stream = aes.stream(cipher::CtrNonce::assume_unique_for_key([0; 16]));
     stream.apply_keystream(&mut [0xff; 17]).unwrap();
     entry::drop_cipher_aes_ctr_stream(r, "-", stream);
@@ -811,10 +844,13 @@ fn symmetric(r: &mut Runner) {
             generic_entry::kek(r, "-", key_wrap::AesKek::<$a, key_wrap::Kw>::new(&$key));
         };
     }
-    entry::drop_aes_kek(r, "-", key_wrap::AesKek::<cipher::Aes128, key_wrap::Kw>::new(&[0xffu8; 16]));
+    entry::drop_aes_kek(
+        r,
+        "-",
+        key_wrap::AesKek::<cipher::Aes128, key_wrap::Kw>::new(&[0xffu8; 16]),
+    );
     drop_kek!(cipher::Aes192, [0xffu8; 24]);
     drop_kek!(cipher::Aes256, [0xffu8; 32]);
-
 }
 
 fn main() {

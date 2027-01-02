@@ -101,17 +101,16 @@ fn upper_vector_state_left_clean() {
     let _ = check("SHA-1", || digest::<Sha1>(&[3; 4096]));
     let _ = check("SHA-256", || digest::<Sha256>(&[3; 4096]));
     let _ = check("SHA-512", || digest::<Sha512>(&[3; 4096]));
-    for algorithm in [
-        &ecdsa::sign::P256_SHA256_ASN1,
-        &ecdsa::sign::P384_SHA384_ASN1,
-    ] {
+    fn check_ecdsa<S: ecdsa::Scheme>(algorithm: &str) {
         let key = check(&format!("{algorithm:?} generate"), || {
-            ecdsa::KeyPair::generate(algorithm).unwrap()
+            ecdsa::KeyPair::<S>::generate().unwrap()
         });
         let _ = check(&format!("{algorithm:?} sign"), || {
             key.sign(b"message").unwrap()
         });
     }
+    check_ecdsa::<ecdsa::P256Sha256Asn1>("P256");
+    check_ecdsa::<ecdsa::P384Sha384Asn1>("P384");
     let ours = check("X25519 generate", || {
         agreement::PrivateKey::generate(&X25519).unwrap()
     });

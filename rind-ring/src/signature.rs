@@ -222,9 +222,11 @@ mod public_key {
 
 use public_key::{Ed25519PublicKey, PublicKey};
 
+type VerifyEcdsa = fn(&[u8], &[u8], &[u8]) -> Result<(), rind::Error>;
+
 /// An ECDSA verification algorithm: a curve, a hash, and a signature encoding.
 pub struct EcdsaVerificationAlgorithm {
-    rind: &'static rind::ecdsa::VerificationAlgorithm,
+    verify: VerifyEcdsa,
     id: &'static str,
 }
 
@@ -249,12 +251,11 @@ impl VerificationAlgorithm for EcdsaVerificationAlgorithm {
         if public_key.first() != Some(&0x04) {
             return Err(error::Unspecified);
         }
-        let key = rind::ecdsa::PublicKey::new(self.rind, public_key);
-        verified(
-            key.and_then(|key| {
-                key.verify(msg.as_slice_less_safe(), signature.as_slice_less_safe())
-            }),
-        )
+        verified((self.verify)(
+            public_key,
+            msg.as_slice_less_safe(),
+            signature.as_slice_less_safe(),
+        ))
     }
 }
 
@@ -262,7 +263,9 @@ macro_rules! ecdsa_verification {
     ($name:ident, $rind:ident, $doc:expr) => {
         #[doc = $doc]
         pub static $name: EcdsaVerificationAlgorithm = EcdsaVerificationAlgorithm {
-            rind: &rind::ecdsa::verify::$rind,
+            verify: |key, msg, sig| {
+                rind::ecdsa::PublicKey::<rind::ecdsa::$rind>::new(key)?.verify(msg, sig)
+            },
             id: stringify!($name),
         };
     };
@@ -270,38 +273,38 @@ macro_rules! ecdsa_verification {
 
 ecdsa_verification!(
     ECDSA_P256_SHA256_ASN1,
-    P256_SHA256_ASN1,
+    P256Sha256Asn1,
     "ECDSA on P-256 with SHA-256, ASN.1 DER signatures."
 );
 ecdsa_verification!(
     ECDSA_P256_SHA256_FIXED,
-    P256_SHA256_FIXED,
+    P256Sha256Fixed,
     "ECDSA on P-256 with SHA-256, `r || s` signatures."
 );
 ecdsa_verification!(
     ECDSA_P256_SHA384_ASN1,
-    P256_SHA384_ASN1,
+    P256Sha384Asn1,
     "ECDSA on P-256 with SHA-384, ASN.1 DER signatures."
 );
 ecdsa_verification!(
     ECDSA_P384_SHA256_ASN1,
-    P384_SHA256_ASN1,
+    P384Sha256Asn1,
     "ECDSA on P-384 with SHA-256, ASN.1 DER signatures."
 );
 ecdsa_verification!(
     ECDSA_P384_SHA384_ASN1,
-    P384_SHA384_ASN1,
+    P384Sha384Asn1,
     "ECDSA on P-384 with SHA-384, ASN.1 DER signatures."
 );
 ecdsa_verification!(
     ECDSA_P384_SHA384_FIXED,
-    P384_SHA384_FIXED,
+    P384Sha384Fixed,
     "ECDSA on P-384 with SHA-384, `r || s` signatures."
 );
 
 /// An ECDSA signing algorithm, which an [`EcdsaKeyPair`] is bound to.
 pub struct EcdsaSigningAlgorithm {
-    rind: &'static rind::ecdsa::SigningAlgorithm,
+    scheme: Scheme,
     pkcs8: &'static pkcs8::Template,
     id: &'static str,
 }
@@ -324,7 +327,7 @@ macro_rules! ecdsa_signing {
     ($name:ident, $curve:ident, $rind:ident, $doc:expr) => {
         #[doc = $doc]
         pub static $name: EcdsaSigningAlgorithm = EcdsaSigningAlgorithm {
-            rind: &rind::ecdsa::sign::$rind,
+            scheme: Scheme::$rind,
             pkcs8: &pkcs8::$curve,
             id: stringify!($name),
         };
@@ -334,31 +337,94 @@ macro_rules! ecdsa_signing {
 ecdsa_signing!(
     ECDSA_P256_SHA256_ASN1_SIGNING,
     P256,
-    P256_SHA256_ASN1,
+    P256Sha256Asn1,
     "ECDSA on P-256 with SHA-256, ASN.1 DER signatures."
 );
 ecdsa_signing!(
     ECDSA_P256_SHA256_FIXED_SIGNING,
     P256,
-    P256_SHA256_FIXED,
+    P256Sha256Fixed,
     "ECDSA on P-256 with SHA-256, `r || s` signatures."
 );
 ecdsa_signing!(
     ECDSA_P384_SHA384_ASN1_SIGNING,
     P384,
-    P384_SHA384_ASN1,
+    P384Sha384Asn1,
     "ECDSA on P-384 with SHA-384, ASN.1 DER signatures."
 );
 ecdsa_signing!(
     ECDSA_P384_SHA384_FIXED_SIGNING,
     P384,
-    P384_SHA384_FIXED,
+    P384Sha384Fixed,
     "ECDSA on P-384 with SHA-384, `r || s` signatures."
 );
 
+// ring chooses one of four signing schemes at runtime. Keep the concrete
+// key inline so this adapter still works without alloc.
+macro_rules! schemes {
+    ($($scheme:ident),+) => {
+        #[derive(Clone, Copy)]
+        enum Scheme { $($scheme,)+ }
+        enum SigningKey { $($scheme(rind::ecdsa::KeyPair<rind::ecdsa::$scheme>),)+ }
+        impl Scheme {
+            fn load(self, source: Source<'_>) -> Result<SigningKey, error::KeyRejected> {
+                match self {
+                    $(Self::$scheme => source.load().map(SigningKey::$scheme),)+
+                }
+            }
+        }
+        impl SigningKey {
+            fn public_key(&self) -> &[u8] {
+                match self { $(Self::$scheme(k) => k.public_key().as_ref(),)+ }
+            }
+            fn document(&self, template: &'static pkcs8::Template) -> pkcs8::Document {
+                match self {
+                    $(Self::$scheme(k) => pkcs8::Document::new(template, k.to_scalar().as_ref(), self.public_key()),)+
+                }
+            }
+            fn sign(&self, msg: &[u8]) -> Result<rind::ecdsa::Signature, rind::Error> {
+                match self { $(Self::$scheme(k) => k.sign(msg),)+ }
+            }
+        }
+    };
+}
+schemes!(
+    P256Sha256Asn1,
+    P256Sha256Fixed,
+    P384Sha384Asn1,
+    P384Sha384Fixed
+);
+
+enum Source<'a> {
+    Generate,
+    Pkcs8(&'a [u8]),
+    Scalar(&'a [u8], &'a [u8]),
+}
+impl Source<'_> {
+    fn load<S: rind::ecdsa::Scheme>(self) -> Result<rind::ecdsa::KeyPair<S>, error::KeyRejected>
+    where
+        for<'a> &'a S::ScalarBytes: TryFrom<&'a [u8]>,
+    {
+        use rind::ecdsa::{KeyPair, PublicKey};
+        match self {
+            Self::Generate => KeyPair::generate(),
+            Self::Pkcs8(der) => KeyPair::from_pkcs8(der),
+            Self::Scalar(bytes, point) => {
+                let scalar = bytes
+                    .try_into()
+                    .map_err(|_| error::KeyRejected::invalid_encoding())?;
+                let public = PublicKey::new(point)
+                    .map_err(|_| error::KeyRejected::inconsistent_components())?;
+                KeyPair::from_scalar_and_public_key(scalar, &public)
+            }
+        }
+        .map_err(error::KeyRejected::rind)
+    }
+}
+
 /// An ECDSA private key and its public key, bound to one signing algorithm.
 pub struct EcdsaKeyPair {
-    key: rind::ecdsa::KeyPair,
+    key: SigningKey,
     public_key: PublicKey,
 }
 
@@ -369,12 +435,11 @@ impl EcdsaKeyPair {
         rng: &dyn rand::SecureRandom,
     ) -> Result<pkcs8::Document, error::Unspecified> {
         let _ = rng;
-        let key = rind::ecdsa::KeyPair::generate(alg.rind).map_err(|_| error::Unspecified)?;
-        Ok(pkcs8::Document::new(
-            alg.pkcs8,
-            key.to_scalar().as_ref(),
-            key.public_key().as_ref(),
-        ))
+        let key = alg
+            .scheme
+            .load(Source::Generate)
+            .map_err(|_| error::Unspecified)?;
+        Ok(key.document(alg.pkcs8))
     }
 
     /// Loads a PKCS#8 `ECPrivateKey` on `alg`'s curve, refused unless it
@@ -386,11 +451,10 @@ impl EcdsaKeyPair {
     ) -> Result<Self, error::KeyRejected> {
         let _ = rng;
         der::pkcs8_v1_only(pkcs8)?;
-        let key =
-            rind::ecdsa::KeyPair::from_pkcs8(alg.rind, pkcs8).map_err(error::KeyRejected::rind)?;
+        let key = alg.scheme.load(Source::Pkcs8(pkcs8))?;
         // ring requires the public key, uncompressed, where rind also takes
         // it compressed or hybrid.
-        match der::ecdsa_pkcs8_public_key(pkcs8) == Some(key.public_key().as_ref()) {
+        match der::ecdsa_pkcs8_public_key(pkcs8) == Some(key.public_key()) {
             true => Ok(Self::new(key)),
             false => Err(error::KeyRejected::invalid_encoding()),
         }
@@ -405,18 +469,16 @@ impl EcdsaKeyPair {
         rng: &dyn rand::SecureRandom,
     ) -> Result<Self, error::KeyRejected> {
         let _ = rng;
-        let key =
-            rind::ecdsa::KeyPair::from_scalar_and_public_key(alg.rind, private_key, public_key)
-                .map_err(error::KeyRejected::rind)?;
+        let key = alg.scheme.load(Source::Scalar(private_key, public_key))?;
         // rind also takes the point compressed or hybrid, which ring refuses.
-        match key.public_key().as_ref() == public_key {
+        match key.public_key() == public_key {
             true => Ok(Self::new(key)),
             false => Err(error::KeyRejected::inconsistent_components()),
         }
     }
 
-    fn new(key: rind::ecdsa::KeyPair) -> Self {
-        let public_key = PublicKey::new(key.public_key().as_ref());
+    fn new(key: SigningKey) -> Self {
+        let public_key = PublicKey::new(key.public_key());
         Self { key, public_key }
     }
 

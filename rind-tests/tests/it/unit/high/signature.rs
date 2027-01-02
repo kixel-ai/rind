@@ -2,57 +2,49 @@
 
 #[cfg(target_os = "none")]
 use alloc::vec::Vec;
-use core::fmt;
 
 #[cfg(feature = "ml-dsa")]
 use rind::ml_dsa::{self, MlDsa44, MlDsa65, MlDsa87, ParameterSet};
 use rind::{Error, ecdsa, ed25519, rsa};
 
-const ECDSA_SIGNING: [&ecdsa::SigningAlgorithm; 6] = [
-    &ecdsa::sign::P256_SHA256_ASN1,
-    &ecdsa::sign::P256_SHA256_FIXED,
-    &ecdsa::sign::P384_SHA384_ASN1,
-    &ecdsa::sign::P384_SHA384_FIXED,
-    &ecdsa::sign::P521_SHA512_ASN1,
-    &ecdsa::sign::P521_SHA512_FIXED,
-];
-
-fn rejected(result: Result<impl fmt::Debug, Error>) -> Error {
-    result.expect_err("accepted")
-}
-
 // Each reader of a generated key pair's public key sees the same key,
 // whichever reads first.
 #[cfg_attr(not(target_os = "none"), test)]
 pub(crate) fn ecdsa_generated_public_key_agrees_whichever_reads_first() {
-    type Reader = fn(&'static ecdsa::SigningAlgorithm, &ecdsa::KeyPair) -> Vec<u8>;
-    let readers: [Reader; 4] = [
-        |_, pair| pair.public_key().as_ref().to_vec(),
-        |_, pair| pair.public_key().to_spki().as_ref().to_vec(),
-        |signing, pair| {
-            let pkcs8 = pair.to_pkcs8();
-            let loaded = ecdsa::KeyPair::from_pkcs8(signing, pkcs8.as_ref()).unwrap();
-            loaded.public_key().to_spki().as_ref().to_vec()
-        },
-        |signing, pair| {
-            let sec1 = pair.to_sec1();
-            let loaded = ecdsa::KeyPair::from_sec1(signing, sec1.as_ref()).unwrap();
-            loaded.public_key().to_spki().as_ref().to_vec()
-        },
-    ];
-    for signing in ECDSA_SIGNING {
+    fn check<S: ecdsa::Scheme>() {
+        type Reader<S> = fn(&ecdsa::KeyPair<S>) -> Vec<u8>;
+        let readers: [Reader<S>; 4] = [
+            |pair| pair.public_key().as_ref().to_vec(),
+            |pair| pair.public_key().to_spki().as_ref().to_vec(),
+            |pair| {
+                let pkcs8 = pair.to_pkcs8();
+                let loaded = ecdsa::KeyPair::<S>::from_pkcs8(pkcs8.as_ref()).unwrap();
+                loaded.public_key().to_spki().as_ref().to_vec()
+            },
+            |pair| {
+                let sec1 = pair.to_sec1();
+                let loaded = ecdsa::KeyPair::<S>::from_sec1(sec1.as_ref()).unwrap();
+                loaded.public_key().to_spki().as_ref().to_vec()
+            },
+        ];
         for first in 0..readers.len() {
-            let pair = ecdsa::KeyPair::generate(signing).unwrap();
-            readers[first](signing, &pair);
+            let pair = ecdsa::KeyPair::<S>::generate().unwrap();
+            readers[first](&pair);
             let point = pair.public_key().as_ref().to_vec();
             let spki = pair.public_key().to_spki().as_ref().to_vec();
             for (i, reader) in readers.iter().enumerate() {
-                let read = reader(signing, &pair);
+                let read = reader(&pair);
                 let expected = if i == 0 { &point } else { &spki };
-                assert_eq!(&read, expected, "{signing:?}, {first} first, {i}");
+                assert_eq!(&read, expected, "{first} first, {i}");
             }
         }
     }
+    check::<ecdsa::P256Sha256Asn1>();
+    check::<ecdsa::P256Sha256Fixed>();
+    check::<ecdsa::P384Sha384Asn1>();
+    check::<ecdsa::P384Sha384Fixed>();
+    check::<ecdsa::P521Sha512Asn1>();
+    check::<ecdsa::P521Sha512Fixed>();
 }
 
 // Keys that keep a value their uses build, an ECDSA key pair's public key and
@@ -63,7 +55,7 @@ pub(crate) fn ecdsa_generated_public_key_agrees_whichever_reads_first() {
 // wasm32-wasip2 cannot spawn threads.
 #[cfg(not(target_family = "wasm"))]
 fn keys_shared_across_threads() {
-    let pair = ecdsa::KeyPair::generate(&ecdsa::sign::P256_SHA256_ASN1).unwrap();
+    let pair = ecdsa::KeyPair::<ecdsa::P256Sha256Asn1>::generate().unwrap();
     #[cfg(feature = "ml-dsa")]
     let (public, signature) = {
         let signer = ml_dsa::KeyPair::<MlDsa44>::generate().unwrap();
@@ -91,59 +83,66 @@ fn keys_shared_across_threads() {
     });
 }
 
-type EcdsaAlgorithmCase = (
-    &'static ecdsa::SigningAlgorithm,
-    &'static ecdsa::VerificationAlgorithm,
-    fn(&ecdsa::KeyPair, &ecdsa::PublicKey),
-);
+struct EcdsaCase {
+    scheme: core::any::TypeId,
+    sign: fn() -> (Vec<u8>, ecdsa::Signature),
+    verify: fn(&[u8], &[u8]) -> Result<(), Error>,
+    digest: fn(),
+}
 
-fn ecdsa_algorithms() -> [EcdsaAlgorithmCase; 18] {
+fn ecdsa_algorithms() -> [EcdsaCase; 18] {
     use rind::digest::{Sha256, Sha384, Sha512};
-    use rind::ecdsa::{sign, verify};
-
-    macro_rules! case {
-        ($name:ident, $hash:ident) => {
-            (&sign::$name, &verify::$name, check_ecdsa_digest::<$hash>)
-        };
+    fn case<S: ecdsa::Scheme<Hash = H>, H: rind::digest::Algorithm>() -> EcdsaCase {
+        EcdsaCase {
+            scheme: core::any::TypeId::of::<S>(),
+            sign: || {
+                let pair = ecdsa::KeyPair::<S>::generate().unwrap();
+                let signature = pair.sign(b"message").unwrap();
+                let encoded = pair.public_key();
+                encoded.verify(b"message", signature.as_ref()).unwrap();
+                assert_eq!(
+                    encoded.verify(b"other", signature.as_ref()),
+                    Err(Error::BadSignature)
+                );
+                (encoded.as_ref().to_vec(), signature)
+            },
+            verify: |point, signature| {
+                ecdsa::PublicKey::<S>::new(point)?.verify(b"message", signature)
+            },
+            digest: check_ecdsa_digest::<S>,
+        }
     }
     [
-        case!(P256_SHA256_ASN1, Sha256),
-        case!(P256_SHA256_FIXED, Sha256),
-        case!(P256_SHA384_ASN1, Sha384),
-        case!(P256_SHA384_FIXED, Sha384),
-        case!(P256_SHA512_ASN1, Sha512),
-        case!(P256_SHA512_FIXED, Sha512),
-        case!(P384_SHA256_ASN1, Sha256),
-        case!(P384_SHA256_FIXED, Sha256),
-        case!(P384_SHA384_ASN1, Sha384),
-        case!(P384_SHA384_FIXED, Sha384),
-        case!(P384_SHA512_ASN1, Sha512),
-        case!(P384_SHA512_FIXED, Sha512),
-        case!(P521_SHA256_ASN1, Sha256),
-        case!(P521_SHA256_FIXED, Sha256),
-        case!(P521_SHA384_ASN1, Sha384),
-        case!(P521_SHA384_FIXED, Sha384),
-        case!(P521_SHA512_ASN1, Sha512),
-        case!(P521_SHA512_FIXED, Sha512),
+        case::<ecdsa::P256Sha256Asn1, Sha256>(),
+        case::<ecdsa::P256Sha256Fixed, Sha256>(),
+        case::<ecdsa::P256Sha384Asn1, Sha384>(),
+        case::<ecdsa::P256Sha384Fixed, Sha384>(),
+        case::<ecdsa::P256Sha512Asn1, Sha512>(),
+        case::<ecdsa::P256Sha512Fixed, Sha512>(),
+        case::<ecdsa::P384Sha256Asn1, Sha256>(),
+        case::<ecdsa::P384Sha256Fixed, Sha256>(),
+        case::<ecdsa::P384Sha384Asn1, Sha384>(),
+        case::<ecdsa::P384Sha384Fixed, Sha384>(),
+        case::<ecdsa::P384Sha512Asn1, Sha512>(),
+        case::<ecdsa::P384Sha512Fixed, Sha512>(),
+        case::<ecdsa::P521Sha256Asn1, Sha256>(),
+        case::<ecdsa::P521Sha256Fixed, Sha256>(),
+        case::<ecdsa::P521Sha384Asn1, Sha384>(),
+        case::<ecdsa::P521Sha384Fixed, Sha384>(),
+        case::<ecdsa::P521Sha512Asn1, Sha512>(),
+        case::<ecdsa::P521Sha512Fixed, Sha512>(),
     ]
 }
 
 #[test]
 fn ecdsa_verifies_only_under_its_algorithm() {
-    for (i, (signing, _, _)) in ecdsa_algorithms().into_iter().enumerate() {
-        let pair = ecdsa::KeyPair::generate(signing).unwrap();
-        let signature = pair.sign(b"message").unwrap();
-        let encoded = pair.public_key();
-        for (j, (_, algorithm, _)) in ecdsa_algorithms().into_iter().enumerate() {
-            let result = ecdsa::PublicKey::new(algorithm, encoded.as_ref())
-                .and_then(|key| key.verify(b"message", signature.as_ref()));
-            assert_eq!(result.is_ok(), i == j, "{signing:?} {algorithm:?}");
+    let schemes = ecdsa_algorithms();
+    for (i, signer) in schemes.iter().enumerate() {
+        let (point, signature) = (signer.sign)();
+        for (j, verifier) in schemes.iter().enumerate() {
+            let result = (verifier.verify)(&point, signature.as_ref());
+            assert_eq!(result.is_ok(), i == j, "signer {i}, verifier {j}");
         }
-        encoded.verify(b"message", signature.as_ref()).unwrap();
-        assert_eq!(
-            encoded.verify(b"other", signature.as_ref()),
-            Err(Error::BadSignature)
-        );
     }
 }
 
@@ -152,29 +151,13 @@ fn ecdsa_verifies_only_under_its_algorithm() {
 #[cfg(not(any(miri, target_family = "wasm")))]
 fn ecdsa_verification_matches_aws_lc_rs() {
     use aws_lc_rs::signature as theirs;
-    use rind::ecdsa::sign;
-
-    let algorithms: [(_, &'static theirs::EcdsaVerificationAlgorithm); 12] = [
-        (&sign::P256_SHA256_ASN1, &theirs::ECDSA_P256_SHA256_ASN1),
-        (&sign::P256_SHA384_ASN1, &theirs::ECDSA_P256_SHA384_ASN1),
-        (&sign::P256_SHA512_ASN1, &theirs::ECDSA_P256_SHA512_ASN1),
-        (&sign::P384_SHA256_ASN1, &theirs::ECDSA_P384_SHA256_ASN1),
-        (&sign::P384_SHA384_ASN1, &theirs::ECDSA_P384_SHA384_ASN1),
-        (&sign::P384_SHA512_ASN1, &theirs::ECDSA_P384_SHA512_ASN1),
-        (&sign::P521_SHA256_ASN1, &theirs::ECDSA_P521_SHA256_ASN1),
-        (&sign::P521_SHA384_ASN1, &theirs::ECDSA_P521_SHA384_ASN1),
-        (&sign::P521_SHA512_ASN1, &theirs::ECDSA_P521_SHA512_ASN1),
-        (&sign::P256_SHA256_FIXED, &theirs::ECDSA_P256_SHA256_FIXED),
-        (&sign::P384_SHA384_FIXED, &theirs::ECDSA_P384_SHA384_FIXED),
-        (&sign::P521_SHA512_FIXED, &theirs::ECDSA_P521_SHA512_FIXED),
-    ];
-    for (signing, theirs) in algorithms {
-        let pair = ecdsa::KeyPair::generate(signing).unwrap();
+    fn check<S: ecdsa::Scheme>(theirs: &'static theirs::EcdsaVerificationAlgorithm) {
+        let pair = ecdsa::KeyPair::<S>::generate().unwrap();
         let signature = pair.sign(b"message").unwrap();
         let encoded = pair.public_key();
         theirs::UnparsedPublicKey::new(theirs, encoded.as_ref())
             .verify(b"message", signature.as_ref())
-            .unwrap_or_else(|_| panic!("aws-lc-rs refused {signing:?}"));
+            .unwrap_or_else(|_| panic!("aws-lc-rs refused {}", core::any::type_name::<S>()));
 
         encoded.verify(b"message", signature.as_ref()).unwrap();
         assert_eq!(
@@ -182,32 +165,37 @@ fn ecdsa_verification_matches_aws_lc_rs() {
             Err(Error::BadSignature)
         );
     }
+    check::<ecdsa::P256Sha256Asn1>(&theirs::ECDSA_P256_SHA256_ASN1);
+    check::<ecdsa::P256Sha384Asn1>(&theirs::ECDSA_P256_SHA384_ASN1);
+    check::<ecdsa::P256Sha512Asn1>(&theirs::ECDSA_P256_SHA512_ASN1);
+    check::<ecdsa::P384Sha256Asn1>(&theirs::ECDSA_P384_SHA256_ASN1);
+    check::<ecdsa::P384Sha384Asn1>(&theirs::ECDSA_P384_SHA384_ASN1);
+    check::<ecdsa::P384Sha512Asn1>(&theirs::ECDSA_P384_SHA512_ASN1);
+    check::<ecdsa::P521Sha256Asn1>(&theirs::ECDSA_P521_SHA256_ASN1);
+    check::<ecdsa::P521Sha384Asn1>(&theirs::ECDSA_P521_SHA384_ASN1);
+    check::<ecdsa::P521Sha512Asn1>(&theirs::ECDSA_P521_SHA512_ASN1);
+    check::<ecdsa::P256Sha256Fixed>(&theirs::ECDSA_P256_SHA256_FIXED);
+    check::<ecdsa::P384Sha384Fixed>(&theirs::ECDSA_P384_SHA384_FIXED);
+    check::<ecdsa::P521Sha512Fixed>(&theirs::ECDSA_P521_SHA512_FIXED);
 }
-
 #[test]
 fn ecdsa_pins_the_digest_hash() {
-    for (signing, verification, check) in ecdsa_algorithms() {
-        let pair = ecdsa::KeyPair::generate(signing).unwrap();
-        let parsed = ecdsa::PublicKey::new(verification, pair.public_key().as_ref()).unwrap();
-        check(&pair, &parsed);
+    for case in ecdsa_algorithms() {
+        (case.digest)();
     }
 }
 
-fn check_ecdsa_digest<H: rind::digest::Algorithm>(
-    pair: &ecdsa::KeyPair,
-    parsed: &ecdsa::PublicKey,
-) {
-    use rind::digest::{
-        legacy::{Md5, Sha1},
-        *,
-    };
-
+fn check_ecdsa_digest<S: ecdsa::Scheme>() {
+    use rind::digest::digest;
+    let pair = ecdsa::KeyPair::<S>::generate().unwrap();
+    let loaded = ecdsa::KeyPair::<S>::from_pkcs8(pair.to_pkcs8().as_ref()).unwrap();
+    let parsed = ecdsa::PublicKey::<S>::new(loaded.public_key().as_ref()).unwrap();
     use crate::unit::ct;
 
     // ctgrind marks the key secret too. Only the hash identifier is public.
     let mut message = [0xa5; 100];
     ct::secret_slice(&mut message);
-    let hash = digest::<H>(&message);
+    let hash = digest::<S::Hash>(&message);
     let signature = ct::into_public(pair.sign_digest(&hash).unwrap());
     let hash = ct::into_public(hash);
     let message = ct::into_public(message);
@@ -217,32 +205,13 @@ fn check_ecdsa_digest<H: rind::digest::Algorithm>(
         .verify_digest(&hash, signed_message.as_ref())
         .unwrap();
 
-    fn check<H: Algorithm, Other: Algorithm>(
-        pair: &ecdsa::KeyPair,
-        parsed: &ecdsa::PublicKey,
-        signature: &[u8],
-    ) {
-        use core::any::TypeId;
-        let other = digest::<Other>(b"other");
-        let error = if TypeId::of::<H>() == TypeId::of::<Other>() {
-            Error::BadSignature
-        } else {
-            assert_eq!(rejected(pair.sign_digest(&other)), Error::Unsupported);
-            Error::Unsupported
-        };
-        for key in [parsed, pair.public_key()] {
-            assert_eq!(key.verify_digest(&other, signature), Err(error));
-        }
+    let other = digest::<S::Hash>(b"other");
+    for key in [&parsed, pair.public_key()] {
+        assert_eq!(
+            key.verify_digest(&other, signature.as_ref()),
+            Err(Error::BadSignature)
+        );
     }
-    check::<H, Md5>(pair, parsed, signature.as_ref());
-    check::<H, Sha1>(pair, parsed, signature.as_ref());
-    check::<H, Sha256>(pair, parsed, signature.as_ref());
-    check::<H, Sha384>(pair, parsed, signature.as_ref());
-    check::<H, Sha512>(pair, parsed, signature.as_ref());
-    check::<H, Sha512_256>(pair, parsed, signature.as_ref());
-    check::<H, Sha3_256>(pair, parsed, signature.as_ref());
-    check::<H, Sha3_384>(pair, parsed, signature.as_ref());
-    check::<H, Sha3_512>(pair, parsed, signature.as_ref());
 }
 
 #[cfg_attr(not(target_os = "none"), test)]
@@ -324,34 +293,19 @@ fn public_keys_round_trip_through_spki() {
             |der| ml_dsa::PublicKey::<MlDsa44>::from_spki(der).map(|key| key.as_ref().to_vec()),
         ));
     }
-    let parsers: [Parse; 3] = [
-        |der| {
-            ecdsa::PublicKey::from_spki(&ecdsa::verify::P256_SHA256_ASN1, der)
-                .map(|key| key.as_ref().to_vec())
-        },
-        |der| {
-            ecdsa::PublicKey::from_spki(&ecdsa::verify::P384_SHA384_ASN1, der)
-                .map(|key| key.as_ref().to_vec())
-        },
-        |der| {
-            ecdsa::PublicKey::from_spki(&ecdsa::verify::P521_SHA512_ASN1, der)
-                .map(|key| key.as_ref().to_vec())
-        },
-    ];
-    for (signing, parse) in [ECDSA_SIGNING[0], ECDSA_SIGNING[2], ECDSA_SIGNING[4]]
-        .into_iter()
-        .zip(parsers)
-    {
-        let pair = ecdsa::KeyPair::generate(signing).unwrap();
+    fn ec<S: ecdsa::Scheme>() -> (String, Vec<u8>, Vec<u8>, Parse) {
+        let pair = ecdsa::KeyPair::<S>::generate().unwrap();
         let public = pair.public_key();
-        keys.push((
-            format!("{signing:?}"),
+        (
+            core::any::type_name::<S>().into(),
             public.as_ref().to_vec(),
             public.to_spki().as_ref().to_vec(),
-            parse,
-        ));
+            |der| ecdsa::PublicKey::<S>::from_spki(der).map(|key| key.as_ref().to_vec()),
+        )
     }
-
+    keys.push(ec::<ecdsa::P256Sha256Asn1>());
+    keys.push(ec::<ecdsa::P384Sha384Asn1>());
+    keys.push(ec::<ecdsa::P521Sha512Asn1>());
     for (kind, key, spki, parse) in &keys {
         assert_eq!(parse(spki).unwrap(), *key, "{kind}");
         // The bare key is no SPKI.
@@ -480,7 +434,7 @@ fn ml_dsa_streams_as<P: ParameterSet>(name: &str) {
     other.update(b"ing");
     verifier.verify(signature.as_ref()).unwrap();
     assert_eq!(
-        rejected(other.verify(signature.as_ref())),
+        other.verify(signature.as_ref()).expect_err("accepted"),
         Error::BadSignature
     );
 }
@@ -507,8 +461,8 @@ fn ml_dsa_generic_auto_traits() {
 
 #[test]
 fn ecdsa_cloned_public_key_outlives_signer() {
-    for signing in ECDSA_SIGNING {
-        let pair = ecdsa::KeyPair::generate(signing).unwrap();
+    fn check<S: ecdsa::Scheme>() {
+        let pair = ecdsa::KeyPair::<S>::generate().unwrap();
         let signature = pair.sign(b"message").unwrap();
         let original = pair.public_key();
         // The second verification keeps a table, which the second clone copies.
@@ -528,29 +482,17 @@ fn ecdsa_cloned_public_key_outlives_signer() {
             );
         }
     }
+    check::<ecdsa::P256Sha256Asn1>();
+    check::<ecdsa::P256Sha256Fixed>();
+    check::<ecdsa::P384Sha384Asn1>();
+    check::<ecdsa::P384Sha384Fixed>();
+    check::<ecdsa::P521Sha512Asn1>();
+    check::<ecdsa::P521Sha512Fixed>();
 }
 
 #[test]
 fn ecdsa_algorithms_are_distinct() {
-    let algorithms = ecdsa_algorithms();
-    crate::unit::assert_distinct(&algorithms.map(|(signing, _, _)| signing));
-    crate::unit::assert_distinct(&algorithms.map(|(_, verification, _)| verification));
-}
-
-// A key pair, generated or loaded, reports the static it was made for, and
-// its public key, or one parsed from it, the matching verification static.
-#[test]
-fn ecdsa_keys_report_their_algorithm() {
-    for (signing, verification, _) in ecdsa_algorithms() {
-        let pair = ecdsa::KeyPair::generate(signing).unwrap();
-        assert!(core::ptr::eq(pair.algorithm(), signing), "{signing:?}");
-        assert!(core::ptr::eq(pair.public_key().algorithm(), verification));
-        let reloaded = ecdsa::KeyPair::from_pkcs8(signing, pair.to_pkcs8().as_ref()).unwrap();
-        assert!(core::ptr::eq(reloaded.algorithm(), signing));
-        let public = ecdsa::PublicKey::new(verification, pair.public_key().as_ref()).unwrap();
-        assert!(core::ptr::eq(public.algorithm(), verification));
-        assert!(core::ptr::eq(public.clone().algorithm(), verification));
-    }
+    crate::unit::assert_distinct(&ecdsa_algorithms().each_ref().map(|case| &case.scheme));
 }
 
 #[test]

@@ -497,11 +497,7 @@ enum EvpKey {
     },
 }
 
-const EC_CURVES: [(&agreement::Algorithm, &ecdsa::SigningAlgorithm); 3] = [
-    (&ECDH_P256, &ecdsa::sign::P256_SHA256_ASN1),
-    (&ECDH_P384, &ecdsa::sign::P384_SHA384_ASN1),
-    (&ECDH_P521, &ecdsa::sign::P521_SHA512_ASN1),
-];
+const EC_CURVES: [&agreement::Algorithm; 3] = [&ECDH_P256, &ECDH_P384, &ECDH_P521];
 
 /// Parses an RSA public key as rind verifies with it: a key under 2048 bits
 /// parses, but verifies only under a legacy algorithm, so is refused here.
@@ -528,7 +524,7 @@ fn parse_evp_key(kind: &str, der: &[u8], private: bool) -> Result<EvpKey, Error>
         }),
         ("EC", _) => {
             let mut last = Error::Unsupported;
-            for (curve, (ecdh, _)) in EC_CURVES.iter().enumerate() {
+            for (curve, ecdh) in EC_CURVES.iter().enumerate() {
                 let parsed = match private {
                     true => agreement::PrivateKey::from_pkcs8(ecdh, der)
                         .map(|key| key.public_key().to_spki().as_ref().to_vec()),
@@ -640,22 +636,26 @@ fn evp_rsa_sign(test: &Test) -> Option<&'static rsa::SigningAlgorithm> {
 }
 
 /// The ECDSA verification algorithm for `curve` and an EVP test's digest.
-fn evp_ecdsa_verify(curve: usize, test: &Test) -> Option<&'static ecdsa::VerificationAlgorithm> {
-    let algorithms = [
+type VerifyEc = fn(&[u8], &[u8], &[u8]) -> Result<(), Error>;
+fn evp_ecdsa_verify(curve: usize, test: &Test) -> Option<VerifyEc> {
+    fn verify<S: ecdsa::Scheme>(spki: &[u8], msg: &[u8], sig: &[u8]) -> Result<(), Error> {
+        ecdsa::PublicKey::<S>::from_spki(spki)?.verify(msg, sig)
+    }
+    let algorithms: [[VerifyEc; 3]; 3] = [
         [
-            &ecdsa::verify::P256_SHA256_ASN1,
-            &ecdsa::verify::P256_SHA384_ASN1,
-            &ecdsa::verify::P256_SHA512_ASN1,
+            verify::<ecdsa::P256Sha256Asn1>,
+            verify::<ecdsa::P256Sha384Asn1>,
+            verify::<ecdsa::P256Sha512Asn1>,
         ],
         [
-            &ecdsa::verify::P384_SHA256_ASN1,
-            &ecdsa::verify::P384_SHA384_ASN1,
-            &ecdsa::verify::P384_SHA512_ASN1,
+            verify::<ecdsa::P384Sha256Asn1>,
+            verify::<ecdsa::P384Sha384Asn1>,
+            verify::<ecdsa::P384Sha512Asn1>,
         ],
         [
-            &ecdsa::verify::P521_SHA256_ASN1,
-            &ecdsa::verify::P521_SHA384_ASN1,
-            &ecdsa::verify::P521_SHA512_ASN1,
+            verify::<ecdsa::P521Sha256Asn1>,
+            verify::<ecdsa::P521Sha384Asn1>,
+            verify::<ecdsa::P521Sha512Asn1>,
         ],
     ];
     let hash = match test.get("Digest")? {
@@ -824,10 +824,7 @@ fn evp() {
                             .and_then(|key| key.verify(algorithm, &msg, &sig))
                     }),
                     EvpKey::Ec { curve, spki, .. } => {
-                        evp_ecdsa_verify(*curve, &test).map(|algorithm| {
-                            ecdsa::PublicKey::from_spki(algorithm, spki)
-                                .and_then(|key| key.verify(&msg, &sig))
-                        })
+                        evp_ecdsa_verify(*curve, &test).map(|verify| verify(spki, &msg, &sig))
                     }
                     EvpKey::Ed25519 { spki, .. } => Some(
                         ed25519::PublicKey::from_spki(spki).and_then(|key| key.verify(&msg, &sig)),
@@ -874,14 +871,19 @@ fn evp() {
                         let Some(verification) = evp_ecdsa_verify(*curve, &test) else {
                             continue;
                         };
-                        let algorithm = EC_CURVES[*curve].1;
-                        let pair = ecdsa::KeyPair::from_pkcs8(algorithm, pkcs8).unwrap();
-                        let public = ecdsa::PublicKey::from_spki(verification, spki).unwrap();
-                        // A key pair signs with its curve's own hash.
-                        if public
-                            .verify(&msg, pair.sign(&msg).unwrap().as_ref())
-                            .is_err()
-                        {
+                        fn sign<S: ecdsa::Scheme>(pkcs8: &[u8], msg: &[u8]) -> ecdsa::Signature {
+                            ecdsa::KeyPair::<S>::from_pkcs8(pkcs8)
+                                .unwrap()
+                                .sign(msg)
+                                .unwrap()
+                        }
+                        let sig = match *curve {
+                            0 => sign::<ecdsa::P256Sha256Asn1>(pkcs8, &msg),
+                            1 => sign::<ecdsa::P384Sha384Asn1>(pkcs8, &msg),
+                            2 => sign::<ecdsa::P521Sha512Asn1>(pkcs8, &msg),
+                            _ => unreachable!(),
+                        };
+                        if verification(spki, &msg, sig.as_ref()).is_err() {
                             assert_ne!(
                                 *curve,
                                 ["SHA256", "SHA384", "SHA512"]
@@ -973,7 +975,7 @@ fn evp() {
                             assert!(test.get("Error").is_some(), "{test}");
                             continue;
                         }
-                        (EC_CURVES[curve].0, pkcs8, spki)
+                        (EC_CURVES[curve], pkcs8, spki)
                     }
                     (
                         EvpKey::X25519 {
