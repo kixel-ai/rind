@@ -154,7 +154,7 @@ run = "sh/dispatch.sh task wasm-fixture"
 tier = "pr"
 paths = [
   ".github/workflows/ctgrind.yml",
-  "admin/check-vg-traces",
+  "admin/check-vg-traces", "rind/Cargo.toml",
   "admin/constant_time.py", "benchmarks/constant-time.toml",
   "admin/ct-binsec",
   "admin/ct-sde",
@@ -609,7 +609,7 @@ paths = [
   "admin/prove-fork-dependents", "admin/prove-fork-dependents-test",
 ]
 # admin/lean-verdicts-test reads all that decides a verdict.
-inputs = ["benchmarks/verified/", "benchmarks/lean-proofs/", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/copies.toml", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
+inputs = ["benchmarks/verified/", "benchmarks/lean-proofs/", "proofs/allowed-axioms.jsonl", "proofs/stated-definitions.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/copies.toml", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
 run = "sh/dispatch.sh task prove-test"
 
 [tests.artifact-cache]
