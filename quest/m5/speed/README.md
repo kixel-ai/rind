@@ -2,11 +2,17 @@
 
 ## Goal
 
-On the tiers rind already runs assembly for, close the remaining measured gaps and hot-tier speedups (short-message AES-GCM, ML-KEM-768 keygen, P-521 `shrd`-free folds, and Zen 5 / Raspberry Pi regressions), shipping improvements that hold up at the caller and respect `AGENTS.md`'s speed-vs-proof and TCB-minimization rules, or recording the measured reason to stop. (Earlier items such as Ed25519 half-size scalars, ML-DSA expand-once, and VAES CTR/CBC have already landed.)
+For new `x86_64`, `aarch64` and TLS 1.3 speed work, measure the hardware or provider cost that limits the public API. Keep only measured improvements and prove every shipped kernel in Lean. A lead over a competitor alone is insufficient.
 
 The [private-key operation measurements](/benchmarks/private-key-operations.md) cover RSA key generation. The [end-to-end MoQ profile](https://github.com/kixel-ai/rind/pull/1244) measured packet protection and connection authorization. Ship improvements that hold up at the caller or record the measured reason to stop.
 
 ## Plan
+
+Decided 2027-01-01 (Maintainer, `/quest-plan` root-causes & physics-limits audit) ✅ use hardware rooflines for new work and keep `m1`/`m2` verification ahead of performance. The alternatives were chasing only gaps above 10% against aws-lc-rs or moving performance ahead of verification. Existing pre-audit quests keep their settled plans.
+
+For each new quest, cite the [reported baseline](/docs/benchmarks.md) and derive the bound for the actual instruction mix. Where a rate is unknown, measure it in Step 1 before editing. Count shared execution resources together and take the maximum of independent resource and dependency bounds, including L1/L2 traffic. Compare cycles per payload byte using measured core cycles, never advertised clock speed. For TLS count required allocations and copies separately from avoidable work.
+
+Record profiles, remaining headroom and paired `swole` results against `main`, aws-lc-rs and relevant OpenSSL/BoringSSL in the PR. If measurements rule out a useful gain, document the limiting resource and leave the code alone. Follow [AGENTS.md](/AGENTS.md) for proofs and tests. New kernels require Lean correctness, panic freedom and assembly constant time over audited ISA semantics in the same PR. Preserve trust disclosures and wipes. Cosimulation alone cannot qualify a fast path. Do not extend `s2n-bignum` or any trusted verifier.
 
 Decided 2026-11-28 (maintainer, /quest-plan): ✅ include MoQ alongside existing APIs. Re-profile packet protection and connection authorization on a compatible MoQ revision. Revisit a public batch API only if a caller and new end-to-end evidence justify it. (The separate Zen 2 comparison in deleted `quest/m3/quic-path.md` was dropped by the maintainer on 2026-12-10 during the backlog audit: stale wait since `rind 0.1.13`, and `< 256 B` `Avx` AES-GCM dispatch was measured with VAES disabled in [the short-record sweep](https://github.com/kixel-ai/rind/pull/1865), leaving Vale thresholds unchanged until tested on pre-VAES hardware.) Done 2026-11-29 ([kixel-ai/rind#1244](https://github.com/kixel-ai/rind/pull/1244)), a measured absence (✅ delete the quest; rejected: keep it for an AMD profile): on `desktop`'s P-cores rind is 16% of each `echo_quic` endpoint, 1.7-2.2x faster than aws-lc-rs at QUIC packet sizes, and `moq-auth`'s verifies run 1.24-1.39x faster than aws-lc-rs's, so neither shows a cost worth a change. Don't repeat the profiling without a new MoQ workload.
 
@@ -26,6 +32,6 @@ Considered and left out, so don't raise them again without new evidence:
 - An RSA tier on AVX-IFMA. On Arrow Lake, disabling it in OpenSSL 3.5.9 made RSA-2048 signing take 1.85–1.86× as long on E-cores and 0.87–0.90× as long on P-cores. A signing thread can run on either type, and OpenSSL's dual CRT kernel improved E-core latency at a P-core cost. Revisit with measurements of a kernel that also holds up on P-cores. [Measurements and dispatch](/benchmarks/arrow-lake-rsa2048-ifma.md)
 - A batch API for Ed25519, as above.
 - RSA key generation on armv7, 1.34 to 1.93 times aws-lc-rs's time in docs/benchmarks.md: nobody generates RSA keys on a 32-bit board often enough to care.
-- wasm's simd128, SVE2, and riscv64's vector crypto: no consumer on any of them, and no host to measure the last two.
+- wasm's simd128 and riscv64's vector crypto have no consumer here. We also lack a measurement host for the latter. AArch64 already uses SVE2 for ChaCha20-Poly1305.
 - Re-measuring and retuning the Intel (`705 B` seal, `449 B` open) and Zen 4 (`865 B` seal, `577 B` open) ChaCha20-Poly1305 IFMA and `aead_sealer` `VG_FROM` byte cutoffs after [PR #3158](https://github.com/kixel-ai/rind/pull/3158) landed the single-boundary MCDT fix (decided 2026-12-30, maintainer, `/quest-plan` 24h PR audit: ✅ drop `quest/m5/speed/x86-vg-mcdt-single-boundary.md` instead of tracking post-`#3158` byte-cutoff micro-tuning, rejected: keeping the quest open or folding the micro-tuning sweep into the ISA two-tier audit, since landed in [#3080](https://github.com/kixel-ai/rind/pull/3080)). `#3158` already landed the real `-1,100`-LOC single-boundary MCDT cleanup and confirmed Zen 5's existing cutoffs; revisit Intel/Zen 4 cutoffs only if a published benchmark regression warrants it.
 

@@ -428,6 +428,7 @@ inputs = [
   "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/drop-cosim*",
   "admin/linked-words", "admin/kraken-objects", "admin/aarch64-words", "admin/vg-*", "admin/upstream", "admin/spec-tests/check-core-models",
   "admin/test-lean-dependencies",
+  "admin/red-team-test", "admin/red_team_axioms.py", "admin/audit",
   "sh/dispatch.sh",
   "sh/tasks/lib.sh",
   "sh/tasks/bench.sh",
@@ -941,8 +942,10 @@ paths = [
   "admin/prove-bytes",
   "admin/prove-bytes-test",
   "admin/apple-bytes",
+  "admin/apple-bytes-test",
   "admin/hol-axioms*",
   "admin/test-hol-axioms",
+  "admin/red_team_axioms.py",
 ]
 cache = false
 inputs = [
