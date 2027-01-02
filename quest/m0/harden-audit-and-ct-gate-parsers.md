@@ -39,5 +39,4 @@ Implementation steps:
 
 ## Related
 
-- [Patch unisim_archisec AArch64 vregsinks to zero upper bits on scalar and 64-bit vector writes](/quest/m0/fix-binsec-aarch64-vreg-zeroing.md) - sibling `admin/ct-binsec` / `UPSTREAM.md` work (expect small merge if landing concurrently with `#3321`)
 - [Redesign panic-guard into kernel-replay and retire the 16k-line TOML snapshot](/quest/m0/redesign-panic-guard-into-replay.md) - separately replaces `admin/panic-lints` + `admin/panic-guard`'s regex scanner with a real Rust tokenizer
