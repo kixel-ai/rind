@@ -121,6 +121,26 @@ jobs:
         with:
           toolchain: ${{ matrix.rustc }}
 
+      # For `windows-objects`, with the dev shell's rustc, which builds the
+      # Linux library they are compared with.
+      - name: Install the dev shell's toolchain
+        if: runner.os == 'Windows' && matrix.tests != 'debug'
+        run: |
+          pinned=$(sed -n 's/^ *rust-stable = .*stable\."\(.*\)";$/\1/p' flake.nix)
+          rustup toolchain install "$pinned" --profile minimal --no-self-update
+          echo "RIND_PINNED_RUST=$pinned" >> "$GITHUB_ENV"
+      - name: Build the library's objects
+        if: runner.os == 'Windows' && matrix.tests != 'debug'
+        run: RUSTUP_TOOLCHAIN=$RIND_PINNED_RUST sh/windows-objects.sh windows-objects
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Windows' && matrix.tests != 'debug'
+        with:
+          name: windows-objects-${{ runner.arch }}
+          path: windows-objects
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
       - uses: ./.github/actions/nextest
       # A fork's token gets no key. Without `mbx-write: false`, Kixel Quest
       # lets a scheduled run on main write, which fills the cache, and gives
@@ -153,6 +173,31 @@ jobs:
       - name: Artificial CPU feature tests
         if: matrix.os != 'windows-latest' && matrix.rustc != 'nightly'
         run: sh/cpu-tiers.sh --build-tests
+
+  # Compares the assembly in the libraries the two Windows runners built with
+  # the Linux build's, which the proofs cover, and checks its callers.
+  windows-objects:
+    if: inputs.tier != 'weekly'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: windows-objects-*
+          path: windows-objects
+          merge-multiple: true
+
+      - uses: ./.github/actions/nix
+      - name: Dev shell
+        run: sh/subshell.sh ct-vartime -- true
+      - name: Compare with the Linux build
+        run: sh/subshell.sh ct-vartime -- admin/pe-bytes --windows windows-objects
 
   # musl runs the glibc build's code, so these test the packages consumers
   # link, without the CPU feature passes. The bench and fuzz crates need C++

@@ -228,10 +228,23 @@ def build(triple):
              for f in m["filenames"] if f.endswith(".rlib")]
     if len(rlibs) != 1:
         sys.exit(f"admin/apple-bytes: cargo reported {len(rlibs)} rind rlibs for {triple}")
-    units = os.path.join(ASM, f"{triple}-units")
+    unpack(triple, rlibs[0])
+
+
+# Where `unpack` left the codegen units of a library `build` did not make, by triple.
+UNITS = {}
+
+
+def units_dir(triple):
+    return UNITS.get(triple) or os.path.join(ASM, f"{triple}-units")
+
+
+def unpack(triple, rlib):
+    """Unpacks a library's codegen units, which `units_of` then lists."""
+    units = units_dir(triple)
     shutil.rmtree(units, ignore_errors=True)
     os.makedirs(units)
-    subprocess.run([os.path.join(tools_dir(), "llvm-ar"), "x", "--output", units, rlibs[0]], check=True)
+    subprocess.run([os.path.join(tools_dir(), "llvm-ar"), "x", "--output", units, rlib], check=True)
 
 
 def index(triple):
@@ -246,7 +259,7 @@ def index(triple):
 
 
 def units_of(triple):
-    units = os.path.join(ASM, f"{triple}-units")
+    units = units_dir(triple)
     return sorted(os.path.join(units, f) for f in os.listdir(units) if f.endswith(".rcgu.o"))
 
 

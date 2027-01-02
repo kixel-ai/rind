@@ -11,6 +11,7 @@ import os
 import re
 import struct
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -522,6 +523,43 @@ class OpensslWin64(unittest.TestCase):
                     moved = int(offset, 16) + by
                     with self.subTest(n=n, moved=texts[at], by=by):
                         self.assertTrue(keeps([*texts[:at], texts[at].replace(offset, f"{'-' * (moved < 0)}{abs(moved):#x}", 1), *texts[at + 1:]]))
+
+
+class Take(unittest.TestCase):
+    """That a build made elsewhere is read whole, or not at all."""
+
+    def take(self, files, units=("rind-1.a.rcgu", "rind-1.b.rcgu")):
+        with tempfile.TemporaryDirectory() as directory, patch.object(pe, "ASSEMBLY", {}), patch.object(ab, "UNITS", {}):
+            folder = os.path.join(directory, WINDOWS)
+            if files is not None:
+                os.mkdir(folder)
+                for name in files:
+                    with open(os.path.join(folder, name), "w") as f:
+                        f.write(f"{name}:\n")
+            with patch.object(ab, "unpack") as unpack, patch.object(ab, "units_of", lambda triple: [f"/taken/{unit}.o" for unit in units]):
+                pe.take(directory, WINDOWS)
+            self.assertEqual(unpack.call_args.args, (WINDOWS, os.path.join(folder, "librind-1.rlib")))
+            # Not the units `--no-build` reads.
+            self.assertNotEqual(ab.units_dir(WINDOWS), ab.units_dir(LINUX).replace(LINUX, WINDOWS))
+            pe.assembly_lines.cache_clear()
+            self.addCleanup(pe.assembly_lines.cache_clear)
+            return [pe.assembly_lines(WINDOWS, f"/taken/{unit}.o")[0] for unit in units]
+
+    def test_it_reads_the_assembly_beside_the_library(self):
+        whole = ("librind-1.rlib", "rind-1.a.rcgu.s", "rind-1.b.rcgu.s")
+        self.assertEqual(self.take(whole), [["rind-1.a.rcgu.s:"], ["rind-1.b.rcgu.s:"]])
+
+    def test_an_incomplete_build_fails(self):
+        for files, why in (
+            (None, "holds 0 rlibs"), ((), "holds 0 rlibs"), (("rind-1.a.rcgu.s", "rind-1.b.rcgu.s"), "holds 0 rlibs"),
+            (("librind-1.rlib", "librind-2.rlib", "rind-1.a.rcgu.s", "rind-1.b.rcgu.s"), "holds 2 rlibs"),
+            (("librind-1.rlib", "rind-1.a.rcgu.s"), "not of the 2 codegen units"),
+            (("librind-1.rlib", "rind-1.a.rcgu.s", "rind-1.b.rcgu.s", "rind-2.c.rcgu.s"), "not of the 2 codegen units"),
+        ):
+            with self.subTest(files), self.assertRaisesRegex(SystemExit, why):
+                self.take(files)
+        with self.assertRaisesRegex(SystemExit, "not of the 0 codegen units"):
+            self.take(("librind-1.rlib",), units=())
 
 
 class X18(unittest.TestCase):

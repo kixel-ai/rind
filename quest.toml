@@ -1048,6 +1048,7 @@ paths = [
   "proofs/verified-garbage/RindIsa/Proven.lean",
   "proofs/verified-garbage/RindIsa/Proven/",
   "sh/subshell.sh",
+  "sh/windows-objects.sh",
 ]
 cache = false
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/pe-bytes.sh"]
