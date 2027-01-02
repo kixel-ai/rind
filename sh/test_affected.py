@@ -83,21 +83,30 @@ class Selection(unittest.TestCase):
         ], ["docs/architecture.md", "rind-tests/tests/api.rs"])
 
     def test_self_tests(self):
-        # A diff reaching none of what a self-test reads skips it, and one
-        # reaching what it reads beside its script does not.
+        # Live invariants follow repository inputs. Each self-test follows
+        # only the scripts and fixtures it exercises.
         proof, rust = "proofs/Rind/X86_64/Digest.lean", "rind/src/low/x86_64/mont_exp.rs"
-        self.check("bench", ["quest/README.md", proof], [])
+        inventory = "benchmarks/verified/aes.toml"
+        shared = [proof, rust, inventory, "proofs/copies.toml", "proofs/Rind/X86_64/Axioms.lean",
+                  "proofs/Rind/Aarch64/Generated/S2nBignum.lean"]
+        self.check("bench", [
+            *shared, "quest/README.md", "admin/bench-live-test", "admin/apple-bytes", ".github/workflows/bench.yml",
+        ], [])
         self.check("bench-test", [
-            "quest/m2/README.md", "benchmarks/verified/", "benchmarks/lean-proofs/aarch64/mlkem.json",
-            "proofs/Rind/Aarch64/Generated/S2nBignum.lean", rust, ".github/workflows/bench.yml",
-        ], ["quest/README.md", proof])
+            "admin/bench-report", "admin/apple-bytes", "admin/prove-bytes",
+            "admin/verified.py", "admin/verified-test", "admin/bench-report-test",
+        ], [*shared, "quest/README.md", "quest/m2/README.md", ".github/workflows/bench.yml", "admin/bench-live-test"])
         sail = ["admin/sail-snapshot", "admin/import-sail", "admin/sail/provenance", "admin/sail/Armv9.lean.txt"]
         self.check("audit", ["quest/README.md", rust, *sail], ["admin/audit-test"])
         self.check("audit-test", [
             "admin/audit", "admin/audit-test", "admin/bench-report", "ALGORITHMS.md", "Cargo.lock", "rind-ring/Cargo.toml",
             "rind/src/lib.rs", "admin/loom/src/lib.rs", "sh/tasks/audit-test.sh", *sail,
         ], ["quest/README.md", proof, rust, "rind-ring/src/aead.rs"])
-        self.check("ledger-test", [proof, rust, "admin/lean_source.py"], ["quest/README.md", "admin/memory-budget"])
+        self.check("ledger", [*shared, "admin/lean_source.py", "admin/lean-translations", "admin/test-scope.toml"], [])
+        self.check("ledger-test", [
+            "admin/ledger", "admin/lean_source.py", "admin/proof-quotes", "admin/lean-translations", "admin/verified.py",
+            "admin/ledger-test", "admin/lean-translations-test", "admin/proof-quotes-test",
+        ], [*shared, "quest/README.md", "admin/memory-budget"])
         self.check("ledger-ratchet", [
             "admin/panic-guard", "proofs/panic-guard.toml", proof, "admin/lean-modules", "admin/lean-heartbeats-allowlist",
         ], [rust, "admin/lean_foundations.py"])
@@ -231,12 +240,15 @@ class Agreement(unittest.TestCase):
                          "compare a new push filter with quest.toml here")
 
     def test_site(self):
-        # The deploy's push filter names only the prose the site quotes, and its schedule picks up the other inputs.
+        # Deploy immediately when quoted prose changes; the schedule picks up the other inputs.
         lines = Path("site/inputs.txt").read_text(encoding="utf-8").splitlines()
         listed = {line for line in lines if line and not line.startswith("#")}
         self.assertEqual(set(TASKS["site"]["paths"]), listed | {
             "site/", "sh/site.sh", "flake.nix", "flake.lock", ".github/actions/nix/"})
-        prose = {"README.md", "docs/cookbook.md", "docs/migrating/guide.md"}
+        prose = {
+            "README.md", "docs/cookbook.md", "docs/migrating/guide.md",
+            "docs/platforms.md", "docs/randomness.md",
+        }
         self.assertLessEqual(prose, listed)
         self.assertEqual(set(workflow_paths("site-deploy")), prose | {
             "site/**", ".github/workflows/site-deploy.yml"})

@@ -4,7 +4,7 @@
 
 Audit and ruthlessly prune `admin/` (~118,000 LOC on 2026-12-30 after [#3160](https://github.com/kixel-ai/rind/pull/3160) and [#3194](https://github.com/kixel-ai/rind/pull/3194)—larger than `rind/src/mid` + `rind/src/high` combined at 81,518 LOC) after `armv7` and VG pruning settle which backends remain: delete dead scripts, importers, and fixtures, collapse duplicated manifest/ELF/Lean/subprocess helpers across `admin/`, and trim self-test bloat while keeping every verification invariant and negative test intact (`AGENTS.md`).
 
-Non-goals: loosening any verification check, deleting negative tests, duplicating `admin/lake-cache-sync` retirement in [lake-on-demand-cache](/quest/m4/lake-on-demand-cache.md), duplicating shim trimming in [trim-core-shims-and-retire-graph-alias](/quest/m1/foundations/trim-core-shims-and-retire-graph-alias.md), or duplicating fixture isolation in [right-size-pr-tasks-and-test-scope](/quest/m0/ci-speed/right-size-pr-tasks-and-test-scope.md).
+Non-goals: loosening any verification check, deleting negative tests, duplicating `admin/lake-cache-sync` retirement in [lake-on-demand-cache](/quest/m4/lake-on-demand-cache.md), duplicating shim trimming in [trim-core-shims-and-retire-graph-alias](/quest/m1/foundations/trim-core-shims-and-retire-graph-alias.md), or duplicating fixture isolation in right-size-pr-tasks-and-test-scope.
 
 ## Plan
 
@@ -34,5 +34,4 @@ Implementation steps:
 ## Related
 
 - [Spike proving a kept VG kernel directly on ArmPilot without VerifiedGarbage/](/quest/m0/proof-speed/direct-armpilot-vg-pilot.md) - if successful, enables retiring `admin/vg-bridges` and `admin/import-vg*`
-- [Run the ledger and bench self-tests on fixtures alone](/quest/m0/ci-speed/right-size-pr-tasks-and-test-scope.md) - sibling `admin/*-test` cleanup
 - [Trim Core/FunsExternal shims and DerLink](/quest/m1/foundations/trim-core-shims-and-retire-graph-alias.md) - shrinks the hand models behind footnote ⁶
