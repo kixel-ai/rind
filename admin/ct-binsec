@@ -734,7 +734,7 @@ def lift_state(index, word, mnemonic, ops):
     x = [shared.getrandbits(64) for _ in range(31)]
     q = [shared.randbytes(16) for _ in range(32)]
     edges = [0, 1, 1 << 31, (1 << 32) - 1, 1 << 63, (1 << 64) - 1]
-    named = re.findall(r"\b([wxbhsdqv])(\d+)", ", ".join(ops))
+    named = re.findall(r"\b([wxbhsdqv])(\d{1,2})\b", ", ".join(ops))
     for kind, r in named:
         if kind in "wx":
             x[int(r)] = rng.choice(edges) if rng.random() < 0.2 else rng.getrandbits(64)
