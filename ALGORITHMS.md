@@ -29,8 +29,8 @@ not one source's part of it. `admin/audit fix` writes it from
 A cell's mark is its weakest over the row's algorithms and the column's CPUs.
 Parentheses after it name the algorithms or the OS it is limited to; the
 row's others have no mark. The entry's `proof` in `benchmarks/verified/` states any
-finer limit, such as ECDSA signing's fixed-length signatures. No mark covers Windows, whose PE/COFF builds no
-proof reads. How fast each path runs, against
+finer limit, such as ECDSA signing's fixed-length signatures. No mark covers Windows, where
+`admin/pe-bytes` compares only the assembly with what the proofs cover. How fast each path runs, against
 aws-lc-rs and ring, is in [the CPU tiers](docs/benchmarks.md#cpu-tiers);
 the list under each table gives the reason wherever rind runs slower code by
 choice.

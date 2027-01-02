@@ -209,9 +209,10 @@ def routines():
 
 
 def vg_routines(arch, linux_idx):
-    """Every naked function rind imports from pyca/verified-garbage, which
-    `admin/vg-bytes` checks in the Linux build only."""
-    return sorted((arch, "naked", path, path.rsplit("::", 1)[1]) for path in linux_idx if re.search(rf"^rind::low::{arch}::vg::(\w+::)?vg_\w+$", path))
+    """Every naked function rind imports from pyca/verified-garbage, or
+    re-encodes for AVX-IFMA, which `admin/vg-bytes` checks in the Linux build
+    only."""
+    return sorted((arch, "naked", path, path.rsplit("::", 1)[1]) for path in linux_idx if re.search(rf"^rind::low::{arch}::(vg::(\w+::)?|avx_ifma::\w+::)vg_\w+$", path))
 
 
 def build(triple):

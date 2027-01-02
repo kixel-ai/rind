@@ -8,11 +8,18 @@ Usage: admin/pe-bytes [--no-build]
 `admin/prove bytes`, `admin/prove hol-light`, and `admin/vg-bytes` hold rind's
 Linux build to the instructions each proof is about. This builds the release
 library for each architecture's Windows target too, and compares the routines
-`admin/apple-bytes` lists: the bytes of each naked function and `asm!` block,
+`admin/apple-bytes` lists, and every other function that either build takes
+whole from assembly: the bytes of each naked function and `asm!` block,
 with each relocation's field masked, the symbol it reaches and the offset into
 it compared, and the bytes and alignment of each static it reaches. Trailing
 padding is left out. A routine that differs, or that only one build holds,
 fails unless `UNCHECKED` says why.
+
+Compiled code hands some routines their table in a register, where no
+relocation of the routine's own names it. So each compiled function must also
+reach the statics of `rind::low` that it reaches in the Linux build, at the
+same offsets, or leave that to all its callers. This does not say which
+register a table goes in, which is rustc's to get right.
 
 Equal bytes are not enough on Windows, whose calling convention differs, so it
 also checks each Windows build for the ways its callers could go wrong:
@@ -20,7 +27,8 @@ also checks each Windows build for the ways its callers could go wrong:
 - On x86_64, rind's routines follow System V's convention, which lets them
   overwrite registers that Windows code expects to keep: rdi, rsi, and xmm6 to
   xmm15. Each compiled function that calls one, proven or not, must save all
-  twelve, by the unwind directives rustc writes for it.
+  twelve, by the unwind directives rustc writes for it. One that overwrites any
+  itself, as an `asm!` block inside it may, must save those.
 - A routine with Windows' own convention must save each register that
   convention preserves before it first writes it, and load it back before each
   return, from slots laid out as it saved them.
@@ -242,6 +250,17 @@ REL32 = range(4, 10)
 BRANCH26, PAGEBASE, PAGEOFFSET_A, PAGEOFFSET_L = 3, 4, 6, 7
 
 
+# The instructions that each aarch64 relocation may patch, as (mask, bits). The
+# linker fills the field by the relocation's type alone, so on another
+# instruction it would write some other offset.
+PATCHES = {
+    BRANCH26: (0x7C000000, 0x14000000),  # b, bl
+    PAGEBASE: (0x9F000000, 0x90000000),  # adrp
+    PAGEOFFSET_A: (0x7FC00000, 0x11000000),  # add, its immediate not shifted
+    PAGEOFFSET_L: (0x3B000000, 0x39000000),  # a load or store at an unsigned offset
+}
+
+
 def field(arch, kind, raw, to_end):
     """A relocated 4-byte field with what the linker fills in zeroed, and the
     offset into its target it reaches. COFF keeps that offset in the field."""
@@ -250,19 +269,22 @@ def field(arch, kind, raw, to_end):
         if kind not in REL32:
             stop(f"no reading of an x86_64 relocation of type {kind:#x}")
         return 0, int.from_bytes(raw, "little", signed=True) + to_end - 4 - (kind - 4)
+    if kind not in PATCHES:
+        stop(f"no reading of an aarch64 relocation of type {kind:#x}")
+    mask, bits = PATCHES[kind]
+    if word & mask != bits:
+        stop(f"an aarch64 relocation of type {kind:#x} patches {word:#010x}, which is no instruction for it")
     signed = lambda value, bits: value - (1 << bits) if value >> bits - 1 else value
     if kind == BRANCH26:
         return word & ~0x03FFFFFF, 4 * signed(word & 0x03FFFFFF, 26)
     if kind == PAGEBASE:
         return word & ~0x60FFFFE0, signed((word >> 5 & 0x7FFFF) << 2 | word >> 29 & 3, 21)
-    if kind in (PAGEOFFSET_A, PAGEOFFSET_L):
-        offset = word >> 10 & 0xFFF
-        if kind == PAGEOFFSET_L:
-            # A load or store counts in units of its size, 16 bytes for a
-            # vector register's `opc` bit.
-            offset <<= 4 if word >> 30 == 0 and word & 0x04800000 == 0x04800000 else word >> 30
-        return word & ~0x003FFC00, offset
-    stop(f"no reading of an aarch64 relocation of type {kind:#x}")
+    offset = word >> 10 & 0xFFF
+    if kind == PAGEOFFSET_L:
+        # A load or store counts in units of its size, 16 bytes for a
+        # vector register's `opc` bit.
+        offset <<= 4 if word >> 30 == 0 and word & 0x04800000 == 0x04800000 else word >> 30
+    return word & ~0x003FFC00, offset
 
 
 def reached(path, index, offset):
@@ -402,11 +424,11 @@ WHOLE = {
 }
 
 
-def unsaved(body):
-    """The registers of `SYSV_CLOBBERS` a function's unwind directives do not
-    say it saves."""
+def unsaved(body, wanted=SYSV_CLOBBERS):
+    """The registers of `wanted` a function's unwind directives do not say it
+    saves."""
     saved = {m.group(1) for line in body if (m := re.match(r"^\t\.seh_(?:pushreg|savereg|savexmm) %(\w+)", line))}
-    return sorted(SYSV_CLOBBERS - saved)
+    return sorted(wanted - saved)
 
 
 def reaches(path, symbol):
@@ -426,19 +448,114 @@ def reaches(path, symbol):
 
 
 @functools.cache
-def assembled(arch):
-    """The Rust path of each naked function of `arch`'s assembly backend, as its
-    source declares it."""
-    source = ab.asm.host.ROOT / "rind/src"
+def handwritten(triple):
+    """The Rust path of each function the Windows build takes whole from
+    assembly, as it does a naked one. LLVM numbers the section of each function
+    it compiles (`unique`), and rustc writes a naked one's without a number. So
+    this finds those a macro or an inline module holds too."""
     found = set()
-    for file in sorted((source / "low" / arch).rglob("*.rs")):
-        if "unsafe(naked)" not in (text := file.read_text()):
-            continue  # such as a table, which alone is no Rust
-        path = file.relative_to(source).with_suffix("")
-        modules = path.parts[:-1] if path.name == "mod" else path.parts
-        functions = ab.asm.rust_parser().parse(text, arch)["functions"]
-        found |= {"::".join(("rind", *modules, name)) for name, fn in functions.items() if "unsafe(naked)" in fn.get("attrs", ())}
+    for path in ab.units_of(triple):
+        section, sections = None, {}
+        for line in assembly_lines(triple, path)[0]:
+            if re.match(r"^\t\.(section\t|text$)", line):
+                section = line
+            elif re.match(r"^[^\s#/].*:$", line):
+                sections[line[:-1].strip('"')] = section
+        names = ab.demangled(path)
+        for symbol in read(path).symbols.values():
+            if symbol.section > 0 and symbol.external and symbol.name in names and is_code(path, symbol):
+                # LLVM writes one of two equal functions as a name of the other.
+                if ",unique," not in (sections.get(symbol.name) or ",unique,"):
+                    found.add(names[symbol.name])
     return found
+
+
+def compiled(triple, naked):
+    """Each (object path, symbol, Rust path) of the functions of the Windows
+    build that are not in `naked`."""
+    for path in ab.units_of(triple):
+        names = ab.demangled(path)
+        for symbol in read(path).symbols.values():
+            if symbol.section > 0 and symbol.name in names and is_code(path, symbol) and names[symbol.name] not in naked:
+                yield path, symbol, names[symbol.name]
+
+
+def clobbers(triple, naked):
+    """Fails each compiled function that writes a register only Windows
+    preserves without saving it, such as one whose `asm!` block does not say
+    that it writes it."""
+    failures = []
+    for path, symbol, name in compiled(triple, naked):
+        writes = {reg for _, _, text in function(path, symbol) for reg in written(text)} & SYSV_CLOBBERS
+        if writes and (missing := unsaved(assembly(triple, path, symbol.name), writes)):
+            failures.append(f"{name} writes {', '.join(missing)} without saving it")
+    return failures
+
+
+def is_table(name, section):
+    """Whether a static of this name and section is a constant that assembly
+    may read. LLVM gives a private one a name of its own in each build."""
+    return name.startswith("rind::low::") and ".llvm." not in name and section.startswith((".rdata", ".rodata", ".data.rel.ro"))
+
+
+def linux_tables(arch, naked):
+    """{compiled function: {(static it reaches, offset)}} of the Linux build."""
+    triple, found = ab.LINUX[arch], {}
+    tables = {name for name, where in ab.defs(triple).items() if is_table(name, where[0][2])}
+    homes = {(where[0][0], where[0][2]) for name, where in ab.defs(triple).items() if name in tables}
+    for name, where in ab.index(triple).items():
+        if name in naked:
+            continue
+        reach = found.setdefault(name, set())
+        for path, symbol in where:
+            start, size = next((at, size) for at, _, size, other in ab.symbols(path) if other == symbol)
+            names = ab.demangled(path)
+            # A relocation names a table or the section it is in.
+            near = {at for at, _, target, _ in ab.relocations(path, symbol, start, start + size) if (path, target) in homes or names.get(target) in tables}
+            if not near:
+                continue
+            insns = ab.trim(arch, ab.disassemble(arch, path, symbol))
+            ends = {b: at + len(raw) for at, raw, _ in insns for b in range(at, at + len(raw))}
+            for at, kind, target, addend in ab.relocations(path, symbol, start, start + size):
+                if at in near:
+                    reach.add(ab.resolve(path, target, ab.effective(arch, False, kind, addend, 0, ends[start + at] - start - at)))
+    return found
+
+
+def windows_tables(arch, naked):
+    """As `linux_tables`, of the Windows build, and what each function calls."""
+    triple, found, calls = WINDOWS[arch], {}, {}
+    for path, symbol, name in compiled(triple, naked):
+        reach = found.setdefault(name, set())
+        calls.setdefault(name, set()).update(reaches(path, symbol)[0])
+        section = read(path).sections[symbol.section]
+        ends = {b: at + len(raw) for at, raw, _ in function(path, symbol) for b in range(at, at + len(raw))}
+        for at, kind, target in section.relocations:
+            if at not in ends:
+                continue
+            static = reached(path, target, 0)[0]
+            if static not in definitions(triple):
+                continue
+            home, defined = definitions(triple)[static][0]
+            if is_table(static, read(home).sections[defined.section].name):
+                reach.add(reached(path, target, field(arch, kind, section.data[at:at + 4], ends[at] - at)[1]))
+    return found, calls
+
+
+def misplaced(linux, windows, calls):
+    """Fails each function that both builds compile and that reaches other
+    tables in Windows'. One may leave a table to its callers, if each reaches
+    it: LLVM can make a table that a function always passes on an argument."""
+    failures = []
+    shown = lambda refs: ", ".join(f"{name}+{offset:#x}" for name, offset in sorted(refs))
+    for name in sorted(linux.keys() & windows.keys()):
+        if more := windows[name] - linux[name]:
+            failures.append(f"{name} reaches {shown(more)}, which it does not in the Linux build")
+        for ref in sorted(linux[name] - windows[name]):
+            above = [caller for caller, callees in calls.items() if name in callees and caller != name]
+            if not above or any(ref not in windows[caller] for caller in above):
+                failures.append(f"{name} reaches {shown([ref])} in the Linux build alone")
+    return failures
 
 
 def callers(triple, follow, naked):
@@ -604,8 +721,10 @@ def convention(arch, naked):
     """What fails of the calling convention in `arch`'s Windows build, and a
     line that says what it checked."""
     triple = WINDOWS[arch]
+    alone = [f"{path} is assembly of the Windows build alone: prove it, or list it in WIN64 and say so in the docs"
+             for path in sorted(handwritten(triple) - WIN64 - ab.index(ab.LINUX[arch]).keys())]
     if arch == "aarch64":
-        failures, count = [], 0
+        failures, count = alone, 0
         for path in ab.units_of(triple):
             for index, insns in disassembled(path).items():
                 count += len(insns)
@@ -618,10 +737,9 @@ def convention(arch, naked):
     if own != WIN64:
         stop(f"the {triple} build defines no {', '.join(sorted(WIN64 - own))}")
     # Those no proof covers, such as SHA-1's, follow System V's convention too.
-    every = naked | assembled(arch) & definitions(triple).keys()
+    every = naked | handwritten(triple)
     failures, count = callers(triple, every - own, every)
-    failures += [f"{path} is assembly of the Windows build alone: prove it, or list it in WIN64 and say so in the docs"
-                 for path in sorted((assembled(arch) & definitions(triple).keys()) - own - ab.index(ab.LINUX[arch]).keys())]
+    failures += clobbers(triple, every) + alone
     if not count:
         stop("no compiled function calls a System V routine, so this read some other build")
     for path in sorted(own):
@@ -639,6 +757,8 @@ def main():
     parser = argparse.ArgumentParser(prog="admin/pe-bytes")
     parser.add_argument("--no-build", action="store_true", help="read the objects the last run built")
     args = parser.parse_args()
+    # `admin/prove bytes` rebuilds the same directories.
+    ab.asm.host.hold("scratch")
     results, failures = {}, []
     todo = ab.routines()
     for arch in ab.ARCHES:
@@ -646,11 +766,18 @@ def main():
             ab.build(ab.LINUX[arch])
             ab.build(WINDOWS[arch])
         linux_idx = ab.index(ab.LINUX[arch])
-        mine = {r[2]: r for r in (*ab.vg_routines(arch, linux_idx), *(r for r in todo if r[0] == arch))}
+        whole = handwritten(WINDOWS[arch])
+        # Last, what a proof covers, which says how to read it.
+        mine = {r[2]: r for r in (*((arch, "naked", path, path.rsplit("::", 1)[1]) for path in whole & linux_idx.keys()),
+                                  *ab.vg_routines(arch, linux_idx), *(r for r in todo if r[0] == arch))}
         for _, kind, path, name in mine.values():
             results[arch, name, path] = compare(arch, kind, path, linux_idx)
         naked = {path for _, kind, path, _ in mine.values() if kind == "naked" and path in definitions(WINDOWS[arch])}
         wrong, line = convention(arch, naked)
+        linux, (windows, calls) = linux_tables(arch, whole | naked), windows_tables(arch, whole | naked)
+        if not any(linux.values()):
+            stop(f"no compiled function of the {arch} Linux build reaches a table, so this read some other build")
+        wrong += misplaced(linux, windows, calls)
         failures += [f"{arch} {why}" for why in wrong]
         if not wrong:
             print(f"{arch}: {line}")

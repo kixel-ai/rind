@@ -940,6 +940,7 @@ paths = [
   "admin/prove-bytes",
   "admin/prove_lib/asm.py",
   "admin/prove_lib/cargo.py",
+  "admin/prove_lib/host.py",
   "admin/wrapper-abi/",
   "proofs/hol-light/objects.txt",
   "proofs/verified-garbage/RindIsa/Proven.lean",

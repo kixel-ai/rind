@@ -265,11 +265,14 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   judge an indexed address, one through another register, or a loop that grows
   the stack.
 - **`admin/pe-bytes`**, for a change to the library, builds the release library for
-  each Windows target. It compares each proven routine, its relocations, and the
-  tables it reads with Linux's. On x86_64, it checks that each compiled function
-  that calls assembly of System V's convention, proven or not, saves rdi, rsi,
-  and xmm6 to xmm15, which that may overwrite, by the function's unwind
-  directives. On aarch64, it checks that no instruction uses x18 but to load
+  each Windows target. It compares each assembly routine, proven or not, its
+  relocations, and the tables it reads with Linux's, and fails on assembly that
+  only Windows has. It checks that each compiled function reaches the same tables
+  as on Linux, since some hand a routine its table in a register, but not which
+  register. On x86_64, it checks that each compiled function that calls assembly
+  of System V's convention saves rdi, rsi, and xmm6 to xmm15, which that may
+  overwrite, by the function's unwind directives, and that one that writes any of
+  them itself, as its `asm!` block may, saves those. On aarch64, it checks that no instruction uses x18 but to load
   through it.
 - **`admin/ct-vartime`**, in the nightly check, scans the release builds of every
   Linux target rind builds, and `thumbv6m-none-eabi`, for divisions and

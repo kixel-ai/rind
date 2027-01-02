@@ -1566,7 +1566,7 @@ The marks cover functional correctness, for every library alike. A ✓ means a p
 
 Trust-base footnotes on ✓: ¹ Arm Sail ISA · ² Cosimulated x86-64 ISA · ³ ABI call axiom · ⁴ Rind-authored spec · ⁵ Rind/forked HOL Light · ⁶ SIMD / Rust hand model (plain ✓ rests on audited upstream foundations only).
 
-Rind’s own ✓ also proves that its Rust never panics on an input the proof covers. It proves neither constant time nor that keys are wiped. Rind checks the object code its proofs are about in its Linux builds, and in its macOS ones where a proof covers macOS. No mark covers Windows, whose PE/COFF builds nothing checks against the proofs and whose AVX2 SHA-2 is other assembly. The coverage page also shows when Rind’s proofs last passed their scheduled recheck.
+Rind’s own ✓ also proves that its Rust never panics on an input the proof covers. It proves neither constant time nor that keys are wiped. Rind checks the object code its proofs are about in its Linux builds, and in its macOS ones where a proof covers macOS. No mark covers Windows, where only the assembly is checked against the proven one and AVX2 SHA-2 is other assembly. The coverage page also shows when Rind’s proofs last passed their scheduled recheck.
 
 | Mark | Library | Operations | Platform | Proof |
 |---|---|---|---|---|

@@ -8,6 +8,7 @@ Usage: admin/pe-bytes-test
 import importlib.machinery
 import importlib.util
 import os
+import re
 import struct
 import sys
 import unittest
@@ -118,6 +119,22 @@ class Fields(unittest.TestCase):
         for arch in ab.ARCHES:
             with self.subTest(arch), self.assertRaisesRegex(SystemExit, "no reading of"):
                 pe.field(arch, 1, bytes(4), 4)
+
+
+    def test_an_aarch64_relocation_fits_the_instruction_it_patches(self):
+        fits = {pe.BRANCH26: 0x94000000, pe.PAGEBASE: 0x90000001, pe.PAGEOFFSET_A: 0x91000021, pe.PAGEOFFSET_L: 0xF9400021}
+        for kind in fits:
+            for other, word in fits.items():
+                with self.subTest(kind=kind, word=hex(word)):
+                    if kind == other:
+                        self.assertEqual(pe.field("aarch64", kind, word.to_bytes(4, "little"), 4), (word, 0))
+                    else:
+                        with self.assertRaisesRegex(SystemExit, "no instruction for it"):
+                            pe.field("aarch64", kind, word.to_bytes(4, "little"), 4)
+        for shifted in (0x91400021, 0xF8400021):  # add ..., lsl #12, and ldur
+            for kind in (pe.PAGEOFFSET_A, pe.PAGEOFFSET_L):
+                with self.assertRaisesRegex(SystemExit, "no instruction for it"):
+                    pe.field("aarch64", kind, shifted.to_bytes(4, "little"), 4)
 
 
 class Comparison(unittest.TestCase):
@@ -244,6 +261,90 @@ class Callers(unittest.TestCase):
                 self.assertEqual(pe.reaches("o", obj.symbols[0]), ({"called"}, {"taken", "__imp_g"}, pointer))
 
 
+class Clobbers(unittest.TestCase):
+    """A compiled function whose own code, such as an `asm!` block's, writes
+    what only Windows preserves."""
+
+    def check(self, directives, *texts):
+        obj = pe.parse(coff([(".text", b"\xc3", [], 16, TEXT)], [("f", 0, 1, pe.EXTERNAL)]))
+        with (
+            patch.object(ab, "units_of", lambda triple: ["o"]), patch.object(pe, "read", lambda path: obj),
+            patch.object(ab, "demangled", lambda path: {"f": "f"}), patch.object(pe, "assembly", lambda *args: directives),
+            patch.object(pe, "function", lambda *args: [[n, b"\x90", text] for n, text in enumerate(texts)]),
+        ):
+            return pe.clobbers(WINDOWS, set()), pe.clobbers(WINDOWS, {"f"})
+
+    def test_a_function_must_save_what_it_writes(self):
+        for reg in sorted(pe.SYSV_CLOBBERS):
+            vector = reg.startswith("xmm")
+            write = f"pxor %xmm0, %{reg}" if vector else f"xorl %eax, %e{reg[1:]}"
+            save = f"\t.seh_savexmm %{reg}, 32" if vector else f"\t.seh_pushreg %{reg}"
+            self.assertEqual(self.check([save], write, "retq"), ([], []))
+            self.assertEqual(self.check([], write, "retq"), ([f"f writes {reg} without saving it"], []))
+
+    def test_what_both_conventions_preserve_is_the_linux_proofs_to_check(self):
+        self.assertEqual(self.check([], "pushq %rbx", "xorl %ebx, %ebx", "popq %rbx", "movdqa (%rsi), %xmm0", "retq"), ([], []))
+
+
+class Tables(unittest.TestCase):
+    """The tables compiled code hands to assembly in a register."""
+
+    K, L = ("rind::low::x86_64::K", 0), ("rind::low::x86_64::L", 0)
+
+    def check(self, linux, windows, **calls):
+        return pe.misplaced(linux, windows, {name: set(calls.get(name, ())) for name in windows})
+
+    def test_the_same_tables_pass(self):
+        self.assertEqual(self.check({"f": {self.K}, "inlined": {self.L}}, {"f": {self.K}, "g": {self.L}}), [])
+
+    def test_another_table_or_offset_fails(self):
+        for other in (self.L, (self.K[0], 8)):
+            with self.subTest(other):
+                self.assertEqual(len(self.check({"f": {self.K}}, {"f": {other}})), 2)
+                # One of two loads is wrong.
+                self.assertEqual(len(self.check({"f": {self.K}}, {"f": {self.K, other}})), 1)
+
+    def test_a_table_may_come_from_every_caller_or_fails(self):
+        linux = {"f": {self.K}, "g": {self.K}, "h": {self.K}}
+        self.assertEqual(self.check(linux, linux | {"f": set()}, g=["f"], h=["f"]), [])
+        self.assertIn("in the Linux build alone", self.check(linux, linux | {"f": set()})[0])
+        self.assertEqual(len(self.check({"f": {self.K}, "g": {self.K}}, {"f": set(), "g": {self.K}, "h": set()}, g=["f"], h=["f"])), 1)
+
+    def test_the_windows_side_is_read_from_the_object(self):
+        """`leaq K+8(%rip), %rcx`, as a wrapper of an `asm!` block loads one."""
+        def reach(field, symbol, section=".rdata"):
+            code = b"\x48\x8d\x0d" + struct.pack("<i", field) + b"\xc3"
+            obj = pe.parse(coff([(".text", code, [(3, 4, symbol)], 16, TEXT), (section, bytes(16), [], 64, RDATA), (section, bytes(16), [], 64, RDATA)],
+                                [("f", 0, 1, pe.EXTERNAL), ("K", 0, 2, pe.EXTERNAL), ("L", 0, 3, pe.EXTERNAL)]))
+            names = {"f": "f", "K": self.K[0], "L": self.L[0]}
+            with (
+                patch.object(ab, "units_of", lambda triple: ["o"]), patch.object(pe, "read", lambda path: obj), patch.object(ab, "demangled", lambda path: names),
+                patch.object(pe, "definitions", lambda triple: {names[s.name]: [("o", s)] for s in obj.symbols.values()}),
+                patch.object(pe, "disassembled", lambda path: {1: [[0, code[:7], "leaq (%rip), %rcx"], [7, code[7:], "retq"]]}),
+            ):
+                return pe.windows_tables("x86_64", set())[0]
+
+        self.assertEqual(reach(0, 1), {"f": {self.K}})
+        self.assertEqual(reach(8, 1), {"f": {(self.K[0], 8)}})
+        self.assertEqual(reach(0, 2), {"f": {self.L}})
+        self.assertEqual(reach(0, 1, ".bss"), {"f": set()})
+
+
+class Handwritten(unittest.TestCase):
+    def test_a_function_is_told_by_its_section_wherever_its_source_is(self):
+        """So a macro or an inline module cannot hide one."""
+        names = {"naked": "rind::low::x86_64::a::inner::naked", "compiled": "rind::f", "alias": "rind::g", "label": "label"}
+        obj = pe.parse(coff([(".text", b"\xc3", [], 16, TEXT)] * 2,
+                            [("naked", 0, 1, pe.EXTERNAL), ("label", 0, 1, pe.STATIC), ("compiled", 0, 2, pe.EXTERNAL), ("alias", 0, 2, pe.EXTERNAL)]))
+        lines = ['\t.section\t.text,"xr",one_only,naked', "naked:", "label:", "\tretq",
+                 '\t.section\t.text,"xr",one_only,compiled,unique,3', "compiled:", "\tretq", "alias = compiled"]
+        for arch in ab.ARCHES:
+            triple = f"{arch}-test"
+            with (patch.object(ab, "units_of", lambda triple: ["o"]), patch.object(pe, "read", lambda path: obj), patch.object(ab, "demangled", lambda path: names),
+                  patch.object(pe, "assembly_lines", lambda triple, path: (lines, {}))):
+                self.assertEqual(pe.handwritten(triple), {names["naked"]})
+
+
 class Win64(unittest.TestCase):
     def keeps(self, *texts):
         return pe.keeps([[n, b"\x90", text] for n, text in enumerate(texts)])
@@ -298,15 +399,43 @@ class Win64(unittest.TestCase):
 
     def test_the_listed_routines_are_the_sources_win64_ones(self):
         """So a new one cannot pass as one that follows System V's."""
-        found = set()
-        for path in pe.assembled("x86_64"):
-            modules, name = path.split("::")[1:-1], path.rsplit("::", 1)[1]
-            base = ab.asm.host.ROOT.joinpath("rind/src", *modules)
-            text = next(f for f in (base.with_suffix(".rs"), base / "mod.rs") if f.is_file()).read_text()
-            if f'extern "win64" fn {name}(' in text:
-                found.add(path)
+        source, found = ab.asm.host.ROOT / "rind/src", set()
+        for file in source.rglob("*.rs"):
+            modules = "::".join(("rind", *file.relative_to(source).with_suffix("").parts)).removesuffix("::mod")
+            found |= {f"{modules}::{name}" for name in re.findall(r'^\s*unsafe extern "win64" fn (\w+)\(', file.read_text(), re.M)}
         self.assertEqual(found, pe.WIN64)
         self.assertEqual({(arch, name) for arch, name in pe.UNCHECKED}, {("x86_64", path.rsplit("::", 1)[1]) for path in pe.WIN64})
+
+
+class OpensslWin64(unittest.TestCase):
+    """OpenSSL's own routines, with a fault planted in each."""
+
+    @staticmethod
+    def source(n):
+        """The routine as `llvm-objdump` would print it, up to its exception handler."""
+        text = (ab.asm.host.ROOT / f"rind/src/low/x86_64/openssl/sha{n}_block_data_order_avx2.windows.s").read_text()
+        hexed = lambda value: f"{'-' * (value < 0)}{abs(value):#x}"
+        number = lambda m: m.group(1) + hexed(sum(int(part, 0) for part in re.findall(r"[+-]?(?:0x[0-9a-f]+|\d+)", m.group(2))))
+        found = []
+        for line in text[:text.index(f".Lsha{n}_SEH_end_")].splitlines():
+            if line.startswith("\t.byte\t0xf3,0xc3"):
+                found.append("rep retq")
+            elif re.match(r"\t[a-z]", line):
+                line = re.sub(r"(^|[\s,$])(-?\d[\dx+a-f-]*)(?=\(|,|$)", number, line.strip().replace("\t", " "))
+                found.append(re.sub(r",(?=\S)(?![^(]*\))", ", ", line))
+        return found
+
+    def test_each_restore_counts(self):
+        keeps = lambda texts: pe.keeps([[at, b"\x90", text] for at, text in enumerate(texts)])
+        for n, count in ((256, 12), (512, 14)):
+            texts = self.source(n)
+            self.assertEqual(keeps(texts), [], n)
+            first = max(at for at, text in enumerate(texts) if text.startswith("vzeroupper"))
+            restores = [at for at in range(first, len(texts)) if re.match(r"mov(q|aps) .*\(%r\w+\), %(xmm\d+|r\w+)$", texts[at])]
+            self.assertEqual(len(restores), count)
+            for at in restores:
+                with self.subTest(n=n, dropped=texts[at]):
+                    self.assertTrue(keeps(texts[:at] + texts[at + 1:]))
 
 
 class X18(unittest.TestCase):
@@ -322,14 +451,15 @@ class X18(unittest.TestCase):
 class Convention(unittest.TestCase):
     """That the whole x86_64 check fails closed, not only its parts."""
 
-    def check(self, count=1, own=pe.WIN64, naked=(), linux=()):
+    def check(self, count=1, own=pe.WIN64, naked=(), linux=(), arch="x86_64"):
         name = lambda path: (path, pe.Symbol(path, 0, 1, True))
         with (
             patch.object(pe, "definitions", lambda triple: {p: [name(p)] for p in (*own, *naked)}),
-            patch.object(pe, "callers", lambda *args: ([], count)), patch.object(pe, "assembled", lambda arch: {*own, *naked}),
+            patch.object(pe, "callers", lambda *args: ([], count)), patch.object(pe, "handwritten", lambda triple: {*own, *naked}),
+            patch.object(pe, "clobbers", lambda *args: []), patch.object(ab, "units_of", lambda triple: []),
             patch.object(ab, "index", lambda triple: dict.fromkeys(linux)), patch.object(pe, "function", lambda *args: [[0, b"\xc3", "retq"]]),
         ):
-            return pe.convention("x86_64", set())[0]
+            return pe.convention(arch, set())[0]
 
     def test_it_passes_only_where_it_read_rinds_build(self):
         self.assertEqual(self.check(), [])
@@ -341,6 +471,7 @@ class Convention(unittest.TestCase):
     def test_assembly_of_the_windows_build_alone_fails(self):
         self.assertEqual(self.check(naked=("rind::low::x86_64::f",), linux=("rind::low::x86_64::f",)), [])
         self.assertIn("is assembly of the Windows build alone", self.check(naked=("rind::low::x86_64::f",))[0])
+        self.assertIn("is assembly of the Windows build alone", self.check(own=(), naked=("rind::low::aarch64::m::f",), arch="aarch64")[0])
 
 
 if __name__ == "__main__":
