@@ -110,6 +110,7 @@ _ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
 import lean_copies
+from lean_dependencies import check_footnote_sources
 from lean_dependencies import UNCLASSIFIED, committed_line, declaration_line, load_summary, open_assumptions, read_summary, save_summary, shard, theorem_roots
 from lean_foundations import (
     AUDITED_FOUNDATIONS,
@@ -1855,6 +1856,17 @@ def mark_with_footnotes(entry):
     return glyph
 
 
+def linked_mark(entry):
+    mark = mark_with_footnotes(entry)
+    if status_of(entry) == "full" and entry.get("footnotes"):
+        return f"[{mark}](https://rind.kixel.me/verified/{entry['id']}#trust-base-footnotes)"
+    return mark
+
+
+def footnote_legend(footnotes):
+    return " · ".join(f"[{f.symbol} {f.short}](https://rind.kixel.me/foundations#footnote-{f.id})" for f in footnotes)
+
+
 def trust_note(entry):
     """What a ✓ entry trusts past audited upstream work, in words."""
     if status_of(entry) != "full" or not entry.get("footnotes"):
@@ -2025,7 +2037,7 @@ def load_verified(path=None, *, check_inputs=False, summary=None):
         fail(f"{shown_path(path)}: cyclic proof dependencies: {error.args[1]}")
     try:
         evidence = read_summary(theorem_roots(entries), check_inputs=check_inputs, path=summary)
-        tracked = set(output(["git", "-C", ROOT, "ls-files", "-z", "--", "proofs/"]).split("\0"))
+        tracked = check_footnote_sources(ROOT, evidence)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         fail(f"{shown_path(path)}: {error}")
     proof_url = f"https://github.com/{REPO}/blob/main/"
@@ -2040,7 +2052,6 @@ def load_verified(path=None, *, check_inputs=False, summary=None):
         # Everything between this entry and a ✓, each named with its first theorem.
         blockers = {}
         axioms = {}
-        trust = set()
         upstream = set()
         locations = {}
         for name in e["theorems"]:
@@ -2049,7 +2060,6 @@ def load_verified(path=None, *, check_inputs=False, summary=None):
                 reason = why if why.startswith(UNCLASSIFIED) else f"unpermitted axiom {why}"
                 blockers.setdefault(why, f"{name} reaches {reason}")
             axioms.update(row["axioms"])
-            trust.update(row["trust"])
             upstream.update(row["upstream"])
             locations[name] = row["location"]
         for name, assumed in open_assumptions(e["theorems"], evidence).items():
@@ -2058,7 +2068,7 @@ def load_verified(path=None, *, check_inputs=False, summary=None):
         if status_of(e) == "full" and blockers:
             fail(f"{shown_path(path)}: entry {i}: {blockers[min(blockers)]}, mark it assumed with a note")
         e["axioms"] = axioms
-        e["footnotes"] = sorted(trust, key=lambda tag: TRUST_FOOTNOTE_ORDER[tag])
+        e["footnote_sources"] = merge_sources(evidence[t]["footnote_sources"] for t in e["theorems"])
         e["upstream"] = sorted(upstream)
         e["locations"] = locations
         e["blockers"] = sorted(blockers)
@@ -2068,7 +2078,51 @@ def load_verified(path=None, *, check_inputs=False, summary=None):
     for i, e in enumerate(entries, 1):
         if "note" not in e and status_of(e) != "full":
             fail(f"{shown_path(path)}: entry {i}: nothing blocks it, so it needs a note saying why it falls short of a ✓")
+    add_component_footnotes(entries)
     return entries
+
+
+def merge_sources(groups):
+    merged = {}
+    for group in groups:
+        for tag, files in group.items():
+            for file, names in files.items():
+                merged.setdefault(tag, {}).setdefault(file, set()).update(names)
+    return {tag: {file: sorted(names) for file, names in sorted(files.items())} for tag, files in merged.items()}
+
+
+def add_component_footnotes(entries):
+    """A composite's single audit covers all compatible paths through its needs.
+    load_verified has already rejected cycles between operations."""
+    def collect(entry, arch, os_name, cpu):
+        yield entry
+        for need in entry.get("needs", []):
+            for part in entries:
+                if part["library"] != "rind" or status_of(part) != "full":
+                    continue
+                if any(a and b and a != b for a, b in ((arch, part.get("arch")), (os_name, part.get("os")))):
+                    continue
+                features = cpu | set(part.get("cpu", ()))
+                if any("!" + f in features for f in features):
+                    continue
+                if any(fnmatch.fnmatchcase(need.removeprefix(DIT_PER_CALL), p) for p in part["operations"]):
+                    yield from collect(part, arch or part.get("arch"), os_name or part.get("os"), features)
+
+    # Compute before updating so nested composites retain the parent's constraints.
+    combined = []
+    for e in entries:
+        if e["library"] == "rind" and status_of(e) == "full" and e.get("needs"):
+            parts = list(collect(e, e.get("arch"), e.get("os"), set(e.get("cpu", ()))))
+            combined.append((e, {
+                "footnote_sources": merge_sources(p["footnote_sources"] for p in parts),
+                "axioms": {key: rec for p in parts for key, rec in p["axioms"].items()},
+                "upstream": sorted({name for p in parts for name in p["upstream"]}),
+            }))
+    for e, audit in combined:
+        e.update(audit)
+    for e in entries:
+        if "footnote_sources" in e:
+            e["footnotes"] = sorted(e["footnote_sources"], key=TRUST_FOOTNOTE_ORDER.get)
 
 
 PROOF_DIRS = {"x86_64": "X86_64", "aarch64": "Aarch64", "mcu": "Mcu", "portable": "Portable"}
@@ -2965,7 +3019,7 @@ def host_table(host, verified, order, checks=()):
             time = human(libs[lib])
             if lib == winner:
                 time = f"**{time}**"
-            cells.append(f"{time}{f' {mark_with_footnotes(proof)}' if proof else ''}")
+            cells.append(f"{time}{f' {linked_mark(proof)}' if proof else ''}")
             if lib == "rind":
                 cells.append(constant_time.text(constant_time_of(checks, row, host)))
         lines.append(f"| {label(row)} | " + " | ".join(cells) + " |")
@@ -3265,19 +3319,20 @@ def family_comparison(data, hosts, *, highlights=False):
             return "-"
         ratio = relative_time(group, lib)
         statuses = set()
-        fns = set()
+        footnoted = {}
         for i, op, _ in group:
             index = data["hosts"][i]["proofs"].get(op, {}).get(lib)
             if index is not None:
                 v = data["verified"][index]
                 statuses.add(v["status"])
-                fns.update(v.get("footnotes", ()))
+                if v.get("footnotes"):
+                    footnoted[index] = v
             else:
                 statuses.add(None)
         mark = ""
         if statuses == {"full"}:
-            used_footnotes.update(fns)
-            mark = f" ✓{footnote_symbols(fns)}" if fns else " ✓"
+            used_footnotes.update(tag for v in footnoted.values() for tag in v["footnotes"])
+            mark = " " + (" ".join(map(linked_mark, footnoted.values())) or "✓")
         elif statuses <= {"full", "assumed"}:
             mark = " ?"
         elif statuses != {None}:
@@ -3332,9 +3387,8 @@ def family_comparison(data, hosts, *, highlights=False):
             lines.extend(scores(name, by_family[name]) for name in names)
         lines.append("")
     lines.append("Functional correctness: ✓ fully proven · ? open hypothesis or caveat · ◐ partly proven · `-` no measurement")
-    if used_footnotes:
-        ordered_fns = [f for f in TRUST_FOOTNOTES if f.id in used_footnotes]
-        legend = " · ".join(f"{f.symbol} {f.short}" for f in ordered_fns)
+    if used_footnotes or highlights:
+        legend = footnote_legend(f for f in TRUST_FOOTNOTES if highlights or f.id in used_footnotes)
         lines.extend([
             "",
             f"Footnotes: {legend} — plain ✓ uses audited upstream foundations only. "
@@ -3597,6 +3651,7 @@ def proof_audit(entry, replay):
         "custom_axiom_count": sum(1 for a in axioms if not a["upstream_cat"]),
         "axiom_loc": sum(a["lines"] for a in axioms),
         "footnotes": footnotes,
+        "footnote_sources": entry["footnote_sources"],
         "upstream": [pins[name] for name in sorted(upstream_names) if name in pins],
         "replay": replay["full"] if replay else None,
         "hol_light": "used" if any(a["category"] in ("upstream-hol", "rind-hol") for a in axioms) else "not used",
@@ -3740,6 +3795,7 @@ def foundation_catalog(audits):
             f._asdict() | {"count": fn_counts[f.id]}
             for f in TRUST_FOOTNOTES
         ],
+        "footnote_sources": merge_sources(a["footnote_sources"] for a in audits),
         "axiom_categories": [c._asdict() for c in AXIOM_CATEGORIES],
         "checkmark_axioms": checkmark_axioms,
         "checkmark_axiom_loc": sum(a["lines"] for a in checkmark_axioms),
@@ -4417,7 +4473,7 @@ def report(hosts, tiers, verified, gaps, checks=()):
         "[see every axiom and trust-base footnote](https://rind.kixel.me/foundations).",
         "",
         "Trust-base footnotes on ✓: "
-        + " · ".join(f"{f.symbol} {f.short}" for f in TRUST_FOOTNOTES)
+        + footnote_legend(TRUST_FOOTNOTES)
         + " (plain ✓ rests on audited upstream foundations only).",
         "",
         f"{RIND_RULE} The coverage page also shows when Rind’s proofs last passed their scheduled recheck.",
@@ -4443,7 +4499,7 @@ def report(hosts, tiers, verified, gaps, checks=()):
         if isinstance(modules, str):
             modules = [modules]
         copy = ", copied to " + ", ".join(f"`{m}`" for m in modules) if modules else ""
-        md.append(f"| {mark_with_footnotes(e)} | {COLUMNS[e['library']]} | {ops} | {platform_of(e)} | [Source]({e['link']}){copy}{coverage} |")
+        md.append(f"| {linked_mark(e)} | {COLUMNS[e['library']]} | {ops} | {platform_of(e)} | [Source]({e['link']}){copy}{coverage} |")
     md += [
         "",
         "## What blocks a ✓",

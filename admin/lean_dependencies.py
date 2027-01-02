@@ -24,6 +24,7 @@ from lean_foundations import (
     INPUT_PRECONDITIONS,
     TARGETS,
     TRUST_FOOTNOTE_ORDER,
+    VENDORED_MACHINE,
     check_declared,
     check_inventory,
     check_stated_definitions,
@@ -182,6 +183,36 @@ def classify_axiom(owner, name, hol_entries=None, changed=None, quoted=None):
         return "upstream-hol", set(), {"HOL Light", "s2n-bignum"}, f"s2n-bignum: {file} ({entry.get('theorem', '')})"
 
     return None
+
+
+@functools.cache
+def hol_imports(source):
+    """Local and fork-modified files loaded by a HOL Light proof. Unchanged
+    s2n-bignum files may themselves load a changed model. Library/ belongs to
+    the pinned HOL Light installation, outside both trees."""
+    local, fork = "proofs/hol-light/", "thirdparty/s2n-bignum/"
+    changed = s2n_fork_changed()
+    seen, todo, imports = set(), [source], set()
+    while todo:
+        file = todo.pop()
+        if file in seen:
+            continue
+        seen.add(file)
+        text = (ROOT / file).read_text(encoding="utf-8")
+        for name in re.findall(r'^\s*(?:needs|loadt)\s*"([^"]+)"', text, re.M):
+            if name.startswith("Library/"):
+                continue
+            if not re.fullmatch(r"[\w./-]+\.ml", name) or ".." in name.split("/") or name.startswith("/"):
+                raise ValueError(f"{file}: invalid HOL Light import {name!r}")
+            if (ROOT / local / name).is_file():
+                path = local + name
+                imports.add(path)
+            else:
+                path = fork + name
+                if name in changed:
+                    imports.add(path)
+            todo.append(path)
+    return imports - {source}
 
 
 def source_path(sources, module):
@@ -415,6 +446,15 @@ class Graph:
         )
         return [format_name(owner), committed_file]
 
+    def trust_source(self, tag, owner, name):
+        """The committed file behind a tagged declaration, including target copies."""
+        rel = source_file(owner)
+        if rel.startswith(GENERATED):
+            chains = lineages(format_name(owner), self.tracked)
+            if chains:
+                return tag, lean_path(chains[0][0]), format_name(name)
+        return tag, f"proofs/{rel}", format_name(name)
+
     def classify(self, roots, glue=None):
         """Propagate blockers, axioms, trust footnotes, and upstream foundations
         in one fixed-point pass over the dependency graph."""
@@ -436,15 +476,19 @@ class Graph:
                     am |= bit(axiom_idx, key)
                     if key not in axiom_records:
                         axiom_records[key] = self.axiom_record(owner, name)[1]
-                    _, ax_trust, ax_up, _ = known
+                    _, ax_trust, ax_up, source = known
                     for tag in ax_trust:
-                        tm |= bit(trust_idx, tag)
+                        tm |= bit(trust_idx, self.trust_source(tag, owner, name))
+                        if tag == "rind-hol":
+                            tm |= bit(trust_idx, (tag, source, self.hol_entries[name]["theorem"]))
                     for up in ax_up:
                         um |= bit(up_idx, up)
                 if stated or (kind == "axiom" and name not in STANDARD):
                     rel = f"proofs/{source_file(owner).removeprefix(GENERATED)}"
+                    if owner[0] == "VerifiedGarbage" and format_name(owner) in VENDORED_MACHINE:
+                        tm |= bit(trust_idx, self.trust_source("machine", owner, name))
                     for tag in module_trust_tags(owner, name, kind, rel):
-                        tm |= bit(trust_idx, tag)
+                        tm |= bit(trust_idx, self.trust_source(tag, owner, name))
                     for up in module_upstream(owner):
                         um |= bit(up_idx, up)
             b_reach[name, stated] = bm
@@ -466,14 +510,27 @@ class Graph:
                     b_reach[node], a_reach[node], t_reach[node], u_reach[node] = bm, am, tm, um
                     changed = True
 
-        def unpack(index, reach, key_fn=None):
-            names = sorted(index, key=key_fn)
+        def unpack(index, reach):
+            names = sorted(index)
             return {root: [n for n in names if reach[self.start(root)] >> index[n] & 1] for root in roots}
+
+        # Shared machine definitions belong to the model that states them.
+        # A call boundary can also use memory regions without an ISA model.
+        trust = unpack(trust_idx, t_reach)
+        for root, refs in trust.items():
+            machine = [(file, name) for tag, file, name in refs if tag == "machine"]
+            if machine:
+                tags = {tag for tag, _, _ in refs}
+                models = tags & {"cosim-isa", "sail"} or tags & {"abi"}
+                if not models:
+                    raise ValueError(f"{format_name(root)} states a shared machine model without an ISA or ABI")
+                trust[root] = sorted([ref for ref in refs if ref[0] != "machine"] +
+                                     [(tag, file, name) for tag in models for file, name in machine])
 
         return (
             unpack(blocker_idx, b_reach),
             unpack(axiom_idx, a_reach),
-            unpack(trust_idx, t_reach, key_fn=lambda t: TRUST_FOOTNOTE_ORDER.get(t, 99)),
+            trust,
             unpack(up_idx, u_reach),
             axiom_records,
         )
@@ -572,6 +629,20 @@ def group_evidence(path, wanted, sources, required=frozenset(), allowed_axioms=N
     )
 
 
+def footnote_sources(references):
+    sources = {}
+    for tag, file, declaration in sorted(references):
+        sources.setdefault(tag, {}).setdefault(file, []).append(declaration)
+    # Only the entry point has a manifest theorem. A loaded file has no
+    # declaration-level dependency information in the Lean graph.
+    hol = sources.get("rind-hol", {})
+    for file in list(hol):
+        if file.endswith(".ml"):
+            for imported in sorted(hol_imports(file)):
+                hol.setdefault(imported, [])
+    return sources
+
+
 def evidence_of(directory, roots, declared=None, sources=ROOT / "proofs", owners=None, workers=1, allowed_axioms=None, glue=None):
     """Compute per-theorem blockers, axioms, trust footnotes, upstream
     foundations, locations, and statement assumptions across all replay groups."""
@@ -619,7 +690,8 @@ def evidence_of(directory, roots, declared=None, sources=ROOT / "proofs", owners
             "axioms": {k: axiom_records[k] for k in sorted(axioms[root])},
             "blockers": sorted(blockers[root]),
             "location": locations[root],
-            "trust": sorted(trust[root], key=lambda t: TRUST_FOOTNOTE_ORDER.get(t, 99)),
+            "trust": sorted({tag for tag, _, _ in trust[root]}, key=TRUST_FOOTNOTE_ORDER.get),
+            "footnote_sources": footnote_sources(trust[root]),
             "upstream": sorted(up[root]),
         }
         for root in sorted(roots)
@@ -939,16 +1011,25 @@ def shard(name):
 
 
 def summary_files(inputs, evidence):
-    """One theorem or axiom per line. Store each axiom record once in
-    `shared.json`, even when referenced across multiple shards."""
-    records = {}
+    """Keep paths visible in each theorem. Intern identical declaration
+    lists across shards without pooling different subsets of the same file."""
+    records, declarations = {}, {}
+
+    def intern(names):
+        key = checksum(names)
+        if declarations.setdefault(key, names) != names:
+            raise ValueError("different declaration lists have the same checksum")
+        return key
     groups = defaultdict(dict)
     groups["shared.json"] = {}
     for name, row in evidence.items():
         if isinstance(row.get("axioms"), dict):
             add_records(records, row["axioms"])
             row = row | {"axioms": sorted(row["axioms"])}
-        groups[shard(name)][name] = row
+        groups[shard(name)][name] = row | {"footnote_sources": {
+            tag: {file: intern(names) for file, names in files.items()}
+            for tag, files in row["footnote_sources"].items()
+        }}
 
     def section(title, rows):
         if not rows:
@@ -959,10 +1040,11 @@ def summary_files(inputs, evidence):
     files = {"meta.json": json.dumps({"inputs": inputs}) + "\n"}
     for path, rows in groups.items():
         is_shared = path == "shared.json"
-        digest = checksum([path, rows, *([inputs, records] if is_shared else [])])
+        digest = checksum([path, rows, *([inputs, records, declarations] if is_shared else [])])
         sections = [f'  "checksum": "{digest}"']
         if is_shared:
             sections.append(section("axioms", records))
+            sections.append(section("declarations", declarations))
         sections.append(section("theorems", rows))
         files[path] = "{\n" + ",\n".join(sections) + "\n}\n"
     return files
@@ -1014,21 +1096,34 @@ def load_summary(path):
     if not isinstance(inputs, str) or not re.fullmatch(r"[0-9a-f]{64}", inputs):
         raise invalid(path / "meta.json")
     evidence = {}
-    records = {}
+    records, declarations = {}, {}
     for name, text in files.items():
         if name == "meta.json":
             continue
         data = json.loads(text)
         rows = data.get("theorems") if isinstance(data, dict) else None
         if (not isinstance(rows, dict) or rows.keys() & evidence.keys()
-                or not all(map(valid_evidence, rows.values())) or any(":" in t for t in rows)):
+                or any(":" in t for t in rows)):
             raise invalid(path / name)
         evidence.update(rows)
         if name == "shared.json":
+            declarations = data.get("declarations")
+            if not isinstance(declarations, dict):
+                raise invalid(path / name)
             records = data.get("axioms")
             if (not isinstance(records, dict) or not all(map(valid_axiom, records.values()))
                     or any(":" not in k for k in records)):
                 raise invalid(path / name)
+    for row in evidence.values():
+        try:
+            row["footnote_sources"] = {
+                tag: {file: declarations[key] for file, key in sources.items()}
+                for tag, sources in row["footnote_sources"].items()
+            }
+        except (AttributeError, KeyError, TypeError):
+            raise invalid(path) from None
+        if not valid_evidence(row):
+            raise invalid(path)
     if not records.keys() >= {k for e in evidence.values() for k in e["axioms"]}:
         raise invalid(path)
     evidence = {
@@ -1068,6 +1163,13 @@ def valid_evidence(e):
             and names(r.get("by")) and names(r.get("within", [])) and isinstance(r.get("parts", []), list) and all(map(assumed, r.get("parts", [])))
         )
 
+    def linked(files):
+        return isinstance(files, dict) and bool(files) and all(
+            isinstance(file, str) and file.endswith((".lean", ".ml"))
+            and names(decls) and (decls or file.endswith(".ml")) and decls == sorted(set(decls))
+            for file, decls in files.items()
+        )
+
     loc = e.get("location")
     valid_loc = (
         isinstance(loc, list) and len(loc) == 2
@@ -1075,14 +1177,46 @@ def valid_evidence(e):
         and isinstance(loc[1], str) and loc[1].strip()
     )
     return (
-        e.keys() == {"assumes", "axioms", "blockers", "location", "trust", "upstream"}
+        e.keys() == {"assumes", "axioms", "blockers", "location", "trust", "footnote_sources", "upstream"}
         and names(e["blockers"])
         and names(e["axioms"]) and e["axioms"] == sorted(set(e["axioms"]))
         and names(e["trust"]) and all(t in TRUST_FOOTNOTE_ORDER for t in e["trust"])
+        and isinstance(e["footnote_sources"], dict) and e["footnote_sources"].keys() == set(e["trust"])
+        and all(linked(files) and (tag == "rind-hol" or all(f.endswith(".lean") for f in files))
+                for tag, files in e["footnote_sources"].items())
         and names(e["upstream"]) and e["upstream"] == sorted(set(e["upstream"]))
         and valid_loc
         and isinstance(e["assumes"], list) and all(map(assumed, e["assumes"]))
     )
+
+
+def check_footnote_sources(root, evidence):
+    """Validate links against the index and checkout, even in an offline render.
+    Only replay can check the complete set of reached definitions."""
+    root = Path(root)
+    tracked = set(subprocess.check_output(
+        ["git", "ls-files", "-z", "--", "proofs/", "thirdparty/s2n-bignum/"], cwd=root, text=True
+    ).split("\0"))
+    checked = set()
+    for name, row in evidence.items():
+        sources = row["footnote_sources"]
+        for tag in row["trust"]:
+            files = sources.get(tag)
+            if not files or (tag == "rind-hol" and not any(f.endswith(".ml") and files[f] for f in files)):
+                raise ValueError(f"{name}: no source for {tag}")
+            for file in files:
+                if file in checked:
+                    continue
+                path = root / file
+                if (file not in tracked or not re.fullmatch(r"[\w./-]+", file)
+                        or not path.is_file() or path.is_symlink()):
+                    raise ValueError(f"{name}: missing or untracked {tag} source {file}")
+                checked.add(file)
+            if tag == "rind-hol":
+                for file, names in files.items():
+                    if file.endswith(".ml") and names and (missing := hol_imports(file) - files.keys()):
+                        raise ValueError(f"{name}: missing HOL Light import {min(missing)}")
+    return tracked
 
 
 def valid_axiom(r):
@@ -1219,7 +1353,7 @@ def changes_to(old, new):
         return lines
 
     lost, gained = facts(old) - facts(new), facts(new) - facts(old)
-    fields = [f for f in ("assumes", "axioms", "trust", "upstream", "location") if old.get(f) != new.get(f)]
+    fields = [f for f in ("assumes", "axioms", "trust", "footnote_sources", "upstream", "location") if old.get(f) != new.get(f)]
     lines = [f"- {x}" for x in sorted(lost)] + [f"+ {x}" for x in sorted(gained)]
     lines += [f"{f} differ only in structure" for f in fields if not any(x.startswith(f) for x in lost | gained)]
     return lines, bool(fields) or bool(old["blockers"]) != bool(new["blockers"])

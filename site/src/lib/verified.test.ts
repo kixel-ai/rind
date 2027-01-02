@@ -85,6 +85,19 @@ test("every full Rind proof has an audit with its kernel verdicts and verbatim a
 			expect(page).toContain(t.statement);
 			expect(t.statement).not.toContain(":= by");
 		}
+		expect(Object.keys(audit.footnote_sources).sort()).toEqual([...(proof.footnotes ?? [])].sort());
+		for (const { id } of audit.footnotes) {
+			const files = audit.footnote_sources[id];
+			expect(Object.keys(files).length).toBeGreaterThan(0);
+			for (const [file, names] of Object.entries(files)) {
+				expect(page).toContain(`](${repoUrl}/blob/main/${file})`);
+				if (!names.length) {
+					expect(id).toBe("rind-hol");
+					expect(file).toEndWith(".ml");
+				}
+				expect(catalog.footnote_sources[id][file]).toEqual(expect.arrayContaining(names));
+			}
+		}
 		for (const a of audit.axioms) {
 			expect(a.key).toContain(":");
 			expect(a.href).toMatch(/\/blob\/main\/proofs\/.*\.lean#L\d+$/);

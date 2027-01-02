@@ -325,9 +325,17 @@ class Render(unittest.TestCase):
             {"AES-256-GCM seal, 16 KB, rind on desktop", "X25519, rind on nixos", "X25519, ring on mini", "X25519, ring on nixos"},
         )
 
+    def test_mark_and_legend_link_the_disclosed_sources(self):
+        entry = VERIFIED[0] | {"footnotes": ["abi", "hand-model"]}
+        files = br.report({"nixos": hosts()["nixos"]}, None, [entry], [])
+        for path in (br.README, br.REPORT):
+            self.assertIn(f"[✓³⁶](https://rind.kixel.me/verified/{entry['id']}#trust-base-footnotes)", files[path])
+            for tag in ["abi", "hand-model"]:
+                self.assertIn(f"](https://rind.kixel.me/foundations#footnote-{tag})", files[path])
+
     def test_coverage_follows_the_record(self):
         full, = br.load_verified_inventory(br.VERIFIED)
-        audit = {"slug": br.audit_slug(full)}
+        audit = {"slug": br.audit_slug(full), "footnote_sources": {}}
         assumed = VERIFIED[0] | {"status": "assumed", "note": "n"}
         partial = VERIFIED[1] | {"status": "partial", "note": "n"}
         for entries in ([full, assumed], [partial, full, assumed], [assumed, partial, full]):
@@ -956,6 +964,7 @@ def evidence(*blockers, assumes=(), axioms=None, trust=(), upstream=(), location
         "blockers": list(blockers),
         "location": list(location or ["Rind.X86_64.Sha3", "proofs/Rind/X86_64/Sha3.lean"]),
         "trust": list(trust),
+        "footnote_sources": {tag: {"proofs/Rind/X86_64/Abi/Affine.lean": ["x"]} for tag in trust},
         "upstream": list(upstream),
     }
 
@@ -1149,6 +1158,29 @@ class Verified(unittest.TestCase):
         table = self.load(self.entry(theorems='["rind.open", "rind.proof", "rind.circular"]'))
         self.assertEqual(table[0]["blockers"], [])
 
+    def test_bad_footnote_source(self):
+        entry = self.entry(theorems='["rind.with_axioms"]')
+        sources = EVIDENCE["rind.with_axioms"]["footnote_sources"]
+        for bad, reason in [({}, "no source"), ({"proofs/Missing.lean": ["x"]}, "missing or untracked")]:
+            with mock.patch.dict(sources, abi=bad), self.assertRaisesRegex(SystemExit, reason):
+                self.load(entry)
+
+    def test_composite_links_all_compatible_component_sources(self):
+        with mock.patch.dict(EVIDENCE, {"rind.other": evidence(trust=["hand-model"])}):
+            composite, middle, part, *_ = self.load(
+                self.entry(operations='["xwing-encaps"]', needs='["xwing-decaps"]', cpu='["avx2"]')
+                + self.entry(operations='["xwing-decaps"]', needs='["x25519-ecdh"]')
+                + self.entry(theorems='["rind.with_axioms"]', cpu='["avx2"]')
+                + self.entry(theorems='["rind.other"]', cpu='["!avx2"]')
+                + self.entry(arch='"aarch64"', theorems='["rind.other"]'))
+        self.assertIn("hand-model", middle["footnotes"])
+        for field in ("footnote_sources", "axioms", "upstream"):
+            self.assertEqual(composite[field], part[field])
+        with mock.patch.object(br, "audit_theorem"), mock.patch.object(br, "committed_line", return_value=7):
+            audit = br.proof_audit(composite, None)
+        self.assertEqual((audit["axiom_count"], audit["custom_axiom_count"], audit["hol_light"]), (2, 1, "used"))
+        self.assertEqual(br.linked_mark(composite), "[✓²³](https://rind.kixel.me/verified/fixture-1#trust-base-footnotes)")
+
     def test_full_mark_exposes_axioms_footnotes_and_sanitized_catalog(self):
         table = self.load(self.entry(theorems='["rind.with_axioms"]', proof='"copied from pyca/verified-garbage"'))
         self.assertEqual(table[0]["footnotes"], ["cosim-isa", "abi"])
@@ -1166,6 +1198,8 @@ class Verified(unittest.TestCase):
         self.assertEqual([f["id"] for f in audit["footnotes"]], ["cosim-isa", "abi"])
         self.assertNotRegex(json.dumps(audit), r"(?i)verified-garbage|\bBAIF\b|Beneficial[- ]AI")
         catalog = br.foundation_catalog([audit])
+        self.assertEqual(audit["footnote_sources"], EVIDENCE["rind.with_axioms"]["footnote_sources"])
+        self.assertEqual(catalog["footnote_sources"], audit["footnote_sources"])
         self.assertFalse(catalog["axiom_categories"][0]["upstream"])
         self.assertEqual(len(catalog["footnotes"]), len(lean_foundations.TRUST_FOOTNOTES))
         self.assertEqual([s["id"] for s in catalog["axiom_sections"]], ["unaudited", "mixed", "audited"])
@@ -2515,7 +2549,7 @@ class Replay(unittest.TestCase):
             load_hosts=mock.Mock(return_value=hosts()),
             load_gaps=mock.Mock(return_value=[]),
             load_constant_time=mock.Mock(return_value=[]),
-            proof_audit=mock.Mock(side_effect=lambda entry, *_: {"slug": entry["proof"]}),
+            proof_audit=mock.Mock(side_effect=lambda entry, *_: {"slug": entry["proof"], "footnote_sources": {}}),
         ):
             def render(files):
                 with contextlib.redirect_stdout(io.StringIO()) as out:

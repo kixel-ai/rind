@@ -24,7 +24,7 @@ Rind proves its cryptography in [Lean][lean], from the Rust API down to the asse
 
 [Aeneas][aeneas] translates the Rust API into Lean, and instruction models specify what the assembly does—including [Kraken][kraken] on x86-64, Arm’s ASL via Sail on AArch64, and cosimulated models tested against real CPUs, Intel SDE, and QEMU. Some assembly arrives already proven, such as [s2n-bignum][s2n]’s.
 
-Every ✓ is kernel-replayed in Lean with zero `sorry` and zero open hypotheses. Every reached Lean axiom is allowlisted in `proofs/allowed-axioms.jsonl` and published verbatim on [Foundations & Axioms][foundations], with superscript footnotes (**¹–⁶**) flagging any non-upstream trust-base dependency (plain ✓ uses audited upstream [foundations][trust] only).
+Every ✓ is kernel-replayed in Lean with zero `sorry` and zero open hypotheses. Every reached Lean axiom is allowlisted in `proofs/allowed-axioms.jsonl` and published verbatim on [Foundations & Axioms][foundations], with links to the sources behind each footnote. A plain ✓ uses audited upstream [foundations][trust] only.
 
 Rind’s own ✓ means correct results and no panics. It doesn’t cover constant time or wiping keys. [Coverage][coverage] shows what checks each operation’s constant time beside its proof, and [separate proofs][wipe-proof] check that the compiled Linux code wipes keys.
 
@@ -63,6 +63,8 @@ Each row compares time to Rind on matching inputs. Lower is better.
 | X25519MLKEM768 | 1.00× | 1.54× | 3.03× | - | 1.30× | - | - |
 
 Functional correctness: ✓ fully proven · ? open hypothesis or caveat · ◐ partly proven · `-` no measurement
+
+Footnotes: [¹ Arm Sail ISA](https://rind.kixel.me/foundations#footnote-sail) · [² Cosimulated x86-64 ISA](https://rind.kixel.me/foundations#footnote-cosim-isa) · [³ ABI call axiom](https://rind.kixel.me/foundations#footnote-abi) · [⁴ Rind-authored spec](https://rind.kixel.me/foundations#footnote-rind-spec) · [⁵ Rind/forked HOL Light](https://rind.kixel.me/foundations#footnote-rind-hol) · [⁶ SIMD / Rust hand model](https://rind.kixel.me/foundations#footnote-hand-model) — plain ✓ uses audited upstream foundations only. [Axioms & trust base](https://rind.kixel.me/foundations).
 
 aws-lc-rs has no public HPKE API.
 

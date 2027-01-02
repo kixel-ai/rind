@@ -2,6 +2,7 @@
 // proof-tree inventory of axioms, Rind-authored specs, and hand models.
 // `admin/bench-report render --site` produces the catalog so HTML and Markdown
 // share one source of truth.
+import { sourceMarkdown } from "./footnotes";
 import {
 	type AuditAxiom,
 	type AxiomCategory,
@@ -165,7 +166,7 @@ export const foundationsPage: Page = {
 			"Superscript footnotes on **✓** marks are computed mechanically from the Lean kernel replay graph. Plain **✓** means audited upstream foundations only.",
 			table(
 				["Footnote", "Short label", `${checkmarkStats.glyph} proofs`, "What it discloses"],
-				footnotes.map((f) => [f.symbol, f.short, String(f.count), f.description]),
+				footnotes.map((f) => [f.symbol, f.short, String(f.count), `${f.description} ${sourceMarkdown(f.id, catalog.footnote_sources[f.id] ?? {})}`]),
 			),
 			"## Axioms behind proven operations",
 		];

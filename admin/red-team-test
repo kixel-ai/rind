@@ -198,6 +198,29 @@ class Marks(Planted):
         checkout.replace("benchmarks/verified/hash.toml", '"rind.x86_64.sha3Family_fips202"', '"rind.x86_64.sha3Planted_fips202"')
         self.refuses(checkout, "pins other theorems", *CHECK)
 
+    def test_unlinked_footnote_with_a_valid_checksum(self):
+        def change(evidence):
+            row = next(row for row in evidence.values() if "abi" in row["trust"])
+            row["footnote_sources"]["abi"] = {"proofs/Rind/Absent.lean": ["planted"]}
+
+        checkout = self.checkout()
+        checkout.forge_evidence(change)
+        for command in (CHECK, ("admin/ledger", "check")):
+            self.refuses(checkout, "missing or untracked abi source proofs/Rind/Absent.lean", *command)
+
+    def test_omitted_hol_import_with_a_valid_checksum(self):
+        file = "proofs/hol-light/x86_64/sha256_shaext_rounds.ml"
+
+        def change(evidence):
+            sources = next(files for row in evidence.values()
+                           if file in (files := row["footnote_sources"].get("rind-hol", {})))
+            del sources[file]
+
+        checkout = self.checkout()
+        checkout.forge_evidence(change)
+        for command in (CHECK, ("admin/ledger", "check")):
+            self.refuses(checkout, f"missing HOL Light import {file}", *command)
+
     def test_edited_evidence(self):
         checkout = self.checkout()
         path = "benchmarks/lean-proofs/x86_64/chacha.json"

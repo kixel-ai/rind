@@ -680,6 +680,24 @@ with (
             assert sorted(row["axioms"]) == want_axioms, (theorem, sorted(row["axioms"]), want_axioms)
             assert row["location"] == ["Rind.Api", "proofs/Rind/Api.lean"], (theorem, row["location"])
 
+        assert evidence[qualified("several")]["footnote_sources"] == {
+            "cosim-isa": {"proofs/verified-garbage/RindIsa/X86_64/Step.lean": ["x86Step"]},
+            "hand-model": {"proofs/Rind/X86_64/Simd.lean": ["simd"]},
+        }
+        assert evidence[qualified("sailProofOnly")]["footnote_sources"] == {}
+        hol = evidence[qualified("localHol")]["footnote_sources"]["rind-hol"]
+        assert hol["proofs/hol-light/x86_64/sha256_block_data_order_avx2.ml"] == ["SHA256_AVX2_SUBROUTINE_CORRECT_WORDS"]
+        assert hol["proofs/hol-light/x86_64/wordlist.ml"] == []
+        assert hol["thirdparty/s2n-bignum/x86/proofs/instruction.ml"] == []
+        assert "thirdparty/s2n-bignum/x86/proofs/base.ml" not in hol
+        assert "proofs/hol-light/x86_64/aes_hw_spec.ml" not in hol
+        assert "proofs/hol-light/x86_64/aes_hw_spec.ml" in lean_dependencies.hol_imports(
+            "proofs/hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml")
+        assert hol["proofs/Rind/X86_64/Generated/S2nBignum.lean"] == [qualified("sha256_block_data_order_avx2_generated")]
+        row = evidence[qualified("sailStated")] | {"axioms": []}
+        for bad in [{}, {"sail": {}}, {"sail": {"missing.lean": []}}, {"sail": {"link.md": ["x"]}}]:
+            assert not valid_evidence(row | {"footnote_sources": bad})
+
         # Axiom records carry verbatim source (starting at `axiom`), category, and docstring URL.
         eq_ax = evidence[qualified("upstream")]["axioms"]["Rind.X86_64.Generated.S2nBignum:rind.x86_64.bignum_eq_spec_generated"]
         assert eq_ax["category"] == "upstream-hol"
@@ -772,10 +790,27 @@ rows = [
 with patch.object(lean_foundations, "STATED_MODULES", {**fixture_modules, "shared": frozenset()}):
     assert rows_graph(rows).classify([("root",)])[0] == {("root",): ["unclassified module Rind.Api"]}
 trust_root = rows_graph(rows).classify([("root",), ("ring",)])[2][("root",)]
-assert trust_root == ["sail", "cosim-isa", "hand-model"], trust_root
+assert trust_root == [
+    ("cosim-isa", "proofs/verified-garbage/RindIsa/X86_64/Right.lean", "right"),
+    ("hand-model", "proofs/Rind/X86_64/Simd.lean", "far"),
+    ("sail", "proofs/verified-garbage/ArmPilot/Left.lean", "left"),
+], trust_root
 assert rows_graph(rows).paths(("root",))["trust:hand-model"]["path"] == [
     "Rind.Api.root", "ArmPilot.Left.left", "Rind.X86_64.Simd.far"
 ]
+
+# The common machine inherits the architecture of each root separately.
+shared = [
+    (["VerifiedGarbage", "TCB", "Mem"], ["mem"], "definition", [], []),
+    (["ArmPilot", "Left"], ["arm"], "definition", [], [["mem"]]),
+    (["RindIsa", "X86_64", "Right"], ["x86"], "definition", [], [["mem"]]),
+    (["Rind", "Abi"], ["boundary"], "definition", [], [["mem"]]),
+]
+machine = rows_graph(shared)
+for root, tag in [("arm", "sail"), ("x86", "cosim-isa"), ("boundary", "abi")]:
+    refs = machine.classify([(root,)])[2][(root,)]
+    assert [r for r in refs if r[2] == "mem"] == [(tag, "proofs/verified-garbage/VerifiedGarbage/TCB/Mem.lean", "mem")]
+refused(lambda: machine.classify([("mem",)]), "without an ISA")
 
 for bad, message in [
     ((["Rind", "Api"], ["x"], "theorem", [["gone"]], []), "missing dependency"),
@@ -789,7 +824,8 @@ def stated_trust(*definitions):
     declared = [(*key.partition(":")[::2], uses) for key, *uses in definitions]
     rows = [(["Rind", "Api"], ["claim"], "theorem", [declared[0][1].split(".")], [])]
     rows += [(module.split("."), name.split("."), "definition", [], [use.split(".") for use in uses]) for module, name, uses in declared]
-    return Graph(rows, allowed_axioms=frozenset()).classify([("claim",)])[2][("claim",)]
+    sources = Graph(rows, allowed_axioms=frozenset()).classify([("claim",)])[2][("claim",)]
+    return sorted({tag for tag, _, _ in sources}, key=lean_foundations.TRUST_FOOTNOTE_ORDER.get)
 
 
 @contextmanager

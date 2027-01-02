@@ -1,4 +1,5 @@
 ---
+import FootnoteSources from "../../components/FootnoteSources.astro";
 import Base from "../../layouts/Base.astro";
 import { groupAxioms } from "../../lib/foundations";
 import { cell } from "../../lib/markdown";
@@ -61,10 +62,11 @@ const mark = auditMark(audit);
 				) : (
 					<ul class="footnotes">
 						{audit.footnotes.map((f) => (
-							<li>
+							<li id={`footnote-${f.id}`}>
 								<span class="fn-badge">{provenGlyph()}{f.symbol}</span>
 								<div>
 									<strong>{f.title}</strong> — {f.description}
+									<FootnoteSources files={audit.footnote_sources[f.id]} />
 								</div>
 							</li>
 						))}

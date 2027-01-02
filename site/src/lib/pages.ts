@@ -1,6 +1,7 @@
 // Every page the site has. Each gets a Markdown twin at its path with `.md`, a
 // line in llms.txt, and a sitemap entry; scripts/check.ts fails a built page
 // that is missing from here.
+import { sourceMarkdown } from "./footnotes";
 import { ledgerPages } from "./ledger";
 import { rigor } from "./rigor";
 import { axiomGroupsMarkdown, foundationsPage, groupAxioms, leanFence } from "./foundations";
@@ -91,7 +92,7 @@ export function auditMarkdown(a: verified.Audit, checked = verified.replay): str
 		`The [proof inventory](${repoUrl}/blob/main/benchmarks/verified/) describes ${a.scope}.`,
 		"## Trust-base footnotes",
 		...(a.footnotes.length
-			? a.footnotes.map((f) => `- **${f.symbol} ${f.title}**: ${f.description}`)
+			? a.footnotes.map((f) => `- **${f.symbol} ${f.title}**: ${f.description} ${sourceMarkdown(f.id, a.footnote_sources[f.id])}`)
 			: ["**Audited upstream foundations only** — this proof triggers no non-upstream trust-base footnotes."]),
 		"## Replay",
 		a.replay ? `The last full replay [passed on ${a.replay.date}](${a.replay.url}) at \`${a.replay.commit}\`.` : "This build has no record of a passing full replay.",

@@ -412,7 +412,7 @@ class RenderTests(unittest.TestCase):
         self.enterContext(patch.dict(main.__globals__, ROOT=root, DOCS=docs, AUDIT=audit, render=lambda: pages,
                                     foundations_table=lambda: "| a table |",
                                     check_listed_definitions=noop, check_vendored_and_translated=noop,
-                                    check_stated_modules=noop,
+                                    check_stated_modules=noop, check_proof_links=noop,
                                     check_chacha_abi_docs=noop,
                                     check_s2n_fork_axioms=noop,
                                     check_kernel_replay_fixture=noop,

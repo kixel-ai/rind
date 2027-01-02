@@ -49,6 +49,7 @@ def proof(*blockers, assumes=(), axioms=None, trust=(), upstream=(), location=No
         "blockers": sorted(blockers),
         "location": list(location or ["Rind.Test", "proofs/Rind/Abi.lean"]),
         "trust": list(trust),
+        "footnote_sources": {tag: {"proofs/Rind/Abi.lean": ["x"]} for tag in trust},
         "upstream": sorted(upstream),
     }
 
@@ -308,6 +309,20 @@ class Shards(unittest.TestCase):
         d.save_summary(summary, OTHER_RUN, self.base)
         with mock.patch.object(d, "input_digest", return_value=FULL_RUN), self.assertRaisesRegex(ValueError, "stale Lean evidence"):
             d.read_summary(self.base.keys(), path=summary)
+
+    def test_declaration_sets_are_shared_only_when_identical(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())) / "lean-proofs"
+        rows = {name: proof(trust=["abi"]) for name in (self.left, self.right, "rind.shared")}
+        rows[self.right]["footnote_sources"]["abi"]["proofs/Rind/Abi.lean"].append("y")
+        d.save_summary(root, FULL_RUN, rows)
+        self.assertEqual(d.load_summary(root), (FULL_RUN, rows))
+        shared = root / "shared.json"
+        raw = json.loads(shared.read_text())
+        self.assertCountEqual(raw["declarations"].values(), [["x"], ["x", "y"]])
+        del raw["declarations"][d.checksum(["x"])]
+        shared.write_text(json.dumps(raw))
+        with self.assertRaisesRegex(ValueError, "invalid Lean evidence"):
+            d.load_summary(root)
 
     def test_shared_axioms_must_agree(self):
         def relying(lines):
