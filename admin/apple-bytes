@@ -209,9 +209,10 @@ def routines():
 
 
 def vg_routines(arch, linux_idx):
-    """Every naked function rind imports from pyca/verified-garbage, which
-    `admin/vg-bytes` checks in the Linux build only."""
-    return sorted((arch, "naked", path, path.rsplit("::", 1)[1]) for path in linux_idx if re.search(rf"^rind::low::{arch}::vg::(\w+::)?vg_\w+$", path))
+    """Every naked function rind imports from pyca/verified-garbage, or
+    re-encodes for AVX-IFMA, which `admin/vg-bytes` checks in the Linux build
+    only."""
+    return sorted((arch, "naked", path, path.rsplit("::", 1)[1]) for path in linux_idx if re.search(rf"^rind::low::{arch}::(vg::(\w+::)?|avx_ifma::\w+::)vg_\w+$", path))
 
 
 def build(triple):
@@ -824,7 +825,10 @@ def check(args):
         linux_idx, apple_idx = index(LINUX[arch]), index(APPLE[arch])
         mine = {(a, path): (a, kind, path, name) for a, kind, path, name in todo if a == arch}
         for r in vg_routines(arch, linux_idx):
-            mine.setdefault((arch, r[2]), r)
+            # No Intel Mac has AVX-IFMA, so Apple's build leaves its copies out
+            # (`rind/src/low/x86_64/adx_mux.rs`). Any it gains is compared.
+            if r[2] in apple_idx or "::avx_ifma::" not in r[2]:
+                mine.setdefault((arch, r[2]), r)
         for a, kind, path, name in mine.values():
             results[(a, name, path)] = compare(a, kind, path, linux_idx, apple_idx)
     failures, report, counts = judge(results)
