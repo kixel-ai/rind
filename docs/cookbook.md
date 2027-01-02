@@ -175,9 +175,9 @@ Use the context specified by your protocol. ML-DSA uses the default
 `ml-dsa` Cargo feature.
 
 ```rust
-fn main() -> Result<(), rind::Error> {
-    use rind::ml_dsa::{Context, KeyPair, MlDsa65, PublicKey};
+use rind::ml_dsa::{Context, KeyPair, MlDsa65, PublicKey};
 
+fn main() -> Result<(), rind::Error> {
     let key = KeyPair::<MlDsa65>::generate()?;
     let spki = key.public_key().to_spki();
     let verifying_key = PublicKey::<MlDsa65>::from_spki(spki.as_ref())?;
@@ -205,7 +205,7 @@ use rind::{pbkdf2, rand};
 fn main() -> Result<(), rind::Error> {
     let mut salt = [0; 16];
     rand::fill(&mut salt)?;
-    let iterations = NonZeroU32::new(600_000).unwrap();
+    let iterations = const { NonZeroU32::new(600_000).unwrap() };
     let password = pbkdf2::Secret::new(&pbkdf2::PBKDF2_HMAC_SHA256, b"example password");
     let mut stored_hash = [0; 32];
     password.derive(iterations, &salt, &mut stored_hash)?;

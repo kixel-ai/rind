@@ -25,7 +25,7 @@ task() {
                     | .targets[] | select(.kind[0] == "bin") | "--bin", .name') || return 1
             mapfile -t targets <<<"$out"
             [[ -n "$out" ]] || targets=()
-            # Cargo refuses --lib of packages that have none, as `rind-tests` has not.
+            # Cargo refuses --lib of packages that have none, as `rind-bench` has not.
             # A plain assignment, so a failed query fails the task rather than
             # reading as no library.
             out=$(cargo metadata --format-version 1 --no-deps --locked |
