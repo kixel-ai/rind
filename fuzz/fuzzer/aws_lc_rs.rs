@@ -7,10 +7,9 @@
 //! wraps. rind may refuse a key aws-lc-rs loads only as its README says.
 
 use aws_lc_rs as theirs;
+use edit::edited;
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
 use rind_aws_lc_rs as ours;
-
-use edit::edited;
 
 mod der;
 mod edit;
