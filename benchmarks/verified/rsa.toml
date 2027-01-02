@@ -241,7 +241,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
 [[verified]]
 _order = 206000
 library = "rind"
-id = "rsa4096-pkcs1-sha256-sign-aarch64-aes-pmull-sha2"
+id = "rsa4096-pkcs1-sha256-sign-aarch64-aes-pmull-sha2-linux"
 theorems = [
     "rind.aarch64.rsa_key_pair_from_pkcs8_closed",
     "rind.aarch64.rsa4096_pkcs1_sha256_sign_spec",
@@ -271,7 +271,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
 [[verified]]
 _order = 207000
 library = "rind"
-id = "rsa2048-oaep-sha256-encrypt-aarch64-aes-pmull-sha2"
+id = "rsa2048-oaep-sha256-encrypt-aarch64-aes-pmull-sha2-linux"
 theorems = [
     "rind.aarch64.rsa_oaep_encrypting_from_pkcs1_closed",
     "rind.aarch64.rsa_oaep_sha256_encrypt_spec",
@@ -301,7 +301,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
 [[verified]]
 _order = 208000
 library = "rind"
-id = "rsa2048-oaep-sha256-decrypt-aarch64-aes-pmull-sha2"
+id = "rsa2048-oaep-sha256-decrypt-aarch64-aes-pmull-sha2-linux"
 theorems = [
     "rind.aarch64.rsa_oaep_decrypting_from_pkcs1_closed",
     "rind.aarch64.rsa2048_oaep_sha256_decrypt_spec",
