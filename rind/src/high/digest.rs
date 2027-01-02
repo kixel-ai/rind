@@ -89,8 +89,7 @@ pub static MD5: Algorithm = Algorithm {
 ///
 /// HMAC-SHA1 does not rely on collision resistance, and remains required by
 /// STUN (RFC 8489) and SRTP (RFC 3711). Nothing signs with it, and only the RSA
-/// algorithms in [`rsa::verify::legacy`](crate::rsa::verify::legacy) verify
-/// signatures over it.
+/// algorithms in `rsa::verify::legacy` verify signatures over it.
 pub static SHA1: Algorithm = Algorithm {
     id: Id::Sha1,
     hash: LegacySha1::hash,

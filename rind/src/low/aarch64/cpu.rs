@@ -272,34 +272,39 @@ unsafe extern "C" {
     safe fn getauxval(kind: core::ffi::c_ulong) -> core::ffi::c_ulong;
 }
 
-/// Reads the CPU implementer when the kernel permits user-space MIDR access.
+/// The CPU implementer, or 0x00, which Arm reserves for software use, where the
+/// kernel does not let user space read MIDR_EL1.
 #[cfg(all(rind_std, any(target_os = "linux", target_os = "android")))]
-fn read_midr_implementer() -> Option<u8> {
+fn read_midr_implementer() -> u8 {
     const AT_HWCAP: core::ffi::c_ulong = 16;
     // The kernel answers a read of an ID register from user space.
     const HWCAP_CPUID: core::ffi::c_ulong = 1 << 11;
     if getauxval(AT_HWCAP) & HWCAP_CPUID == 0 {
-        return None;
+        return 0x00;
     }
     let midr: u64;
     // SAFETY: HWCAP_CPUID says user space may read MIDR_EL1.
     unsafe {
         core::arch::asm!("mrs {}, MIDR_EL1", out(reg) midr, options(nomem, nostack, preserves_flags));
     }
-    Some(((midr >> 24) & 0xff) as u8)
+    (midr >> 24) as u8
 }
 
 /// The target vendor supplies the implementer where Linux and Android cannot.
 #[cfg(not(all(rind_std, any(target_os = "linux", target_os = "android"))))]
-fn read_midr_implementer() -> Option<u8> {
-    cfg!(target_vendor = "apple").then_some(0x61)
+fn read_midr_implementer() -> u8 {
+    if cfg!(target_vendor = "apple") {
+        0x61
+    } else {
+        0x00
+    }
 }
 
 /// Whether setting DIT needs a speculation barrier on this target.
-fn needs_dit_barrier(implementer: Option<u8>) -> bool {
+fn needs_dit_barrier(implementer: u8) -> bool {
     #[cfg(all(rind_std, any(target_os = "linux", target_os = "android")))]
     {
-        matches!(implementer, None | Some(0x00) | Some(0x61))
+        matches!(implementer, 0x00 | 0x61)
     }
     #[cfg(not(all(rind_std, any(target_os = "linux", target_os = "android"))))]
     {
@@ -309,7 +314,7 @@ fn needs_dit_barrier(implementer: Option<u8>) -> bool {
 }
 
 /// Packs the DIT barrier flags, keeping `sb` meaningful only when required.
-fn pack_dit_flags(implementer: Option<u8>, dit: bool, sb: bool) -> u8 {
+fn pack_dit_flags(implementer: u8, dit: bool, sb: bool) -> u8 {
     let barrier = dit && needs_dit_barrier(implementer);
     (if barrier { DIT_BARRIER } else { 0 }) | (if barrier && sb { SB } else { 0 })
 }
@@ -460,18 +465,35 @@ mod tests {
 
     #[test]
     fn packs_dit_barrier_flags() {
-        for implementer in [None, Some(0x00), Some(0x61), Some(0x41), Some(0x6d)] {
-            for (dit, sb) in [(false, false), (false, true), (true, false), (true, true)] {
-                let flags = pack_dit_flags(implementer, dit, sb);
-                let barrier = needs_dit_barrier(implementer) && dit;
-                assert_eq!(flags & DIT_BARRIER != 0, barrier);
-                assert_eq!(flags & SB != 0, barrier && sb);
-            }
+        // Linux and Android name the implementer: Apple's cores need the
+        // barrier, and one left unnamed may be Apple's. Elsewhere the target
+        // decides alone.
+        let named = cfg!(all(
+            rind_std,
+            any(target_os = "linux", target_os = "android")
+        ));
+        let apple = cfg!(target_vendor = "apple");
+        for (implementer, barrier) in [
+            (0x00, named || apple),
+            (0x61, named || apple),
+            (0x41, apple),
+            (0x6d, apple),
+        ] {
+            let (without_sb, with_sb) = if barrier {
+                (DIT_BARRIER, DIT_BARRIER | SB)
+            } else {
+                (0, 0)
+            };
+            assert_eq!(pack_dit_flags(implementer, true, false), without_sb);
+            assert_eq!(pack_dit_flags(implementer, true, true), with_sb);
+            assert_eq!(pack_dit_flags(implementer, false, false), 0);
+            assert_eq!(pack_dit_flags(implementer, false, true), 0);
         }
     }
 
-    /// The MIDR implementer agrees with the value the kernel lists for each
-    /// core. An emulator may show the host's list instead, which has none.
+    /// The MIDR implementer is one of those the kernel lists, since a system's
+    /// cores may come from several. An emulator may show the host's list
+    /// instead, which has none.
     #[cfg(all(rind_std, any(target_os = "linux", target_os = "android")))]
     #[test]
     fn midr_matches_cpuinfo() {
@@ -479,13 +501,19 @@ mod tests {
         if getauxval(16) & (1 << 11) == 0 {
             return;
         }
-        for line in cpuinfo.lines().filter(|l| l.starts_with("CPU implementer")) {
-            let value = line
-                .split_once(':')
-                .and_then(|(_, value)| value.trim().strip_prefix("0x"));
-            let expected = value.and_then(|value| u8::from_str_radix(value, 16).ok());
-            assert_eq!(read_midr_implementer(), expected, "{line}");
-        }
+        let listed: Vec<u8> = cpuinfo
+            .lines()
+            .filter(|line| line.starts_with("CPU implementer"))
+            .map(|line| {
+                let (_, value) = line.split_once(':').unwrap();
+                u8::from_str_radix(value.trim().strip_prefix("0x").unwrap(), 16).unwrap()
+            })
+            .collect();
+        let implementer = read_midr_implementer();
+        assert!(
+            listed.is_empty() || listed.contains(&implementer),
+            "{implementer:#x} is none of {listed:x?}"
+        );
     }
 
     // CI runs the aarch64 suite on a CPU with the crypto extension, then

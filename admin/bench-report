@@ -1368,7 +1368,7 @@ def collect_host(host, commit, out_dir, match):
 def collect(args):
     # A gate nested in a gated command runs at once, so this host's run would
     # skip its own gate.
-    if os.environ.get("QUEST_GATE_ADMITTED") == "1":
+    if os.environ.get("QUEST_GATE_ADMITTED") == "1" or os.environ.get("QUEST_GATE_LEASE"):
         fail("run collect outside quest gate: it gates each host's run itself")
     commit = output(["git", "-C", ROOT, "rev-parse", f"{args.commit}^{{commit}}"])
     hosts = args.host or list(HOSTS)
@@ -1925,9 +1925,10 @@ def heading_slug(name):
     return re.sub(r"[^\w -]", "", name.lower()).replace(" ", "-")
 
 
-def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
+def load_verified(path=None, *, check_inputs=False, summary=None):
     """The table of verified code, refusing an entry that names nothing, or
     one marked short of a ✓ without saying why."""
+    path = VERIFIED if path is None else path
     try:
         entries = load_verified_inventory(path)
     except ValueError as error:
@@ -2484,11 +2485,12 @@ def gap_entries(path):
     return data.get("gap", []), entries
 
 
-def load_gaps(hosts, tiers, path=GAPS):
+def load_gaps(hosts, tiers, path=None):
     """The decision on each gap, with the gaps it covers, refusing a gap
     without one and an entry that covers no gap where the data measures. A
     weekly gap can come and go with host load or a CPU change, so an entry need not
     match a gap everywhere it names."""
+    path = GAPS if path is None else path
     entries, _ = gap_entries(path)
     found = gaps_of(hosts, tiers)
     places = {place for place, _ in views(hosts)}
@@ -3217,8 +3219,9 @@ def comparison_table(hosts, verified):
     return lines
 
 
-def readme_with_comparison(lines, path=README):
+def readme_with_comparison(lines, path=None):
     """The README with the comparison between its markers replaced."""
+    path = README if path is None else path
     with open(path, encoding="utf-8") as f:
         text = f.read()
     start, end = COMPARISON_MARKERS
@@ -3367,7 +3370,7 @@ _SITE_REDACTIONS = (
 
 
 def sanitize_site_text(text):
-    """Keep banned external LLM-project names off the website (AGENTS.md)."""
+    """Keep LLM-project names out of site prose (AGENTS.md)."""
     for pattern, repl in _SITE_REDACTIONS:
         text = pattern.sub(repl, text)
     return text
@@ -3600,8 +3603,7 @@ def proof_audit(entry, replay):
 
 
 def _describe_ledger_group(foundation, arch_slug, arch_label, restates):
-    """Website-safe metadata for one checked ledger row. Never names
-    third-party LLM-generated proof projects on the website (AGENTS.md)."""
+    """Describe the ledger row without crediting LLM projects (AGENTS.md)."""
     if restates == "Rust calls to Lean-verified assembly":
         abi = "System V AMD64 (`CallDesc` and `X86_64/SysV` or `X86_64/Kraken/Call`)" if arch_slug == "x86_64" else (
             "AAPCS64 (`CallDesc`, `Aarch64/Aapcs64`, and `Aarch64/Machine`)")

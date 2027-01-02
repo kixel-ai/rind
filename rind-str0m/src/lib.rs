@@ -4,6 +4,7 @@
 #![warn(
     clippy::allow_attributes,
     clippy::allow_attributes_without_reason,
+    clippy::expect_used,
     clippy::indexing_slicing,
     clippy::panic,
     clippy::todo,
@@ -11,7 +12,14 @@
     clippy::unwrap_used,
     missing_docs
 )]
-#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects, clippy::string_slice))]
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::arithmetic_side_effects,
+        clippy::string_slice,
+        clippy::unreachable
+    )
+)]
 use str0m::crypto::CryptoProvider;
 
 mod dtls;
