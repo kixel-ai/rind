@@ -165,14 +165,21 @@ def name_algorithm_bounds(types, funs, translation):
     types by one trait, and Aeneas names every such bound alike, in the structure
     and in each impl. Name each after its type in both, which list them in one
     order; Lean checks each impl's against its type."""
-    for module in ("kem", "agreement"):
+    # Check the raw extraction before without_shared removes implementations
+    # supplied by siblings. Setup must see both KEMs and all four DH groups.
+    family = translation.part or translation.name
+    expected = {
+        "kem": {"MlKem": 1, "XWing": 1, "Setup": 2},
+        "agreement": {"Curves": 4, "Setup": 4, "Portable": 1},
+    }
+    for module, families in expected.items():
+        wanted = families.get(family, 0)
         structures = re.findall(rf"^structure high\.{module}\.Algorithm .*?\n\n", types, re.M | re.S)
-        if not structures:
-            continue
-        structure, = structures
+        if len(structures) != int(wanted > 0):
+            raise Failed(f"{translation.name}/Types.lean has {len(structures)} high.{module}.Algorithm structures, expected {int(wanted > 0)}")
         bound = re.compile(rf"^  (\w+)Inst : (?:high\.{module}\.Plain|core\.clone\.Clone) Self(?:_(\w+))?$", re.M)
         names = {}
-        for trait, of in bound.findall(structure):
+        for trait, of in bound.findall(structures[0] if wanted else ""):
             names.setdefault(trait, []).append(f"{trait}{of}Inst")
         names = {trait: fields for trait, fields in names.items() if len(fields) > 1}
 
@@ -184,11 +191,12 @@ def name_algorithm_bounds(types, funs, translation):
                 raise Failed(f"{translation.name}: a high.{module}.Algorithm lacks {left}")
             return text
 
-        types = types.replace(structure, rename(structure))
+        if wanted:
+            types = types.replace(structures[0], rename(structures[0]))
         funs, count = re.subn(rf"(?<=: high\.{module}\.Algorithm\s)[^{{}}:]* := \{{\n.*?^\}}", lambda impl: rename(impl[0]),
                               funs, flags=re.M | re.S)
-        if not count:
-            raise Failed(f"{translation.name}/Funs.lean has no high.{module}.Algorithm impl")
+        if count != wanted:
+            raise Failed(f"{translation.name}/Funs.lean has {count} high.{module}.Algorithm impls, expected {wanted}")
     # The one reader of a renamed bound: an `EncapsulationKey` clones its `EncapKey`.
     funs = re.sub(r"^def high\.kem\.EncapsulationKey\.Insts\.CoreCloneClone\.clone\n.*?\n\n",
                   lambda match: match[0].replace(".corecloneCloneInst.", ".corecloneCloneEncapKeyInst."), funs, flags=re.M | re.S)
