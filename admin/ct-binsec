@@ -26,6 +26,9 @@
 # around it on a CPU without that routine's features, though not without
 # those of the code the region runs natively, such as P-256's ADX.
 #
+# On aarch64, it first checks that BINSEC and the CPU agree on what the vector
+# instructions in `NARROW` and `WHOLE` do.
+#
 # Each region is a process of its own, so `--jobs` of them, 4 unless given,
 # run at once.
 #
@@ -34,7 +37,7 @@
 # compares `CONTRACTS` with the routines `admin/import-vg` imports and the
 # wrapper tests in rind's source.
 
-import argparse, functools, json, os, pathlib, re, runpy, struct, subprocess, sys, tempfile, textwrap, time
+import argparse, ctypes, functools, json, os, pathlib, re, runpy, struct, subprocess, sys, tempfile, textwrap, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # What gdb runs in the test: stop at the region, make the thread's stack
@@ -564,6 +567,159 @@ def test_ext():
     assert stub(["v3.8b", "v4.8b", "v5.8b", "#7"], None) == "q3 := 0<64> :: q5{55..0} :: q4{63..56}"
     # SVE's has other operands.
     assert stub(["z0.b", "z0.b", "z1.b", "#8"], None) is None
+
+
+# What `check_lifts` compares BINSEC with the CPU on. The first list writes
+# less than a whole register, which zeroes the rest of it. The second keeps
+# what it does not write, or writes it all. No `STUBS` apply.
+NARROW = """
+addv b0, v1.16b
+addv h0, v1.8h
+addv s0, v1.4s
+uaddlv h0, v1.8b
+uaddlv s0, v1.8h
+umaxv b0, v1.16b
+fmov s0, w2
+fmov d0, x2
+mov d0, v1.d[1]
+mov s0, v1.s[3]
+movi d0, #0xff00ff00ff00ff00
+add d0, d1, d2
+ushr d0, d1, #7
+ldr b0, [x1]
+ldr h0, [x1]
+ldr s0, [x1]
+ldr d0, [x1]
+ldur d0, [x1, #1]
+ldp s0, s1, [x1]
+ldp d0, d1, [x1]
+ld1 {v0.8b}, [x1]
+ld1 {v0.8b, v1.8b}, [x1]
+ld1r {v0.2s}, [x1]
+dup v0.8b, w2
+dup v0.4h, v1.h[5]
+dup v0.2s, w2
+ext v0.8b, v1.8b, v2.8b, #3
+movi v0.8b, #0xa5
+movi v0.2s, #1
+mvni v0.4h, #1
+rev16 v0.8b, v1.8b
+rev32 v0.8b, v0.8b
+rev64 v0.8b, v0.8b
+rev64 v0.2s, v1.2s
+shrn v0.8b, v1.8h, #3
+shrn v0.2s, v0.2d, #9
+trn1 v0.8b, v1.8b, v2.8b
+trn2 v0.4h, v1.4h, v2.4h
+uzp1 v0.8b, v1.8b, v2.8b
+uzp2 v0.2s, v1.2s, v2.2s
+xtn v0.8b, v1.8h
+xtn v0.2s, v0.2d
+zip1 v0.4h, v1.4h, v1.4h
+zip2 v0.8b, v0.8b, v1.8b
+add v0.8b, v1.8b, v2.8b
+sub v0.2s, v0.2s, v1.2s
+mul v0.4h, v1.4h, v2.4h
+eor v0.8b, v1.8b, v2.8b
+bic v0.8b, v0.8b, v2.8b
+bsl v0.8b, v1.8b, v2.8b
+orr v0.2s, #1
+ushr v0.2s, v1.2s, #5
+shl v0.4h, v1.4h, #5
+sri v0.8b, v1.8b, #3
+sli v0.2s, v1.2s, #7
+cmeq v0.8b, v0.8b, v1.8b
+mov v0.8b, v1.8b
+"""
+WHOLE = """
+ldr q0, [x1]
+ldp q0, q1, [x1]
+ld1 {v0.s}[1], [x1]
+mov v0.b[3], w2
+mov v0.s[1], v1.s[2]
+mov v0.d[1], x2
+xtn2 v0.16b, v1.8h
+shrn2 v0.4s, v1.2d, #9
+orr v0.4s, #1
+ushll v0.8h, v1.8b, #1
+umull v0.2d, v1.2s, v2.2s
+umlal v0.2d, v1.2s, v2.2s
+rev64 v0.16b, v0.16b
+trn1 v0.2d, v1.2d, v2.2d
+zip2 v0.4s, v0.4s, v1.4s
+uzp1 v0.4s, v1.4s, v0.4s
+add v0.4s, v0.4s, v1.4s
+mov v0.16b, v1.16b
+"""
+# The first four vector registers, and the 32 bytes at x1. x2 holds the next 8.
+LIFT_STATE = bytes((0x91 + 37 * i) % 251 + 1 for i in range(104))
+
+
+def lift_library(cases, tmp):
+    """A library whose function `case_N` loads q0 to q3 from x0, runs the Nth
+    of `cases`, and stores them back."""
+    source, library = os.path.join(tmp, "lifts.s"), os.path.join(tmp, "lifts.so")
+    with open(source, "w") as f:
+        for i, case in enumerate(cases):
+            f.write(f".globl case_{i}\ncase_{i}:\nldp q0, q1, [x0]\nldp q2, q3, [x0, #32]\n{case}\n")
+            f.write("stp q0, q1, [x0]\nstp q2, q3, [x0, #32]\nret\n")
+    subprocess.run(["cc", "-nostdlib", "-shared", "-o", library, source], check=True)
+    return library
+
+
+def on_cpu(cases, library):
+    """q0 to q3 after each of `cases`, as the CPU leaves them."""
+    loaded, after = ctypes.CDLL(library), []
+    x2 = ctypes.c_uint64(int.from_bytes(LIFT_STATE[96:], "little"))
+    for i in range(len(cases)):
+        state = ctypes.create_string_buffer(LIFT_STATE[:64], 64)
+        loaded[f"case_{i}"](state, LIFT_STATE[64:96], x2)
+        after.append(state.raw)
+    return after
+
+
+def lift_mismatch(library, after, tmp, stale=False):
+    """BINSEC's log, unless it leaves q0 to q3 as `after` says for every case
+    in `library`. With `stale`, the first case, whose result is one byte,
+    keeps the rest of q0, as BINSEC's decoder does unpatched."""
+    with open(library, "rb") as f:
+        # Where the first case's two loads are. Each case is 24 bytes.
+        start = f.read().index(struct.pack("<II", 0xAD400400, 0xAD410C02))
+    first, size = start + 8, 24
+    number = lambda value: "0x" + value[::-1].hex()
+    quads = lambda state: [(f"q{r}", number(state[16 * r : 16 * r + 16])) for r in range(4)]
+    setup = "".join(f"  {reg} := {value}\n" for reg, value in quads(LIFT_STATE))
+    setup += f"  x1 := 0x0000000000100000\n  @[x1, 32] := {number(LIFT_STATE[64:96])}\n  x2 := {number(LIFT_STATE[96:])}\n"
+    script = f"starting from {start:#x}\nreplace {start:#x} by\n{setup}  jump at {first:#x}\nend\n"
+    if stale:
+        script += f"replace {first:#x} by\n  q0{{7..0}} := {number(after[0][:1])}\n  jump at {first + 4:#x}\nend\n"
+    for i, state in enumerate(after):
+        script += f"replace {first + size * i + 4:#x} by\n"
+        script += "".join(f"  assert {reg} = {value}\n" for reg, value in quads(state))
+        script += f"{setup}  jump at {first + size * (i + 1):#x}\nend\n"
+    end = first + size * len(after)
+    script += f"replace {end:#x} by\n  halt\nend\nreach {end:#x}\n"
+    path = os.path.join(tmp, "lifts.ini")
+    with open(path, "w") as f:
+        f.write(script)
+    cmd = ["binsec", "-isa", "aarch64", "-sse", "-sse-script", path, "-sse-depth", "100000", library]
+    log = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8").stdout
+    return None if f"reached address {end:#08x}" in log and "Assertion failed" not in log else log
+
+
+def check_lifts():
+    """Exits unless BINSEC and the host's CPU agree on what `NARROW` and
+    `WHOLE` do to the vector registers, and the check sees a stale half.
+    See UPSTREAM.md, "BINSEC keeps a vector register's upper bits"."""
+    cases = [line for line in (NARROW + WHOLE).splitlines() if line]
+    with tempfile.TemporaryDirectory() as tmp:
+        library = lift_library(cases, tmp)
+        after = on_cpu(cases, library)
+        if log := lift_mismatch(library, after, tmp):
+            sys.exit(f"ct-binsec: BINSEC and the CPU differ on a vector instruction\n{log}")
+        if "Assertion failed" not in (lift_mismatch(library, after, tmp, stale=True) or ""):
+            sys.exit("ct-binsec: the vector check misses a register's stale upper bits")
+    print(f"ct-binsec: BINSEC and the CPU agree on {len(cases)} vector instructions")
 
 
 def parse_disassembly(target, out):
@@ -1228,6 +1384,8 @@ def main():
     if target != host():
         sys.exit("ct-binsec: gdb runs the test natively, so the target must be the host's")
 
+    if arch(target) == "aarch64":
+        check_lifts()
     exe, backend = build(target)
     names = tests(exe, backend, args.filter, args.exact)
     if all(is_planted(n) for n in names):

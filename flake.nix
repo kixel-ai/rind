@@ -284,6 +284,8 @@
                   url = "https://github.com/binsec/unisim_archisec/releases/download/${version}/unisim_archisec-${version}.tbz";
                   hash = "sha256-Rhi/V52lAGSksDmItcxdB5bt5nF/duR+GSirJCfZqwQ=";
                 };
+                # See UPSTREAM.md, "BINSEC keeps a vector register's upper bits".
+                patches = [ ./admin/binsec-vreg-zero.patch ];
               };
             in
             ocaml.buildDunePackage rec {
