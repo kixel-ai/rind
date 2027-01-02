@@ -1,0 +1,29 @@
+An aarch64 instruction that writes a SIMD&FP register as a scalar or a 64-bit
+vector zeroes the rest of it. Say so, rather than keep the old bits. See
+UPSTREAM.md, "BINSEC keeps a vector register's upper bits".
+
+--- a/unisim_lib/unisim/component/cxx/processor/arm/dba/aarch64/decoder.cc
++++ b/unisim_lib/unisim/component/cxx/processor/arm/dba/aarch64/decoder.cc
+@@ -545,6 +545,22 @@
+             break;
+           }
+       }
++
++    // A write narrower than the register zeroes the rest of it.
++    for (unsigned pos = vector_size; pos < VUConfig::BYTECOUNT; pos *= 2)
++      path->add_sink( newPartialRegWrite( VRegID(reg), 8*pos, 8*pos, zero(pos) ) );
++  }
++
++  static Expr zero( unsigned bytes )
++  {
++    switch (bytes)
++      {
++      case 1: return unisim::util::symbolic::make_const( uint8_t(0) );
++      case 2: return unisim::util::symbolic::make_const( uint16_t(0) );
++      case 4: return unisim::util::symbolic::make_const( uint32_t(0) );
++      case 8: return unisim::util::symbolic::make_const( uint64_t(0) );
++      }
++    throw CantDoThat();
+   }
+ 
+   ActionNode*      path;
