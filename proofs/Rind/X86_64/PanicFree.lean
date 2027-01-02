@@ -134,14 +134,15 @@ theorem rsa_sha256_any_salt_1024_verify_panic_free (h : Runs) (hb : Sha256Blocks
     (message signature : Slice U8) (hm : message.length ≤ maxInput) :
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA256_ANY_SALT message
       signature) ∧
-    (∀ salt, PanicFree (do
-      let algorithm ← high.signature.rsa.VerificationAlgorithm.pss_sha256 salt
-      high.signature.rsa.PublicKey.verify pk algorithm message signature)) ∧
+    (∀ salt, PanicFree (high.signature.rsa.VerificationAlgorithm.pss_sha256 salt) ∧
+      high.signature.rsa.VerificationAlgorithm.pss_sha256 salt ⦃ algorithm =>
+        PanicFree (high.signature.rsa.PublicKey.verify pk algorithm message signature) ⦄) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA256 message
       signature) :=
   have hP := mont_products o hcheck hlinux
   ⟨.of_spec (rsa_pss_sha256_any_salt_verify_spec h hb pk N E hk hP hifma message signature hm),
-    fun salt => .of_spec (rsa_pss_sha256_salt_verify_spec h hb pk N E hk hP hifma salt message signature hm),
+    fun salt => PanicFree.of_bind_spec (verify_pss_sha256_algorithm salt)
+      (rsa_pss_sha256_salt_verify_spec h hb pk N E hk hP hifma salt message signature hm),
     .of_spec (rsa_pkcs1_1024_sha256_verify_spec h hb pk N E hk hP hifma message signature hm)⟩
 
 /-- PKCS#1 v1.5 verification with SHA-1 never panics on a loaded key,
@@ -169,14 +170,14 @@ theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
     (message signature : Slice U8) (hm : message.length ≤ maxInput) :
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA384_ANY_SALT message
       signature) ∧
-    (∀ salt, PanicFree (do
-      let algorithm ← high.signature.rsa.VerificationAlgorithm.pss_sha384 salt
-      high.signature.rsa.PublicKey.verify pk algorithm message signature)) ∧
+    (∀ salt, PanicFree (high.signature.rsa.VerificationAlgorithm.pss_sha384 salt) ∧
+      high.signature.rsa.VerificationAlgorithm.pss_sha384 salt ⦃ algorithm =>
+        PanicFree (high.signature.rsa.PublicKey.verify pk algorithm message signature) ⦄) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA512_ANY_SALT message
       signature) ∧
-    (∀ salt, PanicFree (do
-      let algorithm ← high.signature.rsa.VerificationAlgorithm.pss_sha512 salt
-      high.signature.rsa.PublicKey.verify pk algorithm message signature)) ∧
+    (∀ salt, PanicFree (high.signature.rsa.VerificationAlgorithm.pss_sha512 salt) ∧
+      high.signature.rsa.VerificationAlgorithm.pss_sha512 salt ⦃ algorithm =>
+        PanicFree (high.signature.rsa.PublicKey.verify pk algorithm message signature) ⦄) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA512 message
       signature) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_3072_SHA384 message
@@ -187,9 +188,11 @@ theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA512 message signature) :=
   have hP := mont_products o hcheck hlinux
   ⟨.of_spec (rsa_pss_sha384_any_salt_verify_spec h hs pk N E hk hP hifma message signature hm),
-    fun salt => .of_spec (rsa_pss_sha384_salt_verify_spec h hs pk N E hk hP hifma salt message signature hm),
+    fun salt => PanicFree.of_bind_spec (verify_pss_sha384_algorithm salt)
+      (rsa_pss_sha384_salt_verify_spec h hs pk N E hk hP hifma salt message signature hm),
     .of_spec (rsa_pss_sha512_any_salt_verify_spec h hs pk N E hk hP hifma message signature hm),
-    fun salt => .of_spec (rsa_pss_sha512_salt_verify_spec h hs pk N E hk hP hifma salt message signature hm),
+    fun salt => PanicFree.of_bind_spec (verify_pss_sha512_algorithm salt)
+      (rsa_pss_sha512_salt_verify_spec h hs pk N E hk hP hifma salt message signature hm),
     .of_spec (rsa_pkcs1_1024_sha512_verify_spec h hs pk N E hk hP hifma message signature hm),
     .of_spec (rsa_pkcs1_3072_sha384_verify_spec h hs pk N E hk hP hifma message signature hm),
     .of_spec (rsa_pkcs1_sha384_verify_spec h hs pk N E hk hP hifma message signature hm),

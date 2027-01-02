@@ -43,12 +43,9 @@ def even (n : Usize) : Usize := if n.val % 2 = 0 then n else 0#usize
 theorem partial_panic_free (n : Usize) : PanicFree (f (even n)) := direct_panic_free _
 theorem twice_panic_free (n : Usize) : PanicFree (g n n) := by intro e; simp [g]
 
-/-- A `do` block's calls are named in full, a method's too. -/
-structure Key where
-  n : Usize
-def Key.use (k : Key) (m : Usize) : Result Usize := g k.n m
-theorem method_panic_free (k : Key) (n : Usize) : PanicFree (do let m ← f n; k.use m) := by
-  intro e; simp [f, g, Key.use]
+/-- A `do` block is no one function, which `admin/panic-guard` refuses. -/
+theorem block_panic_free (n : Usize) : PanicFree (do let m ← f n; g m n) := by
+  intro e; simp [f, g]
 
 theorem f_spec (n : Usize) : WP.spec (f n) fun r => r = n := by simp [f, WP.spec_ok]
 theorem f_dspec (n : Usize) : WP.dspec (f n) fun r => r = n := by simp [f]
@@ -57,6 +54,16 @@ theorem f_dspec (n : Usize) : WP.dspec (f n) fun r => r = n := by simp [f]
 theorem nested_panic_free (n : Usize) :
     PanicFree (f n) ∧ WP.spec (f n) fun r => ∀ m, m = r → PanicFree (g m r) :=
   ⟨direct_panic_free n, by simp [f, WP.spec_ok, g, PanicFree]⟩
+
+/-- So is a value that a premise says a call returned, or a part of one. -/
+theorem premised_panic_free (n m r : Usize) (_ : f n = ok r) : PanicFree (g m r) := by intro e; simp [g]
+def h (n : Usize) : Result Usize := ok n
+theorem other_premised_panic_free (n m r : Usize) (_ : h n = ok r) : PanicFree (g m r) := by intro e; simp [g]
+def both (n : Usize) : Result (Option Usize) := ok (some n)
+theorem part_panic_free (n x : Usize) (r : Option Usize) (_ : r = some x) (_ : 0 < n.val ∧ ok r = both n) :
+    PanicFree (f x) := direct_panic_free x
+/-- But no value is that only an input of the call, or is not among the arguments. -/
+theorem unreturned_panic_free (n r : Usize) (_ : g n n = ok r) : PanicFree (f n) := direct_panic_free n
 
 /-- An assumption that `f` returns proves nothing of `f`, said outright or not. -/
 theorem circular_panic_free (n : Usize) (h : PanicFree (f n)) : PanicFree (f n) := h
