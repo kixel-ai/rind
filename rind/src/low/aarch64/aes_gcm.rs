@@ -49,6 +49,31 @@ pub(crate) fn open(
     ct_equal(&tagged::<false>(key, table, nonce, aad, cipher_inout), tag)
 }
 
+/// Encrypts `blocks`, whole blocks of a longer message, in place from the
+/// counter block `nonce || counter`, folds the ciphertext into the GHASH state
+/// `xi`, in GCM's byte order, and returns true, if a stitched kernel takes the
+/// key. Otherwise it changes nothing and returns false.
+#[inline(always)]
+pub(crate) fn seal_blocks(
+    key: &AesKey,
+    table: &GhashTable,
+    nonce: &[u8; 12],
+    counter: u32,
+    xi: &mut [u8; 16],
+    blocks: &mut [u8],
+) -> bool {
+    let (AesKey::Hw(hw_key), GhashTable::Pmull(table)) = (key, table) else {
+        return false;
+    };
+    if let HwKey::Aes192(_) = hw_key {
+        return false;
+    }
+    let y0 = u128::from_be_bytes(counter_block(nonce));
+    let mut block = (y0 ^ 1 ^ u128::from(counter)).to_be_bytes();
+    stitched::<true>(hw_key, table, xi, &mut block, blocks.as_chunks_mut().0);
+    true
+}
+
 #[inline(always)]
 fn tagged<const ENC: bool>(
     key: &AesKey,
@@ -478,19 +503,23 @@ mod tests {
     // key, nonce or IV, AAD, and message. The lengths exercise the one-pass
     // short path and the eight-block loop with a tail of seven blocks and
     // a partial one, and with each whole tail of one to eight blocks, long
-    // enough that `open` runs the kernels too.
+    // enough that `open` runs the kernels too. Also traces `seal_blocks`
+    // and the sealer for one to eight blocks across key sizes, where
+    // AES-192 declines `seal_blocks` and falls back to separate CTR and GHASH.
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_aes_gcm() {
         use crate::low::ct_qemu;
+        use crate::mid::aes_gcm::AesGcm;
+        use crate::mid::gcm_sealer::State;
 
         let seed = ct_qemu::seed().to_le_bytes();
         let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
         let token = HaveCryptoExt::check().expect("the crypto extension");
         for key_len in [16, 24, 32] {
-            let key = bytes(key_len);
+            let raw_key = bytes(key_len);
             let (key, table) = ct_qemu::traced(|| {
-                let key = AesKey::new(&key);
+                let key = AesKey::new(&raw_key);
                 let h = key.encrypt_block(&[0; 16]);
                 (key, PmullTable::new(u128::from_be_bytes(h), token))
             });
@@ -516,6 +545,123 @@ mod tests {
                     let y0 = initial_counter(&table, &iv);
                     tagged_from::<true>(&key, &table, y0, &aad, &mut msg)
                 });
+            }
+
+            let gcm_key = ct_qemu::traced(|| AesGcm::new(&raw_key));
+            let aad = bytes(13);
+            for blocks_count in 1..=8 {
+                let len = 16 * blocks_count;
+                traced_seal_blocks(&key, &table, &nonce, len, &bytes, key_len != 24);
+
+                let mut piece = bytes(len);
+                ct_qemu::traced(|| {
+                    let mut sealer = State::new(&gcm_key, &nonce, &[&aad]).unwrap();
+                    sealer.update(&gcm_key, &mut piece).unwrap();
+                    sealer.finish(&gcm_key)
+                });
+            }
+        }
+    }
+
+    /// Seals secret whole blocks of a longer message into a secret GHASH state.
+    fn traced_seal_blocks(
+        key: &AesKey,
+        table: &GhashTable,
+        nonce: &[u8; 12],
+        len: usize,
+        bytes: &impl Fn(usize) -> Vec<u8>,
+        expect_taken: bool,
+    ) {
+        use crate::low::ct_qemu;
+
+        let mut xi: [u8; 16] = bytes(16).try_into().unwrap();
+        let mut blocks = bytes(len);
+        let orig_xi = xi;
+        let orig_blocks = blocks.clone();
+        let taken = ct_qemu::traced(|| seal_blocks(key, table, nonce, 2, &mut xi, &mut blocks));
+        assert_eq!(
+            taken, expect_taken,
+            "stitched kernel dispatch for {len} bytes"
+        );
+        if !taken {
+            assert_eq!(xi, orig_xi);
+            assert_eq!(blocks, orig_blocks);
+        }
+    }
+
+    // `seal_blocks` on each path, against CTR a block at a time and the NEON
+    // GHASH, from a GHASH state and counters in the middle of a message: the
+    // eight-way kernels where the CPU has SHA3, the four-way ones, and AES-192
+    // and vpaes, which leave the piece unchanged. Every tail of each kernel's
+    // loop, with counters that wrap within a piece or start at zero. A sealer
+    // on its own runs only the path the CPU picks.
+    #[test]
+    fn seal_blocks_matches_model() {
+        let bytes = |n: usize, seed: u32| -> Vec<u8> {
+            (0..n as u32)
+                .map(|i| (i.wrapping_add(seed).wrapping_mul(0x9e3779b9) >> 24) as u8)
+                .collect()
+        };
+        let nonce: [u8; 12] = bytes(12, 4).try_into().unwrap();
+        for key_len in [16, 24, 32] {
+            let mut raw_key = bytes(key_len, 1);
+            ct::secret_slice(&mut raw_key);
+            let model = AesKey::Vpaes(VpaesKey::new(&raw_key));
+            let h = model.encrypt_block(&[0; 16]);
+            let model_table = GhashTable::Neon(NeonTable::new(&h));
+
+            // Each path, and whether it has a stitched kernel.
+            let mut paths = vec![(
+                AesKey::Vpaes(VpaesKey::new(&raw_key)),
+                GhashTable::Neon(NeonTable::new(&h)),
+                false,
+            )];
+            if let Some(token) = HaveCryptoExt::check() {
+                let detected = PmullTable::new(u128::from_be_bytes(h), token);
+                let mut four_way = PmullTable::new(u128::from_be_bytes(h), token);
+                four_way.eight_way = None;
+                for table in [detected, four_way] {
+                    paths.push((
+                        AesKey::new(&raw_key),
+                        GhashTable::Pmull(table),
+                        key_len != 24,
+                    ));
+                }
+            }
+
+            for len in (16..=400).step_by(16).chain([1344, 4096]) {
+                for counter in [2, 0, u32::MAX, u32::MAX - 5, u32::MAX - 10] {
+                    let plain = bytes(len, 3);
+                    let start: [u8; 16] = bytes(16, 5).try_into().unwrap();
+                    let mut want = plain.clone();
+                    for (i, block) in want.as_chunks_mut::<16>().0.iter_mut().enumerate() {
+                        let mut y = [0; 16];
+                        y[..12].copy_from_slice(&nonce);
+                        y[12..].copy_from_slice(&counter.wrapping_add(i as u32).to_be_bytes());
+                        let pad = model.encrypt_block(&y);
+                        *block =
+                            (u128::from_ne_bytes(*block) ^ u128::from_ne_bytes(pad)).to_ne_bytes();
+                    }
+                    let mut ghash = Ghash::new(&model_table);
+                    ghash.current = start;
+                    ghash.add(&want);
+                    let want_xi = ct::into_public(ghash.current);
+                    ct::public_slice(&mut want);
+
+                    for (path, (key, table, stitched)) in paths.iter().enumerate() {
+                        let what = format!("{key_len} path {path} {len} {counter:x}");
+                        let (mut got, mut xi) = (plain.clone(), start);
+                        let taken = seal_blocks(key, table, &nonce, counter, &mut xi, &mut got);
+                        assert_eq!(taken, *stitched, "{what}");
+                        ct::public_slice(&mut got);
+                        let xi = ct::into_public(xi);
+                        if taken {
+                            assert_eq!((&got, xi), (&want, want_xi), "{what}");
+                        } else {
+                            assert_eq!((&got, xi), (&plain, start), "{what}");
+                        }
+                    }
+                }
             }
         }
     }

@@ -1575,7 +1575,8 @@ mod aead {
     // An empty message, in no pieces and in empty ones, and messages cut once
     // at each block boundary and either side of it (AES's and Poly1305's 16
     // bytes, ChaCha20's 64, and the AES-GCM sealer's 3 KiB between GHASH
-    // passes), or cut into even pieces of each size near them.
+    // passes, where no stitched kernel takes the blocks), or cut into even
+    // pieces of each size near them.
     #[test]
     fn sealer_block_boundaries() {
         let msg: Vec<u8> = (0..3200u32).map(|i| (i * 7 + 3) as u8).collect();

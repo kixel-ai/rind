@@ -579,7 +579,8 @@ impl LessSafeKey {
         if !self.algorithm.takes_message(in_out.len(), extra_in.len()) {
             return Err(error::Unspecified);
         }
-        // Joined, since rind seals one buffer faster than `Sealer` seals two.
+        // Joined, since rind seals one buffer faster than `Sealer` seals two,
+        // except long AES-GCM messages on a CPU with a stitched kernel.
         let mut joined = Vec::new();
         let len = in_out.len().checked_add(extra_in.len());
         joined

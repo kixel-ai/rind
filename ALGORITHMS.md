@@ -140,7 +140,11 @@ it, except on macOS, since no Intel Mac has AVX-IFMA.
   one part, on every backend: the one-shot kernels above finish the tag in the
   call and read the associated data from one slice, and the proven ones cannot
   change without voiding their proofs, so these run each backend's AES-CTR and
-  GHASH, or ChaCha20 and Poly1305, in separate passes. On 64-bit targets they
+  GHASH, or ChaCha20 and Poly1305, in separate passes. AES-GCM's sealer instead
+  hands each update's whole blocks to the one-shot path's stitched kernels,
+  which can stop between blocks, on x86_64 with VAES from 256 bytes, or from
+  2048 with AVX-512 before Zen 5, and on aarch64 with PMULL at any length but
+  for AES-192. On 64-bit targets they
   use Graviola's scalar Poly1305. On x86_64 with AVX-512 IFMA or AVX2,
   each update of 512 bytes or more hands its whole blocks, after any buffered
   bytes, to verified-garbage's scrubbing streaming routine, chosen per call
@@ -162,9 +166,12 @@ it, except on macOS, since no Intel Mac has AVX-IFMA.
   `16–127` B by 1.1–1.9× on Apple M5 Pro NEON, and through `1350` B on
   Neoverse V3 NEON), while one-shot stitched assembly still beats separate
   AVX2/NEON passes on standard 13-byte AAD by 1.20–2.36× (x86_64 AVX2-only)
-  and 1.19–1.70× (aarch64). On a 16 KiB record in one piece, AES-128-GCM took
-  1.69× one-shot (1.62× aws-lc-rs's) on a Xeon 6973P-C. Each `update` call
-  adds 30 to 40 ns.
+  and 1.19–1.70× (aarch64). On a 16 KiB record in one piece, the AES-128-GCM
+  sealer took 1.05× one-shot on a Ryzen AI 9 HX 470 (Zen 5, VAES with AVX-512).
+  Against the separate passes, 16 KiB pieces took about 30% less time there,
+  39–43% less on a Core Ultra 9 275HX (VAES with AVX2), and 26–30% less on a
+  Cortex-A76. The later start on AVX-512 CPUs before Zen 5 was not timed. The
+  AVX-512 path is also proven in Lean and tested under Intel SDE.
   On x86_64 and aarch64, [the Lean proof](proofs/README.md) covers the
   ChaCha20-Poly1305 sealer across arbitrary splits, including length refusal.
   It inherits the unaudited VG models and proofs of the ChaCha20 routines and,

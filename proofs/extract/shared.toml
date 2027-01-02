@@ -687,8 +687,9 @@ args = [
     "--include crate::mid::util::sole_part",
 ]
 
-# AES-GCM's separate passes: its sealer's steps and its AEAD with associated
-# data in any number of parts, over whichever `AesGcm` the target runs.
+# AES-GCM's sealer, whose whole blocks may take the one-shot path's stitched
+# kernels, and its AEAD with associated data in any number of parts, over
+# whichever `AesGcm` the target runs.
 [groups.gcm_sealer]
 args = [
     "--include crate::mid::gcm_sealer",
