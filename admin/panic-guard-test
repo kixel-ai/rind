@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 import runpy
 import subprocess
 import sys
@@ -420,6 +421,108 @@ class Ratchet(unittest.TestCase):
                                      (sha384, verify("pss_sha384 salt", "other"), False), (sha384, verify(name="other"), False)):
             found = self.weaker(Manifest([], [after], [], [Change((before.shared,), "why")]), Manifest([], [before], []))
             self.assertEqual("still there" in found, needs, (before, after))
+
+    def test_a_variable_may_have_another_name(self):
+        """But each must stand where it stood, whatever else shares its name."""
+        was = "∀ (key msg : Slice U8) (k : Key), Key.new key msg = Result.ok k → (∀ p ∈ ↑msg, p < 4) → ∀ (n : Usize), ↑n < key.length → rind.PanicFree (k.verify msg n)"
+        for now, fixed, same in (
+            (was.replace("key", "bytes"), "Key.new bytes msg", True),
+            # Names that trade places.
+            (re.sub("key|msg", lambda m: {"key": "msg", "msg": "key"}[m[0]], was), "Key.new msg key", True),
+            # Two of one name, of which the call may hold either.
+            (re.sub(r"\bp\b", "key", was), "Key.new key msg", False),
+            # Swapped where only one of the two is used, an assumption less, and another type, function or bound.
+            (was.replace("verify msg", "verify key"), "Key.new key msg", False),
+            (was.replace("new key msg", "new msg key"), "Key.new msg key", False),
+            (was.replace("key msg :", "msg key :"), "Key.new key msg", False),
+            (was.replace("(∀ p ∈ ↑msg, p < 4) → ", ""), "Key.new key msg", False),
+            (was.replace("↑n < key.length → ", ""), "Key.new key msg", False),
+            (was.replace("Key.new key msg = Result.ok k → ", ""), "Key.new key msg", False),
+            (was.replace("n : Usize", "n : U8"), "Key.new key msg", False),
+            (was.replace("Key.new", "Key.of"), "Key.of key msg", False),
+            (was.replace("< key.length", "≤ key.length"), "Key.new key msg", False),
+            # A name that nothing binds is no variable, and neither is a field.
+            (was.replace("< 4", "< key"), "Key.new key msg", False), (was.replace("key.length", "key.len"), "Key.new key msg", False),
+        ):
+            for kind in ("PanicFree", "spec"):
+                before, after = (theorem(kind=kind, fixed=(call,), statement=text) for call, text in (("Key.new key msg", was), (fixed, now)))
+                found = self.weaker(Manifest([held()], [after], []), Manifest([held()], [before], []))
+                self.assertEqual(found == "", same, (now, found))
+
+    def test_a_field_is_no_variable(self):
+        before, same, other = (theorem(fixed=(f"{{ key := {name} }}",), statement=f"∀ ({name} : T), rind.PanicFree (a {{ key := {name} }})".replace("key :=", f"{field} :="))
+                               for name, field in (("key", "key"), ("k", "key"), ("k", "k")))
+        self.assertEqual(self.weaker(Manifest([held()], [same], []), Manifest([held()], [before], [])), "")
+        self.assertNotEqual(self.weaker(Manifest([held()], [other], []), Manifest([held()], [before], [])), "")
+
+    def test_reads_where_each_name_holds(self):
+        for one, other, same in (
+            ("∀ (a b : T), (∀ a, P a b) → Q a", "∀ (c b : T), (∀ d, P d b) → Q c", True),
+            ("∀ (a b : T), (∀ a, P a b) → Q a", "∀ (c b : T), (∀ d, P d b) → Q b", False),
+            # A comma in a tuple ends what `fun` takes.
+            ("∀ x w, P (fun x => x, x) w", "∀ x w, P (fun y => y, x) w", True), ("∀ x w, P (fun x => x, x) w", "∀ x w, P (fun w => w, w) x", False),
+            ("∀ x w, P (fun x => x, x)", "∀ x w, P (fun w => w, w)", False),
+            # A type holds the names before it, and not its own.
+            ("∀ (a : T) (b : V a), P b", "∀ (c : T) (d : V c), P d", True), ("∀ (a b : T) (c : V a), P c", "∀ (a b : T) (c : V b), P c", False),
+            ("∀ {a : T} [I a], P a", "∀ {b : T} [I b], P b", True), ("∀ {a : T}, P a", "∀ (a : T), P a", False),
+            ("∃ a b, P a.x b", "∃ c d, P c.x d", True), ("∃ a b, P a.x b", "∃ c d, P c.y d", False),
+            ("∀ i < n, P i", "∀ j < n, P j", True), ("∀ i < n, P i", "∀ j < m, P j", False), ("∀ k, P { k := k }", "∀ j, P { k := j }", True),
+            ("∀ k, P { k := k }", "∀ j, P { j := j }", False), ("∀ «a b», P «a b»", "∀ c, P c", False),
+            # What it does not read stands as it is printed.
+            *((f"∀ {name}, {text}", f"∀ b, {text.replace('a', 'b')}", False) for name, text in (
+                ("a", "P {x | x < a}"), ("a", "P { x // x < a }"), ("a", "(x : V a) → P x"), ("a", "match a with | c => c"), ("a", "let c := a; P c"),
+                ("a", "P (fun ⟨x, y⟩ => a)"), ("a", "P fun (x, y) => a"), ("a", "∑ x ∈ a, x"), ("a", "∃! x, P x a"), ("a", "(P a"))),
+            ("∀ a < a, P a", "∀ b < a, P b", False),
+        ):
+            before, after = theorem(statement=one), theorem(statement=other)
+            self.assertEqual(g["unnamed"](before) == g["unnamed"](after), same, (one, other))
+
+    def test_a_returned_value_may_have_a_new_name_or_function(self):
+        """With a reason, and where the function that returned it is gone from its module."""
+        here, there = "rind.x86_64.fam.mid.a.Key.new", "rind.x86_64.fam.mid.b.Key.new"
+
+        def verify(call, extra="", types="(key : Slice U8) (alg : Alg)"):
+            return theorem(fixed=(call,), statement=f"{extra}∀ {types} (k : Key), {call} = Result.ok k → rind.PanicFree (a k)")
+
+        key = "struct Key; impl Key { fn new() {} }"
+        made, old, other = key.replace("new", "load"), verify(f"{here} key alg"), key.replace("Key", "Other")
+        for after, first, second, needs in (
+            # Another name, with another premise.
+            (verify(f"{here} bytes alg", "x = y → ", "(bytes : Slice U8) (alg : Alg)"), key, "", False),
+            (verify(f"{here} alg key", "x = y → "), key, "", True), (verify(f"{here} key", "x = y → "), key, "", True),
+            (verify(f"{here} key alg", "x = y → ", "(key : Slice U16) (alg : Alg)"), key, "", True),
+            (verify(f"{here} key alg", "x = y → ", "(alg : Alg) (key : Slice U8)"), key, "", False),
+            # It moved, or another is used though it stays, or what is used is nowhere.
+            (verify(f"{there} key alg"), "", key, False), (verify(f"{there} bytes alg", types="(bytes : Slice U8) (alg : Alg)"), "", key, False),
+            (verify(f"{there} key alg"), key, key, True), (verify(f"{there} key alg"), "", "", True), (verify(f"{there} alg key"), "", key, True),
+            # It has another name there, or it does not.
+            (verify(here.replace("new", "load") + " key alg"), made, "", False), (verify(here.replace("new", "load") + " key alg"), key + made, "", True),
+            # Another type's, another module's of another name, and one that a macro may write or a trait has.
+            (verify(here.replace("Key", "Other") + " key alg"), other, "", True), (verify(there.replace("new", "load") + " key alg"), "", made, True),
+            *((verify(f"{there} key alg"), f"macro_rules! m {{ ($f:ident, $t:ty) => {{ {text} }} }}", key, needs) for text, needs in (
+                ("impl Key { fn $f() {} }", True), ("impl $t { fn $f() {} }", True), ("fn $f() {}", False), ("impl Other { fn $f() {} }", False))),
+            (verify(f"{there.replace('.new', '.Insts.Make.new')} key alg"), "", key, True),
+        ):
+            reason = [Change((old.shared,), "why")]
+            found = self.weaker(Manifest([], [after], [], reason), Manifest([], [old], []), f"fn a() {{}} {first}", more=second)
+            self.assertEqual("still there" in found, needs, (after.fixed, first, second))
+            self.assertNotEqual(self.weaker(Manifest([], [after], []), Manifest([], [old], []), f"fn a() {{}} {first}", more=second), "")
+        # Two arguments of one type keep their places.
+        pair, back = (verify(f"{here} {two}", "x = y → " * (two == "b a"), "(a b : Slice U8)") for two in ("a b", "b a"))
+        self.assertIn("still there", self.weaker(Manifest([], [back], [], [Change((old.shared,), "why")]), Manifest([], [pair], []), f"fn a() {{}} {key}"))
+        # One call stands for one, and a trait's function for none.
+        moved = verify(f"{there} key alg")
+        made = [replace(each, fixed=(each.fixed[0].replace("Key.new", "Key.Insts.Make.new"),), statement=each.statement.replace("Key.new", "Key.Insts.Make.new"))
+                for each in (old, moved)]
+        for before, after, more in ((replace(old, fixed=old.fixed * 2), moved, key), (*made, "impl Make for Key { fn new() {} }")):
+            found = self.weaker(Manifest([], [after], [], [Change((old.shared,), "why")]), Manifest([], [before], []), "fn a() {}", more=more)
+            self.assertIn("still there", found)
+        # No premise says that it returned anything.
+        loose = replace(verify(f"{there} key alg"), statement="∀ (key : Slice U8) (alg : Alg), rind.PanicFree (a k)")
+        unsaid = replace(old, statement="∀ (key : Slice U8) (alg : Alg), rind.PanicFree (a k)")
+        for before, after in ((old, loose), (unsaid, moved)):
+            found = self.weaker(Manifest([], [after], [], [Change((old.shared,), "why")]), Manifest([], [before], []), "fn a() {}", more=key)
+            self.assertIn("still there", found)
 
     def test_a_do_block_in_the_base_is_gone_with_a_reason(self):
         old = theorem(rust="", function="Aeneas.Std.bind")
