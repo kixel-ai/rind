@@ -192,51 +192,40 @@ fn signature() {
 
 #[test]
 fn agreement() {
-    use rind::agreement::{ECDH_P256, PrivateKey};
+    use rind::agreement::{EcdhP256, PrivateKey};
 
     assert_redacted(|_| {
-        let key = PrivateKey::generate(&ECDH_P256).unwrap();
-        let secret = key.agree(key.public_key().as_ref()).unwrap();
+        let key = PrivateKey::<EcdhP256>::generate().unwrap();
+        let secret = key.agree(key.public_key()).unwrap();
         format!("{key:?} {:?} {secret:?}", key.to_scalar())
     });
 }
 
 #[test]
-fn agreement_algorithms_differ() {
-    use rind::agreement::{ECDH_P256, ECDH_P384, ECDH_P521, X25519};
-    let algorithms = [&X25519, &ECDH_P256, &ECDH_P384, &ECDH_P521];
-    for (i, a) in algorithms.iter().enumerate() {
-        for (j, b) in algorithms.iter().enumerate() {
-            assert_eq!(a == b, i == j, "{a:?} {b:?}");
-        }
-    }
-}
-
-#[test]
 fn refuses_keys_unfit_for_their_use() {
-    use rind::agreement::{ECDH_P256, PrivateKey, PublicKey, X25519};
+    use rind::agreement::{EcdhP256, PrivateKey, PublicKey, X25519};
     use rind::hpke::{self, DHKEM_P256_HKDF_SHA256};
     use rind_test_support::vectors::der;
 
     // ECPrivateKey version 1 with a correctly sized, zero scalar.
     let sec1 = der(0x30, &[&[2, 1, 1][..], &der(4, &[0; 32])].concat());
     assert!(matches!(
-        PrivateKey::from_sec1(&ECDH_P256, &sec1),
+        PrivateKey::<EcdhP256>::from_sec1(&sec1),
         Err(Error::KeyRejected(_))
     ));
 
     // A valid hybrid point for ECDH is not an RFC 9180 public key.
-    let key = PrivateKey::generate(&ECDH_P256).unwrap();
+    let key = PrivateKey::<EcdhP256>::generate().unwrap();
     let mut hybrid = key.public_key().as_ref().to_vec();
     hybrid[0] = 0x06 | (hybrid[64] & 1);
-    PublicKey::new(&ECDH_P256, &hybrid).unwrap();
+    PublicKey::<EcdhP256>::new(&hybrid).unwrap();
     assert!(matches!(
         hpke::PublicKey::new(&DHKEM_P256_HKDF_SHA256, &hybrid),
         Err(Error::KeyRejected(_))
     ));
 
     // An X25519 key cannot sign.
-    let key = PrivateKey::generate(&X25519).unwrap();
+    let key = PrivateKey::<X25519>::generate().unwrap();
     assert!(matches!(
         rind::KeyPair::from_pkcs8(key.to_pkcs8().as_ref()),
         Err(Error::KeyRejected(_))

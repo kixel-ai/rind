@@ -83,15 +83,15 @@ structure Arch where
   entries : List String
   /-- An entry's paths where its value has the size, and how much more stack than it is given they need. -/
   ends : String → Nat → (more : Nat) → Except String (List End)
-  /-- An HPKE private key's under two tags, likewise. -/
-  hpke : Nat → Nat → (more : Nat) → Except String (List End)
+  /-- An HPKE key's under its tags, likewise. -/
+  hpke : Option Nat → Nat → (more : Nat) → Except String (List End)
   /-- What `hpkeAgrees` explores, its boxes' code too. -/
-  boxed : Nat → Nat → (more : Nat) → Except String (List End)
+  boxed : Option Nat → Nat → (more : Nat) → Except String (List End)
   /-- An enum's under a variant's tag, likewise, and its accessor's. -/
   pair : Enum → Variant → Nat → (more : Nat) → Except String (List End)
   accessor : Enum → Variant → Except String (List End)
 
-/-- An HPKE private key without its boxes' code, for which a store of four zero bytes stands in. -/
+/-- An HPKE key without its boxes' code, for which a store of four zero bytes stands in. -/
 def unboxed (sh : Shape) : Shape := { sh with blocks := [] }
 def isBox (name : String) : Bool := name.startsWith "box_"
 
@@ -107,8 +107,8 @@ def arm : Arch where
   hpke d e more :=
     -- str wzr, [x0]; ret
     let code := AArch64.hpkeCode.map fun f => if isBox f.name then { name := f.name, words := [0xb900001f, 0xd65f03c0] } else f
-    follow armAt (AArch64.step code (unboxed (AArch64.hpkeKeyShape d e)) (128 + more)) 4000 { fn := AArch64.hpkeKeyDrop }
-  boxed d e more := follow armAt (AArch64.step AArch64.hpkeCode (AArch64.hpkeKeyShape d e) (128 + more)) 4000 { fn := AArch64.hpkeKeyDrop }
+    follow armAt (AArch64.step code (unboxed (AArch64.hpkeKeyShape d e)) (128 + more)) 4000 { fn := AArch64.hpkeDrop d }
+  boxed d e more := follow armAt (AArch64.step AArch64.hpkeCode (AArch64.hpkeKeyShape d e) (128 + more)) 4000 { fn := AArch64.hpkeDrop d }
   pair e v t more := follow armAt (AArch64.step AArch64.enumCode (e.shape AArch64.table v t) (80 + more)) 1000 { fn := AArch64.keyPairDrop }
   accessor e v := do
     let fn ← named (e.accessor v) (AArch64.code.find? (·.name == e.accessor v))
@@ -126,8 +126,8 @@ def x86 : Arch where
     follow x86At (X86_64.step X86_64.code (X86_64.shape name size)) 2000 { loc := .fn fn 0 }
   hpke d e _ :=
     let code := X86_64.hpkeCode.map fun f => if isBox f.name then { name := f.name, body := [.clear32 .rdi 0, .ret] } else f
-    follow x86At (X86_64.step code (unboxed (X86_64.hpkeKeyShape d e))) 20000 { loc := .fn X86_64.hpkeKeyDrop 0 }
-  boxed d e _ := follow x86At (X86_64.step X86_64.hpkeCode (X86_64.hpkeKeyShape d e)) 20000 { loc := .fn X86_64.hpkeKeyDrop 0 }
+    follow x86At (X86_64.step code (unboxed (X86_64.hpkeKeyShape d e))) 20000 { loc := .fn (X86_64.hpkeDrop d) 0 }
+  boxed d e _ := follow x86At (X86_64.step X86_64.hpkeCode (X86_64.hpkeKeyShape d e)) 20000 { loc := .fn (X86_64.hpkeDrop d) 0 }
   pair e v t _ := follow x86At (X86_64.step X86_64.enumCode (e.shape X86_64.table v t)) 4000 { loc := .fn X86_64.keyPairDrop 0 }
   accessor e v := do
     let fn ← named (e.accessor v) (X86_64.code.find? (·.name == e.accessor v))
@@ -148,16 +148,22 @@ def within (file : String) (run : (more : Nat) → Except String (List End)) : E
     | some n => .error s!"needs {16 * n} bytes of stack more than `{file}` gives it"
     | none => .error why
 
-/-- The certificate of a drop at a size, or what is wrong. An HPKE private key's rests on its boxes', which `certs` has. -/
+/-- The possible decapsulation tags for each HPKE key. -/
+def hpkeTags : String → List (Option Nat)
+  | "hpke_private_key" => (List.range 5).map some
+  | "hpke_public_key" => [none]
+  | _ => []
+
+/-- The certificate of a drop at a size, or what is wrong. An HPKE key's rests on its boxes', which `certs` has. -/
 def certify (a : Arch) (certs : List Glue) (g : Glue) (size : Nat) (wipes : String) : Except String Glue := do
   if wipes ≠ g.wipes.str then throw s!"must wipe {wipes} and not {g.wipes.str}"
-  let paths ← if g.name = "hpke_private_key" then hpke else
+  let paths ← if !(hpkeTags g.name).isEmpty then hpke else
     if !a.entries.contains g.name then throw "is no entry of `Entries.lean`"
     renew g.paths <$> within "Aarch64Entries.lean" (a.ends g.name size)
   let new := { g with size, paths }
   unless new.ok && new.boxed do throw "leaves a byte that it must wipe, or frees a block with one"
-  if g.name = "hpke_private_key" then
-    for d in List.range 5 do for e in List.range 5 do
+  if !(hpkeTags g.name).isEmpty then
+    for d in hpkeTags g.name do for e in List.range 5 do
       let paths := hpkePaths (new :: certs) d e
       unless paths.all (wipesLast size ·.reverse) do
         throw "has a path that does not end as `wipesLast` in `Tagged.lean` says, which `hpkeAgrees` needs"
@@ -167,7 +173,7 @@ def certify (a : Arch) (certs : List Glue) (g : Glue) (size : Nat) (wipes : Stri
 where
   hpke := do
     let mut paths := []
-    for d in List.range 5 do for e in List.range 5 do
+    for d in hpkeTags g.name do for e in List.range 5 do
       let sh := hpkeShape (fun _ => []) d e
       if size ≠ sh.size then throw s!"has {size} bytes and not the {sh.size} of `Tagged.lean`"
       let ends ← within "Aarch64Entries.lean" (a.hpke d e)
@@ -206,8 +212,8 @@ def certifyAll (a : Arch) (header : List String) : List String :=
   let show' {α : Type} (kind name : String) (old : String) (text : α → String) : Except String α → List String
     | .ok new => if text new = old then [] else [s!"{kind} {a.name} {name}", text new]
     | .error e => [s!"refused {a.name} {name}: {e}"]
-  -- Every certificate at its new size, but the one that rests on the others.
-  let certs := (a.glues.filter (·.name ≠ "hpke_private_key")).map fun g =>
+  -- Every certificate at its new size except the HPKE keys that depend on the others.
+  let certs := (a.glues.filter fun g => (hpkeTags g.name).isEmpty).map fun g =>
     ((drops.find? (·.1 = g.name)).bind fun (_, size, wipes) => (certify a [] g size wipes).toOption).getD g
   (known.filter fun n => !(drops.map (·.1)).contains n).map (s!"refused {a.name} {·}: has a certificate but is no drop of the release build") ++
     drops.flatMap fun (name, size, wipes) =>

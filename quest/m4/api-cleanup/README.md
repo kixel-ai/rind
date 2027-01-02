@@ -2,7 +2,7 @@
 
 ## Goal
 
-Coordinate the two remaining claimed `m4` pre-1.0 public API cleanup quests (`monomorphic-agreement`, PR `#3238`, and `rsa-key-floors-and-oid-separation`, PR `#3171`) alongside [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md) (PR `#3152` in `m1/foundations/`) and the four unclaimed `0.6.0` breaking-wave quests promoted to `m0` ([monomorphic-hmac-hkdf-pbkdf2](/quest/m0/monomorphic-hmac-hkdf-pbkdf2.md), [monomorphic-ecdsa](/quest/m0/monomorphic-ecdsa.md), [rsa-public-key-floor-and-pss-any-salt](/quest/m0/rsa-public-key-floor-and-pss-any-salt.md), and [verify-pre-1-0-api](/quest/m0/verify-pre-1-0-api.md)).
+Coordinate the remaining `m4` pre-1.0 public API cleanup quest (`rsa-key-floors-and-oid-separation`, PR `#3171`) alongside [monomorphic-digest](/quest/m1/foundations/monomorphic-digest.md) (PR `#3152` in `m1/foundations/`) and the four `0.6.0` quests promoted to `m0` ([monomorphic-hmac-hkdf-pbkdf2](/quest/m0/monomorphic-hmac-hkdf-pbkdf2.md), [monomorphic-ecdsa](/quest/m0/monomorphic-ecdsa.md), [rsa-public-key-floor-and-pss-any-salt](/quest/m0/rsa-public-key-floor-and-pss-any-salt.md), and [verify-pre-1-0-api](/quest/m0/verify-pre-1-0-api.md)).
 
 Non-goals: gating these independent child quests on the other `m0`/`m1` quests (the end-to-end closing verification sweep that waits on the full wave lives in [verify-pre-1-0-api](/quest/m0/verify-pre-1-0-api.md)), changing adapter upstream APIs, or keeping both `&'static Algorithm` and typed symmetric APIs side by side.
 

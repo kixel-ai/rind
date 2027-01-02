@@ -11,4 +11,6 @@ import all Rind.Portable.FunsExternal
 #check_witness rind.portable.x25519_pkcs8_panic_free using rind.portable.witness.x25519FromScalar
 #check_witness rind.portable.x25519_public_key using rind.portable.witness.x25519Public
 #check_witness rind.portable.x25519_agree using rind.portable.witness.x25519Agree
+#check_witness rind.portable.x25519_public_key_new using rind.portable.witness.x25519PublicKeyNew
+#check_witness rind.portable.x25519_new_agree using rind.portable.witness.x25519NewAgree
 #check_witness rind.portable.x25519_agree_panic_free using rind.portable.witness.x25519Agree

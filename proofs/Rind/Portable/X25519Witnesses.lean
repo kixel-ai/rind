@@ -18,29 +18,23 @@ theorem x25519FromScalar (h : Runs) :
     hypotheses_of% x25519_from_scalar := by
   exact ⟨h, bytes 32#usize, trivial⟩
 
-theorem x25519Agree (h : Runs) : hypotheses_of% x25519_agree := by
-  let k : mid.x25519.PrivateKey :=
-    Array.repeat 4#usize 0#u64
-  let pk : high.agreement.PublicKey :=
-    ⟨high.agreement.X25519, Array.repeat 133#usize 0#u8, 32#usize⟩
-  exact ⟨h, ⟨.X25519 k, pk⟩, k, rfl, bytes 32#usize, trivial⟩
+private abbrev key : mid.x25519.PrivateKey := Array.repeat 4#usize 0#u64
+private abbrev peer : Std.Array U8 32#usize := Array.repeat 32#usize 0#u8
+
+theorem x25519Agree (h : Runs) : hypotheses_of% x25519_agree :=
+  ⟨h, ⟨key, peer⟩, peer, trivial⟩
+
+theorem x25519PublicKeyNew (h : Runs) : hypotheses_of% x25519_public_key_new :=
+  ⟨h, bytes 32#usize, trivial⟩
+
+theorem x25519NewAgree (h : Runs) : hypotheses_of% x25519_new_agree :=
+  ⟨h, ⟨key, peer⟩, bytes 32#usize, trivial⟩
 
 theorem x25519Public : hypotheses_of% x25519_public_key := by
-  let s := Array.repeat 4#usize 0#u64
-  let d := wordsNat s.val
   have : NeZero hol.p_25519 := ⟨by decide⟩
-  have hd : rfcx25519 d 9 < 2 ^ 256 :=
+  have hd : rfcx25519 (wordsNat key.val) 9 < 2 ^ 256 :=
     (ZMod.val_lt (n := hol.p_25519) _).trans (by norm_num [hol.p_25519])
   obtain ⟨b, hb⟩ := exists_bytes hd
-  have hbl : b.val.length = 32 := b.property
-  let pk : high.agreement.PublicKey :=
-    ⟨high.agreement.X25519, Array.from (b.val ++ List.replicate 101 0#u8) (by simp [hbl]), 32#usize⟩
-  let k : mid.x25519.PrivateKey := s
-  refine ⟨⟨.X25519 k, pk⟩, d, ⟨k, rfl, rfl, ?_⟩, trivial⟩
-  unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
-  step as ⟨out, hout⟩
-  have hv : out.val = b.val := by
-    simpa [pk, Array.from_val, List.slice, List.take_append_of_le_length, hbl] using hout
-  exact ⟨by simp [Slice.length, hv], (congrArg leNat hv).trans hb⟩
+  exact ⟨⟨key, b⟩, wordsNat key.val, ⟨rfl, hb⟩, trivial⟩
 
 end rind.portable.witness

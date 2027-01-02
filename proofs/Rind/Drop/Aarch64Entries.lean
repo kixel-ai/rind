@@ -17,14 +17,14 @@ open VG ArmPilot ArmPilot.Routine
 /-- What the entries, the boxes among them, and the enums' accessors reach but for the wipe and `__rust_dealloc`. -/
 def code : List Fun := plainCode ++ hpkeShared ++ boxCode
 
-/-- What an HPKE private key's glue reaches. -/
-def hpkeCode : List Fun := hpkeKeyDrop :: hpkeOnly ++ hpkeShared ++ boxCode
+/-- What the HPKE keys' glue reaches. -/
+def hpkeCode : List Fun := hpkeKeyDrop :: hpkePublicDrop :: hpkeOnly ++ hpkeShared ++ boxCode
 
 /-- The enum's glue, and `code` for what it calls. -/
 def enumCode : List Fun := keyPairDrop :: keyPairOnly ++ code
 
 /-- Every function of the drop and accessor theorems. -/
-def all : List Fun := keyPairDrop :: keyPairOnly ++ hpkeKeyDrop :: hpkeOnly ++ code
+def all : List Fun := keyPairDrop :: keyPairOnly ++ hpkeKeyDrop :: hpkePublicDrop :: hpkeOnly ++ code
 
 /-- A certificate, the symbol it is of, and the bytes of stack its code uses. -/
 structure Entry where
@@ -37,13 +37,18 @@ into, and that tail-calls the wipe. -/
 def leaves : List String :=
   ["aead_key_aes_128_gcm", "aead_key_aes_192_gcm", "aead_key_aes_256_gcm", "aead_key_chacha20_poly1305",
    "aead_nonce_counter", "aead_randomized_nonce_key", "aead_sealer_aes_128_gcm", "aead_sealer_aes_192_gcm",
-   "aead_sealer_aes_256_gcm", "aead_sealer_chacha20_poly1305", "aes_kek", "agreement_scalar", "chacha20", "cipher_aes_ctr_stream", "cipher_cha_cha20_stream",
+   "aead_sealer_aes_256_gcm", "aead_sealer_chacha20_poly1305", "aes_kek",
+   "agreement_private_key_ecdh_p256", "agreement_private_key_ecdh_p384", "agreement_private_key_ecdh_p521",
+   "agreement_private_key_x25519", "agreement_scalar_ecdh_p256", "agreement_scalar_ecdh_p384",
+   "agreement_scalar_ecdh_p521", "agreement_scalar_x25519", "agreement_shared_secret_ecdh_p256",
+   "agreement_shared_secret_ecdh_p384", "agreement_shared_secret_ecdh_p521", "agreement_shared_secret_x25519",
+   "chacha20", "cipher_aes_ctr_stream", "cipher_cha_cha20_stream",
    "ecdsa_key_pair", "ecdsa_scalar", "ed25519_seed", "gcm_key_aes_128_gcm", "gcm_key_aes_192_gcm", "gcm_key_aes_256_gcm", "hkdf_prk", "hkdf_salt", "hmac",
    "hmac_context", "hpke_private_key_bytes", "kem_decapsulation_key_bytes_512",
    "kem_decapsulation_key_bytes_768", "kem_decapsulation_key_bytes_1024",
    "kem_seed_512", "kem_seed_768", "kem_seed_1024", "kem_seed_xwing", "kem_shared_secret_512",
    "kem_shared_secret_768", "kem_shared_secret_1024", "kem_shared_secret_xwing", "ml_dsa_seed",
-   "pbkdf2_secret", "private", "rsa_plaintext", "sec1", "secret"]
+   "pbkdf2_secret", "rsa_plaintext", "sec1"]
 
 /-- Entries that keep a frame to wipe more than once. -/
 def framed : List String :=
@@ -86,13 +91,17 @@ def certified (e : Entry) : Option (Fun × Glue) := do
 /-- The blocks of a certificate's value. -/
 def table (e : String) : List Block := (shape e 0).blocks
 
-/-- An HPKE private key. -/
-def hpkeKeyShape : Nat → Nat → Shape := hpkeShape table
+/-- The entry depends on whether this key includes a decapsulation half. -/
+def hpkeDrop (d : Option Nat) : Fun := if d.isSome then hpkeKeyDrop else hpkePublicDrop
 
-/-- With the tag `d` on the first half and any on the other, the paths found are
-the ones certified for them, each of which wipes the whole key. -/
-def hpkeAgrees (d : Nat) : Bool := (List.range 5).all fun e =>
-  (hpkePaths Rind.Drop.aarch64 d e).all (wipesLast 424 ·.reverse) &&
-    (explore (step hpkeCode (hpkeKeyShape d e) 128) 4000 { fn := hpkeKeyDrop }).any (found (hpkePaths Rind.Drop.aarch64 d e))
+def hpkeKeyShape : Option Nat → Nat → Shape := hpkeShape table
+
+/-- For every encapsulation tag, exploration finds the certified paths, each
+of which wipes the whole key. -/
+def hpkeAgrees (d : Option Nat) : Bool := (List.range 5).all fun e =>
+  let paths := hpkePaths Rind.Drop.aarch64 d e
+  let sh := hpkeKeyShape d e
+  paths.all (wipesLast sh.size ·.reverse) &&
+    (explore (step hpkeCode sh 128) 4000 { fn := hpkeDrop d }).any (found paths)
 
 end Rind.Drop.AArch64

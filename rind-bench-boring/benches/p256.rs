@@ -12,7 +12,7 @@ mod ec;
 #[cfg(unix)]
 curve!(
     NID_X9_62_prime256v1,
-    ECDH_P256,
+    EcdhP256,
     SHA256,
     32,
     b"123400",

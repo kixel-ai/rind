@@ -53,10 +53,20 @@ def mismatches (proven release : List (String × List String)) : List String :=
     | [(_, found)] => if found = body then [] else [s!"{name} is\n{"\n".intercalate found}\nnot\n{"\n".intercalate body}"]
     | found => [s!"{found.length} functions named {name}"]
 
--- Every certificate is one of `drops`, `drops_hpke` and `drops_enum`.
-#guard aarch64.all fun g => g.name == "hpke_private_key" || AArch64.entries.any (·.glue == g.name)
-#guard x86_64.all fun g => g.name == "hpke_private_key" || X86_64.entries.any (·.glue == g.name)
-#guard [aarch64, x86_64].all fun gs => gs.length = 81 ∧ (gs.map (·.name)).Nodup
+-- Every certificate is covered by an ordinary or tagged drop theorem.
+def hpkeKeys := ["hpke_private_key", "hpke_public_key"]
+#guard aarch64.all fun g => hpkeKeys.contains g.name || AArch64.entries.any (·.glue == g.name)
+#guard x86_64.all fun g => hpkeKeys.contains g.name || X86_64.entries.any (·.glue == g.name)
+#guard [aarch64, x86_64].all fun gs =>
+  gs.length = 91 ∧ (gs.map (·.name)).Nodup ∧ hpkeKeys.all fun name => gs.any (·.name == name)
+
+-- A whole-value wipe alone covers DH, but cannot stand in for a boxed key's drop.
+#guard [aarch64, x86_64].all fun gs =>
+  let bare := [[Effect.wipe [] 0 (.const 312)]]
+  let cut := gs.map fun g => if g.name == "hpke_public_key" then { g with paths := bare } else g
+  hpkePaths cut none 0 == bare && (List.range' 1 4).all fun e =>
+    !(hpkePaths gs none e).isEmpty && (hpkePaths cut none e).isEmpty
+
 #guard [aarch64Enums, x86_64Enums].all fun es => es.map (fun e => (e.name, e.variants.length)) = [("key_pair", 8)]
 #guard (AArch64.all.map (·.name)).Nodup ∧ (X86_64.all.map (·.name)).Nodup
 

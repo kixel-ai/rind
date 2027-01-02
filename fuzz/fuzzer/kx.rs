@@ -37,46 +37,28 @@ fuzz_target!(|data: &[u8]| {
                 Peer::Bytes(bytes) => bytes,
                 _ => bytes.to_vec(),
             };
-            check(&ours::X25519, &theirs::X25519, &X25519, &scalar, &peer);
+            check::<ours::X25519>(&theirs::X25519, &X25519, &scalar, &peer);
         }
         Operation::P256 {
             scalar,
             peer: bytes,
         } => {
             let peer = peer.encode(&theirs::ECDH_P256, 32, &bytes);
-            check(
-                &ours::ECDH_P256,
-                &theirs::ECDH_P256,
-                &oracle::p256(),
-                &scalar,
-                &peer,
-            );
+            check::<ours::EcdhP256>(&theirs::ECDH_P256, &oracle::p256(), &scalar, &peer);
         }
         Operation::P384 {
             scalar,
             peer: bytes,
         } => {
             let peer = peer.encode(&theirs::ECDH_P384, 48, &bytes);
-            check(
-                &ours::ECDH_P384,
-                &theirs::ECDH_P384,
-                &oracle::p384(),
-                &scalar,
-                &peer,
-            );
+            check::<ours::EcdhP384>(&theirs::ECDH_P384, &oracle::p384(), &scalar, &peer);
         }
         Operation::P521 {
             scalar,
             peer: bytes,
         } => {
             let peer = peer.encode(&theirs::ECDH_P521, 66, &bytes);
-            check(
-                &ours::ECDH_P521,
-                &theirs::ECDH_P521,
-                &oracle::p521(),
-                &scalar,
-                &peer,
-            );
+            check::<ours::EcdhP521>(&theirs::ECDH_P521, &oracle::p521(), &scalar, &peer);
         }
     }
 });
@@ -181,14 +163,13 @@ impl Independent for X25519 {
 // Both load the fuzzed scalar, which checks our base and variable-base
 // multiplication against aws-lc-rs's and the oracle's, and agree with the
 // fuzzed peer key.
-fn check(
-    ours_algorithm: &'static ours::Algorithm,
+fn check<A: ours::Algorithm>(
     theirs_algorithm: &'static theirs::Algorithm,
     independent: &impl Independent,
     scalar: &[u8],
     peer: &[u8],
 ) {
-    let ours_key = ours::PrivateKey::from_scalar(ours_algorithm, scalar);
+    let ours_key = ours::PrivateKey::<A>::from_scalar(scalar);
     let theirs_key = theirs::PrivateKey::from_private_key(theirs_algorithm, scalar);
     assert_eq!(ours_key.is_ok(), theirs_key.is_ok());
     let (Ok(ours_key), Ok(theirs_key)) = (ours_key, theirs_key) else {
@@ -199,21 +180,8 @@ fn check(
     assert_eq!(ours_public.as_ref(), theirs_public.as_ref());
     assert_eq!(ours_public.as_ref(), independent.public_key(scalar));
 
-    // Both accept or refuse the same peer key, and agree on the secret. Alone,
-    // rind takes only TLS's uncompressed point, and the others through
-    // `PublicKey`.
-    let loaded = ours::PublicKey::new(ours_algorithm, peer);
-    let ours_secret = loaded.and_then(|peer| ours_key.agree(peer.as_ref()));
-    let direct = ours_key.agree(peer);
-    let nist = scalar.len() != 32 || peer.len() != 32;
-    if nist && matches!(peer.first(), Some(0x02 | 0x03 | 0x06 | 0x07)) {
-        assert!(direct.is_err());
-    } else {
-        assert_eq!(
-            direct.as_ref().ok().map(AsRef::as_ref),
-            ours_secret.as_ref().ok().map(AsRef::as_ref)
-        );
-    }
+    // Both accept or refuse the same peer key, and agree on the secret.
+    let ours_secret = ours::PublicKey::new(peer).and_then(|peer| ours_key.agree(&peer));
     let theirs_secret = theirs::agree(
         &theirs_key,
         theirs::UnparsedPublicKey::new(theirs_algorithm, peer),

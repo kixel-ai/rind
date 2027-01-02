@@ -73,13 +73,13 @@ pub fn all() -> Vec<Case> {
     ]);
 
     cases.push(case("x25519/agree", |config| {
-        let generate = || agreement::PrivateKey::generate(&agreement::X25519).unwrap();
+        let generate = || agreement::PrivateKey::<agreement::X25519>::generate().unwrap();
         let peer = generate().public_key().clone();
         run(
             config,
             &secrets(32),
-            |scalar| agreement::PrivateKey::from_scalar(&agreement::X25519, scalar).unwrap(),
-            |key| key.agree(peer.as_ref()).unwrap(),
+            |scalar| agreement::PrivateKey::<agreement::X25519>::from_scalar(scalar).unwrap(),
+            |key| key.agree(&peer).unwrap(),
         )
     }));
 

@@ -54,7 +54,7 @@ OUTSIDE = {
     "x86_64": {f"rind::low::x86_64::cpu::{f}" for f in ("zero_bytes_avx2", "zero_bytes_sse2", "detect_once")},
 }
 # The drop that `Tagged.lean` proves for each value of its tags, besides the enums'.
-HPKE = "hpke_private_key"
+HPKE = ("hpke_private_key", "hpke_public_key")
 NOTES = {
     "aarch64": """
 abbrev tail (off : Nat) (sym : String) : Rind.AArch64.Reloc := ⟨off, "R_AARCH64_JUMP26", sym, 0⟩
@@ -345,12 +345,13 @@ def listing(arch, header, functions):
     if missing := sorted(s for s in symbols.values() if s not in functions):
         raise Refusal(f"no code for {', '.join(missing)}")
     enums = {line.split()[1] for line in header if line.startswith("variant ")}
-    if len(enums) != 1 or HPKE not in symbols:
+    if len(enums) != 1 or not all(name in symbols for name in HPKE):
         raise Refusal(f"expected {HPKE} and one enum, not {sorted(enums)}")
     [enum] = enums
     boxes = reached([s for s in symbols.values() if s.startswith("box_")], functions, outside)
-    plain = reached([s for e, s in symbols.items() if e not in (enum, HPKE)], functions, outside) - boxes
-    hpke = reached([symbols[HPKE]], functions, outside) - boxes
+    plain = reached([s for e, s in symbols.items() if e not in (enum, *HPKE)], functions, outside) - boxes
+    private, public = (symbols[name] for name in HPKE)
+    hpke = reached([private, public], functions, outside) - boxes
     pair = reached([symbols[enum]], functions, outside) - boxes - plain
     if both := pair & hpke:
         raise Refusal(f"only {HPKE} and {enum} reach {', '.join(sorted(both))}: no list of `Entries.lean` has it")
@@ -376,13 +377,17 @@ namespace Rind.Drop.{space}
 {NOTES[arch]}
 /-- An HPKE private key's glue. -/
 def hpkeKeyDrop : Fun :=
-  {one(symbols[HPKE])}
+  {one(private)}
 
-/-- What else only it reaches. -/
+/-- A standalone HPKE public key's glue. -/
+def hpkePublicDrop : Fun :=
+  {one(public)}
+
+/-- What else only the HPKE keys reach. -/
 def hpkeOnly : List Fun :=
-  {many(hpke - plain - {symbols[HPKE]})}
+  {many(hpke - plain - {private, public})}
 
-/-- What it and the entries of `code` reach. -/
+/-- What the HPKE keys and the entries of `code` reach. -/
 def hpkeShared : List Fun :=
   {many(hpke & plain)}
 

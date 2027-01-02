@@ -124,7 +124,10 @@ LLVM merged two into one. The four `boxed_*` entries leave the pointer they take
 as it was.
 
 `drops_hpke` says the same of an HPKE private key under each of the 25 pairs of
-its halves' tags, each boxed one freed by its certified `free`. `drops_enum` says
+its halves' tags, each boxed one freed by its certified `free`.
+`drops_hpke_public` covers all five tags of a standalone HPKE public key. It
+proves the whole value wiped, including the unused bytes of shorter variants.
+`drops_enum` says
 it of a `rind::KeyPair` under each valid tag, but that the bytes zeroed are the payload
 that the variant's accessor returns.
 

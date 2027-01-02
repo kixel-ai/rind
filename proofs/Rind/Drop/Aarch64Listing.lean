@@ -18,43 +18,48 @@ abbrev call (off : Nat) (sym : String) : Rind.AArch64.Reloc := ⟨off, "R_AARCH6
 /-- An HPKE private key's glue. -/
 def hpkeKeyDrop : Fun :=
   { name := "drop_hpke_private_key",
-     words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0xaa0003f3, 0x94000000, 0xaa1303e0, 0x38408408, 0x7100051f, 0x5400012c,
-       0x340002c8, 0x7100051f, 0x540001e1, 0x94000000, 0x3943e268, 0x7100051f, 0x5400028c, 0x1400001f, 0x7100091f,
-       0x54000320, 0x71000d1f, 0x540000c1, 0x94000000, 0x3943e268, 0x7100051f, 0x5400016c, 0x14000016, 0x94000000,
-       0x3943e268, 0x7100051f, 0x540000cc, 0x14000011, 0x94000000, 0x3943e268, 0x7100051f, 0x540001ad, 0x7100091f,
-       0x540002c0, 0x71000d1f, 0x54000201, 0x91040260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x94000000, 0x3943e268,
-       0x7100051f, 0x54fffeac, 0x340001e8, 0x7100051f, 0x540000a1, 0x91040260, 0xf9400bf3, 0xa8c27bfd, 0x14000000,
-       0x91040260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x91040260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0xf9400bf3,
-       0xa8c27bfd, 0xd65f03c0],
-     relocs := [call 16 "<rind::high::hpke::PrivateKey as core::ops::drop::Drop>::drop",
-       call 48 "box_decapsulation_key_ml_kem512", call 84 "box_decapsulation_key_ml_kem1024",
-       call 104 "box_decapsulation_key_xwing",
-       call 124 "<rind::high::agreement::PrivateKey as core::ops::drop::Drop>::drop",
-       tail 168 "box_encapsulation_key_ml_kem1024", call 172 "box_decapsulation_key_ml_kem768",
-       tail 212 "box_encapsulation_key_ml_kem512", tail 228 "box_encapsulation_key_xwing",
-       tail 244 "box_encapsulation_key_ml_kem768"] }
+     words := [0x14000000],
+     relocs := [tail 0 "<rind::high::hpke::PrivateKey as core::ops::drop::Drop>::drop"] }
 
-/-- What else only it reaches. -/
+/-- A standalone HPKE public key's glue. -/
+def hpkePublicDrop : Fun :=
+  { name := "drop_hpke_public_key",
+     words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0xaa0003f3, 0x94000000, 0x39400268, 0x7100051f, 0x5400010c, 0x34000268,
+       0x7100051f, 0x540001a1, 0x91002260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x7100091f, 0x540001c0, 0x71000d1f,
+       0x540000a1, 0x91002260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x91002260, 0xf9400bf3, 0xa8c27bfd, 0x14000000,
+       0xf9400bf3, 0xa8c27bfd, 0xd65f03c0, 0x91002260, 0xf9400bf3, 0xa8c27bfd, 0x14000000],
+     relocs := [call 16 "<rind::high::hpke::PublicKey as core::ops::drop::Drop>::drop",
+       tail 56 "box_encapsulation_key_ml_kem512", tail 88 "box_encapsulation_key_ml_kem1024",
+       tail 104 "box_encapsulation_key_xwing", tail 132 "box_encapsulation_key_ml_kem768"] }
+
+/-- What else only the HPKE keys reach. -/
 def hpkeOnly : List Fun :=
   [{ name := "<rind::high::hpke::PrivateKey as core::ops::drop::Drop>::drop",
      words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0x39400008, 0xaa0003f3, 0x7100051f, 0x5400016d, 0x91002260, 0x7100091f,
-       0x540001e0, 0x71000d1f, 0x54000441, 0x94000000, 0x3943e268, 0x7100051f, 0x540001ac, 0x14000021, 0x34000108,
-       0x91002260, 0x94000000, 0x3943e268, 0x7100051f, 0x540000cc, 0x1400001a, 0x94000000, 0x3943e268, 0x7100051f,
-       0x540002cd, 0x91040260, 0x7100091f, 0x54000120, 0x71000d1f, 0x54000321, 0x94000000, 0xaa1303e0, 0x52803501,
-       0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x94000000, 0xaa1303e0, 0x52803501, 0xf9400bf3, 0xa8c27bfd, 0x14000000,
-       0x94000000, 0x3943e268, 0x7100051f, 0x54fffd8c, 0x34fffe28, 0x91040260, 0x94000000, 0xaa1303e0, 0x52803501,
-       0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x94000000, 0xaa1303e0, 0x52803501, 0xf9400bf3, 0xa8c27bfd, 0x14000000],
+       0x540001e0, 0x71000d1f, 0x54000441, 0x94000000, 0x3945e268, 0x7100051f, 0x540001ac, 0x14000021, 0x34000108,
+       0x91002260, 0x94000000, 0x3945e268, 0x7100051f, 0x540000cc, 0x1400001a, 0x94000000, 0x3945e268, 0x7100051f,
+       0x540002cd, 0x91060260, 0x7100091f, 0x54000120, 0x71000d1f, 0x54000321, 0x94000000, 0xaa1303e0, 0x52805601,
+       0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x94000000, 0xaa1303e0, 0x52805601, 0xf9400bf3, 0xa8c27bfd, 0x14000000,
+       0x94000000, 0x3945e268, 0x7100051f, 0x54fffd8c, 0x34fffe28, 0x91060260, 0x94000000, 0xaa1303e0, 0x52805601,
+       0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x94000000, 0xaa1303e0, 0x52805601, 0xf9400bf3, 0xa8c27bfd, 0x14000000],
      relocs := [call 48 "box_decapsulation_key_ml_kem1024", call 76 "box_decapsulation_key_ml_kem512",
        call 96 "box_decapsulation_key_ml_kem768", call 132 "box_encapsulation_key_ml_kem1024", tail 152 zeroName,
        call 156 "box_encapsulation_key_ml_kem768", tail 176 zeroName, call 180 "box_decapsulation_key_xwing",
        call 204 "box_encapsulation_key_ml_kem512", tail 224 zeroName, call 228 "box_encapsulation_key_xwing",
-       tail 248 zeroName] }]
+       tail 248 zeroName] },
+   { name := "<rind::high::hpke::PublicKey as core::ops::drop::Drop>::drop",
+     words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0x39400008, 0xaa0003f3, 0x7100051f, 0x5400018d, 0x91002260, 0x7100091f,
+       0x54000220, 0x71000d1f, 0x540002a1, 0x94000000, 0xaa1303e0, 0x52802701, 0xf9400bf3, 0xa8c27bfd, 0x14000000,
+       0x34ffff68, 0x91002260, 0x94000000, 0xaa1303e0, 0x52802701, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x94000000,
+       0xaa1303e0, 0x52802701, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x94000000, 0xaa1303e0, 0x52802701, 0xf9400bf3,
+       0xa8c27bfd, 0x14000000],
+     relocs := [call 48 "box_encapsulation_key_ml_kem1024", tail 68 zeroName, call 80 "box_encapsulation_key_ml_kem512",
+       tail 100 zeroName, call 104 "box_encapsulation_key_ml_kem768", tail 124 zeroName,
+       call 128 "box_encapsulation_key_xwing", tail 148 zeroName] }]
 
-/-- What it and the entries of `code` reach. -/
+/-- What the HPKE keys and the entries of `code` reach. -/
 def hpkeShared : List Fun :=
-  [{ name := "<rind::high::agreement::PrivateKey as core::ops::drop::Drop>::drop",
-     words := [0x52801d01, 0x14000000],
-     relocs := [tail 4 zeroName] }]
+  []
 
 /-- What the boxes' `free`s reach. -/
 def boxCode : List Fun :=
@@ -207,9 +212,42 @@ def plainCode : List Fun :=
    { name := "drop_aes_kek",
      words := [0x52800401, 0x14000000],
      relocs := [tail 4 zeroName] },
-   { name := "drop_agreement_scalar",
-     words := [0x14000000],
-     relocs := [tail 0 "<rind::high::agreement::Scalar as core::ops::drop::Drop>::drop"] },
+   { name := "drop_agreement_private_key_ecdh_p256",
+     words := [0x52801501, 0x14000000],
+     relocs := [tail 4 zeroName] },
+   { name := "drop_agreement_private_key_ecdh_p384",
+     words := [0x52801f01, 0x14000000],
+     relocs := [tail 4 zeroName] },
+   { name := "drop_agreement_private_key_ecdh_p521",
+     words := [0x52802c01, 0x14000000],
+     relocs := [tail 4 zeroName] },
+   { name := "drop_agreement_private_key_x25519",
+     words := [0x52800801, 0x14000000],
+     relocs := [tail 4 zeroName] },
+   { name := "drop_agreement_scalar_ecdh_p256",
+     words := [0x52800401, 0x14000000],
+     relocs := [tail 4 zeroName] },
+   { name := "drop_agreement_scalar_ecdh_p384",
+     words := [0x52800601, 0x14000000],
+     relocs := [tail 4 zeroName] },
+   { name := "drop_agreement_scalar_ecdh_p521",
+     words := [0x52800841, 0x14000000],
+     relocs := [tail 4 zeroName] },
+   { name := "drop_agreement_scalar_x25519",
+     words := [0x52800401, 0x14000000],
+     relocs := [tail 4 zeroName] },
+   { name := "drop_agreement_shared_secret_ecdh_p256",
+     words := [0x52800401, 0x14000000],
+     relocs := [tail 4 zeroName] },
+   { name := "drop_agreement_shared_secret_ecdh_p384",
+     words := [0x52800601, 0x14000000],
+     relocs := [tail 4 zeroName] },
+   { name := "drop_agreement_shared_secret_ecdh_p521",
+     words := [0x52800841, 0x14000000],
+     relocs := [tail 4 zeroName] },
+   { name := "drop_agreement_shared_secret_x25519",
+     words := [0x52800401, 0x14000000],
+     relocs := [tail 4 zeroName] },
    { name := "drop_boxed_ml_dsa_44",
      words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0xf9400013, 0xaa1303e0, 0x94000000, 0xaa1303e0, 0x5280af01, 0x94000000,
        0x913de260, 0x94000000, 0x9115e260, 0x52814701, 0x94000000, 0xf942b260, 0xb40000c0, 0xf942b668, 0xb4000088,
@@ -409,9 +447,6 @@ def plainCode : List Fun :=
      words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0xaa0003f3, 0x94000000, 0xf9400260, 0xb40000e0, 0xf9400661, 0xb40000a1,
        0x52800022, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0xf9400bf3, 0xa8c27bfd, 0xd65f03c0],
      relocs := [call 16 "<rind::high::signature::Pkcs8 as core::ops::drop::Drop>::drop", tail 48 deallocName] },
-   { name := "drop_private",
-     words := [0x14000000],
-     relocs := [tail 0 "<rind::high::agreement::PrivateKey as core::ops::drop::Drop>::drop"] },
    { name := "drop_quic_header_protection_key_aes_128_gcm",
      words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0xaa0003f3, 0x94000000, 0x39400268, 0x340000a8, 0x91004260, 0xf9400bf3,
        0xa8c27bfd, 0x14000000, 0xf9400bf3, 0xa8c27bfd, 0xd65f03c0],
@@ -451,9 +486,6 @@ def plainCode : List Fun :=
    { name := "drop_sec1",
      words := [0x14000000],
      relocs := [tail 0 "<rind::high::signature::Sec1 as core::ops::drop::Drop>::drop"] },
-   { name := "drop_secret",
-     words := [0x14000000],
-     relocs := [tail 0 "<rind::high::agreement::SharedSecret as core::ops::drop::Drop>::drop"] },
    { name := "variant_key_pair_ecdsa_p256",
      words := [0xf8408408, 0xf100011f, 0x9a9f0000, 0xd65f03c0],
      relocs := [] },
@@ -495,9 +527,6 @@ def plainCode : List Fun :=
      relocs := [tail 4 zeroName] },
    { name := "<rind::low::aarch64::vpaes_armv8::VpaesDecKey as core::ops::drop::Drop>::drop",
      words := [0x52802001, 0x14000000],
-     relocs := [tail 4 zeroName] },
-   { name := "<rind::high::agreement::Scalar as core::ops::drop::Drop>::drop",
-     words := [0x52800a01, 0x14000000],
      relocs := [tail 4 zeroName] },
    { name := "<rind::mid::mldsa::PublicKey<rind::mid::mldsa::MlDsa44>>::free_expansion",
      words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0xaa0003f3, 0xf942b000, 0xb40000c0, 0xf942b668, 0xb4000088, 0xd376d501,
@@ -607,9 +636,6 @@ def plainCode : List Fun :=
      relocs := [tail 4 zeroName] },
    { name := "<rind::high::signature::Sec1 as core::ops::drop::Drop>::drop",
      words := [0x52802a01, 0x14000000],
-     relocs := [tail 4 zeroName] },
-   { name := "<rind::high::agreement::SharedSecret as core::ops::drop::Drop>::drop",
-     words := [0x52800861, 0x14000000],
      relocs := [tail 4 zeroName] }]
 
 end Rind.Drop.AArch64

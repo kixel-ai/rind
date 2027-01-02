@@ -1,43 +1,51 @@
 module
 public import Rind.X86_64.P521Keygen
-public import Rind.X86_64.AgreementApi
+public import Rind.X86_64.Curves.Funs
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 
-/-! The agreement API for P-521, over the curve proof. -/
+/-! The agreement API for P-521, `agreement::PrivateKey<EcdhP521>`, over the curve proof. -/
 
 set_option exponentiation.threshold 600
 
 namespace rind.x86_64
 
-/-- P-521 ECDH's outcome, for scalar `k` and the peer's encoded key: refused
-unless it is an X9.62 uncompressed point on the curve, with coordinates below
-`p521`, and otherwise the x-coordinate of `k` times that point, or a fault
-unless that is a finite point on the curve. -/
-def p521Agreement (k : Nat) (peer : List U8) (r : core.result.Result high.agreement.Secret error.Error) :
-    Prop :=
-  match peer.head? with
-  | none => r = .Err (.KeyRejected .WrongLength)
-  | some b0 =>
-    if b0 = 4#u8 then
-      if peer.length = 133 then
-        if p521OnCurve (some (p521Coords peer)) then
-          match p521Pow (some (p521Coords peer)) k with
-          | some (x, y) =>
-            if p521OnCurve (some (x, y)) then ∃ s, r = .Ok (.P521 s) ∧ beNat s.val = x
-            else r = .Err .Fault
-          | none => r = .Err .Fault
-        else r = .Err (.KeyRejected .NotOnCurve)
-      else r = .Err (.KeyRejected .WrongLength)
-    else r = .Err (.KeyRejected .Compressed)
+/-- `impl Algorithm for EcdhP521`, which the API's generic functions call. -/
+noncomputable abbrev p521Algorithm :=
+  high.agreement.EcdhP521.Insts.RindHighAgreementAlgorithmPrivateKeyPointPublicKey133ArrayU866ArrayU866
 
-/-- `key` is a P-521 key whose scalar is `d`, holding its public key: X9.62's
-uncompressed encoding of `d` times the generator. -/
-def p521Key (d : Nat) (key : high.agreement.PrivateKey) : Prop :=
-  ∃ k : mid.p521.PrivateKey, key.«private» = .P521 k ∧
-    wordsNat k.scalar.val = d ∧
-    high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref key.«public» ⦃ b =>
-      p521PublicKey d b.val ⦄
+/-- `impl NistCurve for EcdhP521`, which adds SEC 1 loading. -/
+noncomputable abbrev p521NistCurve :=
+  high.agreement.EcdhP521.Insts.RindHighAgreementNistCurvePrivateKeyPointPublicKey133ArrayU866ArrayU866
+
+/-- `agreement::PrivateKey<EcdhP521>`. -/
+abbrev P521PrivateKey := high.agreement.PrivateKey high.agreement.EcdhP521 mid.p521.PrivateKey
+  (high.agreement.Point mid.p521.PublicKey 133#usize) (Std.Array U8 66#usize) (Std.Array U8 66#usize)
+
+/-- `agreement::PublicKey<EcdhP521>`: a validated point and its encoding. -/
+abbrev P521PublicKey := high.agreement.PublicKey high.agreement.EcdhP521 mid.p521.PrivateKey
+  (high.agreement.Point mid.p521.PublicKey 133#usize) (Std.Array U8 66#usize) (Std.Array U8 66#usize)
+
+/-- `key` holds `P`, a finite point on the curve, and its X9.62 uncompressed
+encoding. -/
+def p521Peer (P : nist.Point) (key : P521PublicKey) : Prop :=
+  p521OnCurve P ∧ p521Affine P key.point.point.xy.val ∧
+    key.encoded.val.head? = some 4#u8 ∧ some (p521Coords key.encoded.val) = P
+
+/-- P-521 ECDH's outcome, for scalar `k` and the peer's point `P`: the
+x-coordinate of `k` times that point, or a fault unless that is a finite
+point on the curve. -/
+def p521Agreement (k : Nat) (P : nist.Point) (r : core.result.Result (Std.Array U8 66#usize) error.Error) :
+    Prop :=
+  match p521Pow P k with
+  | some (x, y) =>
+    if p521OnCurve (some (x, y)) then ∃ s, r = .Ok s ∧ beNat s.val = x else r = .Err .Fault
+  | none => r = .Err .Fault
+
+/-- `key` is a P-521 key whose scalar is `d`, holding its public key: `d` times
+the generator. -/
+def p521Key (d : Nat) (key : P521PrivateKey) : Prop :=
+  wordsNat key.«private».scalar.val = d ∧ p521Peer (p521Pow p521G d) key.«public»
 
 /-- P-521 key generation's outcome, given what the system source's first draw
 returns: refused if it failed, and otherwise a `p521Key` whose scalar is the leftmost 521 bits of the first draw
@@ -45,7 +53,7 @@ if that is in [1, n). If not, up to 63 redraws follow, whose bytes the
 model of the source does not give, so this claims only that any key is a
 `p521Key` of a scalar in [1, n). -/
 def p521Keygen (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
-    (key : core.result.Result high.agreement.PrivateKey error.Error) : Prop :=
+    (key : core.result.Result P521PrivateKey error.Error) : Prop :=
   match r with
   | .Err _ => key = .Err .RngFailed
   | .Ok _ =>
@@ -53,100 +61,70 @@ def p521Keygen (r : core.result.Result Unit getrandom.error.Error) (out : Slice 
       ∃ key', key = .Ok key' ∧ p521Key (beNat out.val / 2 ^ 7) key'
     else key = .Err .RngFailed ∨ ∃ d key', (0 < d ∧ d < n521) ∧ key = .Ok key' ∧ p521Key d key'
 
+/-- The encoding a key holds is X9.62's. -/
+theorem p521Peer.encoded {d : Nat} {key : P521PublicKey} (hkey : p521Peer (p521Pow p521G d) key) :
+    p521PublicKey d key.encoded.val :=
+  ⟨by simp, hkey.2.2.1, hkey.2.2.2.symm⟩
+
+/-! ## `impl Algorithm for EcdhP521` -/
+
 namespace P521
 
-theorem encode_public_spec (h : Runs) (k : mid.p521.PrivateKey) (algorithm : high.agreement.Algorithm)
-    (x y : Nat) (hk : wordsNat k.scalar.val < n521) (hq : p521Pow p521G (wordsNat k.scalar.val) = some (x, y))
-    (hc : p521OnCurve (some (x, y))) :
-    high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_public k algorithm ⦃ pk =>
-      high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ b =>
-        b.length = 133 ∧ b.val.head? = some 4#u8 ∧ p521Coords b.val = (x, y) ⦄ ⦄ := by
-  unfold high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_public high.agreement.PublicKey.from_encoding
-    high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref low.generic.zeroise.ZeroableRef.new
-  step with public_key_uncompressed_spec h k x y hk hq hc as ⟨a, ha4, hac⟩
-  step as ⟨sl, hsl⟩
-  subst hsl
-  have hlen : a.to_slice.len.val = 133 := by simp
-  step as ⟨s, back, hs, hsl, hback⟩
-  step as ⟨x', hx⟩
-  step as ⟨b, hb, hbl⟩
-  have ha133 : (a.val).length = 133 := a.property
-  have hz : (Array.repeat 133#usize 0#u8).val.length = 133 := (Array.repeat 133#usize 0#u8).property
-  have hbv : b.val = a.val := by
-    have := take_setSlice! (Array.repeat 133#usize 0#u8).val a.val 0 (by omega)
-    rw [hb, Array.val_to_slice, hback, hx, Array.val_to_slice, hlen, List.slice]
-    simp only [ha133, Nat.zero_add, List.take_zero, List.nil_append] at this
-    simp only [List.drop_zero, Nat.sub_zero, this]
-  refine ⟨by rw [hbl, hlen], ?_, ?_⟩
-  · rw [hbv]; exact ha4
-  · rw [hbv]; exact hac
+/-- A validated point, as `agreement::PublicKey` keeps it. -/
+theorem point_spec (h : Runs) (pk : mid.p521.PublicKey) (P : nist.Point) (hc : p521OnCurve P)
+    (hrep : p521Affine P pk.point.xy.val) :
+    high.agreement.p521_point pk ⦃ key => p521Peer P key ⦄ := by
+  rcases P with _ | ⟨x, y⟩
+  · exact absurd hrep.2.2 (by simp)
+  unfold high.agreement.p521_point
+  step with public_as_bytes_spec h pk x y hrep as ⟨b, h4, hb⟩
+  exact ⟨hc, hrep, h4, congrArg some hb⟩
 
-/-- An encoded public key, as `encode_public_spec` states it, is `p521PublicKey`'s. -/
-theorem public_key_of_coords (d x y : Nat) (hq : p521Pow p521G d = some (x, y))
-    (pk : high.agreement.PublicKey)
-    (hpk : high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ b =>
-      b.length = 133 ∧ b.val.head? = some 4#u8 ∧ p521Coords b.val = (x, y) ⦄) :
-    high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ b =>
-      p521PublicKey d b.val ⦄ :=
-  WP.spec_mono hpk fun b ⟨hl, h4, hxy⟩ => ⟨hl, h4, by rw [hq, hxy]⟩
-
-/-- The public key `encode_public` computes for a scalar in [1, n). -/
-theorem encode_public_key_spec (h : Runs) (k : mid.p521.PrivateKey) (algorithm : high.agreement.Algorithm)
+/-- The public key of a scalar in [1, n). -/
+theorem agree_public_key_spec (h : Runs) (k : mid.p521.PrivateKey)
     (hk0 : 0 < wordsNat k.scalar.val) (hk : wordsNat k.scalar.val < n521) :
-    high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_public k algorithm ⦃ pk =>
-      high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ b =>
-        p521PublicKey (wordsNat k.scalar.val) b.val ⦄ ⦄ := by
+    p521Algorithm.public_key () k ⦃ key => p521Peer (p521Pow p521G (wordsNat k.scalar.val)) key ⦄ := by
   obtain ⟨x, y, hq, hc⟩ := p521_g_mult _ hk0 hk
-  exact WP.spec_mono (encode_public_spec h k algorithm x y hk hq hc)
-    fun pk hpk => public_key_of_coords _ x y hq pk hpk
+  simp only [high.agreement.EcdhP521.Insts.RindHighAgreementAlgorithmPrivateKeyPointPublicKey133ArrayU866ArrayU866.public_key]
+  step with public_key_spec h k x y hk hq hc as ⟨pk, hpk⟩
+  rw [hq]
+  exact point_spec h pk _ hc hpk
 
-/-- A key and its public key, as `generate_on` and `load_on` keep them, are a `p521Key`. -/
-theorem private_key_spec (k : mid.p521.PrivateKey) (pk : high.agreement.PublicKey)
-    (hpk : high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ b =>
-      p521PublicKey (wordsNat k.scalar.val) b.val ⦄) :
-    p521Key (wordsNat k.scalar.val) { «private» := .P521 k, «public» := pk } :=
-  ⟨k, rfl, rfl, hpk⟩
+/-- `PrivateKey::from_private` keeps the public key of the scalar it is given. -/
+theorem from_private_spec (h : Runs) (k : mid.p521.PrivateKey) (d : Nat)
+    (hk : wordsNat k.scalar.val = d) (hd : 0 < d ∧ d < n521) :
+    high.agreement.PrivateKey.from_private p521Algorithm k ⦃ key => p521Key d key ⦄ := by
+  subst hk
+  unfold high.agreement.PrivateKey.from_private high.agreement.PrivateKey.from_pair
+  step with agree_public_key_spec h k hd.1 hd.2 as ⟨pk, hpk⟩
+  exact ⟨rfl, hpk⟩
 
-theorem load_scalar_spec (h : Runs) (algorithm : high.agreement.Algorithm) (b : Slice U8) :
-    high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.load algorithm (.Scalar b) ⦃ r =>
+theorem load_scalar_spec (h : Runs) (b : Slice U8) :
+    p521Algorithm.from_scalar () b ⦃ r =>
       if b.length = 66 then
         if 0 < beNat b.val ∧ beNat b.val < n521 then
-          ∃ k pk, r = .Ok (k, pk) ∧ wordsNat k.scalar.val = beNat b.val ∧
-            high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ b' =>
-              p521PublicKey (beNat b.val) b'.val ⦄
+          ∃ k, r = .Ok k ∧ wordsNat k.scalar.val = beNat b.val
         else r = .Err (.KeyRejected .ScalarOutOfRange)
       else r = .Err (.KeyRejected .WrongLength) ⦄ := by
-  unfold high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.load
+  simp only [high.agreement.EcdhP521.Insts.RindHighAgreementAlgorithmPrivateKeyPointPublicKey133ArrayU866ArrayU866.from_scalar]
   step with new_secret_spec h
-  split
-  · rename_i hlen
-    have hl : b.length = 66 := by
-      have := congrArg UScalar.val hlen
-      simpa [Slice.len, Slice.length, mid.p521.Scalar.BYTES] using this
-    simp only [hl, ↓reduceIte]
-    step with from_bytes_spec h b as ⟨r, hr⟩
-    split_ifs at hr ⊢ with hrange
-    · obtain ⟨k, rfl, hk⟩ := hr
-      step with core.result.Result.Insts.CoreOpsTry.branch_Ok.spec as ⟨cf, hcf⟩
-      subst hcf
-      simp only
-      step with encode_public_key_spec h k algorithm (hk ▸ hrange.1) (hk ▸ hrange.2) as ⟨pk, hpk⟩
-      exact ⟨k, pk, rfl, hk, hk ▸ hpk⟩
-    · subst hr
-      simp [core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  · rename_i hlen
-    have hl : ¬ b.length = 66 := fun h' => hlen (by
+  by_cases hl : b.length = 66
+  · have hlen : Slice.len b = mid.p521.Scalar.BYTES := by
       apply UScalar.eq_of_val_eq
-      simpa [Slice.len, Slice.length, mid.p521.Scalar.BYTES] using h')
-    simp only [hl, ↓reduceIte]
-    simp [error.Error.Insts.CoreConvertFromKeyFormatError.from]
+      simpa [Slice.len, Slice.length, mid.p521.Scalar.BYTES] using hl
+    simp only [hlen, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hl]
+    exact from_bytes_spec h b
+  · have hlen : (Slice.len b != mid.p521.Scalar.BYTES) = true := by
+      rw [bne_iff_ne]
+      intro h'
+      exact hl (by simpa [Slice.len, Slice.length, mid.p521.Scalar.BYTES] using congrArg UScalar.val h')
+    simp [hlen, hl, error.Error.Insts.CoreConvertFromKeyFormatError.from]
 
 end P521
 
 open P521
 
-/-! ## The agreement API, `high::agreement`, through its dispatch -/
+/-! ## The agreement API, `high::agreement` -/
 
 /-- P-521 key generation: `p521Keygen`. `drawKey_first` is what the loop does
 for any source: a key of the first of up to 64 draws in [1, n), unless a draw
@@ -154,24 +132,13 @@ fails before one is. -/
 theorem p521_generate
     (h : Runs) (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 66#usize 0#u8).to_slice = ok (r, out)) :
-    high.agreement.PrivateKey.generate high.agreement.ECDH_P521 ⦃ key => p521Keygen r out key ⦄ := by
+    high.agreement.PrivateKey.generate p521Algorithm ⦃ key => p521Keygen r out key ⦄ := by
   have hl : out.length = 66 := by simpa [Slice.length] using getrandom.fill_length hfill
   have hout : ((Array.repeat 66#usize 0#u8).from_slice out).val = out.val := by
     simp only [Slice.length] at hl
     simp [Array.from_slice, hl]
-  have wrap (k : mid.p521.PrivateKey) (d : Nat) (hk : wordsNat k.scalar.val = d) (hd : 0 < d ∧ d < n521) :
-      (do
-        let pk ← high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_public k high.agreement.ECDH_P521
-        let p ← high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.wrap k
-        ok (core.result.Result.Ok { «private» := p, «public» := pk } :
-          core.result.Result high.agreement.PrivateKey error.Error)) ⦃ key => ∃ key', key = .Ok key' ∧ p521Key d key' ⦄ := by
-    subst hk
-    step with P521.encode_public_key_spec h k _ hd.1 hd.2 as ⟨pk, hpk⟩
-    simp only [high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.wrap, bind_ok, WP.spec_ok]
-    exact ⟨_, rfl, P521.private_key_spec k pk hpk⟩
-  rw [P521.generate_dispatch]
-  unfold high.agreement.PrivateKey.generate_on
-  simp only [high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.random]
+  unfold high.agreement.PrivateKey.generate
+  simp only [high.agreement.EcdhP521.Insts.RindHighAgreementAlgorithmPrivateKeyPointPublicKey133ArrayU866ArrayU866.generate]
   step with P521.new_random_spec h hfill as ⟨key, hkey⟩
   simp only [SystemKey, P521.ValidDraw, P521.OfDraw, hout] at hkey
   simp only [p521Keygen]
@@ -179,38 +146,36 @@ theorem p521_generate
   · simp only at hkey ⊢
     rcases hkey with ⟨hv, k, rfl, hk⟩ | ⟨hv, rfl | ⟨b, k, hb, rfl, hk⟩⟩
     · simp only [hv, and_self, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-      exact wrap k _ hk hv
-    · simp only [hv, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from, bind_ok, bind_tc_ok]
-      exact (WP.spec_ok _).mpr (.inl rfl)
+      step with P521.from_private_spec h k _ hk hv as ⟨key, hkey⟩
+      exact ⟨key, rfl, hkey⟩
+    · simp only [hv, ↓reduceIte]
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
     · simp only [hv, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-      apply WP.spec_mono (wrap k _ hk hb)
-      rintro key ⟨key', rfl, hkey'⟩
-      exact .inr ⟨_, key', hb, rfl, hkey'⟩
+      step with P521.from_private_spec h k _ hk hb as ⟨key, hkey⟩
+      exact .inr ⟨_, key, hb.1, hb.2, rfl, hkey⟩
   · subst hkey
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- A P-521 key loaded from its scalar is refused unless it is 66 bytes and,
-read big-endian, in [1, n), and otherwise is that scalar. -/
+read big-endian, in [1, n), and otherwise is that scalar, as
+`p521_generate`'s is a draw's. -/
 theorem p521_from_scalar
     (h : Runs) (b : Slice U8) :
-    high.agreement.PrivateKey.from_scalar high.agreement.ECDH_P521 b ⦃ key =>
+    high.agreement.PrivateKey.from_scalar p521Algorithm b ⦃ key =>
       if b.length = 66 then
         if 0 < beNat b.val ∧ beNat b.val < n521 then
           ∃ key', key = .Ok key' ∧ p521Key (beNat b.val) key'
         else key = core.result.Result.Err (.KeyRejected .ScalarOutOfRange)
       else key = core.result.Result.Err (.KeyRejected .WrongLength) ⦄ := by
-  rw [high.agreement.PrivateKey.from_scalar, P521.load_dispatch]
-  unfold high.agreement.PrivateKey.load_on
-  step with P521.load_scalar_spec h _ b as ⟨r, hr⟩
-  split_ifs at hr ⊢
-  · obtain ⟨k, pk, rfl, hk, hpk⟩ := hr
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.wrap, uncurry_apply_pair,
-      WP.spec_ok]
-    exact ⟨_, rfl, hk ▸ P521.private_key_spec k pk (hk ▸ hpk)⟩
+  unfold high.agreement.PrivateKey.from_scalar
+  step with load_scalar_spec h b as ⟨r, hr⟩
+  split_ifs at hr ⊢ with hl hrange
+  · obtain ⟨k, rfl, hk⟩ := hr
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    step with P521.from_private_spec h k _ hk hrange as ⟨key, hkey⟩
+    exact ⟨_, rfl, hkey⟩
   · subst hr
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
@@ -221,62 +186,32 @@ theorem p521_from_scalar
 /-- A P-521 key's public key: X9.62's uncompressed encoding of its scalar
 times the generator, which `p521_generate` and `p521_from_scalar` show every
 key holds. -/
-theorem p521_public_key (key : high.agreement.PrivateKey) (d : Nat) (hkey : p521Key d key) :
+theorem p521_public_key (key : P521PrivateKey) (d : Nat) (hkey : p521Key d key) :
     (do
-      let pk ← high.agreement.PrivateKey.public_key key
-      high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk) ⦃ b =>
+      let pk ← high.agreement.PrivateKey.public_key p521Algorithm key
+      high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref p521Algorithm pk) ⦃ b =>
       p521PublicKey d b.val ⦄ := by
-  obtain ⟨_, _, _, hpk⟩ := hkey
-  simpa [high.agreement.PrivateKey.public_key] using hpk
+  simpa [high.agreement.PrivateKey.public_key, high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref,
+    high.agreement.Point.Insts.CoreConvertAsRefSliceU8.as_ref, Array.val_to_slice] using hkey.2.encoded
 
-namespace P521
-
-theorem agree_spec (h : Runs) (k : mid.p521.PrivateKey) (peer : Slice U8) :
-    high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
-      p521Agreement (wordsNat k.scalar.val) peer.val r ⦄ := by
-  unfold high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.agree p521Agreement
-  step with public_from_x962_spec h peer as ⟨r, hr⟩
-  simp only [core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  rcases hb : peer.val.head? with _ | b0
-  · simp only [hb] at hr
-    subst hr
-    simp
-  · simp only [hb] at hr ⊢
-    by_cases h4 : b0 = 4#u8 <;> simp only [h4, ↓reduceIte] at hr ⊢
-    · by_cases hl : peer.length = 133 <;> simp only [hl, ↓reduceIte] at hr ⊢
-      · by_cases hon : p521OnCurve (some (p521Coords peer.val)) <;> simp only [hon, ↓reduceIte] at hr ⊢
-        · obtain ⟨pk, rfl, hpk⟩ := hr
-          simp only
-          step with diffie_hellman_spec h k pk _ hon hpk as ⟨r1, hr1⟩
-          rcases hq : p521Pow (some (p521Coords peer.val)) (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;>
-            simp only [hq] at hr1 ⊢
-          · subst hr1; simp
-          · by_cases hc : p521OnCurve (some (x, y)) <;> simp only [hc, ↓reduceIte] at hr1 ⊢
-            · obtain ⟨s, rfl, hs⟩ := hr1
-              simp [hs]
-            · subst hr1; simp
-        · subst hr; simp
-      · subst hr; simp
-    · subst hr; simp
-
-end P521
-
-open P521 in
-/-- P-521 ECDH with a key whose scalar is `k`'s: `p521Agreement`. -/
-theorem p521_agree
-    (h : Runs) (key : high.agreement.PrivateKey)
-    (k : mid.p521.PrivateKey) (hk : key.«private» = .P521 k)
-    (peer : Slice U8) :
-    high.agreement.PrivateKey.agree key peer ⦃ r =>
-      p521Agreement (wordsNat k.scalar.val) peer.val r ⦄ := by
-  rw [P521.agree_dispatch hk]
-  exact P521.agree_spec h k peer
+/-- A P-521 agreement with the peer's public key: `p521Agreement` of this
+key's scalar. `p521_public_key_new` proves `hpeer` of every key it parses. -/
+theorem p521_agree (h : Runs) (key : P521PrivateKey)
+    (peer : P521PublicKey) (P : nist.Point) (hpeer : p521Peer P peer) :
+    high.agreement.PrivateKey.agree p521Algorithm key peer ⦃ r =>
+      p521Agreement (wordsNat key.«private».scalar.val) P r ⦄ := by
+  unfold high.agreement.PrivateKey.agree
+  simp only [high.agreement.EcdhP521.Insts.RindHighAgreementAlgorithmPrivateKeyPointPublicKey133ArrayU866ArrayU866.agree]
+  step with diffie_hellman_spec h key.«private» peer.point P hpeer.1 hpeer.2.1 as ⟨r, hr⟩
+  have hr : p521Agreement (wordsNat key.«private».scalar.val) P r := hr
+  rcases r with s | e <;>
+    simpa [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] using hr
 
 /-- The shared secret's bytes are the ones `p521_agree` states. -/
-theorem p521_shared_secret (s : mid.p521.SharedSecret) :
-    high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref (.P521 s) ⦃ b =>
+theorem p521_shared_secret (s : Std.Array U8 66#usize) :
+    high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref p521Algorithm s ⦃ b =>
       b.val = s.val ⦄ := by
-  simp [high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref, Array.val_to_slice]
+  simp [high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref, Array.Insts.CoreConvertAsRefSlice.as_ref]
 
 end rind.x86_64

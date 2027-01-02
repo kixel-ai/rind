@@ -192,7 +192,7 @@ def check_manifest():
                "unsupported ZeroizeOnDrop bound", "--fix")
         reject(listing, source.replace("crate::KeyPair,", "crate::KeyPair, crate::KeyPair,"),
                "implements ZeroizeOnDrop twice")
-        reject(listing, source + "\nimpl ZeroizeOnDrop for crate::Private {}\n", "duplicate entry drop_private")
+        reject(listing, source + "\nimpl ZeroizeOnDrop for crate::Hmac {}\n", "duplicate entry drop_hmac")
         # A file whose change can alter the drop code, which quest.toml's `drop-listings` misses.
         for source in ("impl Drop for Planted {}\n", "impl<const N: usize> Drop for Planted<N> {}\n",
                        "impl<P: Params> core::ops::Drop\n    for Planted<P>\n{\n}\n", "pub struct AesKek {\n"):
@@ -228,8 +228,8 @@ def check_manifest():
                "+variant!(drop_key_pair, variant_key_pair_extra, SIZE_VARIANT_KEY_PAIR_EXTRA, rind::KeyPair::Extra, rind::ed25519::KeyPair);")
         reject(manifest, "".join(line for line in text.splitlines(keepends=True) if "!(drop_boxed_rsa_key_pair," not in line),
                "+glue!(drop_boxed_rsa_key_pair,")
-        reject(manifest, text.replace("SIZE_PRIVATE,", "SIZE_OTHER,"), "-glue!(drop_private, SIZE_OTHER,")
-        reject(manifest, text.replace("drop_private,", "drop_boxed_private,"), "-glue!(drop_boxed_private,")
+        reject(manifest, text.replace("SIZE_HMAC,", "SIZE_OTHER,"), "-glue!(drop_hmac, SIZE_OTHER,")
+        reject(manifest, text.replace("drop_hmac,", "drop_boxed_hmac,"), "-glue!(drop_boxed_hmac,")
         reject(manifest, text + "// stale\n", "-// stale")
 
         # Rebuild from scratch, including nested types, then exercise all three readers.
@@ -361,6 +361,7 @@ def check_header():
     assert header("x86_64", drops) == ["avx 768", *lines]
     assert [line.split()[1] for line in lines[:len(drops)]] == [sym.removeprefix("drop_") for sym in drops]
     assert f"drop hpke_private_key {len('SIZE_HPKE_PRIVATE_KEY')} whole" in lines
+    assert f"drop hpke_public_key {len('SIZE_HPKE_PUBLIC_KEY')} whole" in lines
     assert [line for line in lines if line.split()[0] == "drop" and line.endswith("block")] == [
         f"drop boxed_{k} {len('SIZE_BOXED_' + k)} block" for k in ("ml_dsa_44", "ml_dsa_65", "ml_dsa_87", "rsa_key_pair")]
     assert lines[len(drops):len(drops) + 2] == ["drop box_a 8 box", "drop box_b 8 box"]

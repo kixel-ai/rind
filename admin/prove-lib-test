@@ -572,6 +572,34 @@ fn twice() {}
 
 
 class LeanTextTests(unittest.TestCase):
+    def test_algorithm_bounds_require_the_whole_family_before_sharing(self):
+        def trait(module):
+            return (f"structure high.{module}.Algorithm (Self : Type) where\n"
+                    f"  plainInst : high.{module}.Plain Self\n  plainInst : high.{module}.Plain Self_Key\n\n")
+
+        def impl(module, i):
+            return (f"def inst{i} : high.{module}.Algorithm A{i} := {{\n"
+                    "  plainInst := a\n  plainInst := k\n}\n\n")
+
+        for family, kem, dh in [("X86_64.Setup", 2, 4), ("Aarch64.Curves", 0, 4), ("Portable", 0, 1),
+                                ("Portable.MlKem", 1, 0), ("X86_64.XWing", 1, 0)]:
+            translation = manifest.Translation(family, "", "", ())
+            modules = {"kem": kem, "agreement": dh}
+            types = "".join(trait(m) for m, count in modules.items() if count)
+            funs = "".join(impl(m, i) for m, count in modules.items() for i in range(count))
+            named, renamed = normalize.name_algorithm_bounds(types, funs, translation)
+            self.assertEqual(named.count("plainKeyInst :"), bool(kem) + bool(dh))
+            self.assertEqual(renamed.count("plainKeyInst :="), kem + dh)
+            for m, count in modules.items():
+                with self.subTest(family=family, module=m):
+                    with self.assertRaisesRegex(Failed, f"high.{m}.Algorithm impls"):
+                        normalize.name_algorithm_bounds(types, funs + impl(m, count), translation)
+                    if count:
+                        with self.assertRaisesRegex(Failed, f"high.{m}.Algorithm structures"):
+                            normalize.name_algorithm_bounds(types.replace(trait(m), ""), funs, translation)
+                        with self.assertRaisesRegex(Failed, f"high.{m}.Algorithm impls"):
+                            normalize.name_algorithm_bounds(types, funs.replace(impl(m, 0), ""), translation)
+
     def test_byte_arrays(self):
         types = "  utilByteArrayInst : mid.util.ByteArray Self_Sig\n  utilByteArrayInst : mid.util.ByteArray Self_Pk"
         impl = "  utilByteArrayInst := bytes 3\n  utilByteArrayInst := bytes 4\n}\n"
@@ -590,13 +618,14 @@ namespace rind.portable
 def a := 1
 
 /-- Loads a key. -/
-def high.agreement.x25519_from_pkcs8
+def
+  high.agreement.X25519.Insts.Algorithm.from_pkcs8
   := 2
 
 end rind.portable
 """
         base, agreement = normalize.split_agreement(text)
-        self.assertNotIn("x25519_from_pkcs8", base)
+        self.assertNotIn("from_pkcs8", base)
         self.assertNotIn("def a", agreement)
         self.assertIn("import Rind.Portable.Curves.FunsExternal", agreement)
         for module in (base, agreement):

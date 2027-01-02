@@ -52,10 +52,10 @@
 //!   `wasm32-unknown-unknown`, through getrandom's feature of that name.
 //! - `zeroize`: zeroize's `ZeroizeOnDrop` on each type that wipes itself.
 //!
-//! Runtime dispatch can link algorithms the caller never selects. An
-//! X25519 exchange through [`agreement`] can link all four curves, and
-//! [`hpke`] with X25519 can also link ML-KEM and X-Wing, with all three of
-//! its AEADs. An RSA-OAEP key links OAEP with every hash, and [`rsa`] signing
+//! Runtime dispatch can link algorithms the caller never selects. [`hpke`]
+//! with X25519 can link the NIST curves, ML-KEM and X-Wing too, with all
+//! three of its AEADs, though [`agreement`] links only the curves the caller
+//! names. An RSA-OAEP key links OAEP with every hash, and [`rsa`] signing
 //! or verifying with an algorithm chosen at run time links every padding and
 //! hash.
 //!
@@ -234,6 +234,9 @@ pub mod doc {
 
 /// Key agreement: X25519, and ECDH on P-256, P-384, and P-521.
 ///
+/// Each key and secret names its curve, so a program links only the curves it
+/// uses, and agreeing with a peer's key on another fails to compile.
+///
 /// A shared secret is not uniformly random, so derive keys from it with a KDF
 /// such as [`hkdf`] rather than using its bytes directly.
 ///
@@ -241,18 +244,17 @@ pub mod doc {
 /// use rind::agreement::*;
 /// use rind::hkdf;
 ///
-/// let alice = PrivateKey::generate(&X25519).unwrap();
-/// let bob = PrivateKey::generate(&X25519).unwrap();
+/// let alice = PrivateKey::<X25519>::generate().unwrap();
+/// let bob = PrivateKey::<X25519>::generate().unwrap();
 ///
-/// let alice_pub = alice.public_key();
-/// let bob_pub = bob.public_key();
+/// // Each side sends its public key's bytes, which the other parses.
+/// let alice_sends = alice.public_key().as_ref();
+/// let bob_sends = bob.public_key().as_ref();
+/// let bob_pub = PublicKey::new(bob_sends).expect("bob sent an invalid public key");
+/// let alice_pub = PublicKey::new(alice_sends).expect("alice sent an invalid public key");
 ///
-/// let alice_secret = alice
-///     .agree(bob_pub.as_ref())
-///     .expect("bob gave an invalid public key");
-/// let bob_secret = bob
-///     .agree(alice_pub.as_ref())
-///     .expect("alice gave an invalid public key");
+/// let alice_secret = alice.agree(&bob_pub).unwrap();
+/// let bob_secret = bob.agree(&alice_pub).unwrap();
 ///
 /// // Each side derives the same key from its secret and the handshake's salt.
 /// let salt = hkdf::Salt::new(&hkdf::HKDF_SHA256, b"handshake salt");
@@ -268,8 +270,8 @@ pub mod doc {
 /// ```
 pub mod agreement {
     pub use crate::high::agreement::{
-        Algorithm, ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey, PublicKey, Scalar, SharedSecret,
-        X25519,
+        Algorithm, EcdhP256, EcdhP384, EcdhP521, NistCurve, PrivateKey, PublicKey, Scalar,
+        SharedSecret, X25519,
     };
 }
 

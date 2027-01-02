@@ -17,11 +17,16 @@ is what `mont_products` needs of the modulus.
 
 namespace rind.portable
 
-theorem x25519_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
-    (k : mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
-    (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (x25519_agree h key k hk peer)
+-- `impl Algorithm for X25519`, which the API's generic functions call.
+open rind.portable.high.agreement.X25519.Insts renaming RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 → x25519Algorithm
+
+theorem x25519_public_key_new_panic_free (h : Runs) (b : Slice U8) :
+    PanicFree (high.agreement.PublicKey.new x25519Algorithm b) :=
+  .of_spec (x25519_public_key_new h b)
+
+theorem x25519_agree_panic_free (h : Runs) (key) (peer) :
+    PanicFree (high.agreement.PrivateKey.agree x25519Algorithm key peer) :=
+  .of_spec (x25519_agree h key peer)
 
 theorem xwing_ciphertext_new_panic_free (s : Slice U8) : PanicFree (high.kem.Ciphertext.new XWing.inst s) :=
   .of_spec (XWing.ciphertext_new s)

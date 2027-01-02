@@ -22,9 +22,6 @@ wipes!(
     crate::KeyPair,
     crate::aead::NonceCounter,
     crate::aead::RandomizedNonceKey,
-    crate::agreement::PrivateKey,
-    crate::agreement::Scalar,
-    crate::agreement::SharedSecret,
     crate::cipher::ChaCha20,
     crate::ecdsa::KeyPair,
     crate::ecdsa::Scalar,
@@ -43,6 +40,8 @@ wipes!(
     crate::hpke::PrivateKey,
     #[cfg(feature = "alloc")]
     crate::hpke::PrivateKeyBytes,
+    #[cfg(feature = "alloc")]
+    crate::hpke::PublicKey,
     #[cfg(feature = "alloc")]
     crate::hpke::Recipient,
     #[cfg(feature = "alloc")]
@@ -81,6 +80,9 @@ impl<A: crate::aead::quic::QuicAlgorithm> ZeroizeOnDrop
     for crate::aead::quic::HeaderProtectionKey<A>
 {
 }
+impl<A: crate::agreement::Algorithm> ZeroizeOnDrop for crate::agreement::PrivateKey<A> {}
+impl<A: crate::agreement::Algorithm> ZeroizeOnDrop for crate::agreement::Scalar<A> {}
+impl<A: crate::agreement::Algorithm> ZeroizeOnDrop for crate::agreement::SharedSecret<A> {}
 #[cfg(feature = "alloc")]
 impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::Seed<A> {}
 #[cfg(feature = "alloc")]

@@ -52,17 +52,21 @@ impl Curve {
         black_box(secret);
     }
 
-    /// Checks that an OpenSSL ephemeral key and `rind`'s `alg` agree on the
+    /// Checks that an OpenSSL ephemeral key and `rind`'s `A` agree on the
     /// same shared secret.
-    pub fn verify_ecdh_against_rind<const PUB: usize, const SEC: usize>(
+    pub fn verify_ecdh_against_rind<
+        A: rind::agreement::NistCurve,
+        const PUB: usize,
+        const SEC: usize,
+    >(
         &mut self,
-        alg: &'static rind::agreement::Algorithm,
     ) {
         let ossl_key = self.keygen.generate();
         let ossl_pub = ossl_evp::ec_public_key::<PUB, _>(&ossl_key);
-        let rind_key = rind::agreement::PrivateKey::generate(alg).unwrap();
+        let rind_key = rind::agreement::PrivateKey::<A>::generate().unwrap();
         let peer = self.pub_parser.parse(rind_key.public_key().as_ref());
         let secret = ossl_evp::agree::<SEC>(&ossl_key, &peer);
+        let ossl_pub = rind::agreement::PublicKey::new(&ossl_pub).unwrap();
         assert_eq!(secret, *rind_key.agree(&ossl_pub).unwrap().as_ref());
     }
 

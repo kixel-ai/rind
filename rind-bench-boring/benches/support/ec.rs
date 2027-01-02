@@ -131,12 +131,13 @@ macro_rules! curve {
             key
         }
         fn peer() -> Vec<u8> {
-            let peer = rind::agreement::PrivateKey::generate(&rind::agreement::$alg).unwrap();
+            let peer = rind::agreement::PrivateKey::<rind::agreement::$alg>::generate().unwrap();
             let bytes = peer.public_key().as_ref();
             let key = Key::generate(NID);
             let (pk, n) = key.public();
             let (secret, len) = key.agree(&Key::parse(NID, bytes));
-            assert_eq!(&secret[..len], peer.agree(&pk[..n]).unwrap().as_ref());
+            let ours = rind::agreement::PublicKey::new(&pk[..n]).unwrap();
+            assert_eq!(&secret[..len], peer.agree(&ours).unwrap().as_ref());
             bytes.to_vec()
         }
         mod $keygen {

@@ -35,7 +35,7 @@ renaming the target.
 
 namespace rind.x86_64.HpkeHacl
 open rind.haclHpke (suite kemSha256 deserializePublicKey serializePublicKey)
-open rind.x86_64.constructors (publicBytes DhKey DhPublic Key Random raw transcript wrap)
+open rind.x86_64.constructors (DhKey DhPublic Key Random publicOf p256Shared transcript wrap)
 
 /-! ## Bytes -/
 
@@ -86,9 +86,9 @@ def descriptor : Dhkem256 → high.hpke.DhKem
 
 /-- `transcript`, for these KEMs, is the slice of ExtractAndExpand HACL* covers. -/
 theorem transcript_dhkem (c : Dhkem256) (kem : high.hpke.Kem) (hid : kem.id.val = c.id)
-    (s : high.agreement.Secret) (enc pk : Slice U8) :
-    transcript hmacSha256 32 kem.id.val (bv (raw s).val) (bv enc.val) (bv pk.val) =
-      c.extractAndExpand (bv (raw s).val) (bv enc.val ++ bv pk.val) := by
+    (s enc pk : Slice U8) :
+    transcript hmacSha256 32 kem.id.val (bv s.val) (bv enc.val) (bv pk.val) =
+      c.extractAndExpand (bv s.val) (bv enc.val ++ bv pk.val) := by
   rw [transcript, hid]
   cases c <;> rfl
 
@@ -145,27 +145,26 @@ theorem x25519_dh (sk peer : List U8) :
   · simp [h]
   · simp [h, Ne.symm h]
 
-theorem transcript_x25519 (kem : high.hpke.Kem) (hid : kem.id.val = 32) (s : high.agreement.Secret)
-    (enc pk : Slice U8) :
-    transcript hmacSha256 32 kem.id.val (bv (raw s).val) (bv enc.val) (bv pk.val) =
-      Dhkem256.x25519.extractAndExpand (rind.haclHpke.prepareDh (suite .x25519 kdf aead) (bv (raw s).val))
+theorem transcript_x25519 (kem : high.hpke.Kem) (hid : kem.id.val = 32) (s enc pk : Slice U8) :
+    transcript hmacSha256 32 kem.id.val (bv s.val) (bv enc.val) (bv pk.val) =
+      Dhkem256.x25519.extractAndExpand (rind.haclHpke.prepareDh (suite .x25519 kdf aead) (bv s.val))
         (serializePublicKey (suite .x25519 kdf aead) (bv enc.val) ++
           serializePublicKey (suite .x25519 kdf aead) (bv pk.val)) :=
   transcript_dhkem .x25519 kem hid s enc pk
 
 theorem x25519_agreement {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} {sk peer : List U8}
-    (hl : peer.length = 32) {a} (h : constructors.xAgreement o (leNat sk) peer a) :
+    {a} (h : constructors.xAgreement o (leNat sk) peer a) :
     match a with
-    | .Ok s => rind.haclHpke.dh .curve25519 (bv sk) (bv peer) = some (bv (raw s).val)
+    | .Ok s => rind.haclHpke.dh .curve25519 (bv sk) (bv peer) = some (bv s.val)
     | .Err _ => rind.haclHpke.dh .curve25519 (bv sk) (bv peer) = none := by
-  rw [constructors.xAgreement, ite_eq_left hl] at h
-  change if rfcx25519 (leNat sk) (leNat peer) = 0 then _ else ∃ s : Std.Array U8 32#usize, _ ∧ leNat s.val = rfcx25519 (leNat sk) (leNat peer) at h
+  rw [constructors.xAgreement] at h
+  change if rfcx25519 (leNat sk) (leNat peer) = 0 then _ else ∃ s : Slice U8, _ ∧ _ ∧ leNat s.val = rfcx25519 (leNat sk) (leNat peer) at h
   rw [x25519_dh]
   split at h
   · subst h; simp [*]
-  · obtain ⟨s, rfl, hs⟩ := h
-    simp only [*, ↓reduceIte, Option.some.injEq, raw, Array.val_to_slice]
-    exact ((natToBytesLe_iff _ _ _ (rfcx25519_lt _ _)).mpr ⟨by simp, hs⟩).symm
+  · obtain ⟨s, rfl, hl, hs⟩ := h
+    simp only [*, ↓reduceIte, Option.some.injEq]
+    exact ((natToBytesLe_iff _ _ _ (rfcx25519_lt _ _)).mpr ⟨hl, hs⟩).symm
 
 theorem p256_public {sk own : List U8} (hn : beNat sk < n256) (h : p256PublicKey (beNat sk) own) :
     ∃ pk, rind.haclHpke.secretToPublic .p256 (bv sk) = some pk ∧
@@ -196,44 +195,66 @@ theorem p256_serialize {b : List U8} (hl : b.length = 65) (h4 : b.head? = some 4
     change rind.hacl.create 1 (rind.hacl.u8 4) ++ ((bv (4#u8 :: xy)).drop 1).take 64 = _
     rw [this]; rfl
 
+/-- HACL* loads the point an uncompressed encoding names. -/
+theorem p256_load {b : List U8} (h4 : b.head? = some 4#u8) (hc : p256OnCurve (some (x962Coords b))) :
+    rind.spec.hacl.affPointLoad (deserializePublicKey (suite .p256 kdf aead) (bv b)) = some (x962Coords b) := by
+  have h := P256Hacl.uncompressed_load b
+  rw [ite_eq_left ⟨h4, hc⟩] at h
+  change (rind.spec.hacl.pkUncompressedToRaw (bv b)).bind _ = _ at h
+  rwa [p256_raw kdf aead h4, Option.bind_some] at h
+
 theorem p256_dh_ok {sk b : List U8} (hn : beNat sk < n256) (h4 : b.head? = some 4#u8)
-    {s : high.agreement.Secret} (h : p256Agreement (beNat sk) b (.Ok s)) :
+    (hc : p256OnCurve (some (x962Coords b))) {s : Slice U8} (h : p256Shared (beNat sk) b (.Ok s)) :
     ∃ z, rind.haclHpke.dh .p256 (bv sk) (deserializePublicKey (suite .p256 kdf aead) (bv b)) = some z ∧
-      rind.haclHpke.prepareDh (suite .p256 kdf aead) z = bv (raw s).val := by
-  obtain ⟨x, rfl, -, pk, z, hpk, hz, hx⟩ := (P256Hacl.p256Agreement_ok sk b hn s).mp h
-  cases (p256_raw kdf aead h4).symm.trans hpk
+      rind.haclHpke.prepareDh (suite .p256 kdf aead) z = bv s.val := by
+  obtain ⟨a | _, ha, he⟩ := h <;> cases he
+  obtain ⟨z, hz, hx⟩ := (P256Hacl.p256Agreement_ok sk hn _ _ (p256_load kdf aead h4 hc) a).mp ha
   refine ⟨z, hz, ?_⟩
   change rind.hacl.sub z 0 32 = _
-  rw [← hx, raw, Array.val_to_slice]
+  rw [← hx, Array.val_to_slice]
   rfl
 
-theorem p256_dh_err {sk b : List U8} (hn : beNat sk < n256) (hl : b.length = 65)
-    (h4 : b.head? = some 4#u8) {e} (h : p256Agreement (beNat sk) b (.Err e)) :
+theorem p256_dh_err {sk b : List U8} (hn : beNat sk < n256) (h4 : b.head? = some 4#u8)
+    (hc : p256OnCurve (some (x962Coords b))) {e} (h : p256Shared (beNat sk) b (.Err e)) :
     rind.haclHpke.dh .p256 (bv sk) (deserializePublicKey (suite .p256 kdf aead) (bv b)) = none := by
-  rw [Option.eq_none_iff_forall_ne_some]
-  intro z hz
-  exact (P256Hacl.p256Agreement_err sk b hn).mp ⟨e, h⟩ ⟨_, hl, _, z, p256_raw kdf aead h4, hz, rfl⟩
+  obtain ⟨_ | e, ha, he⟩ := h <;> cases he
+  exact (P256Hacl.p256Agreement_err sk hn _ _ (p256_load kdf aead h4 hc)).mp ⟨e, ha⟩
+
+theorem p256_dh_off {sk b : List U8} (h4 : b.head? = some 4#u8) (hc : ¬ p256OnCurve (some (x962Coords b))) :
+    rind.haclHpke.dh .p256 (bv sk) (deserializePublicKey (suite .p256 kdf aead) (bv b)) = none := by
+  have h := P256Hacl.uncompressed_load b
+  rw [ite_eq_right fun h => hc h.2] at h
+  change (rind.spec.hacl.pkUncompressedToRaw (bv b)).bind _ = _ at h
+  rw [p256_raw kdf aead h4, Option.bind_some] at h
+  change rind.spec.hacl.ecdh _ (rind.spec.hacl.bytes sk) = none
+  rw [rind.spec.hacl.ecdh_eq, h, Option.map_none, ite_self]
 
 /-! ## Keys -/
 
 theorem key_p256 {d : high.hpke.DhKem} {k : DhKey} {n pub ag} (key : Key d k n pub ag)
     (hd : d = constructors.p256 := by rfl) :
-    n < n256 ∧ p256Key n k ∧ pub = p256PublicKey n ∧ ag = p256Agreement n := by
+    ∃ x, k = .P256 x ∧ n < n256 ∧ p256Key n x ∧ ag = p256Shared n := by
   cases key with
-  | p256 hn hk => exact ⟨hn, hk, rfl, rfl⟩
+  | p256 hn hk => exact ⟨_, rfl, hn, hk, rfl⟩
   | _ => exact absurd (congrArg high.hpke.DhKem.public_len hd) (by decide)
 
-theorem key_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} {d : high.hpke.DhKem} {k : DhKey}
-    {n m pub ag} (key : Key d k n pub ag) (hk : x25519Key o m k)
-    (hd : d = constructors.x25519 := by rfl) :
-    pub = (fun b => b.length = 32 ∧ leNat b = rfcx25519 m 9) ∧ ag = constructors.xAgreement o m := by
+theorem key_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} {d : high.hpke.DhKem}
+    {x} {n m pub ag} (key : Key d (.X25519 x) n pub ag) (hk : x25519Key o m x) :
+    ag = constructors.xAgreement o m := by
   cases key with
   | x _ hn =>
-    obtain ⟨x, hx, rfl, -⟩ := hn
-    obtain ⟨y, hy, rfl, -⟩ := hk
-    cases hx.symm.trans hy
-    exact ⟨rfl, rfl⟩
-  | _ => exact absurd (congrArg high.hpke.DhKem.public_len hd) (by decide)
+    obtain rfl := hn.1.symm.trans hk.1
+    rfl
+
+theorem x25519_own {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} {sk : List U8} {x}
+    (hk : x25519Key o (leNat sk) x) :
+    rind.haclHpke.secretToPublic .curve25519 (bv sk) = some (bv (publicBytes (.X25519 x.public)).val) :=
+  (x25519_public _ _).mp ⟨by simp, by rw [publicBytes_x25519]; exact hk.2⟩
+
+theorem p256_own {sk : List U8} (hn : beNat sk < n256) {x : P256PrivateKey} (hk : p256Key (beNat sk) x) :
+    ∃ pk, rind.haclHpke.secretToPublic .p256 (bv sk) = some pk ∧
+      serializePublicKey (suite .p256 kdf aead) pk = bv (publicBytes (.P256 x.public)).val :=
+  p256_public kdf aead hn (by simpa using hk.2.encoded)
 
 /-- Every number that fits is what some bytes encode. -/
 theorem exists_beNat (k n : Nat) (hn : n < 256 ^ k) : ∃ b : List U8, b.length = k ∧ beNat b = n := by
@@ -245,9 +266,9 @@ theorem exists_beNat (k n : Nat) (hn : n < 256 ^ k) : ∃ b : List U8, b.length 
 
 /-! ## Encapsulation -/
 
-/-- What `encapsulate` returns for the scalar `sk` behind `k`: HACL*'s shared
-secret and encapsulated key, or an error where HACL* gives none. -/
-def Encapsulated (kem : high.hpke.Kem) (k : DhKey) (own : Slice U8) (expected : Option (List Byte × List Byte))
+/-- What `encapsulate` returns for the ephemeral key encoded as `own`: HACL*'s
+shared secret and encapsulated key, or an error where HACL* gives none. -/
+def Encapsulated (kem : high.hpke.Kem) (own : Slice U8) (expected : Option (List Byte × List Byte))
     (r : core.result.Result (high.hpke.EncapsulatedKey × high.hpke.SharedSecret) error.Error) : Prop :=
   match expected with
   | some (ss, enc) => bv own.val = enc ∧
@@ -259,28 +280,32 @@ def Encapsulated (kem : high.hpke.Kem) (k : DhKey) (own : Slice U8) (expected : 
 theorem encap_p256 (kem : high.hpke.Kem) (hid : kem.id.val = 16) (h : Runs) (hr : RunsHmac .HMAC_SHA256)
     (hv : RunsP256) (d : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
     (hf : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (d, out))
-    (peer : DhPublic) (b : Slice U8) (hp : publicBytes peer ⦃ p => p = b ⦄)
-    (hl : b.length = 65) (h4 : b.val.head? = some 4#u8) :
-    high.hpke.PublicKey.encapsulate ⟨kem, .Dh peer constructors.p256⟩ ⦃ r =>
+    {P} (peer : P256PublicKey) (hp : p256Peer P peer) :
+    high.hpke.PublicKey.encapsulate ⟨kem, .Dh (.P256 peer) constructors.p256⟩ ⦃ r =>
       (p256Keygen d out (.Err .RngFailed) ∧ r = .Err .RngFailed) ∨
-      ∃ k sk own, p256Keygen d out (.Ok k) ∧ sk.length = 32 ∧ p256Key (beNat sk) k ∧
-        publicBytes k.public = ok own ∧
-        Encapsulated kem k own (rind.haclHpke.encap kemSha256 64 32 (suite .p256 kdf aead) (bv sk)
-          (deserializePublicKey (suite .p256 kdf aead) (bv b.val))) r ⦄ := by
-  apply WP.spec_mono (constructors.encap_dh (d := constructors.p256) kem h hr (.p256 hv d out hf) peer hp (by omega))
-  rintro r (hr | ⟨k, n, pub, ag, own, hg, key, hpub, hown, a, ha, hres⟩)
-  · exact .inl hr
+      ∃ k sk, p256Keygen d out (.Ok k) ∧ sk.length = 32 ∧ p256Key (beNat sk) k ∧
+        Encapsulated kem (publicBytes (.P256 k.public)) (rind.haclHpke.encap kemSha256 64 32
+          (suite .p256 kdf aead) (bv sk)
+          (deserializePublicKey (suite .p256 kdf aead) (bv (publicBytes (.P256 peer)).val))) r ⦄ := by
+  have h4 : (publicBytes (.P256 peer)).val.head? = some 4#u8 := by simpa using hp.2.2.1
+  have hl : (publicBytes (.P256 peer)).val.length = 65 := by simp
+  have hc : p256OnCurve (some (x962Coords (publicBytes (.P256 peer)).val)) := by
+    rw [publicBytes_p256, hp.2.2.2]; exact hp.1
+  apply WP.spec_mono (constructors.encap_dh (d := constructors.p256) kem h hr (.p256 hv d out hf) _ (.p256 hp))
+  rintro r (⟨⟨_ | e, hg, he⟩, hr⟩ | ⟨_, n, pub, ag, ⟨k | _, hg, he⟩, key, a, ha, hres⟩) <;> cases he
+  · exact .inl ⟨hg, hr⟩
   refine .inr ?_
-  obtain ⟨hn, hk, rfl, rfl⟩ := key_p256 key
+  obtain ⟨_, he, hn, hk, rfl⟩ := key_p256 key
+  cases he
   obtain ⟨sk, hsl, rfl⟩ := exists_beNat 32 n (hn.trans (by norm_num [n256]))
-  refine ⟨k, sk, own, hg, hsl, hk, hown, ?_⟩
-  obtain ⟨pk, hpk, hs⟩ := p256_public kdf aead hn hpub
+  refine ⟨k, sk, hg, hsl, hk, ?_⟩
+  obtain ⟨pk, hpk, hs⟩ := p256_own kdf aead hn hk
   cases a with
   | Err e =>
-    rw [encap_none .p256 kdf aead (p256_dh_err kdf aead hn hl h4 ha)]
+    rw [encap_none .p256 kdf aead (p256_dh_err kdf aead hn h4 hc ha)]
     exact ⟨e, hres⟩
   | Ok s =>
-    obtain ⟨z, hz, hx⟩ := p256_dh_ok kdf aead hn h4 ha
+    obtain ⟨z, hz, hx⟩ := p256_dh_ok kdf aead hn h4 hc ha
     rw [encap_some .p256 kdf aead hpk hz, hs, hx, p256_serialize kdf aead hl h4]
     obtain ⟨sh, rfl, hsh⟩ := hres
     exact ⟨rfl, sh, rfl, by rwa [← transcript_dhkem .p256 kem hid]⟩
@@ -288,37 +313,37 @@ theorem encap_p256 (kem : high.hpke.Kem) (hid : kem.id.val = 16) (h : Runs) (hr 
 theorem encap_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
     (kem : high.hpke.Kem) (hid : kem.id.val = 32) (h : Runs) (hr : RunsHmac .HMAC_SHA256)
     (hc : CurveIfmaLadder o) (d : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
-    (hf : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (d, out))
-    (peer : DhPublic) (b : Slice U8) (hp : publicBytes peer ⦃ p => p = b ⦄) (hl : b.length = 32) :
-    high.hpke.PublicKey.encapsulate ⟨kem, .Dh peer constructors.x25519⟩ ⦃ r =>
+    (hf : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (d, out)) (peer) :
+    high.hpke.PublicKey.encapsulate ⟨kem, .Dh (.X25519 peer) constructors.x25519⟩ ⦃ r =>
       match (generalizing := false) d with
       | .Err _ => r = core.result.Result.Err error.Error.RngFailed
-      | .Ok _ => ∃ k own, x25519Key o (leNat out.val) k ∧ publicBytes k.public = ok own ∧
-        Encapsulated kem k own (rind.haclHpke.encap kemSha256 64 32 (suite .x25519 kdf aead) (bv out.val)
-          (deserializePublicKey (suite .x25519 kdf aead) (bv b.val))) r ⦄ := by
-  apply WP.spec_mono (constructors.encap_dh (d := constructors.x25519) kem h hr (.x hc d out hf) peer hp (by omega))
-  rintro r (⟨hg, hr⟩ | ⟨k, n, pub, ag, own, hg, key, hpub, hown, a, ha, hres⟩)
+      | .Ok _ => ∃ k, x25519Key o (leNat out.val) k ∧
+        Encapsulated kem (publicBytes (.X25519 k.public)) (rind.haclHpke.encap kemSha256 64 32
+          (suite .x25519 kdf aead) (bv out.val)
+          (deserializePublicKey (suite .x25519 kdf aead) (bv (publicBytes (.X25519 peer)).val))) r ⦄ := by
+  apply WP.spec_mono (constructors.encap_dh (d := constructors.x25519) kem h hr (.x hc d out hf) _ (.x peer))
+  rintro r (⟨hg, hr⟩ | ⟨_, n, pub, ag, hg, key, a, ha, hres⟩)
   · cases d with
     | Err _ => exact hr
     | Ok _ => obtain ⟨_, h, _⟩ := hg; cases h
   cases d with
   | Err _ => cases hg
   | Ok _ =>
-    obtain ⟨_, h, hk⟩ := hg
+    obtain ⟨k, h, hk⟩ := hg
     cases h
-    obtain ⟨rfl, rfl⟩ := key_x25519 key hk
-    have hpk := (x25519_public _ _).mp hpub
-    have hz := x25519_agreement hl ha
-    refine ⟨k, own, hk, hown, ?_⟩
-    rw [show deserializePublicKey (suite .x25519 kdf aead) (bv b.val) = bv b.val from rfl]
+    obtain rfl := key_x25519 key hk
+    have hz := x25519_agreement ha
+    refine ⟨k, hk, ?_⟩
+    rw [show deserializePublicKey (suite .x25519 kdf aead) (bv (publicBytes (.X25519 peer)).val) =
+      bv (publicBytes (.X25519 peer)).val from rfl]
     cases a with
     | Err e =>
       rw [encap_none .x25519 kdf aead hz]
       exact ⟨e, hres⟩
     | Ok s =>
-      rw [encap_some .x25519 kdf aead hpk hz]
+      rw [encap_some .x25519 kdf aead (x25519_own hk) hz]
       obtain ⟨sh, rfl, hsh⟩ := hres
-      exact ⟨rfl, sh, rfl, transcript_x25519 kdf aead kem hid s own b ▸ hsh⟩
+      exact ⟨rfl, sh, rfl, transcript_x25519 kdf aead kem hid s _ _ ▸ hsh⟩
 
 /-! ## Decapsulation -/
 
@@ -330,12 +355,11 @@ def Decapsulated (kem : high.hpke.Kem) (expected : Option (List Byte))
   | some ss => ∃ sh, r = .Ok sh ∧ SharedSecretOf kem ss sh
   | none => ∃ e, r = .Err e
 
-/-- `p256Agreement` reads the coordinates alone, so normalizing a key changes
-nothing. -/
+/-- An uncompressed key that parses holds the point its bytes name. -/
 theorem p256_parsed {b : Slice U8} (hl : b.length = 65) (h4 : b.val.head? = some 4#u8) {p}
-    (h : constructors.Parsed constructors.p256 b p) (n : Nat) :
+    (h : constructors.Parsed constructors.p256 b p) :
     match p with
-    | .Ok pk => ∀ u, publicBytes pk = ok u → p256Agreement n u.val = p256Agreement n b.val
+    | .Ok pk => ∃ k, pk = .P256 k ∧ p256Peer (some (x962Coords b.val)) k
     | .Err _ => ¬ p256OnCurve (some (x962Coords b.val)) := by
   obtain ⟨t, xy, hb⟩ : ∃ t xy, b.val = t :: xy := by
     cases hb : b.val with
@@ -343,49 +367,38 @@ theorem p256_parsed {b : Slice U8} (hl : b.length = 65) (h4 : b.val.head? = some
     | cons t xy => exact ⟨t, xy, rfl⟩
   obtain rfl : t = 4#u8 := by simpa [hb] using h4
   have hl' : b.val.length = 65 := hl
-  simp only [constructors.Parsed, high.agreement.ECDH_P256, P256.sec1Outcome, hb, ↓reduceIte] at h
+  simp only [constructors.Parsed, P256.sec1Outcome, hb, ↓reduceIte] at h
   rw [← hb] at h
   simp only [P256.x962Outcome, h4, hl', ↓reduceIte] at h
   split at h
-  · obtain ⟨pk, rfl, -, u, hu, hul, hu4, hc⟩ := h
-    intro u' hu'
-    rw [publicBytes] at hu'
-    rw [hu', WP.spec_ok] at hu
-    subst hu
-    have hul' : u'.val.length = 65 := hul
-    have hc := Option.some.inj hc
-    funext r
-    simp only [p256Agreement, hu4, h4, hul', hl', hc]
+  · obtain ⟨pk, rfl, hk⟩ := h
+    exact hk
   · subst h; assumption
 
-theorem p256_dh_off {sk : List U8} {b : List U8} (hn : beNat sk < n256) (hl : b.length = 65)
-    (h4 : b.head? = some 4#u8) (hc : ¬ p256OnCurve (some (x962Coords b))) :
-    rind.haclHpke.dh .p256 (bv sk) (deserializePublicKey (suite .p256 kdf aead) (bv b)) = none :=
-  p256_dh_err kdf aead hn hl h4 (e := .KeyRejected .NotOnCurve) (by simp [p256Agreement, h4, hl, hc])
-
 theorem decap_p256 (h : Runs) (held : Held) (hr : RunsHmac .HMAC_SHA256)
-    (k : DhKey) (sk : List U8) (hn : beNat sk < n256) (hk : p256Key (beNat sk) k)
+    (k : P256PrivateKey) (sk : List U8) (hn : beNat sk < n256) (hk : p256Key (beNat sk) k)
     (pk : high.hpke.PublicKey) (hid : pk.kem.id.val = 16)
     (b : Slice U8) (hl : b.length = 65) (h4 : b.val.head? = some 4#u8) :
-    high.hpke.PrivateKey.decapsulate ⟨.Dh k constructors.p256, pk⟩ b ⦃ r =>
+    high.hpke.PrivateKey.decapsulate ⟨.Dh (.P256 k) constructors.p256, pk⟩ b ⦃ r =>
       Decapsulated pk.kem (rind.haclHpke.decap kemSha256 64 32 (suite .p256 kdf aead) (bv b.val) (bv sk)) r ⦄ := by
-  apply WP.spec_mono (constructors.decap_dh (d := constructors.p256) h held hr (.p256 hn hk) pk (by omega))
+  apply WP.spec_mono (constructors.decap_dh (d := constructors.p256) h held hr (.p256 hn hk) pk b)
   rintro r ⟨p, hp, hres⟩
-  have hp := p256_parsed hl h4 hp (beNat sk)
+  have hp := p256_parsed hl h4 hp
   cases p with
   | Err e =>
-    rw [decap_none .p256 kdf aead (p256_dh_off kdf aead hn hl h4 hp)]
+    rw [decap_none .p256 kdf aead (p256_dh_off kdf aead h4 hp)]
     exact ⟨e, hres⟩
   | Ok peer =>
-    obtain ⟨u, own, hu, hown, hpub, a, ha, hres⟩ := hres
-    rw [hp u hu] at ha
-    obtain ⟨pkR, hpk, hs⟩ := p256_public kdf aead hn hpub
+    obtain ⟨peer, rfl, hc, -, -, hq⟩ := hp
+    obtain ⟨a, ha, hres⟩ := hres
+    replace ha : p256Shared (beNat sk) b.val a := by rwa [publicBytes_p256, p256Shared, hq] at ha
+    obtain ⟨pkR, hpk, hs⟩ := p256_own kdf aead hn hk
     cases a with
     | Err e =>
-      rw [decap_none .p256 kdf aead (p256_dh_err kdf aead hn hl h4 ha)]
+      rw [decap_none .p256 kdf aead (p256_dh_err kdf aead hn h4 hc ha)]
       exact ⟨e, hres⟩
     | Ok s =>
-      obtain ⟨z, hz, hx⟩ := p256_dh_ok kdf aead hn h4 ha
+      obtain ⟨z, hz, hx⟩ := p256_dh_ok kdf aead hn h4 hc ha
       rw [decap_some .p256 kdf aead hz hpk, hs, hx]
       obtain ⟨sh, rfl, hsh⟩ := hres
       exact ⟨sh, rfl, by rwa [← transcript_dhkem .p256 pk.kem hid]⟩
@@ -393,49 +406,49 @@ theorem decap_p256 (h : Runs) (held : Held) (hr : RunsHmac .HMAC_SHA256)
 set_option maxRecDepth 2000 in
 theorem decap_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
     (h : Runs) (held : Held) (hr : RunsHmac .HMAC_SHA256) (hc : CurveIfmaLadder o)
-    (k : DhKey) (sk : List U8) (hk : x25519Key o (leNat sk) k)
+    (k) (sk : List U8) (hk : x25519Key o (leNat sk) k)
     (pk : high.hpke.PublicKey) (hid : pk.kem.id.val = 32) (b : Slice U8) (hl : b.length = 32) :
-    high.hpke.PrivateKey.decapsulate ⟨.Dh k constructors.x25519, pk⟩ b ⦃ r =>
+    high.hpke.PrivateKey.decapsulate ⟨.Dh (.X25519 k) constructors.x25519, pk⟩ b ⦃ r =>
       Decapsulated pk.kem (rind.haclHpke.decap kemSha256 64 32 (suite .x25519 kdf aead) (bv b.val) (bv sk)) r ⦄ := by
-  apply WP.spec_mono (constructors.decap_dh (d := constructors.x25519) h held hr (.x hc hk) pk (by omega))
+  apply WP.spec_mono (constructors.decap_dh (d := constructors.x25519) h held hr (.x hc hk) pk b)
   rintro r ⟨p, hp, hres⟩
-  simp only [constructors.Parsed, high.agreement.X25519, hl, ↓reduceIte] at hp
-  obtain ⟨peer, rfl, -, hb⟩ := hp
-  obtain ⟨u, own, hu, hown, hpub, a, ha, hres⟩ := hres
-  rw [hu, WP.spec_ok] at hb
-  subst hb
-  have hpk := (x25519_public _ _).mp hpub
-  have hz := x25519_agreement hl ha
+  simp only [constructors.Parsed, hl, ↓reduceIte] at hp
+  obtain ⟨peer, rfl, hb⟩ := hp
+  obtain ⟨a, ha, hres⟩ := hres
+  rw [publicBytes_x25519, hb] at ha
+  have hpk := x25519_own hk
+  have hz := x25519_agreement ha
   cases a with
   | Err e =>
-    rw [decap_none .x25519 kdf aead (enc := bv u.val) hz]
+    rw [decap_none .x25519 kdf aead (enc := bv b.val) hz]
     exact ⟨e, hres⟩
   | Ok s =>
-    rw [decap_some .x25519 kdf aead (enc := bv u.val) hz hpk]
+    rw [decap_some .x25519 kdf aead (enc := bv b.val) hz hpk]
     obtain ⟨sh, rfl, hsh⟩ := hres
-    exact ⟨sh, rfl, transcript_x25519 kdf aead pk.kem hid s u own ▸ hsh⟩
+    exact ⟨sh, rfl, transcript_x25519 kdf aead pk.kem hid s b _ ▸ hsh⟩
 
 /-! ## Key derivation -/
 
 /-- What `derive` returns: a pair whose scalar, by `holds`, and public key are
 HACL*'s, or a refusal where HACL*'s counter runs out. -/
-def DerivedPair (kem : high.hpke.Kem) (d : high.hpke.DhKem) (holds : List Byte → DhKey → Prop)
+def DerivedPair {K : Type} (kem : high.hpke.Kem) (d : high.hpke.DhKem) (hold : K → DhKey)
+    (holds : List Byte → K → Prop)
     (expected : Option (List Byte × List Byte)) (r : core.result.Result high.hpke.PrivateKey error.Error) : Prop :=
   match expected with
-  | some (sk, pk) => ∃ key own, r = .Ok ⟨.Dh key d, ⟨kem, .Dh key.public d⟩⟩ ∧ holds sk key ∧
-      publicBytes key.public = ok own ∧ bv own.val = pk
+  | some (sk, pk) => ∃ key, r = .Ok ⟨.Dh (hold key) d, ⟨kem, .Dh (publicOf (hold key)) d⟩⟩ ∧ holds sk key ∧
+      bv (publicBytes (publicOf (hold key))).val = pk
   | none => r = .Err (.KeyRejected .ScalarOutOfRange)
 
 theorem derive_p256 (he : ∃ e, low.entry.Entry.new_secret = ok e) (h : Runs) (hv : RunsP256)
     (hr : RunsHmac .HMAC_SHA256) (kem : high.hpke.Kem) (hkem : high.hpke.DHKEM_P256_HKDF_SHA256 = ok kem)
     (b : Slice U8) (hi : b.length ≤ 2 ^ 56) :
     setup.high.hpke.PrivateKey.derive kem b ⦃ r =>
-      DerivedPair kem constructors.p256 (fun sk => p256Key (rind.hacl.natFromIntseqBe sk))
+      DerivedPair kem constructors.p256 .P256 (fun sk => p256Key (rind.hacl.natFromIntseqBe sk))
         (rind.haclHpke.deriveKeyPair kemSha256 64 32 (suite .p256 kdf aead) (bv b.val)) r ⦄ := by
   apply WP.spec_mono (constructors.derive_p256 he h hv hr hkem hi)
   rintro _ ⟨x, hx, rfl⟩
   rw [rind.haclHpke.correspondence.dhkem_deriveKeyPair]
-  change Derived _ _ (Dhkem256.p256.deriveScalar (bv b.val)) x at hx
+  change Derived _ _ _ _ (Dhkem256.p256.deriveScalar (bv b.val)) x at hx
   cases hs : Dhkem256.p256.deriveScalar (bv b.val) with
   | none =>
     rw [hs] at hx
@@ -453,20 +466,18 @@ theorem derive_p256 (he : ∃ e, low.entry.Entry.new_secret = ok e) (h : Runs) (
     rw [rind.haclHpke.correspondence.scalarValue_eq] at hk
     have hn := ((rind.haclHpke.correspondence.secretToPublic_isSome sk).mp (Option.isSome_iff_exists.mpr ⟨_, hpk⟩)).2
     have hk' := hk
-    obtain ⟨-, -, -, hpub⟩ := hk'
-    obtain ⟨own, hown, hpub⟩ := constructors.returned hpub
-    rw [← hbe] at hpub hn
-    obtain ⟨pk', hpk', hs'⟩ := p256_public kdf aead hn hpub
+    rw [← hbe] at hk' hn
+    obtain ⟨pk', hpk', hs'⟩ := p256_own kdf aead hn hk'
     rw [hskb] at hpk'
     cases hpk.symm.trans hpk'
-    exact ⟨key, own, rfl, hk, hown, hs'.symm⟩
+    exact ⟨key, rfl, hk, hs'.symm⟩
 
 theorem derive_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
     (he : ∃ e, low.entry.Entry.new_secret = ok e) (h : Runs) (hc : CurveIfma o)
     (hr : RunsHmac .HMAC_SHA256) (kem : high.hpke.Kem) (hkem : high.hpke.DHKEM_X25519_HKDF_SHA256 = ok kem)
     (b : Slice U8) (hi : b.length ≤ 2 ^ 56) :
     setup.high.hpke.PrivateKey.derive kem b ⦃ r =>
-      DerivedPair kem constructors.x25519 (fun sk => x25519Key o (rind.hacl.curve25519.natFromBytesLe sk))
+      DerivedPair kem constructors.x25519 .X25519 (fun sk => x25519Key o (rind.hacl.curve25519.natFromBytesLe sk))
         (rind.haclHpke.deriveKeyPair kemSha256 64 32 (suite .x25519 kdf aead) (bv b.val)) r ⦄ := by
   apply WP.spec_mono (constructors.derive_x25519 he h hc hr hkem hi)
   rintro _ ⟨key, rfl, hk⟩
@@ -475,17 +486,15 @@ theorem derive_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
   change x25519Key o (leNat (ofBv (deriveX25519 hmacSha256 (bv b.val)))) key at hk
   generalize deriveX25519 hmacSha256 (bv b.val) = sk at hk ⊢
   have hskb : bv (ofBv sk) = sk := by simp [ofBv, bv, List.map_map]
-  have hk' := hk
-  obtain ⟨-, -, -, hpub⟩ := hk'
-  obtain ⟨own, hown, hpub⟩ := constructors.returned hpub
-  have hpk := (x25519_public (ofBv sk) own.val).mp hpub
+  have hpk := x25519_own hk
   rw [hskb] at hpk
   rw [← natFromBytesLe_bv, hskb] at hk
-  have hw : rind.haclHpke.correspondence.withPublic (suite .x25519 kdf aead) sk = some (sk, bv own.val) := by
+  have hw : rind.haclHpke.correspondence.withPublic (suite .x25519 kdf aead) sk =
+      some (sk, bv (publicBytes (.X25519 key.public)).val) := by
     change (rind.haclHpke.secretToPublic .curve25519 sk).map _ = _
     rw [hpk]; rfl
   rw [Option.bind_some, hw]
-  exact ⟨key, own, rfl, hk, hown, rfl⟩
+  exact ⟨key, rfl, hk, rfl⟩
 
 /-! ## Export-only setup -/
 
@@ -580,9 +589,9 @@ theorem ready_iff {a : high.hpke.Aead} (ha : rustAead aead = some a) (kem : high
     rind.haclHpke.correspondence.dhkem_scheduleSuiteId]
   cases aead <;> cases ha <;> simp only [setup.Ready, hk, hh, hid, hq] <;> exact Iff.rfl
 
-/-- What `Sender::new` returns for the scalar behind `k`: HACL*'s encapsulated
-key and encryption context, or an error where HACL* gives none. -/
-def SenderSetup (kem : high.hpke.Kem) (holds : List Byte → high.hpke.AeadKey → Prop) (k : DhKey) (own : Slice U8)
+/-- What `Sender::new` returns for the ephemeral key encoded as `own`: HACL*'s
+encapsulated key and encryption context, or an error where HACL* gives none. -/
+def SenderSetup (kem : high.hpke.Kem) (holds : List Byte → high.hpke.AeadKey → Prop) (own : Slice U8)
     (expected : Option (List Byte × rind.haclHpke.EncryptionContext))
     (r : core.result.Result (high.hpke.EncapsulatedKey × high.hpke.Sender) error.Error) : Prop :=
   match expected with
@@ -614,11 +623,11 @@ variable {c kdf aead} {a : high.hpke.Aead} {holds : List Byte → high.hpke.Aead
 /-- Setup over an encapsulation that is HACL*'s is HACL*'s setup. -/
 theorem sender_of_encap (ha : rustAead aead = some a) {kem : high.hpke.Kem} {key : high.hpke.Encap}
     (hid : kem.id.val = c.id) (hr : RunsHmac (kdfAlgorithm kdf)) (hk : HpkeAead a.cipher holds) (info : Slice U8)
-    (hi : info.length ≤ 2 ^ 56) {k : DhKey} {own : Slice U8} {skE pkR : List Byte} {r}
+    (hi : info.length ≤ 2 ^ 56) {own : Slice U8} {skE pkR : List Byte} {r}
     (he : high.hpke.PublicKey.encapsulate ⟨kem, key⟩ = ok r)
-    (h : Encapsulated kem k own (rind.haclHpke.encap kemSha256 64 32 (suite c kdf aead) skE pkR) r) :
+    (h : Encapsulated kem own (rind.haclHpke.encap kemSha256 64 32 (suite c kdf aead) skE pkR) r) :
     high.hpke.Sender.new ⟨rustKdf kdf, a⟩ ⟨kem, key⟩ info ⦃ r =>
-      SenderSetup c kdf aead kem holds k own (senderOf c kdf aead skE pkR (bv info.val)) r ⦄ := by
+      SenderSetup c kdf aead kem holds own (senderOf c kdf aead skE pkR (bv info.val)) r ⦄ := by
   have hh : (rustKdf kdf).hkdf = kdfAlgorithm kdf := by cases kdf <;> rfl
   rw [senderOf, rind.haclHpke.setupBaseS]
   cases hx : rind.haclHpke.encap kemSha256 64 32 (suite c kdf aead) skE pkR with
@@ -673,21 +682,19 @@ theorem sender_p256 (ha : rustAead aead = some a) (kem : high.hpke.Kem) (hid : k
     (hs : RunsHmac .HMAC_SHA256) (hr : RunsHmac (kdfAlgorithm kdf)) (hk : HpkeAead a.cipher holds)
     (hv : RunsP256) (d : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
     (hf : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (d, out))
-    (peer : DhPublic) (b : Slice U8) (hp : publicBytes peer ⦃ p => p = b ⦄)
-    (hl : b.length = 65) (h4 : b.val.head? = some 4#u8) (info : Slice U8) (hi : info.length ≤ 2 ^ 56) :
-    high.hpke.Sender.new ⟨rustKdf kdf, a⟩ ⟨kem, .Dh peer constructors.p256⟩ info ⦃ r =>
+    {P} (peer : P256PublicKey) (hp : p256Peer P peer) (info : Slice U8) (hi : info.length ≤ 2 ^ 56) :
+    high.hpke.Sender.new ⟨rustKdf kdf, a⟩ ⟨kem, .Dh (.P256 peer) constructors.p256⟩ info ⦃ r =>
       (p256Keygen d out (.Err .RngFailed) ∧ r = .Err .RngFailed) ∨
-      ∃ k sk own, p256Keygen d out (.Ok k) ∧ sk.length = 32 ∧ p256Key (beNat sk) k ∧
-        publicBytes k.public = ok own ∧
-        SenderSetup .p256 kdf aead kem holds k own (senderOf .p256 kdf aead (bv sk)
-          (deserializePublicKey (suite .p256 kdf aead) (bv b.val)) (bv info.val)) r ⦄ := by
+      ∃ k sk, p256Keygen d out (.Ok k) ∧ sk.length = 32 ∧ p256Key (beNat sk) k ∧
+        SenderSetup .p256 kdf aead kem holds (publicBytes (.P256 k.public)) (senderOf .p256 kdf aead (bv sk)
+          (deserializePublicKey (suite .p256 kdf aead) (bv (publicBytes (.P256 peer)).val)) (bv info.val)) r ⦄ := by
   obtain ⟨r, he, hres⟩ := constructors.returned
-    (encap_p256 kdf aead kem hid h hs hv d out hf peer b hp hl h4)
-  rcases hres with ⟨hg, rfl⟩ | ⟨k, sk, own, hg, hsl, hkey, hown, hres⟩
+    (encap_p256 kdf aead kem hid h hs hv d out hf peer hp)
+  rcases hres with ⟨hg, rfl⟩ | ⟨k, sk, hg, hsl, hkey, hres⟩
   · rw [(setup.sender_error (suite := ⟨rustKdf kdf, a⟩) hr.1 _ he).1, WP.spec_ok]
     exact .inl ⟨hg, rfl⟩
   · apply WP.spec_mono (sender_of_encap ha hid hr hk info hi he hres)
-    exact fun r hr => .inr ⟨k, sk, own, hg, hsl, hkey, hown, hr⟩
+    exact fun r hr => .inr ⟨k, sk, hg, hsl, hkey, hr⟩
 
 set_option maxRecDepth 2048 in
 /-- `Sender::new` for DHKEM(X25519, HKDF-SHA256) is `setupBaseS` of the scalar it
@@ -697,33 +704,32 @@ theorem sender_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
     (hs : RunsHmac .HMAC_SHA256) (hr : RunsHmac (kdfAlgorithm kdf)) (hk : HpkeAead a.cipher holds)
     (hc : CurveIfmaLadder o) (d : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
     (hf : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (d, out))
-    (peer : DhPublic) (b : Slice U8) (hp : publicBytes peer ⦃ p => p = b ⦄) (hl : b.length = 32)
-    (info : Slice U8) (hi : info.length ≤ 2 ^ 56) :
-    high.hpke.Sender.new ⟨rustKdf kdf, a⟩ ⟨kem, .Dh peer constructors.x25519⟩ info ⦃ r =>
+    (peer) (info : Slice U8) (hi : info.length ≤ 2 ^ 56) :
+    high.hpke.Sender.new ⟨rustKdf kdf, a⟩ ⟨kem, .Dh (.X25519 peer) constructors.x25519⟩ info ⦃ r =>
       match (generalizing := false) d with
       | .Err _ => r = core.result.Result.Err error.Error.RngFailed
-      | .Ok _ => ∃ k own, x25519Key o (leNat out.val) k ∧ publicBytes k.public = ok own ∧
-        SenderSetup .x25519 kdf aead kem holds k own (senderOf .x25519 kdf aead (bv out.val)
-          (deserializePublicKey (suite .x25519 kdf aead) (bv b.val)) (bv info.val)) r ⦄ := by
+      | .Ok _ => ∃ k, x25519Key o (leNat out.val) k ∧
+        SenderSetup .x25519 kdf aead kem holds (publicBytes (.X25519 k.public)) (senderOf .x25519 kdf aead (bv out.val)
+          (deserializePublicKey (suite .x25519 kdf aead) (bv (publicBytes (.X25519 peer)).val)) (bv info.val)) r ⦄ := by
   obtain ⟨r, he, hres⟩ := constructors.returned
-    (encap_x25519 kdf aead kem hid h hs hc d out hf peer b hp hl)
+    (encap_x25519 kdf aead kem hid h hs hc d out hf peer)
   cases d with
   | Err _ =>
     subst hres
     rw [(setup.sender_error (suite := ⟨rustKdf kdf, a⟩) hr.1 _ he).1, WP.spec_ok]
   | Ok _ =>
-    obtain ⟨k, own, hkey, hown, hres⟩ := hres
+    obtain ⟨k, hkey, hres⟩ := hres
     apply WP.spec_mono (sender_of_encap (c := .x25519) ha hid hr hk info hi he hres)
-    exact fun r hr => ⟨k, own, hkey, hown, hr⟩
+    exact fun r hr => ⟨k, hkey, hr⟩
 
 /-- `Recipient::new` for DHKEM(P-256, HKDF-SHA256) is `setupBaseR`. -/
 theorem recipient_p256 (ha : rustAead aead = some a) (h : Runs) (held : Held)
     (hs : RunsHmac .HMAC_SHA256) (hr : RunsHmac (kdfAlgorithm kdf)) (hk : HpkeAead a.cipher holds)
-    (k : DhKey) (sk : List U8) (hn : beNat sk < n256) (hkey : p256Key (beNat sk) k)
+    (k : P256PrivateKey) (sk : List U8) (hn : beNat sk < n256) (hkey : p256Key (beNat sk) k)
     (pk : high.hpke.PublicKey) (hid : pk.kem.id.val = 16)
     (b : Slice U8) (hl : b.length = 65) (h4 : b.val.head? = some 4#u8)
     (info : Slice U8) (hi : info.length ≤ 2 ^ 56) :
-    high.hpke.Recipient.new ⟨rustKdf kdf, a⟩ ⟨.Dh k constructors.p256, pk⟩ ⟨pk.kem, b⟩ info ⦃ r =>
+    high.hpke.Recipient.new ⟨rustKdf kdf, a⟩ ⟨.Dh (.P256 k) constructors.p256, pk⟩ ⟨pk.kem, b⟩ info ⦃ r =>
       RecipientSetup .p256 kdf aead holds (recipientOf .p256 kdf aead (bv b.val) (bv sk) (bv info.val)) r ⦄ :=
   recipient_of_decap ha hid (by rfl) hr hk info hi
     (decap_p256 kdf aead h held hs k sk hn hkey pk hid b hl h4)
@@ -732,10 +738,10 @@ theorem recipient_p256 (ha : rustAead aead = some a) (h : Runs) (held : Held)
 theorem recipient_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
     (ha : rustAead aead = some a) (h : Runs) (held : Held)
     (hs : RunsHmac .HMAC_SHA256) (hr : RunsHmac (kdfAlgorithm kdf)) (hk : HpkeAead a.cipher holds)
-    (hc : CurveIfmaLadder o) (k : DhKey) (sk : List U8) (hkey : x25519Key o (leNat sk) k)
+    (hc : CurveIfmaLadder o) (k) (sk : List U8) (hkey : x25519Key o (leNat sk) k)
     (pk : high.hpke.PublicKey) (hid : pk.kem.id.val = 32) (b : Slice U8) (hl : b.length = 32)
     (info : Slice U8) (hi : info.length ≤ 2 ^ 56) :
-    high.hpke.Recipient.new ⟨rustKdf kdf, a⟩ ⟨.Dh k constructors.x25519, pk⟩ ⟨pk.kem, b⟩ info ⦃ r =>
+    high.hpke.Recipient.new ⟨rustKdf kdf, a⟩ ⟨.Dh (.X25519 k) constructors.x25519, pk⟩ ⟨pk.kem, b⟩ info ⦃ r =>
       RecipientSetup .x25519 kdf aead holds (recipientOf .x25519 kdf aead (bv b.val) (bv sk) (bv info.val)) r ⦄ :=
   recipient_of_decap ha hid (by rfl) hr hk info hi
     (decap_x25519 kdf aead h held hs hc k sk hkey pk hid b hl)

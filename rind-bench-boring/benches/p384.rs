@@ -12,7 +12,7 @@ mod ec;
 #[cfg(unix)]
 curve!(
     NID_secp384r1,
-    ECDH_P384,
+    EcdhP384,
     SHA384,
     48,
     b"123400",

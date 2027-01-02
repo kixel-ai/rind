@@ -11,6 +11,7 @@ theorems = [
     "rind.x86_64.x25519_generate_s2n",
     "rind.x86_64.x25519_from_scalar_s2n",
     "rind.x86_64.x25519_public_key_s2n",
+    "rind.x86_64.x25519_public_key_new",
     "rind.x86_64.x25519_agree_s2n",
     "rind.x86_64.x25519_shared_secret",
 ]
@@ -48,6 +49,7 @@ theorems = [
     "rind.x86_64.x25519_generate",
     "rind.x86_64.x25519_from_scalar",
     "rind.x86_64.x25519_public_key",
+    "rind.x86_64.x25519_public_key_new",
     "rind.x86_64.x25519_agree",
     "rind.x86_64.x25519_shared_secret",
 ]
@@ -86,6 +88,7 @@ theorems = [
     "rind.x86_64.x25519_generate",
     "rind.x86_64.x25519_from_scalar",
     "rind.x86_64.x25519_public_key",
+    "rind.x86_64.x25519_public_key_new",
     "rind.x86_64.x25519_agree",
     "rind.x86_64.x25519_shared_secret",
 ]
@@ -104,6 +107,7 @@ theorems = [
     "rind.aarch64.x25519_generate",
     "rind.aarch64.x25519_from_scalar",
     "rind.aarch64.x25519_public_key",
+    "rind.aarch64.x25519_public_key_new",
     "rind.aarch64.x25519_agree",
     "rind.aarch64.x25519_shared_secret",
 ]
@@ -306,6 +310,7 @@ theorems = [
     "rind.portable.x25519_generate",
     "rind.portable.x25519_from_scalar",
     "rind.portable.x25519_public_key",
+    "rind.portable.x25519_public_key_new",
     "rind.portable.x25519_agree",
     "rind.portable.x25519_shared_secret",
 ]

@@ -499,19 +499,21 @@ fn span<T>(value: &T) -> (usize, usize) {
 #[test]
 fn ecdh() {
     use rind::agreement::*;
-    for algorithm in [&X25519, &ECDH_P256, &ECDH_P384, &ECDH_P521] {
-        let key = PrivateKey::generate(algorithm).unwrap();
-        let peer = PrivateKey::generate(algorithm)
-            .unwrap()
-            .public_key()
-            .clone();
-        check_zeroed_on_drop(|| key.agree(peer.as_ref()).unwrap());
+
+    fn check<A: Algorithm>() {
+        let key = PrivateKey::<A>::generate().unwrap();
+        let peer = PrivateKey::<A>::generate().unwrap();
+        check_zeroed_on_drop(|| key.agree(peer.public_key()).unwrap());
         check_zeroed_on_drop(|| key.to_scalar());
         check_zeroed_on_drop(|| key.to_pkcs8());
         let pkcs8 = key.to_pkcs8();
-        check_zeroed_on_drop(|| PrivateKey::from_pkcs8(algorithm, pkcs8.as_ref()).unwrap());
-        check_zeroed_on_drop(|| PrivateKey::generate(algorithm).unwrap());
+        check_zeroed_on_drop(|| PrivateKey::<A>::from_pkcs8(pkcs8.as_ref()).unwrap());
+        check_zeroed_on_drop(|| PrivateKey::<A>::generate().unwrap());
     }
+    check::<X25519>();
+    check::<EcdhP256>();
+    check::<EcdhP384>();
+    check::<EcdhP521>();
 }
 
 #[test]
@@ -599,6 +601,10 @@ fn hpke() {
             check_zeroed_on_drop(|| send().1);
             check_zeroed_on_drop(|| Exporter::recipient(kdf, &key, &enc, b"info").unwrap());
         }
+        // Public keys of every KEM share one size, and carry nothing from the
+        // stack to the heap in the bytes a shorter one leaves unused.
+        check_zeroed_on_drop(|| key.public_key().clone());
+        check_zeroed_on_drop(|| PublicKey::new(kem, key.public_key().as_ref()).unwrap());
         check_zeroed_on_drop(|| PrivateKey::derive(kem, b"ikm").unwrap());
         check_zeroed_on_drop(|| key.to_bytes());
         check_zeroed_on_drop(|| PrivateKey::from_bytes(kem, key.to_bytes().as_ref()).unwrap());

@@ -17,7 +17,8 @@ stated within that constructor's post, for every key it returns.
   PKCS#8, SPKI, PKCS#1's public and private keys, and DER ECDSA signatures;
 - x86_64 and aarch64 share `EcdsaPanicFree.lean` for P-256,
   P-384 and P-521. It covers agreement keys from scalars, PKCS#8 and
-  SEC 1 and agreement with any peer encoding. Direct ECDSA key-pair
+  SEC 1, parsing any peer encoding and agreement with the parsed key.
+  Direct ECDSA key-pair
   loading from a scalar and public key, PKCS#8 or SEC 1 covers
   `P256_SHA256_FIXED`, `P384_SHA384_FIXED` and `P521_SHA512_FIXED`.
   ECDSA verification under a key returned by `PublicKey::new` covers
@@ -76,8 +77,9 @@ The following proofs also cover the outer key encodings and dispatch.
 - `EcdsaPublicKey.lean` and `EcdsaPanicFree.lean` cover ECDSA SPKI for
   every curve and digest pairing on x86_64 and aarch64.
   `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64.
-  Both wrappers model the descriptor projection and call the translated
-  SPKI reader. The ledger lists the files with their Rust quotes,
+  The wrappers model the ECDSA descriptor projection and each agreement
+  type's choice of SPKI parameters. Both call the translated SPKI reader.
+  The ledger lists the files with their Rust quotes,
   `EcdsaDispatch.lean` and `HpkeSetup.lean`, respectively.
 - On x86_64, `AnyKey.lean` models `rind::KeyPair::from_pkcs8` through
   the selected loader. It discards

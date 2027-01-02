@@ -78,11 +78,11 @@ use core::marker::PhantomData;
 use rind::{aead, agreement, constant_time, hkdf, rand};
 
 fn main() -> Result<(), rind::Error> {
-    let alice = agreement::PrivateKey::generate(&agreement::X25519)?;
-    let bob = agreement::PrivateKey::generate(&agreement::X25519)?;
+    let alice = agreement::PrivateKey::<agreement::X25519>::generate()?;
+    let bob = agreement::PrivateKey::<agreement::X25519>::generate()?;
     let (alice_public, bob_public) = (alice.public_key(), bob.public_key());
-    let alice_secret = alice.agree(bob_public.as_ref())?;
-    let bob_secret = bob.agree(alice_public.as_ref())?;
+    let alice_secret = alice.agree(bob_public)?;
+    let bob_secret = bob.agree(alice_public)?;
     // Both peers name the keys in the same order. Each is 32 bytes.
     let keys = [alice_public.as_ref(), bob_public.as_ref()].concat();
 

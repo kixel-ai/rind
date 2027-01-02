@@ -91,7 +91,7 @@ mod p256_ecdh {
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_ecdh_curve() -> ossl_ec::Curve {
         let mut curve = openssl_curve();
-        curve.verify_ecdh_against_rind::<65, 32>(&rind::agreement::ECDH_P256);
+        curve.verify_ecdh_against_rind::<rind::agreement::EcdhP256, 65, 32>();
         curve
     }
 
@@ -154,11 +154,13 @@ mod p256_ecdh {
     #[bench(setup = dit)]
     fn rind(_dit: &Dit<()>) {
         use rind::agreement::*;
-        let our_private_key = PrivateKey::generate(&ECDH_P256).unwrap();
+        let our_private_key = PrivateKey::<EcdhP256>::generate().unwrap();
         let our_public_key = our_private_key.public_key();
         black_box(our_public_key);
 
-        let secret = our_private_key.agree(PUBLIC_KEY).unwrap();
+        let secret = our_private_key
+            .agree(&PublicKey::new(PUBLIC_KEY).unwrap())
+            .unwrap();
         black_box(secret.as_ref());
     }
 
@@ -205,7 +207,7 @@ mod p256_keygen {
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_keygen_curve() -> ossl_ec::Curve {
         let mut curve = openssl_curve();
-        curve.verify_ecdh_against_rind::<65, 32>(&rind::agreement::ECDH_P256);
+        curve.verify_ecdh_against_rind::<rind::agreement::EcdhP256, 65, 32>();
         curve
     }
 
@@ -243,7 +245,7 @@ mod p256_keygen {
     #[bench(setup = dit)]
     fn rind(_dit: &Dit<()>) {
         use rind::agreement::*;
-        let our_private_key = PrivateKey::generate(&ECDH_P256).unwrap();
+        let our_private_key = PrivateKey::<EcdhP256>::generate().unwrap();
         black_box(our_private_key.public_key());
     }
 
@@ -797,14 +799,15 @@ mod p256_ecdh_stored {
         .unwrap();
     }
 
-    fn rind_key() -> Dit<rind::agreement::PrivateKey> {
+    fn rind_key() -> Dit<rind::agreement::PrivateKey<rind::agreement::EcdhP256>> {
         use rind::agreement::*;
-        Dit::hold(PrivateKey::from_scalar(&ECDH_P256, &SCALAR).unwrap())
+        Dit::hold(PrivateKey::from_scalar(&SCALAR).unwrap())
     }
 
     #[bench(setup = rind_key)]
-    fn rind(key: &Dit<rind::agreement::PrivateKey>) {
-        black_box(key.agree(PUBLIC_KEY).unwrap().as_ref());
+    fn rind(key: &Dit<rind::agreement::PrivateKey<rind::agreement::EcdhP256>>) {
+        let peer = rind::agreement::PublicKey::new(PUBLIC_KEY).unwrap();
+        black_box(key.agree(&peer).unwrap().as_ref());
     }
 
     fn vg_key() -> Dit<(
@@ -946,18 +949,18 @@ fn vg_checked() -> Dit<()> {
 // Checks verified-garbage's public key and exchange against rind's, from a
 // fixed scalar, before any of its rows times them.
 fn vg_agrees_with_rind() {
-    use rind::agreement::{self, ECDH_P256};
+    use rind::agreement::{self, EcdhP256};
     use verified_garbage::ec::{PrivateKey, PublicKey};
-    let public_key: &[u8] = PUBLIC_KEY;
     let key = PrivateKey::<verified_garbage::ec::P256>::from_bytes(&SCALAR);
-    let rind_key = agreement::PrivateKey::from_scalar(&ECDH_P256, &SCALAR).unwrap();
+    let rind_key = agreement::PrivateKey::<EcdhP256>::from_scalar(&SCALAR).unwrap();
+    let peer = agreement::PublicKey::new(PUBLIC_KEY).unwrap();
     assert_eq!(
         key.public_key().unwrap().as_bytes()[..],
         *rind_key.public_key().as_ref()
     );
     assert_eq!(
         key.exchange(&PublicKey::from_bytes(PUBLIC_KEY)).unwrap()[..],
-        *rind_key.agree(public_key).unwrap().as_ref()
+        *rind_key.agree(&peer).unwrap().as_ref()
     );
 }
 

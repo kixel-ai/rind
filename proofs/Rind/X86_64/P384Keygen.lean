@@ -52,14 +52,15 @@ def P384Checks : Prop :=
   (∃ t, low.x86_64.p384_vg.MulBase.check = ok t) ∧ ∃ t, low.x86_64.p384_vg.Verify.check = ok t
 
 /-- rind's calls into VG's P-384 routines compute rind's spec, as
-`vg_public_key_spec` and `vg_verify_spec` state. `Rind.Aarch64.VgCurveAudit`
+`vg_public_spec` and `vg_verify_spec` state. `Rind.Aarch64.VgCurveAudit`
 proves this from VG's proofs, carried to ArmPilot. -/
 structure RunsP384Vg : Prop where
-  public_key (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid.p384.PrivateKey)
+  public_pair (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid.p384.PrivateKey)
       (hk : wordsNat k.scalar.val < n384) (x y : Nat)
       (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y)) (hc : p384OnCurve (some (x, y))) :
-    mid.p384.PrivateKey.vg_public_key k vg ⦃ b =>
-      b.val.head? = some 4#u8 ∧ p384Coords b.val = (x, y) ⦄
+    mid.p384.PrivateKey.vg_public k vg ⦃ r =>
+      r.1.val.head? = some 4#u8 ∧ p384Coords r.1.val = (x, y) ∧
+        p384Represents2 (some (x, y)) (pairNat6 r.2.xy.val) ⦄
   verify (h : Runs) (vg : low.x86_64.p384_vg.Verify) (key : mid.p384.VerifyingKey)
       (Q : nist.Point) (hQ : p384OnCurve Q) (hpt : p384Represents2 Q (pairNat6 key.point.xy.val))
       (r s e : mid.p384.Scalar) :
@@ -983,19 +984,21 @@ theorem as_bytes_uncompressed_spec (h : Runs) (pt : mid.p384.AffineMontPoint) (h
     rw [fe1_post, fe3_post, fe_post, fe2_post]
 
 -- COPY-BEGIN assembly
-/-- `PrivateKey::vg_public_key`: pyca/verified-garbage's public key of a
-scalar below n, which rind checks is on the curve. -/
+/-- `PrivateKey::vg_public`: pyca/verified-garbage's public key of a scalar
+below n, which rind checks is on the curve: its uncompressed encoding and its
+point. -/
 -- COPY-BEGIN x86_64
-theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid.p384.PrivateKey)
+theorem vg_public_spec (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid.p384.PrivateKey)
 -- COPY-END x86_64
 /- COPY-BEGIN aarch64
-theorem vg_public_key_spec (h : Runs) (run : vg_p384_public_key_exec) (vg : low.x86_64.p384_vg.MulBase)
+theorem vg_public_spec (h : Runs) (run : vg_p384_public_key_exec) (vg : low.x86_64.p384_vg.MulBase)
     (k : mid.p384.PrivateKey)
 COPY-END aarch64 -/
     (hk : wordsNat k.scalar.val < n384) (x y : Nat)
     (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y)) (hc : p384OnCurve (some (x, y))) :
-    mid.p384.PrivateKey.vg_public_key k vg ⦃ b =>
-      b.val.head? = some 4#u8 ∧ p384Coords b.val = (x, y) ⦄ := by
+    mid.p384.PrivateKey.vg_public k vg ⦃ r =>
+      r.1.val.head? = some 4#u8 ∧ p384Coords r.1.val = (x, y) ∧
+        p384Represents2 (some (x, y)) (pairNat6 r.2.xy.val) ⦄ := by
   have hk0 : 0 < wordsNat k.scalar.val := by
     rcases Nat.eq_zero_or_pos (wordsNat k.scalar.val) with h0 | h0
     · rw [h0] at hq; simp [p384Pow, nist.pow] at hq
@@ -1004,7 +1007,7 @@ COPY-END aarch64 -/
   change p384Pow p384G _ = _ at hpow
   rw [hq, Option.some.injEq, Prod.mk.injEq] at hpow
   obtain ⟨rfl, rfl⟩ := hpow
-  unfold mid.p384.PrivateKey.vg_public_key mid.p384.Scalar.as_bytes low.ct.into_public
+  unfold mid.p384.PrivateKey.vg_public mid.p384.Scalar.as_bytes low.ct.into_public
   step with u64x6_to_be_spec k.scalar as ⟨a, ha⟩
 -- COPY-BEGIN x86_64
   step with vg_p384_public_key_spec vg a as ⟨o, ho⟩
@@ -1019,17 +1022,47 @@ COPY-END aarch64 -/
   have hsl : s.length = 97 := by simp [hs]
   have hsv : s.val = out.val := by simp [hs]
   simp only [hsv, h4, ↓reduceIte, hsl, hxy, hc] at hr
-  obtain ⟨pt, rfl, -⟩ := hr
+  obtain ⟨pt, rfl, hpt⟩ := hr
   simp only [WP.spec_ok]
+  exact ⟨h4, hxy, hpt⟩
+
+/-- `PrivateKey::vg_public_key` is `vg_public`'s encoding. -/
+-- COPY-BEGIN x86_64
+theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid.p384.PrivateKey)
+-- COPY-END x86_64
+/- COPY-BEGIN aarch64
+theorem _root_.rind.x86_64.RunsP384Vg.public_key (hv : RunsP384Vg) (h : Runs)
+    (vg : low.x86_64.p384_vg.MulBase) (k : mid.p384.PrivateKey)
+COPY-END aarch64 -/
+    (hk : wordsNat k.scalar.val < n384) (x y : Nat)
+    (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y)) (hc : p384OnCurve (some (x, y))) :
+    mid.p384.PrivateKey.vg_public_key k vg ⦃ b =>
+      b.val.head? = some 4#u8 ∧ p384Coords b.val = (x, y) ⦄ := by
+  unfold mid.p384.PrivateKey.vg_public_key
+-- COPY-BEGIN x86_64
+  step with vg_public_spec h vg k hk x y hq hc as ⟨r, _, h4, hxy, _⟩
+-- COPY-END x86_64
+  -- aarch64: step with hv.public_pair h vg k hk x y hq hc as ⟨r, _, h4, hxy, _⟩
   exact ⟨h4, hxy⟩
 
 -- COPY-END assembly
-theorem public_key_uncompressed_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.PrivateKey) (x y : Nat)
+/-- `PublicKey::as_bytes_uncompressed` encodes the point the key holds. -/
+theorem public_as_bytes_spec (h : Runs) (pk : mid.p384.PublicKey) (x y : Nat)
+    (hrep : p384Represents2 (some (x, y)) (pairNat6 pk.point.xy.val)) :
+    mid.p384.PublicKey.as_bytes_uncompressed pk ⦃ b =>
+      b.val.head? = some 4#u8 ∧ p384Coords b.val = (x, y) ⦄ := by
+  obtain ⟨hx, hy, hxy⟩ := hrep
+  unfold mid.p384.PublicKey.as_bytes_uncompressed
+  step with new_public_spec h
+  step with as_bytes_uncompressed_spec h pk.point hx hy as ⟨b, hb4, hbc⟩
+  exact ⟨hb4, hbc.trans (Option.some.inj hxy)⟩
+
+theorem public_key_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.PrivateKey) (x y : Nat)
     (hk : wordsNat k.scalar.val < n384)
     (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y)) (hc : p384OnCurve (some (x, y))) :
-    mid.p384.PrivateKey.public_key_uncompressed k ⦃ b =>
-      b.val.head? = some 4#u8 ∧ p384Coords b.val = (x, y) ⦄ := by
-  unfold mid.p384.PrivateKey.public_key_uncompressed
+    mid.p384.PrivateKey.public_key k ⦃ pk =>
+      p384Represents2 (some (x, y)) (pairNat6 pk.point.xy.val) ⦄ := by
+  unfold mid.p384.PrivateKey.public_key
   step
 -- COPY-BEGIN assembly
   -- aarch64: obtain ⟨hvg, hv⟩ := hvg
@@ -1038,14 +1071,14 @@ theorem public_key_uncompressed_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.P
   rcases t with _ | vg
   swap
 -- COPY-BEGIN x86_64
-  · exact vg_public_key_spec h vg k hk x y hq hc
+  · step with vg_public_spec h vg k hk x y hq hc as ⟨r, _, _, _, hpt⟩
 -- COPY-END x86_64
-  -- aarch64: · exact hv.public_key h vg k hk x y hq hc
+  -- aarch64: · step with hv.public_pair h vg k hk x y hq hc as ⟨r, _, _, _, hpt⟩
+    exact hpt
   simp only
 -- COPY-END assembly
   step with public_point_spec h k x y hk hq hc as ⟨pt, hx, hy, hpx, hpy⟩
-  step with as_bytes_uncompressed_spec h pt hx hy as ⟨b, hb4, hbc⟩
-  exact ⟨hb4, hbc.trans (Prod.ext hpx hpy)⟩
+  exact ⟨hx, hy, congrArg some (Prod.ext hpx hpy)⟩
 
 /-- Whether a draw's scalar is in [1, n). -/
 def ValidDraw (a : Std.Array U8 48#usize) : Prop := 0 < beNat a.val ∧ beNat a.val < n384

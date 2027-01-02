@@ -248,6 +248,19 @@ fn agreement() {
         assert_eq!(bin.as_ref(), seed);
     });
     assert_eq!(leaked, 0);
+
+    /// Loads a key and leaves its private half on the stack only.
+    #[inline(never)]
+    fn public(seed: &[u8]) -> Box<agreement::PublicKey> {
+        let key = agreement::PrivateKey::from_private_key(&agreement::X25519, seed);
+        Box::new(key.unwrap().compute_public_key().unwrap())
+    }
+
+    // Nor does a public key carry a piece of the private one from the stack.
+    let pieces: Vec<_> = seed.windows(8).collect();
+    let public = public(&seed);
+    let leaked = freed::leaks(&pieces, || drop(std::hint::black_box(public)));
+    assert_eq!(leaked, 0);
 }
 
 /// The PKCS#8 document an expanded ML-DSA private key is loaded through,

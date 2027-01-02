@@ -636,12 +636,46 @@ const CONTAINERS: [(&str, &str); 10] = [
     ("sec1", "p521"),
 ];
 
-fn curve(name: &str) -> (&'static agreement::Algorithm, usize) {
+/// Runs `$body` with `$A` naming the NIST curve `$name`.
+macro_rules! with_nist {
+    ($name:expr, |$A:ident| $body:expr) => {
+        match $name {
+            "p256" => {
+                type $A = agreement::EcdhP256;
+                $body
+            }
+            "p384" => {
+                type $A = agreement::EcdhP384;
+                $body
+            }
+            "p521" => {
+                type $A = agreement::EcdhP521;
+                $body
+            }
+            name => panic!("spec-tests: no NIST curve {name}"),
+        }
+    };
+}
+
+/// Runs `$body` with `$A` naming the agreement algorithm `$name`.
+macro_rules! with_curve {
+    ($name:expr, |$A:ident| $body:expr) => {
+        match $name {
+            "x25519" => {
+                type $A = agreement::X25519;
+                $body
+            }
+            name => with_nist!(name, |$A| $body),
+        }
+    };
+}
+
+/// The length of a scalar on the curve `name`.
+fn scalar_len(name: &str) -> usize {
     match name {
-        "x25519" => (&agreement::X25519, 32),
-        "p256" => (&agreement::ECDH_P256, 32),
-        "p384" => (&agreement::ECDH_P384, 48),
-        _ => (&agreement::ECDH_P521, 66),
+        "p384" => 48,
+        "p521" => 66,
+        _ => 32,
     }
 }
 
@@ -654,15 +688,18 @@ fn container((form, name): (&str, &str), secret: &[u8]) -> Vec<u8> {
             _ => key.to_pkcs8().as_ref().to_vec(),
         };
     }
-    let (algorithm, len) = curve(name);
+    let len = scalar_len(name);
     let mut secret = secret[..len].to_vec();
     // Below each order, and never zero.
     secret[0] = 0;
     secret[len - 1] |= 1;
-    let key = agreement::PrivateKey::from_scalar(algorithm, &secret).unwrap();
-    let pkcs8 = key.to_pkcs8().as_ref().to_vec();
+    let (spki, pkcs8) = with_curve!(name, |A| {
+        let key = agreement::PrivateKey::<A>::from_scalar(&secret).unwrap();
+        let spki = key.public_key().to_spki().as_ref().to_vec();
+        (spki, key.to_pkcs8().as_ref().to_vec())
+    });
     match (form, name) {
-        ("spki", _) => key.public_key().to_spki().as_ref().to_vec(),
+        ("spki", _) => spki,
         ("pkcs8", _) => pkcs8,
         (_, "p256") => sec1(&ecdsa::sign::P256_SHA256_ASN1, &pkcs8),
         (_, "p384") => sec1(&ecdsa::sign::P384_SHA384_ASN1, &pkcs8),
@@ -681,7 +718,9 @@ fn public_key(form: &str, name: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
     match (form, name) {
         ("spki", "ed25519") => ed25519::PublicKey::new(bytes).map(|key| key.as_ref().to_vec()),
         ("spki", _) => {
-            agreement::PublicKey::new(curve(name).0, bytes).map(|key| key.as_ref().to_vec())
+            with_curve!(name, |A| {
+                agreement::PublicKey::<A>::new(bytes).map(|key| key.as_ref().to_vec())
+            })
         }
         (_, "ed25519") => {
             // `from_seed` takes an array, so only a container's loader refuses this.
@@ -691,8 +730,10 @@ fn public_key(form: &str, name: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
             let key = ed25519::KeyPair::from_seed(seed);
             Ok(key.public_key().as_ref().to_vec())
         }
-        _ => agreement::PrivateKey::from_scalar(curve(name).0, bytes)
-            .map(|key| key.public_key().as_ref().to_vec()),
+        _ => with_curve!(name, |A| {
+            agreement::PrivateKey::<A>::from_scalar(bytes)
+                .map(|key| key.public_key().as_ref().to_vec())
+        }),
     }
     .map_err(error)
 }
@@ -713,15 +754,20 @@ fn der_case(run: &mut Run, from: crate::From, (form, name): (&str, &str), der: &
     let loaded = match (form, name) {
         ("spki", "ed25519") => ed25519::PublicKey::from_spki(der).map(|key| key.as_ref().to_vec()),
         ("spki", _) => {
-            agreement::PublicKey::from_spki(curve(name).0, der).map(|key| key.as_ref().to_vec())
+            with_curve!(name, |A| {
+                agreement::PublicKey::<A>::from_spki(der).map(|key| key.as_ref().to_vec())
+            })
         }
         ("pkcs8", "ed25519") => {
             ed25519::KeyPair::from_pkcs8(der).map(|key| key.public_key().as_ref().to_vec())
         }
-        ("pkcs8", _) => agreement::PrivateKey::from_pkcs8(curve(name).0, der)
-            .map(|key| key.public_key().as_ref().to_vec()),
-        _ => agreement::PrivateKey::from_sec1(curve(name).0, der)
-            .map(|key| key.public_key().as_ref().to_vec()),
+        ("pkcs8", _) => with_curve!(name, |A| {
+            agreement::PrivateKey::<A>::from_pkcs8(der)
+                .map(|key| key.public_key().as_ref().to_vec())
+        }),
+        _ => with_nist!(name, |A| {
+            agreement::PrivateKey::<A>::from_sec1(der).map(|key| key.public_key().as_ref().to_vec())
+        }),
     };
     let loaded = outcome(loaded, |key| hex(&key));
     let words = ["der-model", form, name, &hex(der)];

@@ -99,7 +99,7 @@ full = [
 not-primitives = [
     "Error", "KeyRejected", "Boxed", "KeyPair", '__ctgrind::\w+', "doc::inline_assembly_safety",
     'constant_time::verify', 'cpu::(Dit|has_aes_hardware)', 'encoding::(Pkcs8|Sec1|Spki)', 'rand::fill',
-    'agreement::(Algorithm|PrivateKey|PublicKey|Scalar|SharedSecret)',
+    'agreement::(Algorithm|NistCurve|PrivateKey|PublicKey|Scalar|SharedSecret)',
     'kem::(Algorithm|Ciphertext|DecapsulationKey|DecapsulationKeyBytes|EncapsulationKey|MlKem|Seed|SharedSecret)',
     'hpke::(Aead|EncapsulatedKey|Exporter|Kdf|Kem|PrivateKey|PrivateKeyBytes|PublicKey|Recipient|Sender|Suite)',
     'rsa::(Ciphertext|DecryptingKey|EncryptingKey|OaepAlgorithm|OaepLabel|Plaintext|KeyPair|KeyPairComponents|KeySize)',
@@ -349,7 +349,7 @@ independent = ["crosschecks_curves::ecdh_scalars::x25519"]
 fuzz = ["kx", "keys"]
 
 [oracles.ecdh]
-exports = ['agreement::ECDH_P(256|384|521)']
+exports = ['agreement::EcdhP(256|384|521)']
 wycheproof = [
     "rind::high::agreement::tests::wycheproof_p256", "rind::high::agreement::tests::wycheproof_p384",
     "rind::high::agreement::tests::wycheproof_p521::",

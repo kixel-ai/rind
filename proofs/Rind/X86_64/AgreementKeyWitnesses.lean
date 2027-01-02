@@ -10,12 +10,20 @@ namespace rind.x86_64.witness.agreementKeys
 open rind.x86_64.nist
 open rind.x86_64.curves
 
+set_option exponentiation.threshold 600
+
 def scalarOne (n : Usize) : Std.Array U64 n :=
   (Array.repeat n 0#u64).set 0#usize 1#u64
 
 def encode (n : Nat) (p : nist.Point) : List U8 :=
   let (x, y) := p.getD (0, 0)
   4#u8 :: (leBytesOf n x).reverse ++ (leBytesOf n y).reverse
+
+/-- A point's coordinates as `n` 64-bit limbs each, in the form `repr` gives. -/
+def limbs (n : Nat) (repr : Nat → Nat) (p : nist.Point) : List U64 :=
+  let (x, y) := p.getD (0, 0)
+  let words a := (List.range n).map fun i => (⟨BitVec.ofNat 64 (repr a >>> (64 * i))⟩ : U64)
+  words x ++ words y
 
 abbrev p256k : mid.p256.PrivateKey :=
   ⟨scalarOne 4#usize⟩
@@ -24,45 +32,38 @@ abbrev p384k : mid.p384.PrivateKey :=
 abbrev p521k : mid.p521.PrivateKey :=
   ⟨scalarOne 9#usize⟩
 
-abbrev pk256 : high.agreement.PublicKey :=
-  ⟨high.agreement.ECDH_P256, Array.from (encode 32 p256G ++ List.replicate 68 0#u8) (by decide), 65#usize⟩
+abbrev pk256 : P256PublicKey :=
+  ⟨⟨⟨Array.from (limbs 4 (fun a => (a <<< 256) % p256) p256G) (by decide)⟩⟩, Array.from (encode 32 p256G) (by decide)⟩
 
-abbrev pk384 : high.agreement.PublicKey :=
-  ⟨high.agreement.ECDH_P384, Array.from (encode 48 p384G ++ List.replicate 36 0#u8) (by decide), 97#usize⟩
+abbrev pk384 : P384PublicKey :=
+  ⟨⟨⟨Array.from (limbs 6 (fun a => (a <<< 384) % p384) p384G) (by decide)⟩⟩, Array.from (encode 48 p384G) (by decide)⟩
 
-abbrev pk521 : high.agreement.PublicKey :=
-  ⟨high.agreement.ECDH_P521, Array.from (encode 66 p521G) (by decide), 133#usize⟩
+abbrev pk521 : P521PublicKey :=
+  ⟨⟨⟨Array.from (limbs 9 id p521G) (by decide)⟩⟩, Array.from (encode 66 p521G) (by decide)⟩
 
-private theorem pk256Holds : p256Key 1 ⟨.P256 p256k, pk256⟩ := by
-  refine ⟨p256k, rfl, by decide, ?_⟩
-  unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
-  step as ⟨out, hout⟩
-  have hb : out.val = encode 32 p256G := by
-    simpa [pk256, Array.from_val, List.slice, List.take_append_of_le_length, show (encode 32 p256G).length = 65 by decide] using hout
-  rw [hb]
-  refine ⟨by decide, by decide, ?_⟩
+theorem pk256Peer : p256Peer p256G pk256 :=
+  ⟨p256OnCurve_G, by unfold p256Represents2; decide, by decide, by decide⟩
+
+theorem pk384Peer : p384Peer p384G pk384 :=
+  ⟨p384OnCurve_G, by unfold p384Represents2; decide, by decide, by decide⟩
+
+theorem pk521Peer : p521Peer p521G pk521 :=
+  ⟨p521OnCurve_G, by unfold p521Affine; decide, by decide, by decide⟩
+
+theorem pk256Holds : p256Key 1 ⟨p256k, pk256⟩ := by
+  refine ⟨by decide, ?_⟩
   rw [show p256Pow p256G 1 = p256G from rfl]
-  decide
+  exact pk256Peer
 
-private theorem pk384Holds : p384Key 1 ⟨.P384 p384k, pk384⟩ := by
-  refine ⟨p384k, rfl, by decide, ?_⟩
-  unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
-  step as ⟨out, hout⟩
-  have hb : out.val = encode 48 p384G := by
-    simpa [pk384, Array.from_val, List.slice, List.take_append_of_le_length, show (encode 48 p384G).length = 97 by decide] using hout
-  rw [hb]
-  refine ⟨by decide, by decide, ?_⟩
+theorem pk384Holds : p384Key 1 ⟨p384k, pk384⟩ := by
+  refine ⟨by decide, ?_⟩
   rw [show p384Pow p384G 1 = p384G from rfl]
-  decide
+  exact pk384Peer
 
-private theorem pk521Holds : p521Key 1 ⟨.P521 p521k, pk521⟩ := by
-  refine ⟨p521k, rfl, by decide, ?_⟩
-  unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
-  step as ⟨out, hout⟩
-  rw [hout]
-  refine ⟨by decide, by decide, ?_⟩
+theorem pk521Holds : p521Key 1 ⟨p521k, pk521⟩ := by
+  refine ⟨by decide, ?_⟩
   rw [show p521Pow p521G 1 = p521G from rfl]
-  decide
+  exact pk521Peer
 
 end rind.x86_64.witness.agreementKeys
 
@@ -70,7 +71,7 @@ namespace rind.x86_64.witness
 open agreementKeys
 
 theorem p256Public : hypotheses_of% p256_public_key :=
-  ⟨⟨.P256 p256k, pk256⟩, 1, pk256Holds, trivial⟩
+  ⟨⟨p256k, pk256⟩, 1, pk256Holds, trivial⟩
 
 /-- Scalar one lets HPKE check agreement with the generator directly. -/
 theorem p384One : ∃ k, p384Key 1 k := ⟨_, pk384Holds⟩
@@ -80,6 +81,6 @@ theorem p384Public : hypotheses_of% p384_public_key := by
   exact ⟨k, 1, hk, trivial⟩
 
 theorem p521Public : hypotheses_of% p521_public_key :=
-  ⟨⟨.P521 p521k, pk521⟩, 1, pk521Holds, trivial⟩
+  ⟨⟨p521k, pk521⟩, 1, pk521Holds, trivial⟩
 
 end rind.x86_64.witness

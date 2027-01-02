@@ -126,7 +126,7 @@ mod tests {
             "UnexpectedError"
         );
 
-        let rejected = rind::agreement::PrivateKey::from_pkcs8(&rind::agreement::X25519, &[0x30])
+        let rejected = rind::agreement::PrivateKey::<rind::agreement::X25519>::from_pkcs8(&[0x30])
             .expect_err("a one-byte sequence is not a key");
         let rind::Error::KeyRejected(reason) = rejected else {
             panic!("expected a rejected key, got {rejected}");

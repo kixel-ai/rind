@@ -405,44 +405,42 @@ fn ct_binsec_pbkdf2() {
 fn ct_binsec_x25519() {
     use crate::agreement::*;
 
-    let peer = PrivateKey::from_scalar(&X25519, &[7; 32]).unwrap();
-    let peer = peer.public_key().as_ref().to_vec();
+    let peer = PrivateKey::<X25519>::from_scalar(&[7; 32]).unwrap();
     checked(|| {
-        let key = PrivateKey::from_scalar(&X25519, &[1; 32]).unwrap();
-        black_box(key.agree(&peer).is_ok());
+        let key = PrivateKey::<X25519>::from_scalar(&[1; 32]).unwrap();
+        black_box(key.agree(peer.public_key()).is_ok());
     });
 }
 
-fn ecdh(algorithm: &'static crate::agreement::Algorithm, len: usize) {
-    use crate::agreement::*;
+fn ecdh<A: crate::agreement::NistCurve>(len: usize) {
+    use crate::agreement::PrivateKey;
 
     // Each scalar is below its curve's order, P-521's having a top byte of 1.
     let mut scalar = vec![1; len];
     scalar[len - 1] = 2;
-    let peer = PrivateKey::from_scalar(algorithm, &scalar).unwrap();
-    let peer = peer.public_key().as_ref().to_vec();
+    let peer = PrivateKey::<A>::from_scalar(&scalar).unwrap();
     checked(|| {
-        let key = PrivateKey::from_scalar(algorithm, &vec![1; len]).unwrap();
-        black_box(key.agree(&peer).is_ok());
+        let key = PrivateKey::<A>::from_scalar(&vec![1; len]).unwrap();
+        black_box(key.agree(peer.public_key()).is_ok());
     });
 }
 
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_ecdh_p256() {
-    ecdh(&crate::agreement::ECDH_P256, 32);
+    ecdh::<crate::agreement::EcdhP256>(32);
 }
 
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_ecdh_p384() {
-    ecdh(&crate::agreement::ECDH_P384, 48);
+    ecdh::<crate::agreement::EcdhP384>(48);
 }
 
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_ecdh_p521() {
-    ecdh(&crate::agreement::ECDH_P521, 66);
+    ecdh::<crate::agreement::EcdhP521>(66);
 }
 
 fn mlkem<P: crate::mid::mlkem::Operations>() {
@@ -708,7 +706,13 @@ fn ct_binsec_key_encodings() {
         der
     }
 
-    let x25519 = agreement::PrivateKey::from_scalar(&agreement::X25519, &[1; 32]).unwrap();
+    fn agreement_encoding<A: agreement::Algorithm>(der: &[u8], prefix: &[u8], len: usize) {
+        let der = marked(der, prefix, len);
+        let key = agreement::PrivateKey::<A>::from_pkcs8(&der).unwrap();
+        black_box(key.to_pkcs8().as_ref());
+    }
+
+    let x25519 = agreement::PrivateKey::<agreement::X25519>::from_scalar(&[1; 32]).unwrap();
     let x25519 = x25519.to_pkcs8();
     checked(|| {
         for (der, prefix, len) in [
@@ -727,36 +731,10 @@ fn ct_binsec_key_encodings() {
         let key =
             ed25519::KeyPair::from_pkcs8(&marked(ED25519, &[0x04, 34, 0x04, 32], 32)).unwrap();
         black_box((key.to_pkcs8().as_ref(), key.to_pkcs8v1().as_ref()));
-        for (algorithm, der, prefix, len) in [
-            (
-                &agreement::ECDH_P256,
-                P256,
-                &[0x02, 0x01, 0x01, 0x04, 32][..],
-                32,
-            ),
-            (
-                &agreement::ECDH_P384,
-                P384,
-                &[0x02, 0x01, 0x01, 0x04, 48],
-                48,
-            ),
-            (
-                &agreement::ECDH_P521,
-                P521,
-                &[0x02, 0x01, 0x01, 0x04, 66],
-                66,
-            ),
-            (
-                &agreement::X25519,
-                x25519.as_ref(),
-                &[0x04, 34, 0x04, 32],
-                32,
-            ),
-        ] {
-            let der = marked(der, prefix, len);
-            let key = agreement::PrivateKey::from_pkcs8(algorithm, &der).unwrap();
-            black_box(key.to_pkcs8().as_ref());
-        }
+        agreement_encoding::<agreement::EcdhP256>(P256, &[0x02, 0x01, 0x01, 0x04, 32], 32);
+        agreement_encoding::<agreement::EcdhP384>(P384, &[0x02, 0x01, 0x01, 0x04, 48], 48);
+        agreement_encoding::<agreement::EcdhP521>(P521, &[0x02, 0x01, 0x01, 0x04, 66], 66);
+        agreement_encoding::<agreement::X25519>(x25519.as_ref(), &[0x04, 34, 0x04, 32], 32);
         let key = rsa::KeyPair::from_pkcs1(&marked_rsa(PKCS1)).unwrap();
         black_box(key.to_pkcs8().as_ref());
         #[cfg(feature = "ml-dsa")]

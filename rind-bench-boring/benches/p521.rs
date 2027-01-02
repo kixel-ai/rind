@@ -12,7 +12,7 @@ mod ec;
 #[cfg(unix)]
 curve!(
     NID_secp521r1,
-    ECDH_P521,
+    EcdhP521,
     SHA512,
     64,
     b"sample",

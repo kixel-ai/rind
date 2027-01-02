@@ -496,13 +496,9 @@ impl EcdsaVerificationAlgorithm {
     /// unless it is in range. AWS-LC reads it as a big-endian integer of any
     /// width.
     fn full_width(&self, scalar: &[u8]) -> Option<Wiped<Vec<u8>>> {
-        use rind::agreement::{self, PrivateKey};
+        use rind::agreement::{EcdhP256, EcdhP384, EcdhP521, NistCurve, PrivateKey};
 
-        fn pad(
-            algorithm: &'static agreement::Algorithm,
-            scalar: &[u8],
-            len: usize,
-        ) -> Option<Wiped<Vec<u8>>> {
+        fn pad<A: NistCurve>(scalar: &[u8], len: usize) -> Option<Wiped<Vec<u8>>> {
             // Split by public length. The low `len` bytes, left-padded with
             // zeros, represent the input iff every excess byte is zero.
             let (excess, low) = scalar.split_at(scalar.len().saturating_sub(len));
@@ -520,15 +516,15 @@ impl EcdsaVerificationAlgorithm {
             }
             // This reveals only whether the whole input is in range, not
             // which part of it refused it.
-            PrivateKey::from_scalar(algorithm, &padded)
+            PrivateKey::<A>::from_scalar(&padded)
                 .is_ok()
                 .then_some(padded)
         }
 
         match self.id {
-            CurveId::ECDSA_P256 => pad(&agreement::ECDH_P256, scalar, 32),
-            CurveId::ECDSA_P384 => pad(&agreement::ECDH_P384, scalar, 48),
-            CurveId::ECDSA_P521 => pad(&agreement::ECDH_P521, scalar, 66),
+            CurveId::ECDSA_P256 => pad::<EcdhP256>(scalar, 32),
+            CurveId::ECDSA_P384 => pad::<EcdhP384>(scalar, 48),
+            CurveId::ECDSA_P521 => pad::<EcdhP521>(scalar, 66),
         }
     }
 

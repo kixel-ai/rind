@@ -72,9 +72,43 @@ macro_rules! with_kind {
     }};
 }
 
+/// A DHKEM's group.
+#[derive(Clone, Copy)]
+enum Group {
+    X25519,
+    P256,
+    P384,
+    P521,
+}
+
+/// Runs `$body` with `$A` naming the key agreement algorithm of `$group`.
+macro_rules! with_group {
+    ($group:expr, |$A:ident| $body:expr) => {{
+        let group = $group;
+        match group {
+            Group::X25519 => {
+                type $A = agreement::X25519;
+                $body
+            }
+            Group::P256 => {
+                type $A = agreement::EcdhP256;
+                $body
+            }
+            Group::P384 => {
+                type $A = agreement::EcdhP384;
+                $body
+            }
+            Group::P521 => {
+                type $A = agreement::EcdhP521;
+                $body
+            }
+        }
+    }};
+}
+
 /// A DHKEM's group, KDF, and encodings.
 struct DhKem {
-    agreement: &'static agreement::Algorithm,
+    group: Group,
     kdf: &'static hkdf::Algorithm,
     /// Npk and Nenc: an uncompressed point, or X25519's 32 bytes.
     public_len: usize,
@@ -129,7 +163,7 @@ pub const DHKEM_X25519_HKDF_SHA256: Kem = Kem {
     id: 0x0020,
     name: "DHKEM(X25519, HKDF-SHA256)",
     kind: Kind::Dh(&DhKem {
-        agreement: &agreement::X25519,
+        group: Group::X25519,
         kdf: &hkdf::HKDF_SHA256,
         public_len: 32,
         scalar_len: 32,
@@ -143,7 +177,7 @@ pub const DHKEM_P256_HKDF_SHA256: Kem = Kem {
     id: 0x0010,
     name: "DHKEM(P-256, HKDF-SHA256)",
     kind: Kind::Dh(&DhKem {
-        agreement: &agreement::ECDH_P256,
+        group: Group::P256,
         kdf: &hkdf::HKDF_SHA256,
         public_len: 65,
         scalar_len: 32,
@@ -157,7 +191,7 @@ pub const DHKEM_P384_HKDF_SHA384: Kem = Kem {
     id: 0x0011,
     name: "DHKEM(P-384, HKDF-SHA384)",
     kind: Kind::Dh(&DhKem {
-        agreement: &agreement::ECDH_P384,
+        group: Group::P384,
         kdf: &hkdf::HKDF_SHA384,
         public_len: 97,
         scalar_len: 48,
@@ -171,7 +205,7 @@ pub const DHKEM_P521_HKDF_SHA512: Kem = Kem {
     id: 0x0012,
     name: "DHKEM(P-521, HKDF-SHA512)",
     kind: Kind::Dh(&DhKem {
-        agreement: &agreement::ECDH_P521,
+        group: Group::P521,
         kdf: &hkdf::HKDF_SHA512,
         public_len: 133,
         scalar_len: 66,
@@ -326,13 +360,16 @@ pub struct Suite {
 }
 
 /// A recipient's private key, wiped on drop.
+//
+// Its drop frees the boxed keys and wipes the rest, so the halves' own drops
+// would only match on their zeroed tags again; `ManuallyDrop` skips them.
 pub struct PrivateKey {
-    key: Decap,
-    public: PublicKey,
+    key: ManuallyDrop<Decap>,
+    public: ManuallyDrop<PublicKey>,
 }
 
 // `repr(u8)` puts `Dh` at tag zero, and an agreement key is valid all zero,
-// so all-bits-zero is a valid value, which `PrivateKey`'s drop leaves. A
+// so all-bits-zero is a valid value, which `low::zeroise_value` requires. A
 // post-quantum key is boxed, so a DHKEM's key stays small, and wipes itself
 // when freed.
 #[expect(
@@ -341,7 +378,7 @@ pub struct PrivateKey {
 )]
 #[repr(u8)]
 enum Decap {
-    Dh(agreement::PrivateKey, low::ZeroableRef<DhKem>),
+    Dh(DhPrivate, low::ZeroableRef<DhKem>),
     MlKem512(low::ZeroableBox<kem::DecapsulationKey<kem::MlKem512>>),
     MlKem768(low::ZeroableBox<kem::DecapsulationKey<kem::MlKem768>>),
     MlKem1024(low::ZeroableBox<kem::DecapsulationKey<kem::MlKem1024>>),
@@ -351,19 +388,82 @@ enum Decap {
 // SAFETY: all-zero is the `Dh` variant, as `Decap` says.
 low::zeroable!(unsafe impl Zeroable for Decap);
 
+/// A DHKEM's private key, on its group's curve.
+// As `Decap`: `repr(u8)` puts `X25519` at tag zero.
+#[repr(u8)]
+enum DhPrivate {
+    X25519(agreement::PrivateKey<agreement::X25519>),
+    P256(agreement::PrivateKey<agreement::EcdhP256>),
+    P384(agreement::PrivateKey<agreement::EcdhP384>),
+    P521(agreement::PrivateKey<agreement::EcdhP521>),
+}
+
+/// A DHKEM's public key, on its group's curve.
+// As `DhPrivate`.
+#[derive(Clone)]
+#[repr(u8)]
+enum DhPublic {
+    X25519(agreement::PublicKey<agreement::X25519>),
+    P256(agreement::PublicKey<agreement::EcdhP256>),
+    P384(agreement::PublicKey<agreement::EcdhP384>),
+    P521(agreement::PublicKey<agreement::EcdhP521>),
+}
+
+/// Runs `$body` with `$key` bound to the key that `$dh`, a `$keys`, holds.
+macro_rules! on_curve {
+    ($keys:ident, $dh:expr, |$key:ident| $body:expr) => {
+        match $dh {
+            $keys::X25519($key) => $body,
+            $keys::P256($key) => $body,
+            $keys::P384($key) => $body,
+            $keys::P521($key) => $body,
+        }
+    };
+}
+
+/// A key agreement algorithm's place in [`DhPrivate`] and [`DhPublic`].
+trait DhGroup: agreement::Algorithm {
+    fn private(key: agreement::PrivateKey<Self>) -> DhPrivate;
+
+    fn public(key: agreement::PublicKey<Self>) -> DhPublic;
+}
+
+macro_rules! dh_group {
+    ($alg:ident, $variant:ident) => {
+        impl DhGroup for agreement::$alg {
+            fn private(key: agreement::PrivateKey<Self>) -> DhPrivate {
+                DhPrivate::$variant(key)
+            }
+
+            fn public(key: agreement::PublicKey<Self>) -> DhPublic {
+                DhPublic::$variant(key)
+            }
+        }
+    };
+}
+
+dh_group!(X25519, X25519);
+dh_group!(EcdhP256, P256);
+dh_group!(EcdhP384, P384);
+dh_group!(EcdhP521, P521);
+
 impl DhKem {
     fn generate(&'static self) -> Result<(Decap, Encap), Error> {
-        Ok(self.pair(agreement::PrivateKey::generate(self.agreement)?))
+        with_group!(self.group, |A| Ok(
+            self.pair::<A>(agreement::PrivateKey::generate()?)
+        ))
     }
 
     fn load(&'static self, bytes: &[u8]) -> Result<(Decap, Encap), Error> {
-        Ok(self.pair(agreement::PrivateKey::from_scalar(self.agreement, bytes)?))
+        with_group!(self.group, |A| Ok(
+            self.pair::<A>(agreement::PrivateKey::from_scalar(bytes)?)
+        ))
     }
 
-    fn pair(&'static self, key: agreement::PrivateKey) -> (Decap, Encap) {
+    fn pair<A: DhGroup>(&'static self, key: agreement::PrivateKey<A>) -> (Decap, Encap) {
         let dh = low::ZeroableRef::new(self);
-        let public = Encap::Dh(key.public_key().clone(), dh);
-        (Decap::Dh(key, dh), public)
+        let public = Encap::Dh(A::public(key.public_key().clone()), dh);
+        (Decap::Dh(A::private(key), dh), public)
     }
 
     fn parse(&'static self, bytes: &[u8]) -> Result<Encap, Error> {
@@ -376,27 +476,33 @@ impl DhKem {
         if self.candidate_mask.is_some() && matches!(bytes.first(), Some(0x06 | 0x07)) {
             return Err(KeyFormatError::PointEncoding.into());
         }
-        Ok(Encap::Dh(
-            agreement::PublicKey::new(self.agreement, bytes)?,
-            low::ZeroableRef::new(self),
-        ))
+        let key = with_group!(self.group, |A| A::public(agreement::PublicKey::new(bytes)?));
+        Ok(Encap::Dh(key, low::ZeroableRef::new(self)))
     }
 
     fn derive_dh(&'static self, kem: &'static Kem, ikm: &[u8]) -> Result<(Decap, Encap), Error> {
         let labels = Labels::for_kem(kem, self.kdf);
         let prk = labels.extract_prk(b"", b"dkp_prk", ikm);
+        with_group!(self.group, |A| self.derive_on::<A>(&labels, &prk))
+    }
+
+    fn derive_on<A: DhGroup>(
+        &'static self,
+        labels: &Labels,
+        prk: &Prk,
+    ) -> Result<(Decap, Encap), Error> {
         let key = match self.candidate_mask {
             None => {
-                let bytes = labels.expand_scalar(&prk, b"sk", b"", self.scalar_len, 0xff);
+                let bytes = labels.expand_scalar(prk, b"sk", b"", self.scalar_len, 0xff);
                 #[expect(
                     clippy::indexing_slicing,
                     reason = "DHKEM scalars fit in MAX_PRIVATE_LEN"
                 )]
-                agreement::PrivateKey::from_scalar(self.agreement, &bytes[..self.scalar_len])?
+                agreement::PrivateKey::from_scalar(&bytes[..self.scalar_len])?
             }
-            Some(mask) => derive_nist(self.agreement, &labels, &prk, 0, self.scalar_len, mask)?,
+            Some(mask) => derive_nist(labels, prk, 0, self.scalar_len, mask)?,
         };
-        Ok(self.pair(key))
+        Ok(self.pair::<A>(key))
     }
 }
 
@@ -405,14 +511,13 @@ impl DhKem {
 ///
 /// Recursive, 256 calls at most, since Aeneas translates no loop with
 /// [`Labels`]' nested borrow in scope.
-fn derive_nist(
-    agreement: &'static agreement::Algorithm,
+fn derive_nist<A: agreement::Algorithm>(
     labels: &Labels,
     prk: &Prk,
     counter: u8,
     len: usize,
     mask: u8,
-) -> Result<agreement::PrivateKey, Error> {
+) -> Result<agreement::PrivateKey<A>, Error> {
     let bytes = labels.expand_scalar(prk, b"candidate", &[counter], len, mask);
     // Whether a candidate is below the group order is public, as for an
     // ECDSA nonce: a rejected one says nothing of the one kept.
@@ -420,11 +525,11 @@ fn derive_nist(
         clippy::indexing_slicing,
         reason = "DHKEM scalars fit in MAX_PRIVATE_LEN"
     )]
-    if let Ok(key) = agreement::PrivateKey::from_scalar(agreement, &bytes[..len]) {
+    if let Ok(key) = agreement::PrivateKey::from_scalar(&bytes[..len]) {
         return Ok(key);
     }
     match counter.checked_add(1) {
-        Some(next) => derive_nist(agreement, labels, prk, next, len, mask),
+        Some(next) => derive_nist(labels, prk, next, len, mask),
         None => Err(KeyFormatError::ScalarOutOfRange.into()),
     }
 }
@@ -553,8 +658,10 @@ impl PrivateKey {
     /// revision serialize them.
     pub fn to_bytes(&self) -> PrivateKeyBytes {
         let _entry = low::Entry::new_secret();
-        match &self.key {
-            Decap::Dh(key, _) => PrivateKeyBytes::new(key.to_scalar().as_ref()),
+        match &*self.key {
+            Decap::Dh(key, _) => on_curve!(DhPrivate, key, |key| PrivateKeyBytes::new(
+                key.to_scalar().as_ref()
+            )),
             Decap::MlKem512(key) => serialize(key.get()),
             Decap::MlKem768(key) => serialize(key.get()),
             Decap::MlKem1024(key) => serialize(key.get()),
@@ -577,26 +684,22 @@ impl PrivateKey {
             kem: low::ZeroableRef::new(kem),
             key: key_bytes,
         };
-        Self { key, public }
+        Self {
+            key: ManuallyDrop::new(key),
+            public: ManuallyDrop::new(public),
+        }
     }
 
     /// `Decap` (RFC 9180 section 4.1): the shared secret `enc` encapsulates.
     fn decapsulate(&self, enc: &[u8]) -> Result<SharedSecret, Error> {
         let kem = self.kem();
-        match &self.key {
+        match &*self.key {
             Decap::Dh(key, dh) => {
-                let dh = dh.get();
-                // RFC 9180 serializes a point uncompressed, but a compressed
-                // or hybrid one is taken too, as aws-lc-rs takes it;
-                // `kem_context` hashes `enc` as sent.
-                let peer = agreement::PublicKey::new(dh.agreement, enc)?;
-                let shared = key.agree(peer.as_ref())?;
-                Ok(SharedSecret::dh(
+                on_curve!(DhPrivate, key, |key| decapsulate_dh(
                     kem,
-                    dh.kdf,
-                    shared.as_ref(),
-                    enc,
-                    key.public_key().as_ref(),
+                    dh.get(),
+                    key,
+                    enc
                 ))
             }
             Decap::MlKem512(key) => decapsulate(kem, key.get(), enc),
@@ -605,6 +708,27 @@ impl PrivateKey {
             Decap::XWing(key) => decapsulate(kem, key.get(), enc),
         }
     }
+}
+
+/// A DHKEM's `Decap` (RFC 9180 section 4.1).
+fn decapsulate_dh<A: agreement::Algorithm>(
+    kem: &'static Kem,
+    dh: &DhKem,
+    key: &agreement::PrivateKey<A>,
+    enc: &[u8],
+) -> Result<SharedSecret, Error> {
+    // RFC 9180 serializes a point uncompressed, but a compressed or hybrid
+    // one is taken too, as aws-lc-rs takes it; `kem_context` hashes `enc` as
+    // sent, not as parsed.
+    let peer = agreement::PublicKey::new(enc)?;
+    let shared = key.agree(&peer)?;
+    Ok(SharedSecret::dh(
+        kem,
+        dh.kdf,
+        shared.as_ref(),
+        enc,
+        key.public_key().as_ref(),
+    ))
 }
 
 /// A post-quantum KEM's `Decap`, whose shared secret is HPKE's.
@@ -625,14 +749,13 @@ fn decapsulate<A: kem::Algorithm>(
     ))
 }
 
-// SAFETY: a `Decap`, an `Encap`, and a `ZeroableRef`.
+// SAFETY: a `Decap` and a `PublicKey`.
 low::zeroable!(unsafe impl Zeroable for PrivateKey);
 
 impl Drop for PrivateKey {
     fn drop(&mut self) {
         // A boxed post-quantum key wipes itself as it is freed. The KEM is not
-        // secret, but a key type wipes its whole value, leaving the zero `Dh`
-        // variant, whose drop wipes it again.
+        // secret, but a key type wipes its whole value.
         self.key.free();
         self.public.key.free();
         low::zeroise_value(self);
@@ -675,17 +798,34 @@ impl Drop for PrivateKeyBytes {
 }
 
 /// A recipient's public key.
+//
+// Its drop wipes it: moving an `Encap` copies the bytes a shorter variant
+// leaves unused, which may hold a stale copy of a private key from the stack.
 #[derive(Clone)]
 pub struct PublicKey {
     kem: low::ZeroableRef<Kem>,
     key: Encap,
 }
 
+// SAFETY: a `ZeroableRef` and an `Encap`.
+low::zeroable!(unsafe impl Zeroable for PublicKey);
+
+impl Drop for PublicKey {
+    fn drop(&mut self) {
+        self.key.free();
+        low::zeroise_value(self);
+    }
+}
+
 // As `Decap`.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a DHKEM's key stays inline, so its setup allocates nothing"
+)]
 #[derive(Clone)]
 #[repr(u8)]
 enum Encap {
-    Dh(agreement::PublicKey, low::ZeroableRef<DhKem>),
+    Dh(DhPublic, low::ZeroableRef<DhKem>),
     MlKem512(low::ZeroableBox<kem::EncapsulationKey<kem::MlKem512>>),
     MlKem768(low::ZeroableBox<kem::EncapsulationKey<kem::MlKem768>>),
     MlKem1024(low::ZeroableBox<kem::EncapsulationKey<kem::MlKem1024>>),
@@ -728,30 +868,18 @@ impl PublicKey {
         self.kem.get()
     }
 
-    /// `Encap` (RFC 9180 section 4.1) of a DHKEM: a fresh shared secret and
-    /// its encapsulation, under `ephemeral`.
-    fn encapsulate_dh(
-        &self,
-        peer: &agreement::PublicKey,
-        dh: &DhKem,
-        ephemeral: &agreement::PrivateKey,
-    ) -> Result<(EncapsulatedKey, SharedSecret), Error> {
-        let kem = self.kem();
-        let shared = ephemeral.agree(peer.as_ref())?;
-        let enc = ephemeral.public_key();
-        let secret = SharedSecret::dh(kem, dh.kdf, shared.as_ref(), enc.as_ref(), peer.as_ref());
-        Ok((EncapsulatedKey::new(kem, Enc::new(enc.as_ref())), secret))
-    }
-
     /// `Encap` (RFC 9180 section 4.1): a fresh shared secret and its
     /// encapsulation.
     fn encapsulate(&self) -> Result<(EncapsulatedKey, SharedSecret), Error> {
         let kem = self.kem();
         match &self.key {
             Encap::Dh(peer, dh) => {
-                let dh = dh.get();
-                let ephemeral = agreement::PrivateKey::generate(dh.agreement)?;
-                self.encapsulate_dh(peer, dh, &ephemeral)
+                on_curve!(DhPublic, peer, |peer| encapsulate_dh(
+                    kem,
+                    dh.get(),
+                    peer,
+                    &agreement::PrivateKey::generate()?
+                ))
             }
             Encap::MlKem512(key) => encapsulate(kem, key.get()),
             Encap::MlKem768(key) => encapsulate(kem, key.get()),
@@ -759,6 +887,20 @@ impl PublicKey {
             Encap::XWing(key) => encapsulate(kem, key.get()),
         }
     }
+}
+
+/// `Encap` (RFC 9180 section 4.1) of a DHKEM: a fresh shared secret and its
+/// encapsulation, under `ephemeral`.
+fn encapsulate_dh<A: agreement::Algorithm>(
+    kem: &'static Kem,
+    dh: &DhKem,
+    peer: &agreement::PublicKey<A>,
+    ephemeral: &agreement::PrivateKey<A>,
+) -> Result<(EncapsulatedKey, SharedSecret), Error> {
+    let shared = ephemeral.agree(peer)?;
+    let enc = ephemeral.public_key();
+    let secret = SharedSecret::dh(kem, dh.kdf, shared.as_ref(), enc.as_ref(), peer.as_ref());
+    Ok((EncapsulatedKey::new(kem, Enc::new(enc.as_ref())), secret))
 }
 
 /// A post-quantum KEM's `Encap`, whose shared secret is HPKE's.
@@ -776,7 +918,7 @@ fn encapsulate<A: kem::Algorithm>(
 impl AsRef<[u8]> for PublicKey {
     fn as_ref(&self) -> &[u8] {
         match &self.key {
-            Encap::Dh(key, _) => key.as_ref(),
+            Encap::Dh(key, _) => on_curve!(DhPublic, key, |key| key.as_ref()),
             Encap::MlKem512(key) => key.get().as_ref(),
             Encap::MlKem768(key) => key.get().as_ref(),
             Encap::MlKem1024(key) => key.get().as_ref(),
@@ -842,7 +984,10 @@ impl EncapsulatedKey {
     }
 
     fn parse_dh(dh: &'static DhKem, bytes: &[u8]) -> Result<Enc, Error> {
-        agreement::PublicKey::new(dh.agreement, bytes).map(|_| Enc::new(bytes))
+        with_group!(dh.group, |A| {
+            agreement::PublicKey::<A>::new(bytes)?;
+        });
+        Ok(Enc::new(bytes))
     }
 
     fn parse_mlkem512(bytes: &[u8]) -> Result<Enc, Error> {
@@ -1657,11 +1802,21 @@ mod tests {
         KDFS.into_iter().find(|kdf| kdf.id == id)
     }
 
-    fn dh_key(key: &PrivateKey) -> &agreement::PrivateKey {
-        match &key.key {
-            Decap::Dh(key, _) => key,
-            _ => panic!("{:?} is no DHKEM", key.kem()),
-        }
+    /// Runs `$body` with `$peer` and `$key` bound to the agreement keys that
+    /// `$public` and `$private`, two keys of one DHKEM, hold.
+    macro_rules! dh_keys {
+        ($public:expr, $private:expr, |$peer:ident, $key:ident| $body:expr) => {
+            match (&$public.key, &*$private.key) {
+                (Encap::Dh(peer, _), Decap::Dh(key, _)) => match (peer, key) {
+                    (DhPublic::X25519($peer), DhPrivate::X25519($key)) => $body,
+                    (DhPublic::P256($peer), DhPrivate::P256($key)) => $body,
+                    (DhPublic::P384($peer), DhPrivate::P384($key)) => $body,
+                    (DhPublic::P521($peer), DhPrivate::P521($key)) => $body,
+                    _ => panic!("keys of two DHKEMs"),
+                },
+                _ => panic!("{:?} is no DHKEM", $public.kem()),
+            }
+        };
     }
 
     fn aead(id: u16) -> Option<&'static Aead> {
@@ -1719,8 +1874,14 @@ mod tests {
         };
         let _entry = low::Entry::new_secret();
         match &public_key.key {
-            Encap::Dh(peer, dh) => {
-                public_key.encapsulate_dh(peer, dh.get(), dh_key(ephemeral.as_ref().unwrap()))
+            Encap::Dh(_, dh) => {
+                let ephemeral = ephemeral.as_ref().unwrap();
+                dh_keys!(public_key, ephemeral, |peer, key| encapsulate_dh(
+                    kem,
+                    dh.get(),
+                    peer,
+                    key
+                ))
             }
             Encap::MlKem512(key) => message(kem, key.get(), ikm_e),
             Encap::MlKem768(key) => message(kem, key.get(), ikm_e),
@@ -2513,20 +2674,19 @@ mod tests {
             let pk_rm = private_key.public_key();
             let ephemeral = PrivateKey::generate(kem).unwrap();
             let point = ephemeral.public_key().as_ref();
-            let shared = dh_key(&ephemeral).agree(pk_rm.as_ref()).unwrap();
+            let shared = dh_keys!(pk_rm, ephemeral, |peer, key| key
+                .agree(peer)
+                .unwrap()
+                .as_ref()
+                .to_vec());
             let mut hybrid = point.to_vec();
             hybrid[0] = 6 | (point[point.len() - 1] & 1);
             for enc in [compressed(point), hybrid] {
                 let enc = EncapsulatedKey::from_bytes(kem, &enc).unwrap();
                 let mut sender = {
                     let _entry = low::Entry::new_secret();
-                    let secret = SharedSecret::dh(
-                        kem,
-                        dh.kdf,
-                        shared.as_ref(),
-                        enc.as_ref(),
-                        pk_rm.as_ref(),
-                    );
+                    let secret =
+                        SharedSecret::dh(kem, dh.kdf, &shared, enc.as_ref(), pk_rm.as_ref());
                     Sender::schedule(suite, &secret, b"info")
                 };
                 let mut sealed = b"message".to_vec();

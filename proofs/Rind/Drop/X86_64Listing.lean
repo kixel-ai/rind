@@ -15,42 +15,48 @@ namespace Rind.Drop.X86_64
 /-- An HPKE private key's glue. -/
 def hpkeKeyDrop : Fun :=
   { name := "drop_hpke_private_key",
-     body := [.push .rbx, .mov .rbx .rdi, .callGot "<rind::high::hpke::PrivateKey as core::ops::drop::Drop>::drop", .tag 0,
-       .lea .rdi .rbx 8, .cmpq 3, .ja (.far 9), .table 0, .entry, .based, .jmpReg .rax, .label 0,
-       .callGot "<rind::high::agreement::PrivateKey as core::ops::drop::Drop>::drop", .tag 248, .cmpq 3,
-       .jbe (.here 4), .jmp (.far 10), .label 1, .callGot "box_decapsulation_key_ml_kem768", .tag 248, .cmpq 3,
-       .jbe (.here 4), .jmp (.far 10), .label 2, .callGot "box_decapsulation_key_ml_kem1024", .tag 248, .cmpq 3,
-       .jbe (.here 4), .jmp (.here 10), .label 3, .callGot "box_decapsulation_key_ml_kem512", .tag 248, .cmpq 3,
-       .ja (.here 10), .label 4, .table 16, .entry, .based, .jmpReg .rax, .label 5, .pop .rbx, .ret, .label 6,
-       .add .rbx 256, .mov .rdi .rbx, .pop .rbx, .jmpGot "box_encapsulation_key_ml_kem768", .label 7, .add .rbx 256,
-       .mov .rdi .rbx, .pop .rbx, .jmpGot "box_encapsulation_key_ml_kem1024", .label 8, .add .rbx 256, .mov .rdi .rbx,
-       .pop .rbx, .jmpGot "box_encapsulation_key_ml_kem512", .label 9, .callGot "box_decapsulation_key_xwing",
-       .tag 248, .cmpq 3, .jbe (.here 4), .label 10, .add .rbx 256, .mov .rdi .rbx, .pop .rbx,
-       .jmpGot "box_encapsulation_key_xwing"],
-     tables := [(0, [0, 3, 1, 2]), (16, [5, 8, 6, 7])] }
+     body := [.jmpGot "<rind::high::hpke::PrivateKey as core::ops::drop::Drop>::drop"] }
 
-/-- What else only it reaches. -/
+/-- A standalone HPKE public key's glue. -/
+def hpkePublicDrop : Fun :=
+  { name := "drop_hpke_public_key",
+     body := [.push .rbx, .mov .rbx .rdi, .callGot "<rind::high::hpke::PublicKey as core::ops::drop::Drop>::drop", .tag 0,
+       .cmpq 3, .ja (.here 4), .table 0, .entry, .based, .jmpReg .rax, .label 0, .pop .rbx, .ret, .label 1,
+       .add .rbx 8, .mov .rdi .rbx, .pop .rbx, .jmpGot "box_encapsulation_key_ml_kem768", .label 2, .add .rbx 8,
+       .mov .rdi .rbx, .pop .rbx, .jmpGot "box_encapsulation_key_ml_kem1024", .label 3, .add .rbx 8, .mov .rdi .rbx,
+       .pop .rbx, .jmpGot "box_encapsulation_key_ml_kem512", .label 4, .add .rbx 8, .mov .rdi .rbx, .pop .rbx,
+       .jmpGot "box_encapsulation_key_xwing"],
+     tables := [(0, [0, 3, 1, 2])] }
+
+/-- What else only the HPKE keys reach. -/
 def hpkeOnly : List Fun :=
   [{ name := "<rind::high::hpke::PrivateKey as core::ops::drop::Drop>::drop",
      body := [.push .rbx, .mov .rbx .rdi, .tag 0 .rdi, .table 0, .entry, .based, .jmpReg .rax, .label 0, .lea .rdi .rbx 8,
-       .callGot "box_decapsulation_key_ml_kem512", .tag 248, .table 20, .entry, .based, .jmpReg .rax, .label 1,
-       .lea .rdi .rbx 8, .callGot "box_decapsulation_key_xwing", .label 2, .tag 248, .table 20, .entry, .based,
-       .jmpReg .rax, .label 3, .lea .rdi .rbx 8, .callGot "box_decapsulation_key_ml_kem768", .tag 248, .table 20,
+       .callGot "box_decapsulation_key_ml_kem512", .tag 376, .table 20, .entry, .based, .jmpReg .rax, .label 1,
+       .lea .rdi .rbx 8, .callGot "box_decapsulation_key_xwing", .label 2, .tag 376, .table 20, .entry, .based,
+       .jmpReg .rax, .label 3, .lea .rdi .rbx 8, .callGot "box_decapsulation_key_ml_kem768", .tag 376, .table 20,
        .entry, .based, .jmpReg .rax, .label 4, .lea .rdi .rbx 8, .callGot "box_decapsulation_key_ml_kem1024",
-       .tag 248, .table 20, .entry, .based, .jmpReg .rax, .label 5, .lea .rdi .rbx 256,
-       .callGot "box_encapsulation_key_ml_kem512", .jmp (.here 9), .label 6, .lea .rdi .rbx 256,
-       .callGot "box_encapsulation_key_xwing", .jmp (.here 9), .label 7, .lea .rdi .rbx 256,
-       .callGot "box_encapsulation_key_ml_kem768", .jmp (.here 9), .label 8, .lea .rdi .rbx 256,
+       .tag 376, .table 20, .entry, .based, .jmpReg .rax, .label 5, .lea .rdi .rbx 384,
+       .callGot "box_encapsulation_key_ml_kem512", .jmp (.here 9), .label 6, .lea .rdi .rbx 384,
+       .callGot "box_encapsulation_key_xwing", .jmp (.here 9), .label 7, .lea .rdi .rbx 384,
+       .callGot "box_encapsulation_key_ml_kem768", .jmp (.here 9), .label 8, .lea .rdi .rbx 384,
        .callGot "box_encapsulation_key_ml_kem1024", .label 9, .load features, .test, .je (.here 12), .label 10, .not,
-       .imm .rsi 424, .mov .rdi .rbx, .mask 0x1103d0, .jne (.here 11), .pop .rbx, .jmp (.sym avx2), .label 11,
+       .imm .rsi 688, .mov .rdi .rbx, .mask 0x1103d0, .jne (.here 11), .pop .rbx, .jmp (.sym avx2), .label 11,
        .pop .rbx, .jmp (.sym sse2), .label 12, .call detect, .jmp (.here 10)],
-     tables := [(0, [2, 0, 3, 4, 1]), (20, [9, 5, 7, 8, 6])] }]
+     tables := [(0, [2, 0, 3, 4, 1]), (20, [9, 5, 7, 8, 6])] },
+   { name := "<rind::high::hpke::PublicKey as core::ops::drop::Drop>::drop",
+     body := [.push .rbx, .mov .rbx .rdi, .tag 0 .rdi, .table 0, .entry, .based, .jmpReg .rax, .label 0, .lea .rdi .rbx 8,
+       .callGot "box_encapsulation_key_ml_kem512", .jmp (.here 4), .label 1, .lea .rdi .rbx 8,
+       .callGot "box_encapsulation_key_xwing", .jmp (.here 4), .label 2, .lea .rdi .rbx 8,
+       .callGot "box_encapsulation_key_ml_kem768", .jmp (.here 4), .label 3, .lea .rdi .rbx 8,
+       .callGot "box_encapsulation_key_ml_kem1024", .label 4, .load features, .test, .je (.here 7), .label 5, .not,
+       .imm .rsi 312, .mov .rdi .rbx, .mask 0x1103d0, .jne (.here 6), .pop .rbx, .jmp (.sym avx2), .label 6,
+       .pop .rbx, .jmp (.sym sse2), .label 7, .call detect, .jmp (.here 5)],
+     tables := [(0, [4, 0, 2, 3, 1])] }]
 
-/-- What it and the entries of `code` reach. -/
+/-- What the HPKE keys and the entries of `code` reach. -/
 def hpkeShared : List Fun :=
-  [{ name := "<rind::high::agreement::PrivateKey as core::ops::drop::Drop>::drop",
-     body := [.load features, .test, .je (.here 1), .label 0, .not, .imm .rsi 232, .mask 0x1103d0, .jne (.sym sse2),
-       .jmp (.sym avx2), .label 1, .push .rbx, .mov .rbx .rdi, .call detect, .mov .rdi .rbx, .pop .rbx, .jmp (.here 0)] }]
+  []
 
 /-- What the boxes' `free`s reach. -/
 def boxCode : List Fun :=
@@ -251,8 +257,30 @@ def plainCode : List Fun :=
        .jmpGot "<rind::low::x86_64::aes_nohw::NohwKey as core::ops::drop::Drop>::drop"] },
    { name := "drop_aes_kek",
      body := [.imm .rsi 32, .jmpGot "rind::low::x86_64::cpu::zero_bytes"] },
-   { name := "drop_agreement_scalar",
-     body := [.jmpGot "<rind::high::agreement::Scalar as core::ops::drop::Drop>::drop"] },
+   { name := "drop_agreement_private_key_ecdh_p256",
+     body := [.imm .rsi 168, .jmpGot "rind::low::x86_64::cpu::zero_bytes"] },
+   { name := "drop_agreement_private_key_ecdh_p384",
+     body := [.imm .rsi 248, .jmpGot "rind::low::x86_64::cpu::zero_bytes"] },
+   { name := "drop_agreement_private_key_ecdh_p521",
+     body := [.imm .rsi 352, .jmpGot "rind::low::x86_64::cpu::zero_bytes"] },
+   { name := "drop_agreement_private_key_x25519",
+     body := [.imm .rsi 64, .jmpGot "rind::low::x86_64::cpu::zero_bytes"] },
+   { name := "drop_agreement_scalar_ecdh_p256",
+     body := [.imm .rsi 32, .jmpGot "rind::low::x86_64::cpu::zero_bytes"] },
+   { name := "drop_agreement_scalar_ecdh_p384",
+     body := [.imm .rsi 48, .jmpGot "rind::low::x86_64::cpu::zero_bytes"] },
+   { name := "drop_agreement_scalar_ecdh_p521",
+     body := [.imm .rsi 66, .jmpGot "rind::low::x86_64::cpu::zero_bytes"] },
+   { name := "drop_agreement_scalar_x25519",
+     body := [.imm .rsi 32, .jmpGot "rind::low::x86_64::cpu::zero_bytes"] },
+   { name := "drop_agreement_shared_secret_ecdh_p256",
+     body := [.imm .rsi 32, .jmpGot "rind::low::x86_64::cpu::zero_bytes"] },
+   { name := "drop_agreement_shared_secret_ecdh_p384",
+     body := [.imm .rsi 48, .jmpGot "rind::low::x86_64::cpu::zero_bytes"] },
+   { name := "drop_agreement_shared_secret_ecdh_p521",
+     body := [.imm .rsi 66, .jmpGot "rind::low::x86_64::cpu::zero_bytes"] },
+   { name := "drop_agreement_shared_secret_x25519",
+     body := [.imm .rsi 32, .jmpGot "rind::low::x86_64::cpu::zero_bytes"] },
    { name := "drop_boxed_ml_dsa_44",
      body := [.push .r15, .push .r14, .push .rbx, .get .rbx .rdi 0, .mov .rdi .rbx,
        .callGot "<rind::mid::mldsa::PublicKey<rind::mid::mldsa::MlDsa44>>::free_expansion",
@@ -441,8 +469,6 @@ def plainCode : List Fun :=
      body := [.push .rbx, .mov .rbx .rdi, .callGot "<rind::high::signature::Pkcs8 as core::ops::drop::Drop>::drop",
        .get .rdi .rbx 0, .testq .rdi, .je (.here 0), .get .rsi .rbx 8, .testq .rsi, .je (.here 0), .imm .rdx 1,
        .pop .rbx, .jmpGot dealloc, .label 0, .pop .rbx, .ret] },
-   { name := "drop_private",
-     body := [.jmpGot "<rind::high::agreement::PrivateKey as core::ops::drop::Drop>::drop"] },
    { name := "drop_quic_header_protection_key_aes_128_gcm",
      body := [.push .rbx, .mov .rbx .rdi, .callGot "<rind::low::x86_64::aes::AesKey as core::ops::drop::Drop>::drop", .tag 0,
        .test, .je (.here 0), .cmpTag 1, .jne (.here 1), .add .rbx 16, .mov .rdi .rbx, .pop .rbx,
@@ -469,8 +495,6 @@ def plainCode : List Fun :=
      body := [.jmpGot "<rind::high::oaep::Plaintext as core::ops::drop::Drop>::drop"] },
    { name := "drop_sec1",
      body := [.jmpGot "<rind::high::signature::Sec1 as core::ops::drop::Drop>::drop"] },
-   { name := "drop_secret",
-     body := [.jmpGot "<rind::high::agreement::SharedSecret as core::ops::drop::Drop>::drop"] },
    { name := "variant_key_pair_ecdsa_p256",
      body := [.zero, .cmpd .rdi 0 0 true, .lea .rcx .rdi 8, .cmove, .ret] },
    { name := "variant_key_pair_ecdsa_p384",
@@ -511,9 +535,6 @@ def plainCode : List Fun :=
        .jmp (.sym avx2), .label 1, .push .rbx, .mov .rbx .rdi, .call detect, .mov .rdi .rbx, .pop .rbx, .jmp (.here 0)] },
    { name := "<rind::low::x86_64::vpaes_x86_64::VpaesDecKey as core::ops::drop::Drop>::drop",
      body := [.load features, .test, .je (.here 1), .label 0, .not, .imm .rsi 256, .mask 0x1103d0, .jne (.sym sse2),
-       .jmp (.sym avx2), .label 1, .push .rbx, .mov .rbx .rdi, .call detect, .mov .rdi .rbx, .pop .rbx, .jmp (.here 0)] },
-   { name := "<rind::high::agreement::Scalar as core::ops::drop::Drop>::drop",
-     body := [.load features, .test, .je (.here 1), .label 0, .not, .imm .rsi 80, .mask 0x1103d0, .jne (.sym sse2),
        .jmp (.sym avx2), .label 1, .push .rbx, .mov .rbx .rdi, .call detect, .mov .rdi .rbx, .pop .rbx, .jmp (.here 0)] },
    { name := "<rind::mid::mldsa::PublicKey<rind::mid::mldsa::MlDsa44>>::free_expansion",
      body := [.push .rbx, .mov .rbx .rdi, .get .rdi .rdi 1376, .testq .rdi, .je (.here 0), .get .rsi .rbx 1384, .testq .rsi,
@@ -623,9 +644,6 @@ def plainCode : List Fun :=
        .jmp (.sym avx2), .label 1, .push .rbx, .mov .rbx .rdi, .call detect, .mov .rdi .rbx, .pop .rbx, .jmp (.here 0)] },
    { name := "<rind::high::signature::Sec1 as core::ops::drop::Drop>::drop",
      body := [.load features, .test, .je (.here 1), .label 0, .not, .imm .rsi 336, .mask 0x1103d0, .jne (.sym sse2),
-       .jmp (.sym avx2), .label 1, .push .rbx, .mov .rbx .rdi, .call detect, .mov .rdi .rbx, .pop .rbx, .jmp (.here 0)] },
-   { name := "<rind::high::agreement::SharedSecret as core::ops::drop::Drop>::drop",
-     body := [.load features, .test, .je (.here 1), .label 0, .not, .imm .rsi 67, .mask 0x1103d0, .jne (.sym sse2),
        .jmp (.sym avx2), .label 1, .push .rbx, .mov .rbx .rdi, .call detect, .mov .rdi .rbx, .pop .rbx, .jmp (.here 0)] },
    { name := "<rind::mid::rsa_priv::RsaPrivateKey as core::ops::drop::Drop>::drop",
      body := [.push .rbx, .mov .rbx .rdi, .load features, .test, .je (.far 14), .label 0, .lea .rdi .rbx 7264, .not,

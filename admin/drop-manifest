@@ -184,8 +184,6 @@ def drop_files(sources, types):
 # These short names are already in drop-cosim.rs and the Lean certificates.
 # Apply the exceptions to the stem before adding the parameter set.
 LEGACY_SYMBOL_NAMES = {
-    "agreement::PrivateKey": "drop_private",
-    "agreement::SharedSecret": "drop_secret",
     "ed25519::KeyPair": "drop_ed25519",
     "hmac::Key": "drop_hmac",
     "aead::gcm::Key": "drop_gcm_key",
@@ -260,6 +258,7 @@ AEAD_SETS = {
 # Each bound a generic type may have: the module zeroing.rs's test of it uses,
 # and the one its parameter sets are in.
 BOUNDS = {
+    "crate::agreement::Algorithm": ("agreement", "agreement"),
     "crate::aead::Algorithm": ("aead", "aead"),
     "crate::aead::gcm::AesGcmAlgorithm": ("aead::gcm", "aead"),
     "crate::aead::quic::QuicAlgorithm": ("aead::quic", "aead"),

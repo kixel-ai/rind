@@ -121,9 +121,9 @@ fuzz_target!(|data: &[u8]| {
 });
 
 /// One curve's algorithms on each side, and its scalar's length.
-struct Curve {
+struct Curve<A: ours_ecdh::NistCurve> {
     ours: &'static ecdsa::SigningAlgorithm,
-    ecdh: Ecdh,
+    ecdh: Ecdh<A>,
     ours_verify: &'static ecdsa::VerificationAlgorithm,
     theirs: &'static theirs::EcdsaSigningAlgorithm,
     theirs_verify: &'static theirs::EcdsaVerificationAlgorithm,
@@ -132,9 +132,9 @@ struct Curve {
     sec1: fn(&[u8]) -> Option<Vec<u8>>,
 }
 
-const P256: Curve = Curve {
+const P256: Curve<ours_ecdh::EcdhP256> = Curve {
     ecdh: Ecdh {
-        ours: &ours_ecdh::ECDH_P256,
+        ours: PhantomData,
         theirs: &theirs_ecdh::ECDH_P256,
         scalar_len: 32,
         public_key: |scalar| oracle::Nist::public_key(&oracle::p256(), scalar),
@@ -150,9 +150,9 @@ const P256: Curve = Curve {
     sec1: rustcrypto_p256::sec1,
 };
 
-const P384: Curve = Curve {
+const P384: Curve<ours_ecdh::EcdhP384> = Curve {
     ecdh: Ecdh {
-        ours: &ours_ecdh::ECDH_P384,
+        ours: PhantomData,
         theirs: &theirs_ecdh::ECDH_P384,
         scalar_len: 48,
         public_key: |scalar| oracle::Nist::public_key(&oracle::p384(), scalar),
@@ -168,9 +168,9 @@ const P384: Curve = Curve {
     sec1: rustcrypto_p384::sec1,
 };
 
-const P521: Curve = Curve {
+const P521: Curve<ours_ecdh::EcdhP521> = Curve {
     ecdh: Ecdh {
-        ours: &ours_ecdh::ECDH_P521,
+        ours: PhantomData,
         theirs: &theirs_ecdh::ECDH_P521,
         scalar_len: 66,
         public_key: |scalar| oracle::Nist::public_key(&oracle::p521(), scalar),
@@ -188,8 +188,8 @@ const P521: Curve = Curve {
 
 /// An agreement algorithm on each side, its scalar's length, and its
 /// independent oracles.
-struct Ecdh {
-    ours: &'static ours_ecdh::Algorithm,
+struct Ecdh<A: ours_ecdh::Algorithm> {
+    ours: PhantomData<A>,
     theirs: &'static theirs_ecdh::Algorithm,
     scalar_len: usize,
     /// The oracle's public key of a scalar.
@@ -202,15 +202,15 @@ struct Ecdh {
     spki: fn(&[u8]) -> Option<Vec<u8>>,
 }
 
-impl Ecdh {
+impl<A: ours_ecdh::Algorithm> Ecdh<A> {
     /// Whether this is a NIST curve's, whose points have X9.62's forms.
     fn nist(&self) -> bool {
         self.theirs != &theirs_ecdh::X25519
     }
 }
 
-const X25519: Ecdh = Ecdh {
-    ours: &ours_ecdh::X25519,
+const X25519: Ecdh<ours_ecdh::X25519> = Ecdh {
+    ours: PhantomData,
     theirs: &theirs_ecdh::X25519,
     scalar_len: 32,
     public_key: |scalar| {
@@ -440,20 +440,20 @@ fn split(input: &[u8]) -> Option<(&[u8], &[u8])> {
     rest.split_at_checked(usize::from(u16::from_be_bytes(*len)))
 }
 
-fn ecdsa_pkcs8(curve: &Curve, input: &[u8]) {
+fn ecdsa_pkcs8<A: ours_ecdh::NistCurve>(curve: &Curve<A>, input: &[u8]) {
     let ours = ecdsa::KeyPair::from_pkcs8(curve.ours, input);
     let theirs = theirs::EcdsaKeyPair::from_pkcs8(curve.theirs, input);
     let refused = trailing(input);
-    let ecdh = ours_ecdh::PrivateKey::from_pkcs8(curve.ecdh.ours, input);
+    let ecdh = ours_ecdh::PrivateKey::<A>::from_pkcs8(input);
     same_key(&ours, &ecdh);
     agree_ecdsa(curve, ours, theirs, refused.into());
 }
 
 /// An agreement key loads exactly the encodings an ECDSA key pair does, as
 /// the same key.
-fn same_key(
+fn same_key<A: ours_ecdh::NistCurve>(
     ecdsa: &Result<ecdsa::KeyPair, rind::Error>,
-    ecdh: &Result<ours_ecdh::PrivateKey, rind::Error>,
+    ecdh: &Result<ours_ecdh::PrivateKey<A>, rind::Error>,
 ) {
     match (ecdsa, ecdh) {
         (Ok(ecdsa), Ok(ecdh)) => {
@@ -468,21 +468,21 @@ fn same_key(
     }
 }
 
-fn ecdsa_sec1(curve: &Curve, input: &[u8]) {
+fn ecdsa_sec1<A: ours_ecdh::NistCurve>(curve: &Curve<A>, input: &[u8]) {
     let ours = ecdsa::KeyPair::from_sec1(curve.ours, input);
     let theirs = theirs::EcdsaKeyPair::from_private_key_der(curve.theirs, input);
     // aws-lc-rs's loader also takes PKCS#8; rind's caller always knows which
     // of the two it holds.
     let pkcs8 = theirs::EcdsaKeyPair::from_pkcs8(curve.theirs, input).is_ok();
     let refused = pkcs8 || trailing(input);
-    let ecdh = ours_ecdh::PrivateKey::from_sec1(curve.ecdh.ours, input);
+    let ecdh = ours_ecdh::PrivateKey::<A>::from_sec1(input);
     same_key(&ours, &ecdh);
     agree_ecdsa(curve, ours, theirs, refused.into());
 }
 
-fn ecdh_scalar(ecdh: &Ecdh, input: &[u8]) {
-    let (ours_algorithm, theirs_algorithm) = (ecdh.ours, ecdh.theirs);
-    let ours = ours_ecdh::PrivateKey::from_scalar(ours_algorithm, input);
+fn ecdh_scalar<A: ours_ecdh::Algorithm>(ecdh: &Ecdh<A>, input: &[u8]) {
+    let theirs_algorithm = ecdh.theirs;
+    let ours = ours_ecdh::PrivateKey::<A>::from_scalar(input);
     let theirs = theirs_ecdh::PrivateKey::from_private_key(theirs_algorithm, input);
     agree(&ours, &theirs, Expect::Agree);
     let (Ok(ours), Ok(theirs)) = (ours, theirs) else {
@@ -496,7 +496,7 @@ fn ecdh_scalar(ecdh: &Ecdh, input: &[u8]) {
     // PKCS#8 loads again as the same key, on both sides for a NIST curve,
     // whose PKCS#8 aws-lc-rs takes.
     let pkcs8 = ours.to_pkcs8();
-    let again = ours_ecdh::PrivateKey::from_pkcs8(ours_algorithm, pkcs8.as_ref()).unwrap();
+    let again = ours_ecdh::PrivateKey::<A>::from_pkcs8(pkcs8.as_ref()).unwrap();
     assert_eq!(again.public_key().as_ref(), theirs_public.as_ref());
     assert_eq!((ecdh.pkcs8)(pkcs8.as_ref()).as_deref(), Some(input));
     if theirs_algorithm != &theirs_ecdh::X25519 {
@@ -518,7 +518,7 @@ fn ecdh_scalar(ecdh: &Ecdh, input: &[u8]) {
 /// its three required fields, with nothing after it: attributes, which the
 /// loader skips, are not written back.
 fn x25519_pkcs8(input: &[u8]) {
-    let ours = ours_ecdh::PrivateKey::from_pkcs8(&ours_ecdh::X25519, input);
+    let ours = ours_ecdh::PrivateKey::<ours_ecdh::X25519>::from_pkcs8(input);
     let theirs = aws_lc_x25519_pkcs8(input);
     agree(&ours, &theirs, trailing(input).into());
     let Ok(ours) = ours else {
@@ -529,7 +529,7 @@ fn x25519_pkcs8(input: &[u8]) {
         theirs.as_ref().map(|s| &s[..])
     );
     let pkcs8 = ours.to_pkcs8();
-    let again = ours_ecdh::PrivateKey::from_pkcs8(&ours_ecdh::X25519, pkcs8.as_ref()).unwrap();
+    let again = ours_ecdh::PrivateKey::<ours_ecdh::X25519>::from_pkcs8(pkcs8.as_ref()).unwrap();
     assert_eq!(again.public_key().as_ref(), ours.public_key().as_ref());
     let scalar = ours.to_scalar();
     assert_eq!(
@@ -568,7 +568,7 @@ fn aws_lc_x25519_pkcs8(der: &[u8]) -> Result<[u8; 32], &'static str> {
     }
 }
 
-fn ecdsa_scalar(curve: &Curve, input: &[u8]) {
+fn ecdsa_scalar<A: ours_ecdh::NistCurve>(curve: &Curve<A>, input: &[u8]) {
     let Some((scalar, point)) = split(input) else {
         return;
     };
@@ -580,8 +580,8 @@ fn ecdsa_scalar(curve: &Curve, input: &[u8]) {
     agree_ecdsa(curve, ours, theirs, refused.into());
 }
 
-fn agree_ecdsa(
-    curve: &Curve,
+fn agree_ecdsa<A: ours_ecdh::NistCurve>(
+    curve: &Curve<A>,
     ours: Result<ecdsa::KeyPair, rind::Error>,
     theirs: Result<theirs::EcdsaKeyPair, aws_lc_rs::error::KeyRejected>,
     expect: Expect,
@@ -645,7 +645,7 @@ fn agree_ecdsa(
     ecdsa_spki(curve, ours.public_key().to_spki().as_ref());
 }
 
-fn ecdsa_public(curve: &Curve, input: &[u8]) {
+fn ecdsa_public<A: ours_ecdh::NistCurve>(curve: &Curve<A>, input: &[u8]) {
     let ours = ecdsa::PublicKey::new(curve.ours_verify, input);
     let theirs = theirs::ParsedPublicKey::new(curve.theirs_verify, input);
     // aws-lc-rs takes a `SubjectPublicKeyInfo` here too.
@@ -960,7 +960,7 @@ fn ed25519_spki(input: &[u8]) {
     ed25519_public(ours.as_ref());
 }
 
-fn ecdsa_spki(curve: &Curve, input: &[u8]) {
+fn ecdsa_spki<A: ours_ecdh::NistCurve>(curve: &Curve<A>, input: &[u8]) {
     let ours = ecdsa::PublicKey::from_spki(curve.ours_verify, input);
     let theirs = theirs::ParsedPublicKey::new(curve.theirs_verify, input);
     // aws-lc-rs takes a bare point here too, and a curve's explicit
@@ -973,7 +973,11 @@ fn ecdsa_spki(curve: &Curve, input: &[u8]) {
 
     // The point is aws-lc-rs's and RustCrypto's, uncompressed, and each
     // encoding of it loads again on both sides as the same key.
-    same_peer(&curve.ecdh, ours.as_ref(), input);
+    same_peer(
+        &curve.ecdh,
+        &ours_ecdh::PublicKey::new(ours.as_ref()).unwrap(),
+        input,
+    );
     if !spki_point(input).is_some_and(hybrid) {
         assert_eq!((curve.ecdh.spki)(input).as_deref(), Some(ours.as_ref()));
     }
@@ -1002,8 +1006,8 @@ fn rsa_spki(rsa: &Rsa, input: &[u8]) {
     rsa_reencode(rsa, &ours);
 }
 
-fn ecdh_public(ecdh: &Ecdh, input: &[u8]) {
-    let ours = ours_ecdh::PublicKey::new(ecdh.ours, input);
+fn ecdh_public<A: ours_ecdh::Algorithm>(ecdh: &Ecdh<A>, input: &[u8]) {
+    let ours = ours_ecdh::PublicKey::<A>::new(input);
     let theirs = their_ecdh_public(ecdh, input);
     // aws-lc-rs takes a `SubjectPublicKeyInfo` here too.
     let refused = theirs
@@ -1019,8 +1023,8 @@ fn ecdh_public(ecdh: &Ecdh, input: &[u8]) {
     ecdh_reencode(ecdh, &ours, input);
 }
 
-fn ecdh_spki(ecdh: &Ecdh, input: &[u8]) {
-    let ours = ours_ecdh::PublicKey::from_spki(ecdh.ours, input);
+fn ecdh_spki<A: ours_ecdh::Algorithm>(ecdh: &Ecdh<A>, input: &[u8]) {
+    let ours = ours_ecdh::PublicKey::<A>::from_spki(input);
     let theirs = their_ecdh_public(ecdh, input);
     // aws-lc-rs takes a bare point here too, and a curve's explicit
     // parameters in place of its name. rind takes WebCrypto's id-ecDH,
@@ -1041,8 +1045,8 @@ fn ecdh_spki(ecdh: &Ecdh, input: &[u8]) {
 
 /// aws-lc-rs's agreement key from `input`, which it takes as a
 /// `SubjectPublicKeyInfo` or a bare point.
-fn their_ecdh_public(
-    ecdh: &Ecdh,
+fn their_ecdh_public<A: ours_ecdh::Algorithm>(
+    ecdh: &Ecdh<A>,
     input: &[u8],
 ) -> Result<theirs_ecdh::ParsedPublicKey, aws_lc_rs::error::KeyRejected> {
     theirs_ecdh::UnparsedPublicKey::new(ecdh.theirs, input).try_into()
@@ -1051,18 +1055,22 @@ fn their_ecdh_public(
 /// `key`, which rind loaded from the bare point `point`, is aws-lc-rs's key
 /// for the point, and each of its encodings loads again on both sides as
 /// itself.
-fn ecdh_reencode(ecdh: &Ecdh, key: &ours_ecdh::PublicKey, point: &[u8]) {
-    same_peer(ecdh, key.as_ref(), point);
+fn ecdh_reencode<A: ours_ecdh::Algorithm>(
+    ecdh: &Ecdh<A>,
+    key: &ours_ecdh::PublicKey<A>,
+    point: &[u8],
+) {
+    same_peer(ecdh, key, point);
     // X25519's key has no forms, and any byte may begin it.
     let point = match ecdh.nist() {
         true => rustcrypto_point(point),
         false => point.to_vec(),
     };
     assert_eq!((ecdh.point)(&point).as_deref(), Some(key.as_ref()));
-    let again = ours_ecdh::PublicKey::new(ecdh.ours, key.as_ref()).unwrap();
+    let again = ours_ecdh::PublicKey::<A>::new(key.as_ref()).unwrap();
     assert_eq!(again.as_ref(), key.as_ref());
     let spki = key.to_spki();
-    let again = ours_ecdh::PublicKey::from_spki(ecdh.ours, spki.as_ref()).unwrap();
+    let again = ours_ecdh::PublicKey::<A>::from_spki(spki.as_ref()).unwrap();
     assert_eq!(again.as_ref(), key.as_ref());
     let theirs = their_ecdh_public(ecdh, spki.as_ref()).unwrap();
     assert!(theirs.format() == Format::X509);
@@ -1072,9 +1080,13 @@ fn ecdh_reencode(ecdh: &Ecdh, key: &ours_ecdh::PublicKey, point: &[u8]) {
 /// Whether rind's key `ours` and aws-lc-rs's key from `theirs`, in any form
 /// it takes, are the same key: each agrees on the same secret with a private
 /// key of all 0x01 bytes, or both refuse.
-fn same_peer(ecdh: &Ecdh, ours: &[u8], theirs: &[u8]) {
+fn same_peer<A: ours_ecdh::Algorithm>(
+    ecdh: &Ecdh<A>,
+    ours: &ours_ecdh::PublicKey<A>,
+    theirs: &[u8],
+) {
     let scalar = vec![1; ecdh.scalar_len];
-    let ours = ours_ecdh::PrivateKey::from_scalar(ecdh.ours, &scalar)
+    let ours = ours_ecdh::PrivateKey::from_scalar(&scalar)
         .unwrap()
         .agree(ours);
     let private = theirs_ecdh::PrivateKey::from_private_key(ecdh.theirs, &scalar).unwrap();

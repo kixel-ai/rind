@@ -17,7 +17,7 @@ mod precomp;
 
 /// A P-521 public key.
 #[derive(Clone, Debug)]
-pub(crate) struct PublicKey {
+pub struct PublicKey {
     point: AffinePoint,
 }
 
@@ -51,6 +51,12 @@ impl PublicKey {
         };
         output.copy_from_slice(&point.as_bytes_uncompressed());
         Ok(output)
+    }
+
+    /// The key's X9.62 uncompressed encoding.
+    pub(crate) fn as_bytes_uncompressed(&self) -> [u8; Self::BYTES] {
+        let _entry = low::Entry::new_public();
+        self.point.as_bytes_uncompressed()
     }
 }
 
@@ -105,7 +111,7 @@ impl VerifyingKey {
 /// `agreement::PrivateKey` holds one for Diffie-Hellman. It is not wiped on
 /// drop: the public keys holding one wipe it, and an ECDSA nonce is one too,
 /// which lives only for the signing call.
-pub(crate) struct PrivateKey {
+pub struct PrivateKey {
     scalar: Scalar,
 }
 
@@ -116,11 +122,12 @@ impl PrivateKey {
         Self::generate(&mut SystemRandom)
     }
 
-    /// Derive the corresponding public key, and return it in
-    /// X9.62 uncompressed encoding.
-    pub(crate) fn public_key_uncompressed(&self) -> [u8; PublicKey::BYTES] {
+    /// Derive the corresponding public key.
+    pub(crate) fn public_key(&self) -> PublicKey {
         let _entry = low::Entry::new_secret();
-        self.public_point().as_bytes_uncompressed()
+        PublicKey {
+            point: self.public_point(),
+        }
     }
 
     /// Do the Diffie-Hellman operation.

@@ -803,7 +803,7 @@ set_option maxRecDepth 100000
 set_option exponentiation.threshold 1024
 {runs}
 theorem p384Vg : RunsP384Vg where
-  public_key h := P384.vg_public_key_spec h vg_p384_public_key_runs
+  public_pair h := P384.vg_public_spec h vg_p384_public_key_runs
   verify h := P384.vg_verify_spec h vg_p384_verify_runs
 
 theorem runsP384 (h : P384Checks) : RunsP384 := ⟨h, p384Vg⟩

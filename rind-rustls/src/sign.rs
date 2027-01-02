@@ -483,7 +483,7 @@ mod tests {
         // named.
         let mut p256 = include_bytes!("../../rind/src/high/ecdsa/secp256r1.pkcs8.der").to_vec();
         *p256.last_mut().unwrap() ^= 1;
-        let x25519 = rind::agreement::PrivateKey::generate(&rind::agreement::X25519).unwrap();
+        let x25519 = rind::agreement::PrivateKey::<rind::agreement::X25519>::generate().unwrap();
         for (pkcs8, reason) in [
             (
                 p256,

@@ -25,7 +25,7 @@ def install(translation):
     elif translation.part:
         files = family(translation, types, funs, dest.parent)
     else:
-        files = target(types, funs, dest)
+        files = target(*name_algorithm_bounds(types, funs, translation), dest)
     for name, text in files.items():
         host.write(dest / f"{name}.lean", text)
 
@@ -57,7 +57,7 @@ def split_agreement(funs):
     base, agreement = [], []
     for block in split(declarations):
         (agreement if re.search(r"^def\s+high\.(agreement|curve)\.", block, re.M) else base).append(block)
-    if not any("\ndef high.agreement.x25519_from_pkcs8\n" in block for block in agreement):
+    if not any(re.search(r"^  high\.agreement\.X25519\.Insts\.\w+\.from_pkcs8$", block, re.M) for block in agreement):
         raise Failed("missing portable X25519 key loader")
 
     def module(header, blocks):
@@ -118,8 +118,7 @@ def family(translation, types, funs, base):
         types, funs = name_byte_arrays(types, funs)
     if name == "Kdf":
         types, funs = kdf(types, funs)
-    if name in ("MlKem", "XWing", "Setup"):
-        types, funs = name_algorithm_bounds(types, funs, name)
+    types, funs = name_algorithm_bounds(types, funs, translation)
     files = {"Types": without_shared(translation, "Types", types, base), "Funs": without_shared(translation, "Funs", funs, base)}
     if name == "AesOps":
         files["Funs"], files["KeyBits"] = split_key_bits(files["Funs"], translation.namespace)
@@ -161,33 +160,43 @@ def name_byte_arrays(types, funs):
     return types, funs
 
 
-def name_algorithm_bounds(types, funs, name):
-    """The KEM API's `Algorithm` bounds several associated types by one trait, and
-    Aeneas names every such bound alike, in the structure and in each impl. Name
-    each after its type in both, which list them in one order; Lean checks each
-    impl's against its type."""
-    structure, = re.findall(r"^structure high\.kem\.Algorithm .*?\n\n", types, re.M | re.S)
-    bound = re.compile(r"^  (\w+)Inst : (?:high\.kem\.Plain|core\.clone\.Clone) Self(?:_(\w+))?$", re.M)
-    names = {}
+def name_algorithm_bounds(types, funs, translation):
+    """The KEM and key agreement APIs' `Algorithm`s each bound several associated
+    types by one trait, and Aeneas names every such bound alike, in the structure
+    and in each impl. Name each after its type in both, which list them in one
+    order; Lean checks each impl's against its type."""
+    # Check the raw extraction before without_shared removes implementations
+    # supplied by siblings. Setup must see both KEMs and all four DH groups.
+    family = translation.part or translation.name
+    expected = {
+        "kem": {"MlKem": 1, "XWing": 1, "Setup": 2},
+        "agreement": {"Curves": 4, "Setup": 4, "Portable": 1},
+    }
+    for module, families in expected.items():
+        wanted = families.get(family, 0)
+        structures = re.findall(rf"^structure high\.{module}\.Algorithm .*?\n\n", types, re.M | re.S)
+        if len(structures) != int(wanted > 0):
+            raise Failed(f"{translation.name}/Types.lean has {len(structures)} high.{module}.Algorithm structures, expected {int(wanted > 0)}")
+        bound = re.compile(rf"^  (\w+)Inst : (?:high\.{module}\.Plain|core\.clone\.Clone) Self(?:_(\w+))?$", re.M)
+        names = {}
+        for trait, of in bound.findall(structures[0] if wanted else ""):
+            names.setdefault(trait, []).append(f"{trait}{of}Inst")
+        names = {trait: fields for trait, fields in names.items() if len(fields) > 1}
 
-    def rename(match):
-        names.setdefault(match[1], []).append(f"{match[1]}{match[2] or ''}Inst")
-        return match[0].replace(f"{match[1]}Inst", names[match[1]][-1], 1)
+        def rename(text, names=names):
+            left = {trait: list(fields) for trait, fields in names.items()}
+            text = re.sub(r"^  (\w+)Inst( :=?)",
+                          lambda field: f"  {left[field[1]].pop(0)}{field[2]}" if field[1] in left else field[0], text, flags=re.M)
+            if any(left.values()):
+                raise Failed(f"{translation.name}: a high.{module}.Algorithm lacks {left}")
+            return text
 
-    types = types.replace(structure, bound.sub(rename, structure))
-
-    def impl(match):
-        left = {bound: list(fields) for bound, fields in names.items()}
-        block = re.sub(r"^  (\w+)Inst :=", lambda field: f"  {left[field[1]].pop(0)} :=" if field[1] in left else field[0],
-                       match[0], flags=re.M)
-        if any(left.values()):
-            raise Failed(f"{name}/Funs.lean: an Algorithm impl lacks {left}")
-        return block
-
-    funs, count = re.subn(r"(?<= := \{\n)  sealedSealedInst :=.*?^\}", impl, funs, flags=re.M | re.S)
-    # HPKE's keys reach ML-KEM's impl and X-Wing's.
-    if count != (wanted := 2 if name == "Setup" else 1):
-        raise Failed(f"{name}/Funs.lean has {count} Algorithm impls, not {wanted}")
+        if wanted:
+            types = types.replace(structures[0], rename(structures[0]))
+        funs, count = re.subn(rf"(?<=: high\.{module}\.Algorithm\s)[^{{}}:]* := \{{\n.*?^\}}", lambda impl: rename(impl[0]),
+                              funs, flags=re.M | re.S)
+        if count != wanted:
+            raise Failed(f"{translation.name}/Funs.lean has {count} high.{module}.Algorithm impls, expected {wanted}")
     # The one reader of a renamed bound: an `EncapsulationKey` clones its `EncapKey`.
     funs = re.sub(r"^def high\.kem\.EncapsulationKey\.Insts\.CoreCloneClone\.clone\n.*?\n\n",
                   lambda match: match[0].replace(".corecloneCloneInst.", ".corecloneCloneEncapKeyInst."), funs, flags=re.M | re.S)

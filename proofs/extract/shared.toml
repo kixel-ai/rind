@@ -275,12 +275,6 @@ args = [
     "--start-from crate::low::generic::naf::public_naf",
     "--start-from {impl core::convert::From for crate::error::Error}",
     "--start-from {impl core::fmt::Debug for crate::high::asn1::Error}",
-    # An enum whose `@[discriminant]` instances would take the names the
-    # symmetric family's `AlgorithmId`s take, since neither translation
-    # imports the other.
-    "--start-from crate::high::agreement::AlgorithmId",
-    # The key schedule's `Kem` holds one, and agreement's keys do.
-    "--start-from crate::high::agreement::Algorithm",
 ]
 
 # X25519 and Ed25519 share a family on x86_64 and aarch64.
@@ -356,14 +350,18 @@ args = [
     "--opaque crate::high::sec1::encode_pkcs8",
     "--opaque crate::high::curve::_::oid",
     "--start-from crate::mid::p256::PublicKey::decompress",
+    "--start-from crate::mid::p256::PublicKey::as_bytes_uncompressed",
+    "--start-from {impl core::clone::Clone for crate::mid::p256::PublicKey}",
     "--start-from crate::mid::p256::PrivateKey::diffie_hellman",
-    "--start-from crate::mid::p256::PrivateKey::public_key_uncompressed",
+    "--start-from crate::mid::p256::PrivateKey::public_key",
 ]
 
 [groups.ecdsa_p384]
 args = [
     "--include crate::mid::p384",
     "--start-from crate::mid::p384::PublicKey::decompress",
+    "--start-from crate::mid::p384::PublicKey::as_bytes_uncompressed",
+    "--start-from {impl core::clone::Clone for crate::mid::p384::PublicKey}",
     "--start-from {impl core::clone::Clone for crate::mid::p384::VerifyingKey}",
     "--start-from {impl crate::high::curve::Curve for crate::high::curve::P384}",
     "--start-from {impl crate::high::curve::PrivateKey for crate::mid::p384::StaticPrivateKey}",
@@ -372,7 +370,7 @@ args = [
     "--start-from crate::mid::p384::StaticPrivateKey::from_bytes",
     "--start-from crate::mid::p384::PrivateKey::new_random",
     "--start-from crate::mid::p384::PrivateKey::diffie_hellman",
-    "--start-from crate::mid::p384::PrivateKey::public_key_uncompressed",
+    "--start-from crate::mid::p384::PrivateKey::public_key",
 ]
 
 [groups.nist]
@@ -381,6 +379,8 @@ args = [
     "ecdsa_p384",
     "--include crate::mid::p521",
     "--start-from crate::mid::p521::PublicKey::decompress",
+    "--start-from crate::mid::p521::PublicKey::as_bytes_uncompressed",
+    "--start-from {impl core::clone::Clone for crate::mid::p521::PublicKey}",
     "--start-from {impl core::clone::Clone for crate::mid::p521::VerifyingKey}",
     "--start-from {impl crate::high::curve::Curve for crate::high::curve::P521}",
     "--start-from {impl crate::high::curve::PrivateKey for crate::mid::p521::StaticPrivateKey}",
@@ -393,29 +393,30 @@ args = [
     "--opaque crate::low::ct::opaque_u32",
     "--opaque crate::low::ct::opaque_u64",
     "--start-from crate::mid::p521::PrivateKey::diffie_hellman",
-    "--start-from crate::mid::p521::PrivateKey::public_key_uncompressed",
+    "--start-from crate::mid::p521::PrivateKey::public_key",
 ]
 
-# Key agreement's private keys, from their constructors to `agree`, and its
-# algorithms, on every target. The PKCS#8 encoders are opaque.
+# Key agreement's private keys, generic over the algorithm, from their
+# constructors to `agree`, on every target. The encoders and SPKI's decoder are
+# opaque: they build an `asn1::Any`, whose fields Aeneas cannot list here.
 [groups.agreement_api]
 args = [
     "--start-from crate::high::agreement::PrivateKey",
-    "--start-from crate::high::agreement::AlgorithmId",
-    "--start-from crate::high::agreement::X25519",
-    "--start-from crate::high::agreement::ECDH_P256",
-    "--start-from crate::high::agreement::ECDH_P384",
-    "--start-from crate::high::agreement::ECDH_P521",
     "--start-from crate::high::agreement::PrivateKey::generate",
     "--start-from crate::high::agreement::PrivateKey::from_scalar",
     "--start-from crate::high::agreement::PrivateKey::from_pkcs8",
-    "--start-from crate::high::agreement::PrivateKey::from_sec1",
     "--start-from crate::high::agreement::PrivateKey::public_key",
     "--start-from crate::high::agreement::PrivateKey::agree",
+    "--start-from crate::high::agreement::PublicKey::new",
+    "--start-from {impl core::convert::AsRef for crate::high::agreement::PublicKey<_>}",
+    "--start-from {impl core::convert::AsRef for crate::high::agreement::SharedSecret<_>}",
     "--opaque crate::high::asn1::oid::id_X25519",
     "--opaque crate::high::pkcs8::decode_curve",
-    "--opaque crate::high::agreement::x25519_to_pkcs8",
-    "--opaque crate::high::agreement::_::encode_pkcs8",
+    "--include crate::high::signature::Pkcs8",
+    "--include crate::high::signature::Spki",
+    "--opaque crate::high::agreement::_::to_pkcs8",
+    "--opaque crate::high::agreement::_::to_spki",
+    "--opaque crate::high::agreement::_::decode_spki",
 ]
 
 # Key agreement, generic over several curves, a family above both
@@ -438,18 +439,13 @@ args = [
     "--include crate::mid::p384::_::BYTES",
     "--include crate::mid::p521::_::BYTES",
     "--include crate::mid::sha2::_::OUTPUT_SZ",
-    "--start-from {impl crate::high::agreement::Agree for crate::high::agreement::X25519Curve}",
-    "--start-from {impl crate::high::agreement::Agree for crate::high::curve::P256}",
-    "--start-from {impl crate::high::agreement::Agree for crate::high::curve::P384}",
-    "--start-from {impl crate::high::agreement::Agree for crate::high::curve::P521}",
-    "--start-from {impl core::convert::AsRef for crate::high::agreement::PublicKey}",
-    "--start-from {impl core::convert::AsRef for crate::high::agreement::SharedSecret}",
+    "--start-from {impl crate::high::agreement::Algorithm for _}",
+    "--start-from {impl crate::high::agreement::NistCurve for _}",
     "agreement_api",
+    "--start-from crate::high::agreement::PrivateKey::from_sec1",
     "--start-from crate::high::agreement::PrivateKey::to_scalar",
-    "--start-from crate::high::agreement::PublicKey::new",
-    "--start-from {impl core::clone::Clone for crate::high::agreement::PublicKey}",
-    "--include crate::low::generic::zeroise::{impl core::clone::Clone for crate::low::generic::zeroise::ZeroableRef<_>}",
-    "--start-from {impl core::convert::AsRef for crate::high::agreement::Scalar}",
+    "--start-from {impl core::clone::Clone for crate::high::agreement::PublicKey<_>}",
+    "--start-from {impl core::convert::AsRef for crate::high::agreement::Scalar<_>}",
     "--include crate::low::ct",
     "--opaque crate::low::ct::opaque_u32",
     "--opaque crate::low::ct::opaque_u64",
@@ -870,18 +866,13 @@ args = [
     # Nothing here models a drop.
     "--opaque crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::PrivateKey}",
     "--opaque crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::PrivateKeyBytes}",
+    "--opaque crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::PublicKey}",
     "--opaque crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::Sender}",
     "--opaque crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::Recipient}",
     "--opaque crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::Exporter}",
     "--include crate::low::generic::zeroable_box",
     # Constants, which this translation would otherwise read as opaque
     # computations.
-    "--include crate::high::agreement::Algorithm",
-    "--include crate::high::agreement::AlgorithmId",
-    "--include crate::high::agreement::X25519",
-    "--include crate::high::agreement::ECDH_P256",
-    "--include crate::high::agreement::ECDH_P384",
-    "--include crate::high::agreement::ECDH_P521",
     "--include crate::high::hkdf::Algorithm",
     "--include crate::high::hkdf::HKDF_SHA256",
     "--include crate::high::hkdf::HKDF_SHA384",

@@ -234,8 +234,14 @@ macro_rules! entries {
 }
 
 entries! {
-    drop_private: rind::agreement::PrivateKey;
-    drop_secret: rind::agreement::SharedSecret;
+    drop_agreement_private_key_x25519: rind::agreement::PrivateKey<rind::agreement::X25519>;
+    drop_agreement_private_key_ecdh_p256: rind::agreement::PrivateKey<rind::agreement::EcdhP256>;
+    drop_agreement_private_key_ecdh_p384: rind::agreement::PrivateKey<rind::agreement::EcdhP384>;
+    drop_agreement_private_key_ecdh_p521: rind::agreement::PrivateKey<rind::agreement::EcdhP521>;
+    drop_agreement_shared_secret_x25519: rind::agreement::SharedSecret<rind::agreement::X25519>;
+    drop_agreement_shared_secret_ecdh_p256: rind::agreement::SharedSecret<rind::agreement::EcdhP256>;
+    drop_agreement_shared_secret_ecdh_p384: rind::agreement::SharedSecret<rind::agreement::EcdhP384>;
+    drop_agreement_shared_secret_ecdh_p521: rind::agreement::SharedSecret<rind::agreement::EcdhP521>;
     drop_ed25519: rind::ed25519::KeyPair;
     drop_ed25519_seed: rind::ed25519::Seed;
     drop_hmac: rind::hmac::Key;
@@ -255,7 +261,10 @@ entries! {
     drop_quic_header_protection_key_aes_128_gcm: rind::aead::quic::HeaderProtectionKey<rind::aead::Aes128Gcm>;
     drop_quic_header_protection_key_aes_256_gcm: rind::aead::quic::HeaderProtectionKey<rind::aead::Aes256Gcm>;
     drop_quic_header_protection_key_chacha20_poly1305: rind::aead::quic::HeaderProtectionKey<rind::aead::ChaCha20Poly1305>;
-    drop_agreement_scalar: rind::agreement::Scalar;
+    drop_agreement_scalar_x25519: rind::agreement::Scalar<rind::agreement::X25519>;
+    drop_agreement_scalar_ecdh_p256: rind::agreement::Scalar<rind::agreement::EcdhP256>;
+    drop_agreement_scalar_ecdh_p384: rind::agreement::Scalar<rind::agreement::EcdhP384>;
+    drop_agreement_scalar_ecdh_p521: rind::agreement::Scalar<rind::agreement::EcdhP521>;
     drop_aes: rind::cipher::Aes<rind::cipher::Aes128>;
     drop_aes_cbc_decrypting_key: rind::cipher::AesCbcDecryptingKey<rind::cipher::Aes128>;
     drop_aes_cbc_encrypting_key: rind::cipher::AesCbcEncryptingKey<rind::cipher::Aes128>;
@@ -272,6 +281,7 @@ entries! {
     drop_hmac_context: rind::hmac::Context;
     drop_hpke_exporter: rind::hpke::Exporter;
     drop_hpke_private_key_bytes: rind::hpke::PrivateKeyBytes;
+    drop_hpke_public_key: rind::hpke::PublicKey;
     drop_hpke_recipient: rind::hpke::Recipient;
     drop_hpke_sender: rind::hpke::Sender;
     drop_aes_kek: rind::key_wrap::AesKek<rind::cipher::Aes128, rind::key_wrap::Kw>;
@@ -429,22 +439,45 @@ fn ml_dsa<P: rind::ml_dsa::ParameterSet>() -> [rind::ml_dsa::KeyPair<P>; 3] {
 
 fn agreement(r: &mut Runner) {
     use rind::agreement::*;
-    for algorithm in [&X25519, &ECDH_P256, &ECDH_P384, &ECDH_P521] {
-        let key = PrivateKey::generate(algorithm).unwrap();
-        let peer = PrivateKey::generate(algorithm)
-            .unwrap()
-            .public_key()
-            .clone();
-        entry::drop_secret(r, "agree", key.agree(peer.as_ref()).unwrap());
-        entry::drop_agreement_scalar(r, "scalar", key.to_scalar());
-        entry::drop_pkcs8(r, "agreement", key.to_pkcs8());
-        entry::drop_private(
-            r,
-            "loaded",
-            PrivateKey::from_pkcs8(algorithm, key.to_pkcs8().as_ref()).unwrap(),
-        );
-        entry::drop_private(r, "generated", key);
+    macro_rules! agreement {
+        ($algorithm:ident, $private:ident, $secret:ident, $scalar:ident) => {{
+            let key = PrivateKey::<$algorithm>::generate().unwrap();
+            let peer = PrivateKey::<$algorithm>::generate().unwrap();
+            entry::$secret(r, "agree", key.agree(peer.public_key()).unwrap());
+            entry::$scalar(r, "scalar", key.to_scalar());
+            entry::drop_pkcs8(r, "agreement", key.to_pkcs8());
+            entry::$private(
+                r,
+                "loaded",
+                PrivateKey::from_pkcs8(key.to_pkcs8().as_ref()).unwrap(),
+            );
+            entry::$private(r, "generated", key);
+        }};
     }
+    agreement!(
+        X25519,
+        drop_agreement_private_key_x25519,
+        drop_agreement_shared_secret_x25519,
+        drop_agreement_scalar_x25519
+    );
+    agreement!(
+        EcdhP256,
+        drop_agreement_private_key_ecdh_p256,
+        drop_agreement_shared_secret_ecdh_p256,
+        drop_agreement_scalar_ecdh_p256
+    );
+    agreement!(
+        EcdhP384,
+        drop_agreement_private_key_ecdh_p384,
+        drop_agreement_shared_secret_ecdh_p384,
+        drop_agreement_scalar_ecdh_p384
+    );
+    agreement!(
+        EcdhP521,
+        drop_agreement_private_key_ecdh_p521,
+        drop_agreement_shared_secret_ecdh_p521,
+        drop_agreement_scalar_ecdh_p521
+    );
 }
 
 fn signatures(r: &mut Runner) {
@@ -658,6 +691,12 @@ fn hpke(r: &mut Runner) {
         }
         entry::drop_hpke_private_key(r, "derived", PrivateKey::derive(kem, b"ikm").unwrap());
         entry::drop_hpke_private_key_bytes(r, "-", key.to_bytes());
+        entry::drop_hpke_public_key(r, "cloned", key.public_key().clone());
+        entry::drop_hpke_public_key(
+            r,
+            "parsed",
+            PublicKey::new(kem, key.public_key().as_ref()).unwrap(),
+        );
         entry::drop_hpke_private_key(r, "generated", key);
     }
 }

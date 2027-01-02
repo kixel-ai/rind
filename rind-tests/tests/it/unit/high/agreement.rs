@@ -9,7 +9,7 @@ use crate::unit::ct;
 fn acvp_x25519_key_gen() {
     for group in rind_test_support::vectors::acvp("XECDH-keyGen-RFC7748") {
         for test in group.tests() {
-            let key = PrivateKey::from_scalar(&X25519, &test.hex("privateKey")).unwrap();
+            let key = PrivateKey::<X25519>::from_scalar(&test.hex("privateKey")).unwrap();
             assert_eq!(key.public_key().as_ref(), test.hex("publicKey"));
         }
     }
@@ -20,7 +20,7 @@ fn acvp_x25519_key_gen() {
 fn acvp_x25519_key_ver() {
     for group in rind_test_support::vectors::acvp("XECDH-keyVer-RFC7748") {
         for test in group.tests() {
-            let valid = PublicKey::new(&X25519, &test.hex("publicKey")).is_ok();
+            let valid = PublicKey::<X25519>::new(&test.hex("publicKey")).is_ok();
             assert_eq!(valid, test.flag("testPassed"), "{}", test.str("reason"));
         }
     }
@@ -30,9 +30,10 @@ fn acvp_x25519_key_ver() {
 fn acvp_x25519() {
     for group in rind_test_support::vectors::acvp("XECDH-SSC-RFC7748") {
         for test in group.tests() {
-            let key = PrivateKey::from_scalar(&X25519, &test.hex("privateIut")).unwrap();
+            let key = PrivateKey::<X25519>::from_scalar(&test.hex("privateIut")).unwrap();
             assert_eq!(key.public_key().as_ref(), test.hex("publicIut"));
-            let shared = key.agree(&test.hex("publicServer"));
+            let peer = PublicKey::new(&test.hex("publicServer"));
+            let shared = peer.and_then(|peer| key.agree(&peer));
             match test.flag("testPassed") {
                 true => assert_eq!(public(&shared.unwrap()), test.hex("z")),
                 false => assert!(shared.is_err()),
@@ -41,9 +42,7 @@ fn acvp_x25519() {
     }
 }
 
-const ALGORITHMS: [&Algorithm; 4] = [&X25519, &ECDH_P256, &ECDH_P384, &ECDH_P521];
-
-fn public(secret: &SharedSecret) -> Vec<u8> {
+fn public<A: Algorithm>(secret: &SharedSecret<A>) -> Vec<u8> {
     let mut secret = secret.as_ref().to_vec();
     ct::public_slice(&mut secret);
     secret
@@ -51,41 +50,43 @@ fn public(secret: &SharedSecret) -> Vec<u8> {
 
 #[test]
 fn agrees() {
-    for algorithm in ALGORITHMS {
-        let alice = PrivateKey::generate(algorithm).unwrap();
-        let bob = PrivateKey::generate(algorithm).unwrap();
-        let alice_public = alice.public_key();
-        let bob_public = bob.public_key();
+    fn check<A: Algorithm>() {
+        let alice = PrivateKey::<A>::generate().unwrap();
+        let bob = PrivateKey::<A>::generate().unwrap();
 
-        let alice_secret = public(&alice.agree(bob_public.as_ref()).unwrap());
-        let bob_secret = public(&bob.agree(alice_public.as_ref()).unwrap());
+        let alice_secret = public(&alice.agree(bob.public_key()).unwrap());
+        let bob_secret = public(&bob.agree(alice.public_key()).unwrap());
         assert_eq!(alice_secret, bob_secret);
         // A key agrees again, with the same result.
         assert_eq!(
-            public(&alice.agree(bob_public.as_ref()).unwrap()),
+            public(&alice.agree(bob.public_key()).unwrap()),
             alice_secret
         );
+        // A peer parsed from the bytes it sends is the peer itself.
+        let sent = PublicKey::new(bob.public_key().as_ref()).unwrap();
+        assert_eq!(public(&alice.agree(&sent).unwrap()), alice_secret);
     }
+    check::<X25519>();
+    check::<EcdhP256>();
+    check::<EcdhP384>();
+    check::<EcdhP521>();
 }
 
 #[test]
 fn round_trips() {
-    for algorithm in ALGORITHMS {
-        let key = PrivateKey::generate(algorithm).unwrap();
-        let peer = PrivateKey::generate(algorithm)
-            .unwrap()
-            .public_key()
-            .clone();
-        let secret = public(&key.agree(peer.as_ref()).unwrap());
+    fn check<A: Algorithm>() {
+        let key = PrivateKey::<A>::generate().unwrap();
+        let peer = PrivateKey::<A>::generate().unwrap();
+        let secret = public(&key.agree(peer.public_key()).unwrap());
 
         let scalar = key.to_scalar();
         let pkcs8 = key.to_pkcs8();
         for loaded in [
-            PrivateKey::from_scalar(algorithm, scalar.as_ref()).unwrap(),
-            PrivateKey::from_pkcs8(algorithm, pkcs8.as_ref()).unwrap(),
+            PrivateKey::<A>::from_scalar(scalar.as_ref()).unwrap(),
+            PrivateKey::<A>::from_pkcs8(pkcs8.as_ref()).unwrap(),
         ] {
             assert_eq!(loaded.public_key().as_ref(), key.public_key().as_ref());
-            assert_eq!(public(&loaded.agree(peer.as_ref()).unwrap()), secret);
+            assert_eq!(public(&loaded.agree(peer.public_key()).unwrap()), secret);
             let (loaded_scalar, loaded_pkcs8) = (loaded.to_scalar(), loaded.to_pkcs8());
             let loaded_scalar = ct::public_bytes(loaded_scalar.as_ref());
             let scalar = ct::public_bytes(scalar.as_ref());
@@ -94,13 +95,17 @@ fn round_trips() {
             assert_eq!(loaded_pkcs8.as_ref(), pkcs8.as_ref());
         }
     }
+    check::<X25519>();
+    check::<EcdhP256>();
+    check::<EcdhP384>();
+    check::<EcdhP521>();
 }
 
 // RFC 8410 nests the scalar's OCTET STRING in PKCS#8's, ending the document:
 // one a byte short, with every length that holds it cut to match, is refused.
 #[test]
 fn montgomery_pkcs8_refuses_a_short_scalar() {
-    let key = PrivateKey::generate(&X25519).unwrap();
+    let key = PrivateKey::<X25519>::generate().unwrap();
     let mut der = ct::public_bytes(key.to_pkcs8().as_ref()).as_ref().to_vec();
     der.pop();
     let scalar = der.len() - 31;
@@ -109,7 +114,7 @@ fn montgomery_pkcs8_refuses_a_short_scalar() {
     }
     assert_eq!(der[scalar - 4..scalar], [4, 33, 4, 31]);
     assert!(matches!(
-        PrivateKey::from_pkcs8(&X25519, &der),
+        PrivateKey::<X25519>::from_pkcs8(&der),
         Err(rind::Error::KeyRejected(_))
     ));
 }

@@ -45,6 +45,9 @@ key unwrap.
 
 namespace rind.x86_64
 
+-- `impl Algorithm for X25519`, which the API's generic functions call.
+open rind.x86_64.curves.high.agreement.X25519.Insts renaming RindHighAgreementAlgorithmPrivateKeyArrayU832ArrayU832ArrayU832 → x25519Algorithm
+
 /-! ## Ed25519 public keys and verification -/
 
 /-- `PublicKey::new` for Ed25519 never panics, and neither does `verify` with
@@ -77,11 +80,14 @@ theorem ed25519_verify_ifma_panic_free (h : Runs) (hheld : low.entry.Entry.asser
 
 /-! ## Key agreement with an untrusted peer key -/
 
-theorem x25519_agree_panic_free {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} (h : Runs) (hi : CurveIfmaLadder o) (key : high.agreement.PrivateKey)
-    (k : mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
-    (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (x25519_agree h hi key k hk peer)
+theorem x25519_public_key_new_panic_free (h : Runs) (b : Slice U8) :
+    PanicFree (high.agreement.PublicKey.new x25519Algorithm b) :=
+  .of_spec (x25519_public_key_new h b)
+
+theorem x25519_agree_panic_free {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} (h : Runs) (hi : CurveIfmaLadder o) (key)
+    (peer) :
+    PanicFree (high.agreement.PrivateKey.agree x25519Algorithm key peer) :=
+  .of_spec (x25519_agree h hi key peer)
 
 -- COPY-BEGIN x86_64
 /-! ## RSA keys and verification -/
