@@ -94,7 +94,8 @@ Benchmarks build with ThinLTO, and on Arm they hold a `rind::cpu::Dit::hold()` g
 ## Use Rind
 
 Rind needs only Rust. To switch, find your library
-below and edit `Cargo.toml`. Or use the [Rust API][docs] directly.
+below and edit `Cargo.toml`. Or use the [Rust API][docs] directly, with recipes in
+the [cookbook](https://rind.kixel.me/cookbook).
 
 There are adapters for [ring](https://rind.kixel.me/from/ring), [aws-lc-rs](https://rind.kixel.me/from/aws-lc-rs), [rustls](https://rind.kixel.me/from/rustls), [rcgen](https://rind.kixel.me/from/rcgen), [jsonwebtoken](https://rind.kixel.me/from/jsonwebtoken), [dimpl](https://rind.kixel.me/from/dimpl), [str0m](https://rind.kixel.me/from/str0m) and [object_store](https://rind.kixel.me/from/object_store). To replace a ring or aws-lc-rs that another dependency pulls in, use [rind-patch](https://github.com/kixel-ai/rind-patch).
 
@@ -239,7 +240,7 @@ code retains its original licenses, listed in [LICENSE].
 [aeneas]: https://github.com/AeneasVerif/aeneas
 [ct-proof]: https://rind.kixel.me/side-channels
 [threat-model]: https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md#threat-model
-[wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/docs/release-rust.md
+[wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/docs/release-rust.md#release-drop-glue
 [panic-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/docs/panic-freedom.md
 [coverage]: https://rind.kixel.me/verified
 [benchmarks]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md

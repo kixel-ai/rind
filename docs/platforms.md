@@ -187,7 +187,7 @@ CI builds rind for `x86_64-unknown-none`,
 `aarch64-unknown-none`, `armv7a-none-eabi`, `thumbv6m-none-eabi` (the
 Cortex-M0, M0+, and M1), and `riscv32imc-unknown-none-elf`. Of these targets,
 CI runs tests only for `thumbv6m`, under qemu-arm for the
-[weekly ctgrind check](platforms.md#constant-time-hardware-assumptions).
+[weekly ctgrind check](#constant-time-hardware-assumptions).
 
 Where the target has compare-and-swap, rind-ring builds there as ring does,
 rind-rustls with its `std` feature off as rustls does, and

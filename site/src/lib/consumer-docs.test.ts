@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import type { Token } from "marked";
+import type { Token, Tokens } from "marked";
 import { apiMap, guidePath, platforms, survey } from "./consumer-docs";
+import { cookbook as cookbookPage } from "./pages";
 import { llmsText } from "./llms";
-import { hrefs, lex, section } from "./markdown";
+import { hrefs, lex, section, slugger } from "./markdown";
 import { origin, read, repoUrl } from "./repo";
 
 test("the API map keeps every heading before the backend survey", () => {
@@ -21,6 +22,28 @@ test("the API map keeps every heading before the backend survey", () => {
 	expect(hrefs(map)).toContain(`${repoUrl}/blob/main/docs/platforms.md#backends-and-cpu-tiers`);
 	expect(hrefs(map)).toContain(`${repoUrl}/blob/main/rind-ring/README.md`);
 	expect(hrefs(map).some((href) => href.startsWith("../"))).toBe(false);
+});
+
+test("pages that quote documents link only to headings they have", () => {
+	const local = Object.fromEntries([apiMap, platforms, cookbookPage].map((page) => {
+		const doc = lex(page.markdown());
+		const slug = slugger();
+		const own = doc.flatMap((token) => token.type === "heading" ? [`#${slug(token as Tokens.Heading)}`] : []);
+		const links = [...new Set(hrefs(doc).filter((href) => href.startsWith("#")))].sort();
+		expect(links.filter((href) => !own.includes(href))).toEqual([]);
+		return [page.path, links];
+	}));
+	// One link each page keeps, so that sending them all to GitHub shows too.
+	for (const [path, href] of [["/cookbook", "#integrations"], ["/from/api-map", "#ecdsa"], ["/platforms", "#supplying-randomness"]]) {
+		expect(local[path]).toContain(href);
+	}
+});
+
+test("the cookbook links the site's pages for what they cover", () => {
+	const links = hrefs(lex(cookbookPage.markdown()));
+	for (const href of ["/from/rustls", "/from/rcgen", "/platforms", "/platforms#supplying-randomness"]) expect(links).toContain(href);
+	expect(links).toContain(`${repoUrl}/blob/main/patch/fixture/Cargo.toml`);
+	expect(links.filter((href) => href.startsWith("../") || href.endsWith("/README.md"))).toEqual([]);
 });
 
 test("platforms quotes the consumer setup without the assembly inventory", () => {

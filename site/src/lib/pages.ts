@@ -12,7 +12,7 @@ import * as landing from "./landing";
 import { blocks, definitions, link, rebase } from "./markdown";
 import { warning } from "./replay";
 import { origin, read, repoUrl } from "./repo";
-import { twinPath } from "./routes";
+import { routes, twinPath } from "./routes";
 import { constantTimeMarkdown, sideChannels } from "./side-channels";
 import * as verified from "./verified";
 
@@ -59,7 +59,7 @@ export const home: Page = {
 				...(code ? [`\`\`\`rust\n${code}\n\`\`\``] : []),
 				link(`${name} migration guide`, `/from/${name}`),
 			]),
-			`[All migration guides](/from) · ${link("Rust API", landing.ref("docs"))}`,
+			`[All migration guides](/from) · [Cookbook](/cookbook) · ${link("Rust API", landing.ref("docs"))}`,
 			"## Links",
 			landing.footer.map((l) => `- ${link(l.label, l.href)}`).join("\n"),
 			`Built by ${link(landing.builtBy.label, landing.builtBy.href)}.\n`,
@@ -130,12 +130,14 @@ export const auditPages: Page[] = verified.audits.map((audit) => ({
 
 export const cookbook: Page = {
 	path: "/cookbook",
-	title: "Rind cookbook",
+	title: "Cookbook",
 	answers: "Rust recipes for authenticated encryption, key agreement, signatures, and password hashing.",
 	markdown: () => rebase(read("docs/cookbook.md"), (href) => {
 		if (href.startsWith("#")) return href;
 		if (href === "platforms.md") return platforms.path;
 		if (href === "randomness.md") return `${platforms.path}#supplying-randomness`;
+		const adapter = routes.find(({ crate }) => href === `../${crate}/README.md`);
+		if (adapter) return `/from/${adapter.slug}`;
 		return new URL(href, `${repoUrl}/blob/main/docs/cookbook.md`).href;
 	}),
 };
