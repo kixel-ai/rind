@@ -66,6 +66,7 @@ bypasses() {
 ci=$root/sh/ci.sh
 enters "$ci" --all
 bypasses RIND_NO_GATE=1 "$ci" --all
+assert_status 0 "$status" 'sh/ci.sh with RIND_NO_GATE=1'
 # A query needs no slot, whether or not it names a base.
 for base in "" HEAD --all; do
     bypasses "$ci" ${base:+"$base"} --query
@@ -103,6 +104,7 @@ for admitted in "" 0 1; do
         prove=("${vars[@]}" RIND_PROVE_NO_PREFLIGHT=1 bash "$root/sh/prove.sh" lean)
         if [[ "$admitted" == 1 || -n "$lease" ]]; then
             bypasses "${vars[@]}" "$ci" --all
+            assert_status 0 "$status" 'sh/ci.sh in a gate'
             bypasses "${vars[@]}" "${dispatch[@]}" check --all
             assert_status 2 "$status" 'dispatch check with an invalid module'
             bypasses "${prove[@]}"
