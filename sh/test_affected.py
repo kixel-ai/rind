@@ -4,6 +4,7 @@ which YAML cannot import, to quest.toml's map."""
 
 import json
 import re
+import runpy
 import subprocess
 import sys
 import unittest
@@ -153,9 +154,36 @@ class Selection(unittest.TestCase):
         self.assertEqual(TASKS["vg-traces"]["tier"], "pr")
 
     def test_vartime(self):
-        self.check("vartime", ["admin/ct-vartime.toml", "rind/src/low/x86_64/aes_gcm.rs", "rind/src/high/rsa.rs"],
-                   ["docs/architecture.md", "quest/README.md", "site/build.py"])
-        self.assertEqual(TASKS["vartime"]["tier"], "pr")
+        # A backend's own directory reaches its targets alone, and code they share every one.
+        backends = ("x86_64", "aarch64", "portable")
+        for backend in backends:
+            name = f"vartime-{backend}"
+            others = [f"rind/src/low/{other}/mod.rs" for other in backends if other != backend]
+            self.check(name, [
+                f"rind/src/low/{backend}/mod.rs", "rind/src/low/generic/ctr.rs", "rind/src/low/mod.rs", "rind/src/low/new/mod.rs",
+                "rind/src/mid/mlkem.rs", "rind/src/high/rsa.rs", "rind/src/lib.rs", "admin/ct-vartime", "admin/ct-vartime.toml", "Cargo.lock",
+            ], [*others, "admin/ct-vartime-test", "docs/architecture.md", "quest/README.md", "site/build.py"])
+            self.assertEqual(TASKS[name]["tier"], "pr")
+            self.assertTrue(Path("rind/src/low", backend).is_dir())
+        self.check("vartime-test", ["admin/ct-vartime", "admin/ct-vartime-test"], ["admin/ct-vartime.toml", "rind/src/low/mod.rs"])
+
+    def test_vartime_targets(self):
+        # The tasks scan each of admin/ct-vartime's targets once.
+        scan = runpy.run_path("admin/ct-vartime")
+        names = [name.removeprefix("vartime-") for name in TASKS if name.startswith("vartime-") and name != "vartime-test"]
+        for name in names:
+            self.assertIn(f"admin/ct-vartime {name}\n", Path(f"sh/tasks/vartime-{name}.sh").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(target for name in names for target in scan["GROUPS"][name]), sorted(scan["TARGETS"]))
+
+    def test_win64_stack(self):
+        self.check("win64-stack", ["rind/src/low/x86_64/aes_gcm.rs", "admin/win64-stack"], ["admin/win64-stack-test"])
+        self.check("win64-stack-test", [
+            "admin/win64-stack", "admin/win64-stack-test", "admin/ct-vartime", "rind/src/low/x86_64/openssl/sha256_block_data_order_avx2.windows.s",
+        ], ["rind/src/low/x86_64/aes_gcm.rs"])
+
+    def test_dependencies(self):
+        self.check("deny", ["Cargo.lock", "admin/parse-asm/Cargo.lock", "deny.toml", "rind/Cargo.toml"], ["rind-tests/Cargo.toml"])
+        self.check("vet", ["Cargo.lock", "supply-chain/audits.toml", "rind/Cargo.toml"], ["rind-tests/Cargo.toml"])
 
     def test_prove_bytes(self):
         self.check("prove-bytes", [
@@ -268,9 +296,10 @@ class Selection(unittest.TestCase):
 
 class Agreement(unittest.TestCase):
     def test_rust_tasks(self):
-        # rs-extended is the rest of rs, for the same crates.
+        # rs-extended and rs-extended-full are the rest of rs, for the same crates.
         for key in ("paths", "unit_inputs"):
-            self.assertEqual(TASKS["rs"][key], TASKS["rs-extended"][key])
+            for name in ("rs-extended", "rs-extended-full"):
+                self.assertEqual(TASKS["rs"][key], TASKS[name][key])
 
     def test_every_filter_is_checked(self):
         named = {path.stem for path in Path(".github/workflows").glob("*.yml") if push_paths(path)}

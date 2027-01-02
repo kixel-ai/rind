@@ -48,4 +48,3 @@ Implementation steps:
 ## Related
 
 - [Total hostile-input panic-freedom is machine-checked in Lean](/quest/m2/tcb/panic-freedom/README.md) - parent panic-freedom epic defining `PanicFree` and the automated guard
-- [Close false-green holes in zeroing tests, panic-lints, and constant-time gates](/quest/m0/fix-false-green-zeroing-panic-and-ct-gates.md) - sibling gate-hardening quest

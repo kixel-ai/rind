@@ -185,7 +185,7 @@ impl KeyPair {
     /// Returns the private key's 32-byte seed, as a JWK's `d` holds it.
     ///
     /// This is what [`Self::from_seed_and_public_key`] loads; prefer
-    /// [`Self::to_pkcs8`] for stored keys.
+    /// `to_pkcs8` for stored keys.
     pub fn to_seed(&self) -> Seed {
         let _entry = low::Entry::new_secret();
         low::Entry::assert_secret_held();
