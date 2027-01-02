@@ -63,6 +63,10 @@ task() {
             # docs.rs, whose cfg this build sets. Its dependencies build in check mode, which the tests'
             # build never shares, so clippy there would only cost.
             RUSTC_WORKSPACE_WRAPPER='' RUSTDOC="$PWD/sh/rustdoc-docsrs.sh" RUSTDOCFLAGS='--deny warnings' run cargo doc "${libs[@]}" --no-deps --locked --profile test-fast
+            # Without `alloc`, rind's front page links items that build leaves out.
+            if [[ $units == *' rind '* ]]; then
+                RUSTC_WORKSPACE_WRAPPER='' RUSTDOC="$PWD/sh/rustdoc-docsrs.sh" RUSTDOCFLAGS='--deny warnings' run cargo doc -p rind --no-default-features --no-deps --locked --profile test-fast
+            fi
             ;;
         *)
             echo "error: $1 has no step for $2" >&2
